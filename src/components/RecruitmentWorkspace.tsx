@@ -31,14 +31,19 @@ import {
 import {
   evaluateInGameShortlist,
   evaluateInGameShortlistAsync,
+  evaluateSingleShortlistTarget,
   hasWarmShortlistEvaluationCache,
   SHORTLIST_SYNC_EVAL_THRESHOLD,
+  type EvaluateShortlistOptions,
   type ShortlistAuditSummary,
   type ShortlistTargetAdvice,
 } from '../utils/shortlistAdviceEngine';
 import {
   attachBidRealismToShortlistAudit,
+  attachBidRealismToShortlistAuditAsync,
   isShortlistLoanCandidate,
+  patchBidRealismTargetInShortlistAudit,
+  type AttachBidRealismOptions,
 } from '../utils/shortlistBidRealism';
 import { computeTargetBestRoleFit } from '../utils/recruitmentHelpers';
 import { loadTrackedScoutTargets, toggleTrackedScoutTarget } from '../services/fmStorage';
@@ -446,42 +451,53 @@ const RecruitmentWorkspaceInner: React.FC<RecruitmentWorkspaceProps> = ({
     return combined;
   }, [trackedTargets, scoutedTargets]);
 
-  const handleToggleTrack = (target: RecruitmentTarget) => {
-    if (onToggleTrackTarget) {
-      onToggleTrackTarget(target);
-      return;
-    }
-    const { targets: next, tracked } = toggleTrackedScoutTarget(
-      target,
-      localTrackedTargets,
-      sessionStorage,
-    );
-    setLocalTrackedTargets(next);
-    if (tracked && !cases.some((c) => c.playerName.toLowerCase() === target.name.toLowerCase())) {
-      const bestRole = computeTargetBestRoleFit(target);
-      onAddCase({
-        playerName: target.name,
-        position: target.primaryPosition,
-        age: target.age,
-        currentClub:
-          target.currentClub || (target.isFreeAgent ? 'Free Agent' : 'Expiring Contract'),
-        targetIpRole: bestRole.roleName,
-        targetOopRole: 'To Assign',
-        interest: 'Interested',
-        stage: 'Shortlisted',
-        estimatedFee: target.isFreeAgent ? 'Free Transfer' : 'Pre-Contract / Cut-Price',
-        estimatedWagePw: target.demandedWageEur,
-        expiresOn:
-          target.expires || (target.isFreeAgent ? 'Free' : `<= ${target.contractExpiryMonths}m`),
-        notes: `In-Game Shortlist (${formatNation(target.nationality)}) · ${bestRole.roleName} (${bestRole.fitPct !== null ? `${bestRole.fitPct}% Fit` : 'Unrated'})`,
-      });
-    }
-    if (tracked) {
-      feedback.success(`Pinned ${target.name} as Priority Target`);
-    } else {
-      feedback.info(`Unpinned ${target.name}`);
-    }
-  };
+  const localTrackedTargetsRef = useRef(localTrackedTargets);
+  localTrackedTargetsRef.current = localTrackedTargets;
+  const casesRef = useRef(cases);
+  casesRef.current = cases;
+
+  const handleToggleTrack = useCallback(
+    (target: RecruitmentTarget) => {
+      if (onToggleTrackTarget) {
+        onToggleTrackTarget(target);
+        return;
+      }
+      const { targets: next, tracked } = toggleTrackedScoutTarget(
+        target,
+        localTrackedTargetsRef.current,
+        sessionStorage,
+      );
+      setLocalTrackedTargets(next);
+      if (
+        tracked &&
+        !casesRef.current.some((c) => c.playerName.toLowerCase() === target.name.toLowerCase())
+      ) {
+        const bestRole = computeTargetBestRoleFit(target);
+        onAddCase({
+          playerName: target.name,
+          position: target.primaryPosition,
+          age: target.age,
+          currentClub:
+            target.currentClub || (target.isFreeAgent ? 'Free Agent' : 'Expiring Contract'),
+          targetIpRole: bestRole.roleName,
+          targetOopRole: 'To Assign',
+          interest: 'Interested',
+          stage: 'Shortlisted',
+          estimatedFee: target.isFreeAgent ? 'Free Transfer' : 'Pre-Contract / Cut-Price',
+          estimatedWagePw: target.demandedWageEur,
+          expiresOn:
+            target.expires || (target.isFreeAgent ? 'Free' : `<= ${target.contractExpiryMonths}m`),
+          notes: `In-Game Shortlist (${formatNation(target.nationality)}) · ${bestRole.roleName} (${bestRole.fitPct !== null ? `${bestRole.fitPct}% Fit` : 'Unrated'})`,
+        });
+      }
+      if (tracked) {
+        feedback.success(`Pinned ${target.name} as Priority Target`);
+      } else {
+        feedback.info(`Unpinned ${target.name}`);
+      }
+    },
+    [onToggleTrackTarget, sessionStorage, onAddCase],
+  );
 
   const handleOpenTargetCard = useCallback(
     (target: RecruitmentTarget) => {
@@ -1015,21 +1031,91 @@ const RecruitmentWorkspaceInner: React.FC<RecruitmentWorkspaceProps> = ({
     ],
   );
 
+  const lastShortlistAuditRef = useRef<{
+    evalOptions: EvaluateShortlistOptions;
+    bidOptions: AttachBidRealismOptions;
+    summary: ShortlistAuditSummary;
+  } | null>(null);
+
   const syncShortlistAudit = useMemo<ShortlistAuditSummary | null>(() => {
     if (!needsShortlistAudit || targetsWithQuotes.length === 0) {
       return EMPTY_SHORTLIST_AUDIT_SUMMARY;
     }
+
+    const prev = lastShortlistAuditRef.current;
+    if (
+      prev &&
+      prev.bidOptions === bidRealismOptions &&
+      prev.evalOptions.squadPlayers === shortlistEvalOptions.squadPlayers &&
+      prev.evalOptions.audit === shortlistEvalOptions.audit &&
+      prev.evalOptions.divisionBenchmarks === shortlistEvalOptions.divisionBenchmarks &&
+      prev.evalOptions.lastMatchTactic === shortlistEvalOptions.lastMatchTactic &&
+      prev.evalOptions.clubDnaWeights === shortlistEvalOptions.clubDnaWeights &&
+      prev.evalOptions.customRoleWeights === shortlistEvalOptions.customRoleWeights &&
+      Object.is(
+        prev.evalOptions.transferBudgetRemaining,
+        shortlistEvalOptions.transferBudgetRemaining,
+      ) &&
+      Object.is(
+        prev.evalOptions.pendingBidsTransferBudgetRemaining,
+        shortlistEvalOptions.pendingBidsTransferBudgetRemaining,
+      ) &&
+      prev.evalOptions.managedClubCountry === shortlistEvalOptions.managedClubCountry &&
+      prev.evalOptions.gameDateIso === shortlistEvalOptions.gameDateIso &&
+      prev.evalOptions.shortlistTargets.length === targetsWithQuotes.length
+    ) {
+      let changedIdx = -1;
+      for (let i = 0; i < targetsWithQuotes.length; i++) {
+        if (prev.evalOptions.shortlistTargets[i] !== targetsWithQuotes[i]) {
+          if (
+            changedIdx !== -1 ||
+            prev.evalOptions.shortlistTargets[i].uid !== targetsWithQuotes[i].uid
+          ) {
+            changedIdx = -2;
+            break;
+          }
+          changedIdx = i;
+        }
+      }
+      if (changedIdx >= 0) {
+        const nextTarget = targetsWithQuotes[changedIdx];
+        const prevItem = prev.summary.items.find((entry) => entry.target.uid === nextTarget.uid);
+        if (prevItem) {
+          const nextBaseItem = evaluateSingleShortlistTarget(nextTarget, shortlistEvalOptions);
+          const patched = patchBidRealismTargetInShortlistAudit(
+            prev.summary,
+            prevItem,
+            nextBaseItem,
+            bidRealismOptions,
+            targetsWithQuotes,
+          );
+          lastShortlistAuditRef.current = {
+            evalOptions: shortlistEvalOptions,
+            bidOptions: bidRealismOptions,
+            summary: patched,
+          };
+          return patched;
+        }
+      }
+    }
+
     if (
       targetsWithQuotes.length > SHORTLIST_SYNC_EVAL_THRESHOLD &&
       !hasWarmShortlistEvaluationCache(shortlistEvalOptions)
     ) {
       return null;
     }
-    return attachBidRealismToShortlistAudit(
+    const computed = attachBidRealismToShortlistAudit(
       evaluateInGameShortlist(shortlistEvalOptions),
       bidRealismOptions,
     );
-  }, [needsShortlistAudit, targetsWithQuotes.length, shortlistEvalOptions, bidRealismOptions]);
+    lastShortlistAuditRef.current = {
+      evalOptions: shortlistEvalOptions,
+      bidOptions: bidRealismOptions,
+      summary: computed,
+    };
+    return computed;
+  }, [needsShortlistAudit, targetsWithQuotes, shortlistEvalOptions, bidRealismOptions]);
 
   const [asyncShortlistAudit, setAsyncShortlistAudit] = useState<ShortlistAuditSummary | null>(
     null,
@@ -1038,13 +1124,23 @@ const RecruitmentWorkspaceInner: React.FC<RecruitmentWorkspaceProps> = ({
   useEffect(() => {
     if (syncShortlistAudit !== null) return;
     const controller = new AbortController();
-    void evaluateInGameShortlistAsync(shortlistEvalOptions, { signal: controller.signal }).then(
-      (baseSummary) => {
-        if (!controller.signal.aborted && baseSummary) {
-          setAsyncShortlistAudit(attachBidRealismToShortlistAudit(baseSummary, bidRealismOptions));
-        }
-      },
-    );
+    void (async () => {
+      const baseSummary = await evaluateInGameShortlistAsync(shortlistEvalOptions, {
+        signal: controller.signal,
+      });
+      if (controller.signal.aborted || !baseSummary) return;
+      const enriched = await attachBidRealismToShortlistAuditAsync(baseSummary, bidRealismOptions, {
+        signal: controller.signal,
+      });
+      if (!controller.signal.aborted && enriched) {
+        lastShortlistAuditRef.current = {
+          evalOptions: shortlistEvalOptions,
+          bidOptions: bidRealismOptions,
+          summary: enriched,
+        };
+        setAsyncShortlistAudit(enriched);
+      }
+    })();
     return () => {
       controller.abort();
     };

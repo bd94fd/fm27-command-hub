@@ -17,6 +17,7 @@ import type { RecruitmentTarget } from '../types/fmSave';
 import { makeComponentSquad } from '../test/componentFixtures';
 import {
   evaluateInGameShortlist,
+  evaluateSingleShortlistTarget,
   type ShortlistAuditSummary,
   type ShortlistTargetAdvice,
 } from './shortlistAdviceEngine';
@@ -25,6 +26,7 @@ import {
   attachBidRealismToShortlistAuditAsync,
   estimateTargetBid,
   evaluateSigningWillingness,
+  patchBidRealismTargetInShortlistAudit,
 } from './shortlistBidRealism';
 import { buildSquadTransferAudit } from './transferAudit';
 
@@ -968,4 +970,131 @@ test('R873: attachBidRealismToShortlistAuditAsync matches sync output, honors ca
   assert.equal(largeAsync.items.length, largeTargets.length);
   const largeSyncCached = attachBidRealismToShortlistAudit(largeBase, opts);
   assert.equal(largeAsync, largeSyncCached);
+});
+
+test('R908: patchBidRealismTargetInShortlistAudit matches full sweep across tier transitions, incumbent updates, and loan viability changes', () => {
+  const squad = makeComponentSquad();
+  const audit = buildSquadTransferAudit(squad, '2026-08-01', {
+    balanceNum: 5_000_000,
+    transferBudgetRemaining: 2_000_000,
+    wageBudgetWeekly: 500_000,
+    wagePayrollWeekly: 350_000,
+  });
+
+  const targetA = makeTarget({
+    uid: 908_101,
+    name: 'Blocked Striker',
+    primaryPosition: 'STC',
+    transferValue: 15_000_000,
+    currentWagePw: 5_000,
+    contractExpiryMonths: 24,
+  });
+  const targetB = makeTarget({
+    uid: 908_102,
+    name: 'Affordable Midfielder',
+    primaryPosition: 'MC',
+    transferValue: 500_000,
+    currentWagePw: 3_000,
+    contractExpiryMonths: 18,
+  });
+  const targetC = makeTarget({
+    uid: 908_103,
+    name: 'Loan Defender',
+    primaryPosition: 'DC',
+    isLoanCandidate: true,
+    transferValue: 10_000_000,
+    currentWagePw: 4_000,
+    contractExpiryMonths: 24,
+  });
+
+  const evalOpts = {
+    squadPlayers: squad,
+    audit,
+    transferBudgetRemaining: 2_000_000,
+    managedClubCountry: 'England',
+    gameDateIso: '2026-08-01',
+  };
+  const bidOpts = {
+    audit,
+    transferBudgetRemaining: 2_000_000,
+    managedClubReputation: 7000,
+    managedClubCountry: 'England',
+    gameDateIso: '2026-08-01',
+  };
+
+  const initialTargets = [targetA, targetB, targetC];
+  const initialSummary = attachBidRealismToShortlistAudit(
+    evaluateInGameShortlist({ ...evalOpts, shortlistTargets: initialTargets }),
+    bidOpts,
+  );
+
+  // Edit 1: targetA becomes affordable (fee drops from 15M to 400K) -> tier & actionableCount change
+  const editedTargetA: RecruitmentTarget = { ...targetA, transferValue: 400_000 };
+  const nextTargets1 = [editedTargetA, targetB, targetC];
+  const prevItemA = initialSummary.items.find((i) => i.target.uid === targetA.uid)!;
+  const nextBaseA = evaluateSingleShortlistTarget(editedTargetA, evalOpts);
+  const patched1 = patchBidRealismTargetInShortlistAudit(
+    initialSummary,
+    prevItemA,
+    nextBaseA,
+    bidOpts,
+    nextTargets1,
+  );
+  const full1 = attachBidRealismToShortlistAudit(
+    evaluateInGameShortlist({ ...evalOpts, shortlistTargets: nextTargets1 }),
+    bidOpts,
+  );
+
+  const summarize = (s: ShortlistAuditSummary) => ({
+    items: s.items.map((i) => ({
+      uid: i.target.uid,
+      tier: i.tier,
+      score: i.priorityScore,
+      fee: i.budget.feeLabel,
+      bid: i.bidEstimate?.askingRangeLabel ?? null,
+    })),
+    directUpgrades: s.directUpgrades.map((i) => i.target.uid),
+    gapFillersNow: s.gapFillersNow.map((i) => i.target.uid),
+    cheaperBackups: s.cheaperBackups.map((i) => i.target.uid),
+    futureSuccessors: s.futureSuccessors.map((i) => i.target.uid),
+    budgetBlocked: s.budgetBlocked.map((i) => i.target.uid),
+    belowLevel: s.belowLevel.map((i) => i.target.uid),
+    actionableCount: s.actionableCount,
+    bySquadPlayerId: Object.fromEntries(
+      Object.entries(s.bySquadPlayerId).map(([k, v]) => [k, v.map((i) => i.target.uid)]),
+    ),
+    byBucketCode: Object.fromEntries(
+      Object.entries(s.byBucketCode).map(([k, v]) => [k, v.map((i) => i.target.uid)]),
+    ),
+    loanViableTargets: s.loanViableTargets.map((i) => i.target.uid),
+  });
+
+  assert.deepEqual(summarize(patched1), summarize(full1));
+  // Unedited targetB keeps its exact object reference
+  assert.equal(
+    patched1.items.find((i) => i.target.uid === targetB.uid),
+    initialSummary.items.find((i) => i.target.uid === targetB.uid),
+  );
+
+  // Edit 2: targetC flips from loan candidate to permanent cash deal -> loanViableTargets updates
+  const editedTargetC: RecruitmentTarget = {
+    ...targetC,
+    isLoanCandidate: false,
+    transferValue: 600_000,
+  };
+  const nextTargets2 = [editedTargetA, targetB, editedTargetC];
+  const prevItemC = patched1.items.find((i) => i.target.uid === targetC.uid)!;
+  const nextBaseC = evaluateSingleShortlistTarget(editedTargetC, evalOpts);
+  const patched2 = patchBidRealismTargetInShortlistAudit(
+    patched1,
+    prevItemC,
+    nextBaseC,
+    bidOpts,
+    nextTargets2,
+  );
+  const full2 = attachBidRealismToShortlistAudit(
+    evaluateInGameShortlist({ ...evalOpts, shortlistTargets: nextTargets2 }),
+    bidOpts,
+  );
+  assert.deepEqual(summarize(patched2), summarize(full2));
 });

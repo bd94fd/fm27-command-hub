@@ -2477,4 +2477,101 @@ describe('ShortlistView interactive DOM tests (R410)', () => {
     assert.ok(tokens.includes('rounded-lg'));
     assert.ok(!tokens.includes('rounded-xl'));
   });
+
+  test('R908: scoped PINNED filter updates immediately when tierFilter is PINNED and ref-backed dismiss/restore reads latest agentQuotes', () => {
+    const fx = buildFixtures();
+    const savedQuotes: Array<{ targetUid: number; notes?: string; dismissReason?: string }> = [];
+    const clearedUids: number[] = [];
+
+    const renderView = (
+      tracked: RecruitmentTarget[],
+      quotes: Record<
+        string,
+        {
+          targetUid: number;
+          interest: 'very_interested' | 'interested' | 'unsure' | 'not_interested';
+          dealType: 'free' | 'pre_contract' | 'loan_1yr' | 'permanent';
+          quotedWagePw: number | null;
+          quotedFee: number | null;
+          notes?: string;
+          updatedAt: string;
+          dismissReason?: 'unwilling' | 'too_expensive' | 'wrong_profile' | 'signed_elsewhere';
+          dismissedAt?: string;
+        }
+      >,
+    ) => (
+      <CompareTrayProvider>
+        <ShortlistView
+          shortlistAudit={fx.audit}
+          trackedTargets={tracked}
+          agentQuotes={quotes}
+          onSaveAgentQuote={(q) => savedQuotes.push(q)}
+          onClearAgentQuote={(uid) => clearedUids.push(uid)}
+          clubName="KVV Zelzate"
+          handleAskAnalystCompareShortlist={() => {}}
+          handleOpenTargetCard={() => {}}
+          setCompareTarget={() => {}}
+          handleToggleTrack={() => {}}
+          handleToggleCompareTray={() => {}}
+          compareTrayTargets={[]}
+          shortlists={[]}
+          players={[fx.squadPlayer]}
+        />
+      </CompareTrayProvider>
+    );
+
+    const getRenderedNames = () =>
+      Array.from(harness.document.querySelectorAll('article h3 button')).map((el) =>
+        el.textContent?.trim(),
+      );
+
+    const { rerender } = render(renderView([], {}));
+    // Under default ALL tier, all targets render
+    assert.deepEqual(getRenderedNames(), [
+      fx.cmAdvice.target.name,
+      fx.strikerAdvice.target.name,
+      fx.keeperAdvice.target.name,
+    ]);
+
+    // Pinning one target while on ALL keeps all targets visible
+    rerender(renderView([fx.strikerAdvice.target], {}));
+    assert.deepEqual(getRenderedNames(), [
+      fx.cmAdvice.target.name,
+      fx.strikerAdvice.target.name,
+      fx.keeperAdvice.target.name,
+    ]);
+
+    // Switching to Pinned tier shows only the pinned target and updates immediately on unpin/repin
+    const pinnedBtn = screen.getByRole('button', { name: /★ Pinned/i });
+    fireEvent.click(pinnedBtn);
+    assert.deepEqual(getRenderedNames(), [fx.strikerAdvice.target.name]);
+
+    rerender(renderView([fx.cmAdvice.target], {}));
+    assert.deepEqual(getRenderedNames(), [fx.cmAdvice.target.name]);
+
+    // Updating agentQuotes preserves latest notes when quick-dismissing via ref-backed handler
+    rerender(
+      renderView([fx.cmAdvice.target], {
+        [String(fx.cmAdvice.target.uid)]: {
+          targetUid: fx.cmAdvice.target.uid,
+          interest: 'interested',
+          dealType: 'permanent',
+          quotedWagePw: 1200,
+          quotedFee: 250_000,
+          notes: 'Latest agent quote note',
+          updatedAt: '2026-08-01',
+        },
+      }),
+    );
+
+    const dismissBtn = screen.getByRole('button', {
+      name: new RegExp(`Dismiss ${fx.cmAdvice.target.name}`, 'i'),
+    });
+    fireEvent.click(dismissBtn);
+    fireEvent.click(screen.getByRole('button', { name: /Too Expensive/i }));
+    assert.equal(savedQuotes.length, 1);
+    assert.equal(savedQuotes[0].targetUid, fx.cmAdvice.target.uid);
+    assert.equal(savedQuotes[0].notes, 'Latest agent quote note');
+    assert.equal(savedQuotes[0].dismissReason, 'too_expensive');
+  });
 });

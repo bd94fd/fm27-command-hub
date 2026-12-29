@@ -727,3 +727,46 @@ test('R717: custom role weights propagate through fm27RoleMatcher, dualPhaseRole
     `Expected custom ST ipFitPct (${customStSlot?.ipFitPct}) > base (${baseStSlot?.ipFitPct})`,
   );
 });
+
+test('R908: dual-phase role memoization stays bounded across >512 position keys/signatures and never leaks mutable shared maps', async () => {
+  const { resolvePlayerPositionRatingsWithLegacyStrikerFallback } =
+    await import('./tacticalPositionParity');
+
+  // 1. Mutating returned map from resolvePlayerPositionRatingsWithLegacyStrikerFallback must not corrupt cache
+  const firstMap = resolvePlayerPositionRatingsWithLegacyStrikerFallback({
+    position: 'M (C)',
+    secondaryPositions: ['DM'],
+    positionRatings: undefined,
+  });
+  firstMap.MC = 1;
+  const secondMap = resolvePlayerPositionRatingsWithLegacyStrikerFallback({
+    position: 'M (C)',
+    secondaryPositions: ['DM'],
+    positionRatings: undefined,
+  });
+  assert.equal(secondMap.MC, 20);
+  assert.equal(secondMap.DM, 15);
+
+  // 2. Exceeding 512 distinct position keys & rating signatures evicts cleanly with exact parity
+  const basePlayer = makeStriker({ position: 'ST', positionRatings: undefined });
+  const refProfile = evaluateDualPhaseRoles(basePlayer, 3);
+  for (let i = 0; i < 540; i += 1) {
+    evaluateDualPhaseRoles(
+      makeStriker({
+        position: `ST`,
+        secondaryPositions: [`CUSTOM_${i}`],
+        positionRatings: undefined,
+      }),
+      1,
+    );
+    evaluateDualPhaseRoles(
+      makeStriker({
+        position: 'ST',
+        positionRatings: { ST: 15 + (i % 6), [`X${i}`]: 15 },
+      }),
+      1,
+    );
+  }
+  const afterEvictionProfile = evaluateDualPhaseRoles(basePlayer, 3);
+  assert.deepEqual(afterEvictionProfile, refProfile);
+});

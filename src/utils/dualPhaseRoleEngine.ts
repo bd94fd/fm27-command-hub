@@ -24,7 +24,11 @@ import {
   type RoleWeightOverridesMap,
 } from './roleAttributeFit';
 import { resolveRolePositionCodes } from './fm27RoleMatcher';
-import { resolvePlayerPositionRatingsWithLegacyStrikerFallback } from './tacticalPositionParity';
+import {
+  hasPopulatedPositionRatings,
+  normalizePlayerPositionStringKey,
+  resolvePlayerPositionRatingsReadonly,
+} from './tacticalPositionParity';
 
 export type PossessionPhase = 'in' | 'out';
 
@@ -132,14 +136,121 @@ export function computeTouchlineAttributeFit(
   );
 }
 
-function inferPositionRatings(player: PlayerRecord): Record<string, number> {
-  return resolvePlayerPositionRatingsWithLegacyStrikerFallback(player);
+interface EligibleTouchlineRole {
+  readonly role: TouchlineRoleDefinition;
+  readonly spec: RoleAttributeSpec;
+  readonly firstPos: string;
+  readonly firstPosRating: number;
+  readonly bestPos: string;
+  readonly bestPosRating: number;
+}
+
+const MAX_ELIGIBLE_ROLES_CACHE_SIZE = 512;
+const ELIGIBLE_ROLES_BY_POS_KEY_CACHE = new Map<string, readonly EligibleTouchlineRole[]>();
+const ELIGIBLE_ROLES_BY_SIG_CACHE = new Map<string, readonly EligibleTouchlineRole[]>();
+
+function setBoundedEligibleRolesCache(
+  cache: Map<string, readonly EligibleTouchlineRole[]>,
+  key: string,
+  value: readonly EligibleTouchlineRole[],
+): readonly EligibleTouchlineRole[] {
+  if (cache.size >= MAX_ELIGIBLE_ROLES_CACHE_SIZE) {
+    const oldestKey = cache.keys().next().value;
+    if (oldestKey !== undefined) {
+      cache.delete(oldestKey);
+    }
+  }
+  cache.set(key, value);
+  return value;
+}
+
+function buildPositionRatingsEligibilitySignature(
+  posRatings: Readonly<Record<string, number>>,
+): string {
+  const entries: string[] = [];
+  for (const code in posRatings) {
+    if (!Object.hasOwn(posRatings, code)) continue;
+    const rating = posRatings[code];
+    if (rating >= MIN_POSITION_RATING) {
+      entries.push(`${code}:${rating}`);
+    }
+  }
+  if (entries.length === 0) return '';
+  if (entries.length > 1) entries.sort();
+  return entries.join(';');
+}
+
+function computeEligibleTouchlineRoles(
+  posRatings: Readonly<Record<string, number>>,
+): readonly EligibleTouchlineRole[] {
+  const eligible: EligibleTouchlineRole[] = [];
+  for (let i = 0; i < PRECOMPUTED_TOUCHLINE_ROLES.length; i++) {
+    const { role, codes, spec } = PRECOMPUTED_TOUCHLINE_ROLES[i];
+    let firstPos: string | null = null;
+    let firstPosRating = 0;
+    let bestPos: string | null = null;
+    let bestPosRating = 0;
+    for (let j = 0; j < codes.length; j++) {
+      const code = codes[j];
+      const rating = posRatings[code];
+      if (rating !== undefined && rating >= MIN_POSITION_RATING) {
+        if (firstPos === null) {
+          firstPos = code;
+          firstPosRating = rating;
+        }
+        if (rating > bestPosRating) {
+          bestPosRating = rating;
+          bestPos = code;
+        }
+      }
+    }
+    if (bestPos !== null && firstPos !== null) {
+      eligible.push({
+        role,
+        spec,
+        firstPos,
+        firstPosRating,
+        bestPos,
+        bestPosRating,
+      });
+    }
+  }
+  return Object.freeze(eligible);
+}
+
+function resolveEligibleTouchlineRoles(player: PlayerRecord): readonly EligibleTouchlineRole[] {
+  const positionRatings = player.positionRatings;
+  if (!hasPopulatedPositionRatings(positionRatings)) {
+    const posKey = normalizePlayerPositionStringKey(player.position, player.secondaryPositions);
+    const cached = ELIGIBLE_ROLES_BY_POS_KEY_CACHE.get(posKey);
+    if (cached) return cached;
+    const posRatings = resolvePlayerPositionRatingsReadonly(player, positionRatings ?? null);
+    return setBoundedEligibleRolesCache(
+      ELIGIBLE_ROLES_BY_POS_KEY_CACHE,
+      posKey,
+      computeEligibleTouchlineRoles(posRatings),
+    );
+  }
+
+  const posRatings = resolvePlayerPositionRatingsReadonly(player, positionRatings);
+  const sig = buildPositionRatingsEligibilitySignature(posRatings);
+  const cached = ELIGIBLE_ROLES_BY_SIG_CACHE.get(sig);
+  if (cached) return cached;
+  return setBoundedEligibleRolesCache(
+    ELIGIBLE_ROLES_BY_SIG_CACHE,
+    sig,
+    computeEligibleTouchlineRoles(posRatings),
+  );
+}
+
+function inferPositionRatings(player: PlayerRecord): Readonly<Record<string, number>> {
+  return resolvePlayerPositionRatingsReadonly(player);
 }
 
 function buildDualPhaseRoleScore(
   role: TouchlineRoleDefinition,
   fit: number,
-  posRatings: Record<string, number>,
+  posRatings: Readonly<Record<string, number>>,
   codes: readonly string[],
 ): DualPhaseRoleScore {
   let bestOverall: number | null = null;
@@ -196,34 +307,15 @@ export function evaluateDualPhaseRoles(
   topN = 3,
   customRoleWeights?: RoleWeightOverridesMap | null,
 ): DualPhasePlayerProfile {
-  const posRatings = inferPositionRatings(player);
+  const eligibleRoles = resolveEligibleTouchlineRoles(player);
   const singleTop = topN === 1;
   let bestIn: DualPhaseRoleScore | null = null;
   let bestOut: DualPhaseRoleScore | null = null;
   const inRoles: DualPhaseRoleScore[] = [];
   const outRoles: DualPhaseRoleScore[] = [];
 
-  for (let i = 0; i < PRECOMPUTED_TOUCHLINE_ROLES.length; i++) {
-    const { role, codes, spec } = PRECOMPUTED_TOUCHLINE_ROLES[i];
-    let firstPos: string | null = null;
-    let firstPosRating = 0;
-    let bestPos: string | null = null;
-    let bestPosRating = 0;
-    for (let j = 0; j < codes.length; j++) {
-      const code = codes[j];
-      const rating = posRatings[code];
-      if (rating !== undefined && rating >= MIN_POSITION_RATING) {
-        if (firstPos === null) {
-          firstPos = code;
-          firstPosRating = rating;
-        }
-        if (rating > bestPosRating) {
-          bestPosRating = rating;
-          bestPos = code;
-        }
-      }
-    }
-    if (bestPos === null) continue;
+  for (let i = 0; i < eligibleRoles.length; i++) {
+    const { role, spec, firstPos, firstPosRating, bestPos, bestPosRating } = eligibleRoles[i];
 
     const customWeights = customRoleWeights
       ? resolveRoleWeightOverride(customRoleWeights, role.phase, role.name)

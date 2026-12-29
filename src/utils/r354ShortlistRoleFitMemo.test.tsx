@@ -401,8 +401,10 @@ describe('R354: ShortlistView runtime memoization and conditional squad scoring'
     });
 
     // Instrument attributes getter on targets and squad player AFTER shortlistAudit creation
+    // R908 defers `comparison` until card render; prime it first so this spy isolates roleFitMaps reads.
     let targetAttrReads = 0;
     for (const item of shortlistAudit.items) {
+      void item.comparison;
       const realAttrs = item.syntheticPlayer.attributes;
       Object.defineProperty(item.syntheticPlayer, 'attributes', {
         configurable: true,
