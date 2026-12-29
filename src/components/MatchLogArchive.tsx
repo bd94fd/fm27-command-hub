@@ -1684,7 +1684,7 @@ const MatchLogArchiveInner: React.FC<MatchLogArchiveProps> = ({
                       key={s}
                       pressed={activeSeason === s}
                       onClick={() => handleSelectSeason(s)}
-                      className={`min-h-[44px] desktop-shell:min-h-[32px] rounded-lg px-3 desktop-shell:px-2 py-1 text-xs font-semibold border transition cursor-pointer whitespace-nowrap shrink-0 ${
+                      className={`min-h-[44px] desktop-shell:min-h-[36px] rounded-lg px-3 desktop-shell:px-2 py-1 text-xs font-semibold border transition cursor-pointer whitespace-nowrap shrink-0 ${
                         activeSeason === s
                           ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40'
                           : 'surface-recessed text-slate-400 hover:text-slate-200'
@@ -1735,7 +1735,7 @@ const MatchLogArchiveInner: React.FC<MatchLogArchiveProps> = ({
                       }
                       pressed={activeCompFilter === c.id}
                       onClick={() => setCompFilter(c.id)}
-                      className={`min-h-[44px] desktop-shell:min-h-[32px] rounded-lg px-3 desktop-shell:px-2 py-1 text-xs font-semibold border transition cursor-pointer whitespace-nowrap shrink-0 ${
+                      className={`min-h-[44px] desktop-shell:min-h-[36px] rounded-lg px-3 desktop-shell:px-2 py-1 text-xs font-semibold border transition cursor-pointer whitespace-nowrap shrink-0 ${
                         activeCompFilter === c.id
                           ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40'
                           : 'surface-recessed text-slate-400 hover:text-slate-200'
@@ -1770,7 +1770,7 @@ const MatchLogArchiveInner: React.FC<MatchLogArchiveProps> = ({
                       key={v.id}
                       pressed={venueFilter === v.id}
                       onClick={() => setVenueFilter(v.id)}
-                      className={`min-h-[44px] min-w-[44px] desktop-shell:min-h-[32px] desktop-shell:min-w-0 inline-flex items-center justify-center rounded-lg px-3 desktop-shell:px-2 py-1 text-xs font-semibold border transition cursor-pointer whitespace-nowrap shrink-0 ${
+                      className={`min-h-[44px] min-w-[44px] desktop-shell:min-h-[36px] desktop-shell:min-w-0 inline-flex items-center justify-center rounded-lg px-3 desktop-shell:px-2 py-1 text-xs font-semibold border transition cursor-pointer whitespace-nowrap shrink-0 ${
                         venueFilter === v.id
                           ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40'
                           : 'surface-recessed text-slate-400 hover:text-slate-200'
@@ -1809,7 +1809,7 @@ const MatchLogArchiveInner: React.FC<MatchLogArchiveProps> = ({
                         id={formationSelectId}
                         value={effectiveFormationFilter}
                         onChange={(e) => setFormationFilter(e.target.value)}
-                        className="hidden desktop-shell:inline-flex min-h-[32px] max-w-[168px] rounded-lg border border-slate-700 surface-recessed px-2 py-1 text-xs font-semibold text-slate-200 transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+                        className="hidden desktop-shell:inline-flex min-h-[36px] max-w-[168px] rounded-lg border border-slate-700 surface-recessed px-2 py-1 text-xs font-semibold text-slate-200 transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
                       >
                         <option value="all">All Formations</option>
                         {availableFormations.map((f) => (
@@ -1834,8 +1834,8 @@ const MatchLogArchiveInner: React.FC<MatchLogArchiveProps> = ({
                           onClick={() => setFormationFilter(opt.id)}
                           className={`desktop-shell:hidden ${
                             opt.minW
-                              ? 'min-h-[44px] min-w-[44px] inline-flex items-center justify-center'
-                              : 'min-h-[44px]'
+                              ? 'min-h-[44px] min-w-[44px] desktop-shell:min-h-[36px] desktop-shell:min-w-0 inline-flex items-center justify-center'
+                              : 'min-h-[44px] desktop-shell:min-h-[36px]'
                           } rounded-lg px-3 py-1 text-xs font-semibold border transition cursor-pointer whitespace-nowrap shrink-0 ${
                             effectiveFormationFilter === opt.id
                               ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40'

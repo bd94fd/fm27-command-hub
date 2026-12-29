@@ -47,7 +47,8 @@ export const PERFORMANCE_BUDGETS = {
     // R908: +~4.0 KB uncompressed dist (`5,283,979 B` vs `5,280,000 B`) from lazy budget/comparison getters + LazyShortlistAdvice class, single-target incremental bid-realism patch (`evaluateSingleShortlistTarget` + `patchBidRealismTargetInShortlistAudit`), and multi-word mentor pair-admissibility masks in `mentoringOptimizer` (`totalJsGzipBytes`, initial/shell/largest-async/font/precache, and all route/tab/overlay closures unchanged).
     // R914: +~8.4 KB uncompressed dist / +~3 KB gzip from Batch 2 telemetry wave (19 allow-listed events across player detail, shortlist membership, compare workflows, Knowledge Base, Personal Playbook, market lenses, staff hire targets, job market, and formation presets; initial/shell/largest-async/font/precache and all route/tab/overlay closures unchanged).
     // R909: +~3 KB uncompressed dist (`5,317,664 B` vs `5,315,000 B`) from WCAG 2.2 SC 1.3.1 & 4.1.3 filter group semantics, row headers, Road to Here heading, and persistent FilterResultsStatus / polite role="status" live regions across 10 interactive views (totalJsGzipBytes, initial/shell/largest-async/font/precache, and all route/tab/overlay closures unchanged).
-    totalDistBytes: 5_325_000,
+    // R909 (desktop Match Log fold ergonomics & button geometry): +~0.6 KB over 5_325_000 B (`5,325,543 B` actual) from FixtureRunInStrip collapsible single-row summary strip and MatchLogArchive desktop Formation <select> control (totalJsGzipBytes, initial/shell/largest-async/font/precache, and all route/tab/overlay closures unchanged).
+    totalDistBytes: 5_335_000,
     totalJsGzipBytes: 1_265_000,
     entryJsGzipBytes: 142_000,
     initialCssGzipBytes: 27_500,
