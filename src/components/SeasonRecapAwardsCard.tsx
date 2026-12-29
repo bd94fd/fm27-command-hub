@@ -58,18 +58,22 @@ import {
 } from '../utils/telemetry';
 import { InlineLazyFallback, LazyBoundary } from './LazyBoundary';
 
-const ManagerReportCardPanel = createRetryableLazy(() =>
-  import('./ManagerReportCardPanel').then((m) => ({ default: m.ManagerReportCardPanel })),
+const ManagerReportCardPanel = createRetryableLazy(
+  () => import('./ManagerReportCardPanel').then((m) => ({ default: m.ManagerReportCardPanel })),
+  'SeasonRecapAwardsCard:ManagerReportCardPanel',
 );
-const SeasonDataGraphicsPanel = createRetryableLazy(() =>
-  import('./SeasonDataGraphicsPanel').then((m) => ({ default: m.SeasonDataGraphicsPanel })),
+const SeasonDataGraphicsPanel = createRetryableLazy(
+  () => import('./SeasonDataGraphicsPanel').then((m) => ({ default: m.SeasonDataGraphicsPanel })),
+  'SeasonRecapAwardsCard:SeasonDataGraphicsPanel',
 );
 const BestXiPitchCard = createRetryableLazy(
   () => import('./BestXiPitchCard').then((m) => ({ default: m.BestXiPitchCard })),
   'SeasonRecapAwardsCard:BestXiPitchCard',
 );
-const SeasonPlayerSpotlightPanel = createRetryableLazy(() =>
-  import('./SeasonPlayerSpotlightPanel').then((m) => ({ default: m.SeasonPlayerSpotlightPanel })),
+const SeasonPlayerSpotlightPanel = createRetryableLazy(
+  () =>
+    import('./SeasonPlayerSpotlightPanel').then((m) => ({ default: m.SeasonPlayerSpotlightPanel })),
+  'SeasonRecapAwardsCard:SeasonPlayerSpotlightPanel',
 );
 const SeasonTurningPointsPanel = createRetryableLazy(
   () => import('./SeasonTurningPointsPanel').then((m) => ({ default: m.SeasonTurningPointsPanel })),

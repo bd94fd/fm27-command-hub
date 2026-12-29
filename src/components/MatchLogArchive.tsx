@@ -90,20 +90,26 @@ const EMPTY_OPPONENT_CONQUEST_SUMMARY = buildOpponentConquestSummary([]);
 const EMPTY_MOMENTUM_SUMMARY = buildMatchMomentumSummary([]);
 const EMPTY_SEASON_CHRONICLE: ReturnType<typeof buildSeasonChronicle> = [];
 
-const MatchXgMomentumChart = createRetryableLazy(() =>
-  import('./charts/MatchXgMomentumChart').then((m) => ({
-    default: m.MatchXgMomentumChart,
-  })),
+const MatchXgMomentumChart = createRetryableLazy(
+  () =>
+    import('./charts/MatchXgMomentumChart').then((m) => ({
+      default: m.MatchXgMomentumChart,
+    })),
+  'MatchLogArchive:MatchXgMomentumChart',
 );
-const MatchdayXgPulseRibbon = createRetryableLazy(() =>
-  import('./charts/WageValueAndPulseCharts').then((m) => ({
-    default: m.MatchdayXgPulseRibbon,
-  })),
+const MatchdayXgPulseRibbon = createRetryableLazy(
+  () =>
+    import('./charts/WageValueAndPulseCharts').then((m) => ({
+      default: m.MatchdayXgPulseRibbon,
+    })),
+  'MatchLogArchive:MatchdayXgPulseRibbon',
 );
-const RollingXgTrendChart = createRetryableLazy(() =>
-  import('./charts/RollingXgTrendChart').then((m) => ({
-    default: m.RollingXgTrendChart,
-  })),
+const RollingXgTrendChart = createRetryableLazy(
+  () =>
+    import('./charts/RollingXgTrendChart').then((m) => ({
+      default: m.RollingXgTrendChart,
+    })),
+  'MatchLogArchive:RollingXgTrendChart',
 );
 import { MOBILE_LIST_PAGE_SIZE, nextWindowLimit, takeLeadingWindow } from '../utils/listWindow';
 import {

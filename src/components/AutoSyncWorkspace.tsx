@@ -153,54 +153,72 @@ import { AnalystComposer, type AnalystComposerHandle } from './analyst/AnalystCo
 import { MobileSectionBanner } from './mobile/MobileSectionBanner';
 import { SectionHeading } from './ui/SectionHeading';
 
-const AnalystChatFeed = createRetryableLazy(() =>
-  import('./analyst/AnalystChatFeed').then((m) => ({
-    default: m.AnalystChatFeed,
-  })),
+const AnalystChatFeed = createRetryableLazy(
+  () =>
+    import('./analyst/AnalystChatFeed').then((m) => ({
+      default: m.AnalystChatFeed,
+    })),
+  'AutoSyncWorkspace:AnalystChatFeed',
 );
-const AnalystLevelPicker = createRetryableLazy(() =>
-  import('./analyst/AnalystLevelPicker').then((m) => ({
-    default: m.AnalystLevelPicker,
-  })),
+const AnalystLevelPicker = createRetryableLazy(
+  () =>
+    import('./analyst/AnalystLevelPicker').then((m) => ({
+      default: m.AnalystLevelPicker,
+    })),
+  'AutoSyncWorkspace:AnalystLevelPicker',
 );
-const NextMatchBriefingCard = createRetryableLazy(() =>
-  import('./analyst/NextMatchBriefingCard').then((m) => ({
-    default: m.NextMatchBriefingCard,
-  })),
+const NextMatchBriefingCard = createRetryableLazy(
+  () =>
+    import('./analyst/NextMatchBriefingCard').then((m) => ({
+      default: m.NextMatchBriefingCard,
+    })),
+  'AutoSyncWorkspace:NextMatchBriefingCard',
 );
-const ManagerActionRadarCard = createRetryableLazy(() =>
-  import('./analyst/ManagerActionRadarCard').then((m) => ({
-    default: m.ManagerActionRadarCard,
-  })),
+const ManagerActionRadarCard = createRetryableLazy(
+  () =>
+    import('./analyst/ManagerActionRadarCard').then((m) => ({
+      default: m.ManagerActionRadarCard,
+    })),
+  'AutoSyncWorkspace:ManagerActionRadarCard',
 );
 type MobileHubView = 'chat' | 'league' | 'finances' | 'journey' | 'data';
 import type { SaveCompatibilityResolution } from '../utils/fm27SaveCompatibility';
 import { mergeAnalystCitations, stripInlineCitations } from '../utils/analystCitations';
 
-const HubFinancesPanel = createRetryableLazy(() =>
-  import('./analyst/HubFinancesPanel').then((m) => ({
-    default: m.HubFinancesPanel,
-  })),
+const HubFinancesPanel = createRetryableLazy(
+  () =>
+    import('./analyst/HubFinancesPanel').then((m) => ({
+      default: m.HubFinancesPanel,
+    })),
+  'AutoSyncWorkspace:HubFinancesPanel',
 );
-const HubLeagueSubTab = createRetryableLazy(() =>
-  import('./analyst/HubJourneySubTab').then((m) => ({
-    default: m.HubLeagueSubTab,
-  })),
+const HubLeagueSubTab = createRetryableLazy(
+  () =>
+    import('./analyst/HubJourneySubTab').then((m) => ({
+      default: m.HubLeagueSubTab,
+    })),
+  'AutoSyncWorkspace:HubLeagueSubTab',
 );
-const DataQualityPanel = createRetryableLazy(() =>
-  import('./DataQualityPanel').then((m) => ({
-    default: m.DataQualityPanel,
-  })),
+const DataQualityPanel = createRetryableLazy(
+  () =>
+    import('./DataQualityPanel').then((m) => ({
+      default: m.DataQualityPanel,
+    })),
+  'AutoSyncWorkspace:DataQualityPanel',
 );
-const SaveCompatibilityPanel = createRetryableLazy(() =>
-  import('./SaveCompatibilityPanel').then((m) => ({
-    default: m.SaveCompatibilityPanel,
-  })),
+const SaveCompatibilityPanel = createRetryableLazy(
+  () =>
+    import('./SaveCompatibilityPanel').then((m) => ({
+      default: m.SaveCompatibilityPanel,
+    })),
+  'AutoSyncWorkspace:SaveCompatibilityPanel',
 );
-const HubJourneySubTab = createRetryableLazy(() =>
-  import('./analyst/HubJourneySubTab').then((m) => ({
-    default: m.HubJourneySubTab,
-  })),
+const HubJourneySubTab = createRetryableLazy(
+  () =>
+    import('./analyst/HubJourneySubTab').then((m) => ({
+      default: m.HubJourneySubTab,
+    })),
+  'AutoSyncWorkspace:HubJourneySubTab',
 );
 const FmUploadProgressCard = createRetryableLazy(
   () =>
@@ -217,15 +235,19 @@ const reportDeliveryLoader = createLazyModuleLoader(
   () => import('../utils/reportDelivery'),
   'AutoSyncWorkspace:reportDelivery',
 );
-const LiveFmSaveProofCard = createRetryableLazy(() =>
-  import('./LiveFmSaveProofCard').then((m) => ({
-    default: m.LiveFmSaveProofCard,
-  })),
+const LiveFmSaveProofCard = createRetryableLazy(
+  () =>
+    import('./LiveFmSaveProofCard').then((m) => ({
+      default: m.LiveFmSaveProofCard,
+    })),
+  'AutoSyncWorkspace:LiveFmSaveProofCard',
 );
-const ClubGovernanceBanner = createRetryableLazy(() =>
-  import('./ClubGovernanceBanner').then((m) => ({
-    default: m.ClubGovernanceBanner,
-  })),
+const ClubGovernanceBanner = createRetryableLazy(
+  () =>
+    import('./ClubGovernanceBanner').then((m) => ({
+      default: m.ClubGovernanceBanner,
+    })),
+  'AutoSyncWorkspace:ClubGovernanceBanner',
 );
 
 const HUB_PANEL_LABELS: Record<HubPanel, string> = {

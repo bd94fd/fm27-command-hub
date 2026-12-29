@@ -51,16 +51,20 @@ import { InlineLazyFallback, LazyBoundary } from './LazyBoundary';
 import { createRetryableLazy } from '../utils/lazyModuleCache';
 import { captureEvent } from '../utils/telemetry';
 
-const KnowledgeBaseRolesTab = createRetryableLazy(() =>
-  import('./knowledge-base/KnowledgeBaseRolesTab').then((m) => ({
-    default: m.KnowledgeBaseRolesTab,
-  })),
+const KnowledgeBaseRolesTab = createRetryableLazy(
+  () =>
+    import('./knowledge-base/KnowledgeBaseRolesTab').then((m) => ({
+      default: m.KnowledgeBaseRolesTab,
+    })),
+  'KnowledgeBasePanel:KnowledgeBaseRolesTab',
 );
 
-const KnowledgeBasePlaybookTab = createRetryableLazy(() =>
-  import('./knowledge-base/KnowledgeBasePlaybookTab').then((m) => ({
-    default: m.KnowledgeBasePlaybookTab,
-  })),
+const KnowledgeBasePlaybookTab = createRetryableLazy(
+  () =>
+    import('./knowledge-base/KnowledgeBasePlaybookTab').then((m) => ({
+      default: m.KnowledgeBasePlaybookTab,
+    })),
+  'KnowledgeBasePanel:KnowledgeBasePlaybookTab',
 );
 
 interface KnowledgeBasePanelProps {

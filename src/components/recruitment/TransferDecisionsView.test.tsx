@@ -29,6 +29,7 @@ import {
   type ContractCentreSummary,
   type ContractDecision,
 } from '../../utils/contractExpiryCentre';
+import { injectLazyModuleFault, resetLazyModuleFaults } from '../../utils/lazyModuleCache';
 
 function makePlayerAdvice(player: PlayerRecord, monthsLeft: number): PlayerAdviceItem {
   return {
@@ -234,6 +235,156 @@ describe('TransferDecisionsView R857 LazyBoundary contract panel isolation', () 
     const watchTierButton = screen.getByRole('button', { name: /Watch \(12–18 Months\)/i });
     fireEvent.click(watchTierButton);
     assert.deepEqual(selectedTiers, ['WATCH_18M']);
+  });
+
+  test('injectLazyModuleFault isolates chunk rejections in ContractExpiryCentre, ContractHorizonView, LoanStrategyView, and PositionalDepthView with Reload View recovery', async () => {
+    const watchPlayer = makePlayer({
+      id: 'p-fault-watch',
+      uid: 4002,
+      name: 'Niels Peeters',
+      position: 'CM',
+      expires: '2028-06-30',
+      contractExpiryMonths: 15,
+    });
+    const expiringPlayer = makePlayer({
+      id: 'p-fault-exp',
+      uid: 4001,
+      name: 'Bram De Vries',
+      expires: '2027-06-30',
+      contractExpiryMonths: 6,
+    });
+
+    const contractCentre = buildContractExpiryCentre({
+      players: [makePlayerAdvice(expiringPlayer, 6)],
+      staff: [],
+      saveDate: '2027-01-01',
+      decisions: {},
+    });
+    const decisions = buildTransferDecisionsSummary({
+      scopedPlayerAdvice: [],
+      audit: emptyAudit,
+      expiringPlayerCount: 1,
+      expiringStaffCount: 0,
+      thinPositions: [],
+      successionGapPositions: [],
+    });
+    const watchAdvice = makePlayerAdvice(watchPlayer, 15);
+    const contractHorizonSummary: ContractHorizonSummary = {
+      critical6m: [],
+      warning12m: [],
+      watch18m: [watchAdvice],
+      secure18mPlus: [],
+      wageAtRisk12m: 0,
+      keyAssetsAtRisk: [],
+      projectedWageFreed: 0,
+      activeList: [watchAdvice],
+    };
+
+    const panelCases = [
+      {
+        key: 'TransferDecisionsView:ContractExpiryCentre',
+        scopeLabel: 'Contract Expiry Centre',
+        siblingText: /Longer-term contracts \(12m\+\)/i,
+        extraProps: {},
+      },
+      {
+        key: 'TransferDecisionsView:ContractHorizonView',
+        scopeLabel: 'Contract Horizon',
+        siblingText: /Bram De Vries/i,
+        extraProps: {},
+      },
+      {
+        key: 'TransferDecisionsView:LoanStrategyView',
+        scopeLabel: 'Loan Decisions',
+        siblingText: /Bram De Vries/i,
+        extraProps: { loansQueueOpen: true },
+      },
+      {
+        key: 'TransferDecisionsView:PositionalDepthView',
+        scopeLabel: 'Position Gaps & Succession',
+        siblingText: /Bram De Vries/i,
+        extraProps: { gapsQueueOpen: true },
+      },
+    ] as const;
+
+    console.error = () => {};
+    try {
+      for (const panelCase of panelCases) {
+        const disposeFault = injectLazyModuleFault({
+          kind: 'component',
+          key: panelCase.key,
+          error: new Error(`Simulated chunk failure for ${panelCase.key}`),
+          times: Infinity,
+        });
+
+        const view = render(
+          <CurrencyProvider currencySymbol="€">
+            <TransferDecisionsView
+              decisions={decisions}
+              audit={emptyAudit}
+              contractCentre={contractCentre}
+              contractHorizonSummary={contractHorizonSummary}
+              contractHorizonTier="ALL"
+              setContractHorizonTier={() => {}}
+              thinPositions={[]}
+              promoteInternalPositions={[]}
+              successionGapPositions={[]}
+              overstockedPositions={[]}
+              shortlistByBucketCode={{}}
+              scoutedTargets={[]}
+              onSetContractDecision={() => {}}
+              onClearContractPlan={() => {}}
+              onSelectPlayerById={() => {}}
+              onSelectPlayer={() => {}}
+              onOpenShortlistTarget={() => {}}
+              onJumpToLoanTargets={() => {}}
+              {...panelCase.extraProps}
+            />
+          </CurrencyProvider>,
+        );
+
+        await waitFor(
+          () => {
+            const alert = harness.document.querySelector('[role="alert"]');
+            assert.ok(alert, `Expected LazyBoundary alert for ${panelCase.key}`);
+            assert.ok(
+              (alert.textContent ?? '').includes(
+                `${panelCase.scopeLabel} encountered an unexpected data issue`,
+              ),
+              `Expected scopeLabel "${panelCase.scopeLabel}" in alert`,
+            );
+          },
+          { timeout: 4000 },
+        );
+
+        // Sibling panel stays mounted and readable
+        await waitFor(() => {
+          assert.ok(screen.getAllByText(panelCase.siblingText).length > 0);
+        });
+
+        // Clicking Reload View recovers the rejected panel chunk cleanly
+        disposeFault();
+        fireEvent.click(screen.getByRole('button', { name: 'Reload View' }));
+
+        await waitFor(
+          () => {
+            assert.equal(
+              harness.document.querySelector('[role="alert"]') === null,
+              true,
+              `Expected alert to clear after Reload View for ${panelCase.key}`,
+            );
+          },
+          { timeout: 4000 },
+        );
+
+        await act(async () => {
+          await harness.flushMicrotasks(10);
+        });
+        view.unmount();
+      }
+    } finally {
+      resetLazyModuleFaults();
+    }
   });
 
   test('isolates a render error in ContractHorizonView while keeping ContractExpiryCentre mounted and interactive', async () => {

@@ -83,10 +83,12 @@ import { InlineMetricStrip } from './shell/InlineMetricStrip';
 import { StatusBadge } from './ui/StatusBadge';
 import { ResponsiveChartFrame } from './charts/ResponsiveChartFrame';
 
-const SaveSnapshotAiBriefingBody = createRetryableLazy(() =>
-  import('./SaveSnapshotAiBriefingBody').then((m) => ({
-    default: m.SaveSnapshotAiBriefingBody,
-  })),
+const SaveSnapshotAiBriefingBody = createRetryableLazy(
+  () =>
+    import('./SaveSnapshotAiBriefingBody').then((m) => ({
+      default: m.SaveSnapshotAiBriefingBody,
+    })),
+  'SaveSnapshotDiffPanel:SaveSnapshotAiBriefingBody',
 );
 
 interface SaveSnapshotDiffPanelProps {

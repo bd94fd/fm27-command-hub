@@ -20,11 +20,17 @@ export type { SaveLibraryRuntimeDeps } from './saveLibraryRuntime';
 
 export type SaveLibraryRuntimeModule = typeof import('./saveLibraryRuntime');
 
+const SAVE_LIBRARY_RUNTIME_LOADER_KEY = 'useSaveLibrary:saveLibraryRuntime';
+
 const defaultSaveLibraryRuntimeLoader = createLazyModuleLoader<SaveLibraryRuntimeModule>(
   () => import('./saveLibraryRuntime'),
+  SAVE_LIBRARY_RUNTIME_LOADER_KEY,
 );
 
-const defaultCrossTabSyncLoader = createLazyModuleLoader(() => import('../services/crossTabSync'));
+const defaultCrossTabSyncLoader = createLazyModuleLoader(
+  () => import('../services/crossTabSync'),
+  'useSaveLibrary:crossTabSync',
+);
 
 const SAVE_LIBRARY_RUNTIME_LOAD_ERROR =
   'Could not load your Save Library right now. Check your connection and try again.';
@@ -127,12 +133,14 @@ export function useSaveLibrary(options: UseSaveLibraryOptions) {
   const actionSeqRef = useRef(0);
   const customRuntimeFnRef = useRef(options.loadRuntime);
   const customRuntimeLoaderRef = useRef<LazyModuleLoader<SaveLibraryRuntimeModule> | null>(
-    options.loadRuntime ? createLazyModuleLoader(options.loadRuntime) : null,
+    options.loadRuntime
+      ? createLazyModuleLoader(options.loadRuntime, SAVE_LIBRARY_RUNTIME_LOADER_KEY)
+      : null,
   );
   if (customRuntimeFnRef.current !== options.loadRuntime) {
     customRuntimeFnRef.current = options.loadRuntime;
     customRuntimeLoaderRef.current = options.loadRuntime
-      ? createLazyModuleLoader(options.loadRuntime)
+      ? createLazyModuleLoader(options.loadRuntime, SAVE_LIBRARY_RUNTIME_LOADER_KEY)
       : null;
   }
   const activeKey = controlledActiveKey !== undefined ? controlledActiveKey : uncontrolledActiveKey;

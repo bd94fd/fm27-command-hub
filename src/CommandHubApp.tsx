@@ -109,12 +109,14 @@ import { FeedbackToastHost } from './components/FeedbackToast';
 import { LazyBoundary, OverlayBoundary } from './components/LazyBoundary';
 import { registerHubTokenRequester, storeHubToken } from './utils/hubAuth';
 
-const AppOverlays = createRetryableLazy(() =>
-  import('./components/shell/AppOverlays').then((m) => ({ default: m.AppOverlays })),
+const AppOverlays = createRetryableLazy(
+  () => import('./components/shell/AppOverlays').then((m) => ({ default: m.AppOverlays })),
+  'CommandHubApp:AppOverlays',
 );
 
-const PwaStatusBanners = createRetryableLazy(() =>
-  import('./components/PwaStatusBanners').then((m) => ({ default: m.PwaStatusBanners })),
+const PwaStatusBanners = createRetryableLazy(
+  () => import('./components/PwaStatusBanners').then((m) => ({ default: m.PwaStatusBanners })),
+  'CommandHubApp:PwaStatusBanners',
 );
 
 const crossTabSyncLoader = createLazyModuleLoader(

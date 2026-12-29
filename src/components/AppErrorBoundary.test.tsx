@@ -19,6 +19,7 @@ import {
   assertFocusNotDroppedToBody,
 } from '../test/focusPreservation';
 import { AppErrorBoundary } from './AppErrorBoundary';
+import { injectLazyModuleFault, resetLazyModuleFaults } from '../utils/lazyModuleCache';
 
 function CrashingChild({
   shouldThrow,
@@ -411,7 +412,7 @@ describe('AppErrorBoundary interactive component tests', () => {
         return Promise.reject(new Error('Transient chunk 404'));
       }
       return Promise.resolve({ default: RecoveredView });
-    });
+    }, 'AppErrorBoundaryTest:RetryableView');
 
     render(
       <AppErrorBoundary scopeLabel="Transient Chunk View">
@@ -452,7 +453,7 @@ describe('AppErrorBoundary interactive component tests', () => {
     const RetryableStable = createRetryableLazy(() => {
       stableLoads += 1;
       return Promise.resolve({ default: StableChild });
-    });
+    }, 'AppErrorBoundaryTest:RetryableStable');
 
     const view = render(
       <Suspense fallback={<div>Loading…</div>}>
@@ -807,5 +808,48 @@ describe('AppErrorBoundary interactive component tests', () => {
     const overlayReloadBtn = await screen.findByRole('button', { name: 'Reload View' });
     assert.match(overlayReloadBtn.className, /\bbg-emerald-500\b/);
     assert.match(overlayReloadBtn.className, /\btext-slate-950\b/);
+  });
+
+  test('injectLazyModuleFault on LazyAppErrorBoundaryFallback renders offline MinimalErrorFallback and recovers cleanly on Reload View', async () => {
+    let shouldCrash = true;
+
+    function ToggleableChild() {
+      return <CrashingChild shouldThrow={shouldCrash} message="Primary view crash" />;
+    }
+
+    try {
+      const disposeFault = injectLazyModuleFault({
+        kind: 'component',
+        key: 'AppErrorBoundary:AppErrorBoundaryFallback',
+        error: new Error('Offline recovery chunk unavailable'),
+        times: Infinity,
+      });
+
+      render(
+        <AppErrorBoundary scopeLabel="Offline Recovery View" mode="inline">
+          <ToggleableChild />
+        </AppErrorBoundary>,
+      );
+
+      // FallbackChunkErrorBoundary catches the rejected lazy fallback chunk and renders offline MinimalErrorFallback
+      await waitFor(() => {
+        assert.ok(screen.getByText(/Recovery tools could not load while offline/i));
+      });
+      assert.ok(screen.getByText('Offline Recovery View encountered an unexpected data issue'));
+      assert.ok(screen.getByText('Primary view crash'));
+      assert.ok(screen.getByRole('button', { name: 'Reload Page' }));
+
+      // Restore connectivity and click Reload View -> healthy child mounts cleanly
+      disposeFault();
+      shouldCrash = false;
+      fireEvent.click(screen.getByRole('button', { name: 'Reload View' }));
+
+      await waitFor(() => {
+        assert.ok(screen.getByTestId('healthy-child'));
+      });
+      assert.equal(screen.queryByRole('alert') === null, true);
+    } finally {
+      resetLazyModuleFaults();
+    }
   });
 });

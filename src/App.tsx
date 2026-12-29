@@ -8,12 +8,14 @@ import { useShareSummary } from './hooks/useShareSummary';
 import { LazyBoundary } from './components/LazyBoundary';
 import { createLazyModuleLoader, createRetryableLazy } from './utils/lazyModuleCache';
 
-const SharedReportView = createRetryableLazy(() =>
-  import('./components/SharedReportView').then((m) => ({ default: m.SharedReportView })),
+const SharedReportView = createRetryableLazy(
+  () => import('./components/SharedReportView').then((m) => ({ default: m.SharedReportView })),
+  'App:SharedReportView',
 );
 
+const COMMAND_HUB_APP_LOADER_KEY = 'App:CommandHubApp';
 const defaultLoadCommandHubApp = () => import('./CommandHubApp');
-let commandHubLoader = createLazyModuleLoader(defaultLoadCommandHubApp);
+let commandHubLoader = createLazyModuleLoader(defaultLoadCommandHubApp, COMMAND_HUB_APP_LOADER_KEY);
 
 export function preloadCommandHubApp(): Promise<typeof import('./CommandHubApp')> {
   return commandHubLoader.load();
@@ -22,7 +24,10 @@ export function preloadCommandHubApp(): Promise<typeof import('./CommandHubApp')
 export function setCommandHubAppLoaderForTests(
   loader?: () => Promise<typeof import('./CommandHubApp')>,
 ): void {
-  commandHubLoader = createLazyModuleLoader(loader ?? defaultLoadCommandHubApp);
+  commandHubLoader = createLazyModuleLoader(
+    loader ?? defaultLoadCommandHubApp,
+    COMMAND_HUB_APP_LOADER_KEY,
+  );
 }
 
 function createLazyCommandHubApp() {

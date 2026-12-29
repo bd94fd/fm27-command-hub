@@ -21,7 +21,10 @@ import { createRetryableLazy } from '../utils/lazyModuleCache';
 const noop = () => {};
 
 const defaultLoadErrorFallback = () => import('./AppErrorBoundaryFallback');
-const LazyAppErrorBoundaryFallback = createRetryableLazy(defaultLoadErrorFallback);
+const LazyAppErrorBoundaryFallback = createRetryableLazy(
+  defaultLoadErrorFallback,
+  'AppErrorBoundary:AppErrorBoundaryFallback',
+);
 
 export interface AppErrorBoundaryProps {
   children: ReactNode;

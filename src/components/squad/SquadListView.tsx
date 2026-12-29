@@ -38,10 +38,12 @@ import { SquadListFooter } from './SquadListFooter';
 import { useRowSelection } from '../../hooks/useRowSelection';
 import { runTrackedReportExport } from '../../utils/telemetry';
 
-const BulkSelectionBar = createRetryableLazy(() =>
-  import('../BulkSelectionBar').then((m) => ({
-    default: m.BulkSelectionBar,
-  })),
+const BulkSelectionBar = createRetryableLazy(
+  () =>
+    import('../BulkSelectionBar').then((m) => ({
+      default: m.BulkSelectionBar,
+    })),
+  'SquadListView:BulkSelectionBar',
 );
 import { useCompareTrayActions } from '../../context/CompareTrayContext';
 import { buildCompareTargetFromSquadPlayer } from '../../utils/recruitmentHelpers';

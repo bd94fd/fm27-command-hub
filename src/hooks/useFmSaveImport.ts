@@ -56,17 +56,19 @@ export function useFmSaveImport(
   loadRuntimeRef.current = options?.loadRuntime ?? defaultLoadFmSaveImportRuntime;
 
   const [controllerLoader] = useState(() =>
-    createLazyModuleLoader(() =>
-      loadRuntimeRef.current().then(({ createFmSaveImportController }) => {
-        const controller = createFmSaveImportController(
-          depsRef,
-          preSyncBaselineRef,
-          latestJourneyPromiseRef,
-          importEpochRef,
-        );
-        controllerRef.current = controller;
-        return controller;
-      }),
+    createLazyModuleLoader(
+      () =>
+        loadRuntimeRef.current().then(({ createFmSaveImportController }) => {
+          const controller = createFmSaveImportController(
+            depsRef,
+            preSyncBaselineRef,
+            latestJourneyPromiseRef,
+            importEpochRef,
+          );
+          controllerRef.current = controller;
+          return controller;
+        }),
+      'useFmSaveImport:fmSaveImportRuntime',
     ),
   );
 

@@ -53,17 +53,21 @@ const prefersReducedMotion = (): boolean =>
   typeof window.matchMedia === 'function' &&
   window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-const ContractExpiryCentre = createRetryableLazy(() =>
-  import('./ContractExpiryCentre').then((m) => ({ default: m.ContractExpiryCentre })),
+const ContractExpiryCentre = createRetryableLazy(
+  () => import('./ContractExpiryCentre').then((m) => ({ default: m.ContractExpiryCentre })),
+  'TransferDecisionsView:ContractExpiryCentre',
 );
-const ContractHorizonView = createRetryableLazy(() =>
-  import('./ContractHorizonView').then((m) => ({ default: m.ContractHorizonView })),
+const ContractHorizonView = createRetryableLazy(
+  () => import('./ContractHorizonView').then((m) => ({ default: m.ContractHorizonView })),
+  'TransferDecisionsView:ContractHorizonView',
 );
-const LoanStrategyView = createRetryableLazy(() =>
-  import('./LoanStrategyView').then((m) => ({ default: m.LoanStrategyView })),
+const LoanStrategyView = createRetryableLazy(
+  () => import('./LoanStrategyView').then((m) => ({ default: m.LoanStrategyView })),
+  'TransferDecisionsView:LoanStrategyView',
 );
-const PositionalDepthView = createRetryableLazy(() =>
-  import('./PositionalDepthView').then((m) => ({ default: m.PositionalDepthView })),
+const PositionalDepthView = createRetryableLazy(
+  () => import('./PositionalDepthView').then((m) => ({ default: m.PositionalDepthView })),
+  'TransferDecisionsView:PositionalDepthView',
 );
 
 export interface TransferDecisionsViewProps {

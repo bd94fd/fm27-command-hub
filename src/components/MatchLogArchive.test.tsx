@@ -28,6 +28,7 @@ import {
 } from '../utils/viewPreferences';
 import { MatchLogArchive, buildDeterministicPostMatchDebrief } from './MatchLogArchive';
 import type { MatchLogEntry } from '../types/fm27';
+import { injectLazyModuleFault, resetLazyModuleFaults } from '../utils/lazyModuleCache';
 
 describe('MatchLogArchive R329 tablist-to-tabpanel contract', () => {
   let harness: ComponentTestHarness;
@@ -3210,5 +3211,132 @@ describe('MatchLogArchive R882 Saved Record Tables bar & debrief managerNote', (
     });
     assert.equal(screen.queryByRole('button', { name: 'Show All (25)' }) === null, true);
     allView.unmount();
+  });
+});
+
+describe('MatchLogArchive lazy chart chunk fault boundaries', () => {
+  test('injectLazyModuleFault isolates chunk rejections in each chart and recovers via Reload View while keeping siblings mounted', async () => {
+    const harness = createComponentTestHarness({ width: 1280, height: 800 });
+    const originalConsoleError = console.error;
+    const hydrated = makeComponentHydratedSave();
+    const baseMatch = hydrated.updatedMatches[0];
+    assert.ok(baseMatch, 'Fixture should provide at least 1 match');
+
+    const matches: MatchLogEntry[] = [
+      {
+        ...baseMatch,
+        id: 'fault-match-1',
+        eventNumber: 1,
+        date: '07/09/2026',
+        opponent: 'Club Brugge',
+        venue: 'H',
+        result: 'W',
+        score: '2 - 0',
+        xGFor: 1.95,
+        xGAgainst: 0.45,
+      },
+      {
+        ...baseMatch,
+        id: 'fault-match-2',
+        eventNumber: 2,
+        date: '14/09/2026',
+        opponent: 'RWDM',
+        venue: 'A',
+        result: 'D',
+        score: '1 - 1',
+        xGFor: 1.45,
+        xGAgainst: 1.12,
+      },
+    ];
+
+    const chartCases = [
+      {
+        key: 'MatchLogArchive:RollingXgTrendChart',
+        scopeLabel: 'Rolling xG Trend',
+        siblingText: 'Matchday xG Pulse',
+        recoveredText: /Rolling xG/i,
+      },
+      {
+        key: 'MatchLogArchive:MatchdayXgPulseRibbon',
+        scopeLabel: 'Matchday xG Pulse',
+        siblingText: 'Match xG Momentum & Finishing Trends',
+        recoveredText: 'Matchday xG Pulse',
+      },
+      {
+        key: 'MatchLogArchive:MatchXgMomentumChart',
+        scopeLabel: 'Match xG Momentum',
+        siblingText: 'Matchday xG Pulse',
+        recoveredText: 'Match xG Momentum & Finishing Trends',
+      },
+    ] as const;
+
+    console.error = () => {};
+    try {
+      for (const chartCase of chartCases) {
+        const disposeFault = injectLazyModuleFault({
+          kind: 'component',
+          key: chartCase.key,
+          error: new Error(`Simulated chunk failure for ${chartCase.key}`),
+          times: Infinity,
+        });
+
+        const view = render(
+          <MatchLogArchive
+            matches={matches}
+            clubName={hydrated.decodedPayload?.meta.clubName ?? 'KVV Zelzate'}
+            saveDate={hydrated.saveDateLabel}
+            importCoverage="full_save"
+          />,
+        );
+
+        const trendsTab = harness.document.getElementById('matches-views-tab-trends');
+        assert.ok(trendsTab, 'Expected #matches-views-tab-trends to render');
+        fireEvent.click(trendsTab);
+
+        await waitFor(
+          () => {
+            const alert = harness.document.querySelector('[role="alert"]');
+            assert.ok(alert, `Expected LazyBoundary alert for ${chartCase.key}`);
+            assert.ok(
+              (alert.textContent ?? '').includes(
+                `${chartCase.scopeLabel} encountered an unexpected data issue`,
+              ),
+              `Expected scopeLabel "${chartCase.scopeLabel}" in alert`,
+            );
+          },
+          { timeout: 4000 },
+        );
+
+        // Sibling chart stays mounted
+        await waitFor(() => {
+          assert.ok(screen.getByText(chartCase.siblingText));
+        });
+
+        // Clicking Reload View recovers the rejected chart chunk cleanly
+        disposeFault();
+        fireEvent.click(screen.getByRole('button', { name: 'Reload View' }));
+
+        await waitFor(
+          () => {
+            assert.equal(
+              harness.document.querySelector('[role="alert"]') === null,
+              true,
+              `Expected alert to clear after Reload View for ${chartCase.key}`,
+            );
+            assert.ok(screen.getAllByText(chartCase.recoveredText).length > 0);
+          },
+          { timeout: 4000 },
+        );
+
+        await act(async () => {
+          await harness.flushMicrotasks(10);
+        });
+        view.unmount();
+      }
+    } finally {
+      resetLazyModuleFaults();
+      console.error = originalConsoleError;
+      harness.cleanup();
+    }
   });
 });

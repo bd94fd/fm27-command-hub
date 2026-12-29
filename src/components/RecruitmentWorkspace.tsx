@@ -117,25 +117,33 @@ const EMPTY_SELL_HIGH_REPORT: SellHighTimingReport = {
   totalSignalsEvaluated: 4,
 };
 
-const SquadAdviceView = createRetryableLazy(() =>
-  import('./recruitment/SquadAdviceView').then((m) => ({
-    default: m.SquadAdviceView,
-  })),
+const SquadAdviceView = createRetryableLazy(
+  () =>
+    import('./recruitment/SquadAdviceView').then((m) => ({
+      default: m.SquadAdviceView,
+    })),
+  'RecruitmentWorkspace:SquadAdviceView',
 );
-const ShortlistView = createRetryableLazy(() =>
-  import('./recruitment/ShortlistView').then((m) => ({
-    default: m.ShortlistView,
-  })),
+const ShortlistView = createRetryableLazy(
+  () =>
+    import('./recruitment/ShortlistView').then((m) => ({
+      default: m.ShortlistView,
+    })),
+  'RecruitmentWorkspace:ShortlistView',
 );
-const RelegatedClubRaidsTab = createRetryableLazy(() =>
-  import('./RelegatedClubRaidsTab').then((m) => ({
-    default: m.RelegatedClubRaidsTab,
-  })),
+const RelegatedClubRaidsTab = createRetryableLazy(
+  () =>
+    import('./RelegatedClubRaidsTab').then((m) => ({
+      default: m.RelegatedClubRaidsTab,
+    })),
+  'RecruitmentWorkspace:RelegatedClubRaidsTab',
 );
-const AgentQuoteEditorModal = createRetryableLazy(() =>
-  import('./recruitment/AgentQuoteEditorModal').then((m) => ({
-    default: m.AgentQuoteEditorModal,
-  })),
+const AgentQuoteEditorModal = createRetryableLazy(
+  () =>
+    import('./recruitment/AgentQuoteEditorModal').then((m) => ({
+      default: m.AgentQuoteEditorModal,
+    })),
+  'RecruitmentWorkspace:AgentQuoteEditorModal',
 );
 const relegatedClubRaidsLoader = createLazyModuleLoader(
   () => import('../utils/relegatedClubRaids'),

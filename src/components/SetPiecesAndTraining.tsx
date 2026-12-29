@@ -81,8 +81,10 @@ import {
 
 const MAX_FMF_ARCHIVE_BYTES = 2 * 1024 * 1024;
 
-const SetPieceImportAuditDrawer = createRetryableLazy(() =>
-  import('./SetPieceImportAuditDrawer').then((m) => ({ default: m.SetPieceImportAuditDrawer })),
+const SetPieceImportAuditDrawer = createRetryableLazy(
+  () =>
+    import('./SetPieceImportAuditDrawer').then((m) => ({ default: m.SetPieceImportAuditDrawer })),
+  'SetPiecesAndTraining:SetPieceImportAuditDrawer',
 );
 
 interface SetPiecesAndTrainingProps {

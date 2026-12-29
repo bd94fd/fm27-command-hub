@@ -31,6 +31,7 @@ import { PLAYER_COPY } from '../../utils/playerCopyCatalog';
 import { CANONICAL_LABELS } from '../../utils/sectionLabels';
 import { CompareTrayProvider } from '../../context/CompareTrayContext';
 import { getModalStackDepth } from '../../hooks/useModalDialog';
+import { injectLazyModuleFault, resetLazyModuleFaults } from '../../utils/lazyModuleCache';
 
 function makeBaseOverlayProps(overrides: Partial<AppOverlaysProps> = {}): AppOverlaysProps {
   const players = makeComponentSquad();
@@ -890,5 +891,276 @@ describe('AppOverlays lazy overlays and callbacks', () => {
     await act(async () => {
       await harness.flushMicrotasks(10);
     });
+  });
+
+  test('injectLazyModuleFault verifies OverlayBoundary fallback, Close Overlay dismiss, and Reload View recovery for all 14 lazy overlays', async () => {
+    const originalConsoleError = console.error;
+    console.error = () => {};
+
+    const samplePlayer = makeComponentPlayer({ id: 'p-overlay-1', name: 'Jules Van Damme' });
+    const sampleStaff = makeComponentStaff({ id: 's-overlay-1', name: 'Pieter De Smet' });
+    const sampleTarget = {
+      uid: 91001,
+      name: 'Lucas Vermeeren',
+      age: 20,
+      club: 'Antwerp',
+      nationality: 'Belgium',
+      position: 'CM',
+      primaryPosition: 'CM',
+      positions: ['CM', 'DM'],
+      isFreeAgent: false,
+      askingPriceRaw: '€4.5M',
+      askingPriceNum: 4_500_000,
+      wageRaw: '€12K/wk',
+      wageNum: 12_000,
+      demandedWageEur: 12_000,
+      contractExpiry: '2029-06-30',
+      contractExpiryMonths: 27,
+      attributes: samplePlayer.attributes,
+      source: 'shortlist' as const,
+    };
+
+    interface OverlayFaultCase {
+      key: string;
+      scopeLabel: string;
+      buildProps: (onCloseSpy: () => void) => Partial<AppOverlaysProps>;
+    }
+
+    const overlayCases: OverlayFaultCase[] = [
+      {
+        key: 'AppOverlays:BackupRestoreConfirmModal',
+        scopeLabel: 'Backup Restore Confirmation',
+        buildProps: (onClose) => ({
+          pendingBackupRestore: makePendingBackupRestore(),
+          onConfirmBackupRestore: () => {},
+          onCancelBackupRestore: onClose,
+        }),
+      },
+      {
+        key: 'AppOverlays:ClearSavedDataModal',
+        scopeLabel: 'Clear Saved Data Confirmation',
+        buildProps: (onClose) => ({
+          confirmResetPending: true,
+          isDemoMode: false,
+          onCancelResetMemory: onClose,
+        }),
+      },
+      {
+        key: 'AppOverlays:HubAccessModal',
+        scopeLabel: 'Unlock Protected Hub',
+        buildProps: (onClose) => ({
+          showHubAccessModal: true,
+          onSubmitHubAccessToken: () => {},
+          onCancelHubAccessModal: onClose,
+        }),
+      },
+      {
+        key: 'AppOverlays:MobileMoreSheet',
+        scopeLabel: 'Quick Switcher',
+        buildProps: (onClose) => ({
+          showMoreSheet: true,
+          onSetMoreOpen: (open) => {
+            if (!open) onClose();
+          },
+        }),
+      },
+      {
+        key: 'AppOverlays:ShareReportModal',
+        scopeLabel: 'Share & Export',
+        buildProps: (onClose) => ({
+          showShareModal: true,
+          onSetShareOpen: (open) => {
+            if (!open) onClose();
+          },
+        }),
+      },
+      {
+        key: 'AppOverlays:PlayerDetailModal',
+        scopeLabel: 'Player Profile',
+        buildProps: (onClose) => ({
+          selectedPlayer: samplePlayer,
+          shortlistUpgrades: [],
+          onSetSelectedPlayer: (player) => {
+            if (player === null) onClose();
+          },
+        }),
+      },
+      {
+        key: 'AppOverlays:StaffDetailModal',
+        scopeLabel: 'Staff Profile',
+        buildProps: (onClose) => ({
+          selectedStaff: sampleStaff,
+          onSetSelectedStaff: (staff) => {
+            if (staff === null) onClose();
+          },
+        }),
+      },
+      {
+        key: 'AppOverlays:KnowledgeBasePanel',
+        scopeLabel: 'FM27 Knowledge Base',
+        buildProps: (onClose) => ({
+          showKnowledgeBase: true,
+          onSetKnowledgeBaseOpen: (open) => {
+            if (!open) onClose();
+          },
+        }),
+      },
+      {
+        key: 'AppOverlays:CommandPaletteModal',
+        scopeLabel: 'Command Palette',
+        buildProps: (onClose) => ({
+          showCommandPalette: true,
+          onSetCommandPaletteOpen: (open) => {
+            if (!open) onClose();
+          },
+        }),
+      },
+      {
+        key: 'AppOverlays:Fm27BinaryCalibrationLab',
+        scopeLabel: 'Binary Calibration Lab',
+        buildProps: (onClose) => ({
+          developerDiagnosticsEnabled: true,
+          calibrationLabOpen: true,
+          onSetCalibrationLabOpen: (open) => {
+            if (!open) onClose();
+          },
+        }),
+      },
+      {
+        key: 'AppOverlays:FindSimilarReplacementsDrawer',
+        scopeLabel: 'Find Similar Replacements',
+        buildProps: (onClose) => ({
+          findSimilarPlayer: samplePlayer,
+          similarCandidates: [sampleTarget],
+          shortlistAdviceByUid: new Map(),
+          onCloseFindSimilar: onClose,
+          onOpenShortlistTarget: () => {},
+        }),
+      },
+      {
+        key: 'AppOverlays:ScoutTargetDetailModal',
+        scopeLabel: 'Scouted Target Profile',
+        buildProps: (onClose) => ({
+          selectedShortlistTarget: sampleTarget,
+          shortlistAdviceByUid: new Map(),
+          onCloseShortlistTarget: onClose,
+        }),
+      },
+      {
+        key: 'AppOverlays:ReplacementCompareOverlay',
+        scopeLabel: 'Compare Replacement',
+        buildProps: (onClose) => ({
+          compareReplacement: { target: sampleTarget, departingPlayer: samplePlayer },
+          shortlistAdviceByUid: new Map(),
+          onCloseCompareReplacement: onClose,
+          onOpenShortlistTarget: () => {},
+        }),
+      },
+      {
+        key: 'AppOverlays:SaveLibraryDrawer',
+        scopeLabel: 'Save Library',
+        buildProps: (onClose) => ({
+          showSaveLibrary: true,
+          saveLibraryEntries: [],
+          onSetSaveLibraryOpen: (open) => {
+            if (!open) onClose();
+          },
+          onOpenSaveLibraryEntry: () => {},
+          onDeleteSaveLibraryEntry: () => {},
+          onImportNewSave: () => {},
+        }),
+      },
+    ];
+
+    assert.equal(overlayCases.length, 14);
+
+    try {
+      for (const overlayCase of overlayCases) {
+        let closeCalls = 0;
+        const onClose = () => {
+          closeCalls += 1;
+        };
+        const props = makeBaseOverlayProps(overlayCase.buildProps(onClose));
+
+        // 1. Reject chunk -> OverlayBoundary catches and Close Overlay invokes close callback
+        const disposeDismissFault = injectLazyModuleFault({
+          kind: 'component',
+          key: overlayCase.key,
+          error: new Error(`Simulated chunk failure for ${overlayCase.key}`),
+          times: Infinity,
+        });
+
+        const firstRender = render(
+          <CompareTrayProvider>
+            <AppOverlays {...props} />
+          </CompareTrayProvider>,
+        );
+
+        await waitFor(
+          () => {
+            assert.ok(
+              screen.getByText(`${overlayCase.scopeLabel} could not load`),
+              `Expected OverlayBoundary fallback for ${overlayCase.key}`,
+            );
+          },
+          { timeout: 4000 },
+        );
+
+        fireEvent.click(screen.getByRole('button', { name: 'Close Overlay' }));
+        assert.equal(closeCalls, 1, `Expected Close Overlay to dismiss ${overlayCase.key}`);
+        disposeDismissFault();
+        firstRender.unmount();
+
+        // 2. Reject chunk -> clicking Reload View retries and mounts the real overlay cleanly
+        const disposeRetryFault = injectLazyModuleFault({
+          kind: 'component',
+          key: overlayCase.key,
+          error: new Error(`Simulated retry failure for ${overlayCase.key}`),
+          times: Infinity,
+        });
+
+        const secondRender = render(
+          <CompareTrayProvider>
+            <AppOverlays {...props} />
+          </CompareTrayProvider>,
+        );
+
+        await waitFor(
+          () => {
+            assert.ok(
+              screen.getByText(`${overlayCase.scopeLabel} could not load`),
+              `Expected retry fallback for ${overlayCase.key}`,
+            );
+          },
+          { timeout: 4000 },
+        );
+
+        disposeRetryFault();
+        fireEvent.click(screen.getByRole('button', { name: 'Reload View' }));
+
+        await waitFor(
+          () => {
+            assert.equal(
+              screen.queryByText(`${overlayCase.scopeLabel} could not load`) === null,
+              true,
+              `Expected ${overlayCase.key} error fallback to clear after Reload View`,
+            );
+            assert.ok(
+              screen.getByRole('dialog'),
+              `Expected recovered dialog to mount for ${overlayCase.key}`,
+            );
+          },
+          { timeout: 4000 },
+        );
+
+        await act(async () => {
+          await harness.flushMicrotasks(10);
+        });
+        secondRender.unmount();
+      }
+    } finally {
+      resetLazyModuleFaults();
+      console.error = originalConsoleError;
+    }
   });
 });

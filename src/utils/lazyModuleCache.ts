@@ -97,7 +97,7 @@ export interface LazyModuleLoader<T> {
  */
 export function createLazyModuleLoader<T>(
   loader: () => Promise<T>,
-  key?: string,
+  key: string,
 ): LazyModuleLoader<T> {
   let cachedPromise: Promise<T> | null = null;
   let cachedEpoch = faultCacheEpoch;
@@ -148,7 +148,7 @@ type RetryableLazyProps<T> = T extends ComponentType<infer P> ? P : never;
 
 export function createRetryableLazy<T>(
   loader: () => Promise<{ default: T }>,
-  key?: string,
+  key: string,
 ): ComponentType<RetryableLazyProps<T>> {
   type Props = RetryableLazyProps<T>;
   let currentLazy: LazyExoticComponent<ComponentType<Props>> | null = null;

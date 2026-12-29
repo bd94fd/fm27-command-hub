@@ -43,64 +43,86 @@ import type { ShortlistTargetAdvice } from '../../utils/shortlistAdviceEngine';
 import type { ReplacementComparePair } from '../../hooks/useOverlayState';
 import type { SaveLibraryEntry } from '../../services/saveCache';
 
-const BackupRestoreConfirmModal = createRetryableLazy(() =>
-  import('../BackupRestoreConfirmModal').then((m) => ({
-    default: m.BackupRestoreConfirmModal,
-  })),
+const BackupRestoreConfirmModal = createRetryableLazy(
+  () =>
+    import('../BackupRestoreConfirmModal').then((m) => ({
+      default: m.BackupRestoreConfirmModal,
+    })),
+  'AppOverlays:BackupRestoreConfirmModal',
 );
-const ClearSavedDataModal = createRetryableLazy(() =>
-  import('../ClearSavedDataModal').then((m) => ({
-    default: m.ClearSavedDataModal,
-  })),
+const ClearSavedDataModal = createRetryableLazy(
+  () =>
+    import('../ClearSavedDataModal').then((m) => ({
+      default: m.ClearSavedDataModal,
+    })),
+  'AppOverlays:ClearSavedDataModal',
 );
-const HubAccessModal = createRetryableLazy(() =>
-  import('../HubAccessModal').then((m) => ({
-    default: m.HubAccessModal,
-  })),
+const HubAccessModal = createRetryableLazy(
+  () =>
+    import('../HubAccessModal').then((m) => ({
+      default: m.HubAccessModal,
+    })),
+  'AppOverlays:HubAccessModal',
 );
 
-const MobileMoreSheet = createRetryableLazy(() =>
-  import('../MobileMoreSheet').then((m) => ({ default: m.MobileMoreSheet })),
+const MobileMoreSheet = createRetryableLazy(
+  () => import('../MobileMoreSheet').then((m) => ({ default: m.MobileMoreSheet })),
+  'AppOverlays:MobileMoreSheet',
 );
-const ShareReportModal = createRetryableLazy(() =>
-  import('../ShareReportModal').then((m) => ({ default: m.ShareReportModal })),
+const ShareReportModal = createRetryableLazy(
+  () => import('../ShareReportModal').then((m) => ({ default: m.ShareReportModal })),
+  'AppOverlays:ShareReportModal',
 );
-const PlayerDetailModal = createRetryableLazy(() =>
-  import('../PlayerDetailModal').then((m) => ({ default: m.PlayerDetailModal })),
+const PlayerDetailModal = createRetryableLazy(
+  () => import('../PlayerDetailModal').then((m) => ({ default: m.PlayerDetailModal })),
+  'AppOverlays:PlayerDetailModal',
 );
-const StaffDetailModal = createRetryableLazy(() =>
-  import('../StaffDetailModal').then((m) => ({ default: m.StaffDetailModal })),
+const StaffDetailModal = createRetryableLazy(
+  () => import('../StaffDetailModal').then((m) => ({ default: m.StaffDetailModal })),
+  'AppOverlays:StaffDetailModal',
 );
-const KnowledgeBasePanel = createRetryableLazy(() =>
-  import('../KnowledgeBasePanel').then((m) => ({ default: m.KnowledgeBasePanel })),
+const KnowledgeBasePanel = createRetryableLazy(
+  () => import('../KnowledgeBasePanel').then((m) => ({ default: m.KnowledgeBasePanel })),
+  'AppOverlays:KnowledgeBasePanel',
 );
-const CommandPaletteModal = createRetryableLazy(() =>
-  import('../CommandPaletteModal').then((m) => ({ default: m.CommandPaletteModal })),
+const CommandPaletteModal = createRetryableLazy(
+  () => import('../CommandPaletteModal').then((m) => ({ default: m.CommandPaletteModal })),
+  'AppOverlays:CommandPaletteModal',
 );
-const Fm27BinaryCalibrationLab = createRetryableLazy(() =>
-  import('../Fm27BinaryCalibrationLab').then((m) => ({
-    default: m.Fm27BinaryCalibrationLab,
-  })),
+const Fm27BinaryCalibrationLab = createRetryableLazy(
+  () =>
+    import('../Fm27BinaryCalibrationLab').then((m) => ({
+      default: m.Fm27BinaryCalibrationLab,
+    })),
+  'AppOverlays:Fm27BinaryCalibrationLab',
 );
-const FindSimilarReplacementsDrawer = createRetryableLazy(() =>
-  import('../recruitment/FindSimilarReplacementsDrawer').then((m) => ({
-    default: m.FindSimilarReplacementsDrawer,
-  })),
+const FindSimilarReplacementsDrawer = createRetryableLazy(
+  () =>
+    import('../recruitment/FindSimilarReplacementsDrawer').then((m) => ({
+      default: m.FindSimilarReplacementsDrawer,
+    })),
+  'AppOverlays:FindSimilarReplacementsDrawer',
 );
-const ScoutTargetDetailModal = createRetryableLazy(() =>
-  import('../ScoutTargetDetailModal').then((m) => ({
-    default: m.ScoutTargetDetailModal,
-  })),
+const ScoutTargetDetailModal = createRetryableLazy(
+  () =>
+    import('../ScoutTargetDetailModal').then((m) => ({
+      default: m.ScoutTargetDetailModal,
+    })),
+  'AppOverlays:ScoutTargetDetailModal',
 );
-const ReplacementCompareOverlay = createRetryableLazy(() =>
-  import('../recruitment/ReplacementCompareOverlay').then((m) => ({
-    default: m.ReplacementCompareOverlay,
-  })),
+const ReplacementCompareOverlay = createRetryableLazy(
+  () =>
+    import('../recruitment/ReplacementCompareOverlay').then((m) => ({
+      default: m.ReplacementCompareOverlay,
+    })),
+  'AppOverlays:ReplacementCompareOverlay',
 );
-const SaveLibraryDrawer = createRetryableLazy(() =>
-  import('./SaveLibraryDrawer').then((m) => ({
-    default: m.SaveLibraryDrawer,
-  })),
+const SaveLibraryDrawer = createRetryableLazy(
+  () =>
+    import('./SaveLibraryDrawer').then((m) => ({
+      default: m.SaveLibraryDrawer,
+    })),
+  'AppOverlays:SaveLibraryDrawer',
 );
 
 const EMPTY_SHORTLIST_UPGRADES: ShortlistTargetAdvice[] = [];

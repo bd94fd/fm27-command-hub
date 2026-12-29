@@ -66,25 +66,33 @@ import { useRovingTablist } from '../hooks/useRovingTablist';
 import { useIsMobileViewport } from '../hooks/useIsMobileViewport';
 import { useRoleWeightProfiles } from '../hooks/useRoleWeightProfiles';
 
-const AttributesTab = createRetryableLazy(() =>
-  import('./player-detail/AttributesTab').then((m) => ({
-    default: m.AttributesTab,
-  })),
+const AttributesTab = createRetryableLazy(
+  () =>
+    import('./player-detail/AttributesTab').then((m) => ({
+      default: m.AttributesTab,
+    })),
+  'PlayerDetailModal:AttributesTab',
 );
-const ContractTab = createRetryableLazy(() =>
-  import('./player-detail/ContractTab').then((m) => ({
-    default: m.ContractTab,
-  })),
+const ContractTab = createRetryableLazy(
+  () =>
+    import('./player-detail/ContractTab').then((m) => ({
+      default: m.ContractTab,
+    })),
+  'PlayerDetailModal:ContractTab',
 );
-const RolesTab = createRetryableLazy(() =>
-  import('./player-detail/RolesTab').then((m) => ({
-    default: m.RolesTab,
-  })),
+const RolesTab = createRetryableLazy(
+  () =>
+    import('./player-detail/RolesTab').then((m) => ({
+      default: m.RolesTab,
+    })),
+  'PlayerDetailModal:RolesTab',
 );
-const EngineTab = createRetryableLazy(() =>
-  import('./player-detail/EngineTab').then((m) => ({
-    default: m.EngineTab,
-  })),
+const EngineTab = createRetryableLazy(
+  () =>
+    import('./player-detail/EngineTab').then((m) => ({
+      default: m.EngineTab,
+    })),
+  'PlayerDetailModal:EngineTab',
 );
 
 interface PlayerDetailModalProps {
