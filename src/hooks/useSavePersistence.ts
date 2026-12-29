@@ -55,6 +55,7 @@ export interface PersistOutcomeHandlers {
   onConflict?: (conflict: CrossTabConflict) => void;
   expectedRevision?: number;
   force?: boolean;
+  flushOnUnload?: boolean;
   preserveExistingHydratedSave?: boolean;
   failureNotifiedRef: { current: boolean };
   isCancelled?: () => boolean;
@@ -80,6 +81,7 @@ export async function persistSnapshotWithFeedback(
     onConflict,
     expectedRevision,
     force,
+    flushOnUnload,
     preserveExistingHydratedSave,
     failureNotifiedRef,
     isCancelled = () => false,
@@ -98,6 +100,7 @@ export async function persistSnapshotWithFeedback(
   const saveOptions: SavePersistedFmStateOptions | undefined =
     expectedRevision !== undefined ||
     force ||
+    flushOnUnload ||
     preserveExistingHydratedSave ||
     onConflict ||
     onLocalRevisionCommitted ||
@@ -105,6 +108,7 @@ export async function persistSnapshotWithFeedback(
       ? {
           expectedRevision,
           force,
+          flushOnUnload,
           preserveExistingHydratedSave,
           onConflict: (conflict) => {
             detectedConflict = conflict;
@@ -878,7 +882,7 @@ export function useSavePersistence(options: SavePersistenceOptions): SavePersist
 
     let cancelled = false;
     let flushed = false;
-    const flushSave = () => {
+    const flushSave = (flushOnUnload = false) => {
       if (cancelled || flushed || autosavePausedRef.current || isDemoModeRef.current) return;
       flushed = true;
       pendingTimerRef.current = null;
@@ -891,6 +895,7 @@ export function useSavePersistence(options: SavePersistenceOptions): SavePersist
           : snapshot;
       void persistSnapshot(snapshotToPersist, {
         expectedRevision: flushExpectedRevision,
+        ...(flushOnUnload ? { flushOnUnload: true } : {}),
         preserveExistingHydratedSave:
           preserveExistingHydratedSaveRef.current && !snapshotToPersist.hydratedFmSave
             ? true
@@ -906,11 +911,11 @@ export function useSavePersistence(options: SavePersistenceOptions): SavePersist
       });
     };
 
-    const timer = window.setTimeout(flushSave, 180);
+    const timer = window.setTimeout(() => flushSave(), 180);
     pendingTimerRef.current = timer;
     const handlePageHide = () => {
       clearPendingTimer();
-      flushSave();
+      flushSave(true);
     };
     const handleVisibilityFlush = () => {
       if (document.visibilityState === 'hidden') handlePageHide();

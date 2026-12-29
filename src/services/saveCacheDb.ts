@@ -10,7 +10,11 @@
  */
 
 import { isQuotaExceededError, resolveIndexedDbFactory } from '../utils/browserStorage';
-import { createIndexedDbConnectionManager, isInvalidStateError } from './indexedDbConnection';
+import {
+  createIndexedDbConnectionManager,
+  getIdbTransactionError,
+  isInvalidStateError,
+} from './indexedDbConnection';
 
 export { isInvalidStateError, isQuotaExceededError as isQuotaError };
 
@@ -443,7 +447,8 @@ export async function runIndexedDbWriteWithQuotaRetry(
       try {
         const tx = runTx(finish);
         tx.oncomplete = () => finish(true, false);
-        tx.onerror = tx.onabort = () => finish(false, isQuotaExceededError(tx.error));
+        tx.onerror = tx.onabort = (event) =>
+          finish(false, isQuotaExceededError(getIdbTransactionError(tx, event)));
       } catch (err) {
         if (isInvalidStateError(err)) {
           reject(err);

@@ -676,7 +676,8 @@ test('R420: useSavePersistence pagehide abort keeps rev 1 intact across reload a
             result: {
               objectStoreNames: { contains: () => true },
               close: () => {},
-              transaction: () => {
+              transaction: (_storeNames?: string | string[], mode?: string) => {
+                if (mode === 'readwrite') readwriteTxCount += 1;
                 const staged: Array<[string, unknown]> = [];
                 const tx: Record<string, unknown> = {
                   objectStore: () => ({
@@ -691,6 +692,7 @@ test('R420: useSavePersistence pagehide abort keeps rev 1 intact across reload a
                       return getReq;
                     },
                     put: (val: unknown, key: string) => {
+                      idbPutCount += 1;
                       staged.push([key, val]);
                       if (staged.length === 1) {
                         queueMicrotask(() => {
@@ -725,8 +727,12 @@ test('R420: useSavePersistence pagehide abort keeps rev 1 intact across reload a
         },
       },
     };
+    let readwriteTxCount = 0;
+    let idbPutCount = 0;
     return {
       mockWindow,
+      getReadwriteTxCount: () => readwriteTxCount,
+      getIdbPutCount: () => idbPutCount,
       firePageHide: () => {
         for (const cb of windowListeners.get('pagehide') ?? []) cb();
       },
@@ -776,7 +782,18 @@ test('R420: useSavePersistence pagehide abort keeps rev 1 intact across reload a
       ...baseProps1,
       snapshot: { ...editable1, nextFixture: 'vs Uncommitted Tab Close' },
     });
+    const txBeforePageHide = env1.getReadwriteTxCount();
+    const putBeforePageHide = env1.getIdbPutCount();
     env1.firePageHide();
+    assert.equal(
+      env1.getReadwriteTxCount(),
+      txBeforePageHide + 1,
+      'pagehide must open a readwrite IndexedDB transaction synchronously before returning',
+    );
+    assert.ok(
+      env1.getIdbPutCount() > putBeforePageHide,
+      'pagehide must submit store.put synchronously before returning',
+    );
     await new Promise((r) => setTimeout(r, 10));
 
     // Unload aborted IDB: localStorage must STILL be at rev 1.
@@ -3850,7 +3867,8 @@ test('R624: early cold-start edit over a compacted shell merges idbSaved.hydrate
             result: {
               objectStoreNames: { contains: () => true },
               close: () => {},
-              transaction: () => {
+              transaction: (_storeNames?: string | string[], txMode?: string) => {
+                if (txMode === 'readwrite') readwriteTxCount += 1;
                 const staged: Array<{ op: 'put' | 'delete'; key: string; value?: unknown }> = [];
                 const tx: Record<string, unknown> = {
                   objectStore: () => ({
@@ -3882,6 +3900,7 @@ test('R624: early cold-start edit over a compacted shell merges idbSaved.hydrate
                       return getReq;
                     },
                     put: (value: unknown, key: string) => {
+                      idbPutCount += 1;
                       staged.push({ op: 'put', key, value });
                       if (staged.length === 1) {
                         queueMicrotask(() => {
@@ -3915,6 +3934,8 @@ test('R624: early cold-start edit over a compacted shell merges idbSaved.hydrate
       },
     };
 
+    let readwriteTxCount = 0;
+    let idbPutCount = 0;
     const runner = createRunner();
     const restoredCalls: FmHubPersistedState[] = [];
     let currentSnapshot: PersistableSnapshot = empty();
@@ -3958,7 +3979,18 @@ test('R624: early cold-start edit over a compacted shell merges idbSaved.hydrate
       if (mode === 'immediate_pagehide') {
         // React has NOT committed snapshot.hydratedFmSave yet, and pagehide fires immediately.
         assert.equal(currentSnapshot.hydratedFmSave, null);
+        const txBefore = readwriteTxCount;
+        const putBefore = idbPutCount;
         for (const listener of pageHideListeners) listener();
+        assert.equal(
+          readwriteTxCount,
+          txBefore + 1,
+          'immediate pagehide must open a readwrite IDB transaction synchronously',
+        );
+        assert.ok(
+          idbPutCount > putBefore,
+          'immediate pagehide must submit store.put synchronously before listener returns',
+        );
         await new Promise((r) => setTimeout(r, 25));
 
         const idbState = idbStore.get(FM27_STORAGE_KEY) as FmHubPersistedState;
@@ -6098,6 +6130,334 @@ test('R888: useSavePersistence handles crossTabSync dynamic import rejection sil
         slot.entry.cleanup();
       }
     }
+    if (prevWindow === undefined) {
+      delete (globalThis as { window?: unknown }).window;
+    } else {
+      (globalThis as { window?: unknown }).window = prevWindow;
+    }
+    if (prevDocument === undefined) {
+      delete (globalThis as { document?: unknown }).document;
+    } else {
+      (globalThis as { document?: unknown }).document = prevDocument;
+    }
+  }
+});
+
+test('R907: pagehide and visibilitychange flush non-hydrated localStorage and cached IDB readwrite tx synchronously, fall back on InvalidStateError, and keep debounced IDB conflict checks', async () => {
+  type EffectEntry = {
+    effect: () => void | (() => void);
+    deps?: readonly unknown[];
+    cleanup?: void | (() => void);
+  };
+  type HookSlot =
+    | { kind: 'state'; value: unknown }
+    | { kind: 'ref'; ref: { current: unknown } }
+    | { kind: 'callback'; fn: unknown; deps?: readonly unknown[] }
+    | { kind: 'effect'; entry: EffectEntry };
+
+  const internals = (
+    React as unknown as {
+      __CLIENT_INTERNALS_DO_NOT_USE_OR_WARN_USERS_THEY_CANNOT_UPGRADE: { H: unknown };
+    }
+  ).__CLIENT_INTERNALS_DO_NOT_USE_OR_WARN_USERS_THEY_CANNOT_UPGRADE;
+
+  const createRunner = () => {
+    const hooks: HookSlot[] = [];
+    const render = (props: Parameters<typeof useSavePersistence>[0]) => {
+      let cursor = 0;
+      const pendingEffects: Array<{ idx: number; entry: EffectEntry }> = [];
+      const dispatcher = {
+        useState: (initial: unknown) => {
+          const idx = cursor++;
+          if (!hooks[idx]) {
+            const val = typeof initial === 'function' ? (initial as () => unknown)() : initial;
+            hooks[idx] = { kind: 'state', value: val };
+          }
+          const slot = hooks[idx] as { kind: 'state'; value: unknown };
+          const setState = (next: unknown) => {
+            slot.value =
+              typeof next === 'function' ? (next as (prev: unknown) => unknown)(slot.value) : next;
+          };
+          return [slot.value, setState];
+        },
+        useRef: (initial: unknown) => {
+          const idx = cursor++;
+          if (!hooks[idx]) hooks[idx] = { kind: 'ref', ref: { current: initial } };
+          return (hooks[idx] as { kind: 'ref'; ref: { current: unknown } }).ref;
+        },
+        useCallback: (fn: unknown, deps?: readonly unknown[]) => {
+          const idx = cursor++;
+          const prev = hooks[idx] as
+            { kind: 'callback'; fn: unknown; deps?: readonly unknown[] } | undefined;
+          const same =
+            prev &&
+            prev.deps &&
+            deps &&
+            prev.deps.length === deps.length &&
+            deps.every((d, i) => Object.is(d, prev.deps![i]));
+          if (!same) hooks[idx] = { kind: 'callback', fn, deps };
+          return (hooks[idx] as { kind: 'callback'; fn: unknown }).fn;
+        },
+        useEffect: (effect: () => void | (() => void), deps?: readonly unknown[]) => {
+          const idx = cursor++;
+          const prev = hooks[idx] as { kind: 'effect'; entry: EffectEntry } | undefined;
+          const same =
+            prev &&
+            prev.entry.deps &&
+            deps &&
+            prev.entry.deps.length === deps.length &&
+            deps.every((d, i) => Object.is(d, prev.entry.deps![i]));
+          if (!same) pendingEffects.push({ idx, entry: { effect, deps } });
+        },
+      };
+
+      const prevH = internals.H;
+      internals.H = dispatcher;
+      let result: ReturnType<typeof useSavePersistence>;
+      try {
+        result = useSavePersistence(props);
+      } finally {
+        internals.H = prevH;
+      }
+      for (const { idx, entry } of pendingEffects) {
+        const prev = hooks[idx] as { kind: 'effect'; entry: EffectEntry } | undefined;
+        if (prev && typeof prev.entry.cleanup === 'function') prev.entry.cleanup();
+        entry.cleanup = entry.effect();
+        hooks[idx] = { kind: 'effect', entry };
+      }
+      return result;
+    };
+    const unmount = () => {
+      for (const slot of hooks) {
+        if (slot?.kind === 'effect' && typeof slot.entry.cleanup === 'function') {
+          slot.entry.cleanup();
+        }
+      }
+    };
+    return { render, unmount };
+  };
+
+  const prevWindow = (globalThis as { window?: unknown }).window;
+  const prevDocument = (globalThis as { document?: unknown }).document;
+
+  const localMap = new Map<string, string>();
+  const idbStore = new Map<string, unknown>();
+  const initialSaved: FmHubPersistedState = {
+    ...empty(),
+    version: 1,
+    schemaVersion: 2,
+    syncRevision: 1,
+    lastSyncedAt: '2026-12-28T10:00:00.000Z',
+    players: [{ id: 'p-1', name: 'Sync Player' }] as never,
+    nextFixture: 'vs Baseline',
+    hydratedFmSave: null,
+  };
+  localMap.set(FM27_STORAGE_KEY, JSON.stringify(initialSaved));
+  idbStore.set(FM27_STORAGE_KEY, initialSaved);
+
+  const scheduledTimers = new Map<number, () => void>();
+  let nextTimerId = 1;
+  const pageHideListeners = new Set<() => void>();
+  const visibilityListeners = new Set<() => void>();
+  let docVisibility: 'visible' | 'hidden' = 'visible';
+
+  let setItemCalls = 0;
+  let openCalls = 0;
+  let throwInvalidStateOnNextReadwrite = false;
+  const txLog: Array<{ mode: string; keys: string[] }> = [];
+
+  (globalThis as { document?: unknown }).document = {
+    get visibilityState() {
+      return docVisibility;
+    },
+    addEventListener: (ev: string, cb: () => void) => {
+      if (ev === 'visibilitychange') visibilityListeners.add(cb);
+    },
+    removeEventListener: (ev: string, cb: () => void) => {
+      if (ev === 'visibilitychange') visibilityListeners.delete(cb);
+    },
+  };
+
+  (globalThis as { window?: unknown }).window = {
+    setTimeout: (cb: () => void) => {
+      const id = nextTimerId++;
+      scheduledTimers.set(id, cb);
+      return id;
+    },
+    clearTimeout: (id: number) => {
+      scheduledTimers.delete(id);
+    },
+    addEventListener: (ev: string, cb: () => void) => {
+      if (ev === 'pagehide') pageHideListeners.add(cb);
+    },
+    removeEventListener: (ev: string, cb: () => void) => {
+      if (ev === 'pagehide') pageHideListeners.delete(cb);
+    },
+    localStorage: {
+      getItem: (k: string) => localMap.get(k) ?? null,
+      setItem: (k: string, v: string) => {
+        if (k === FM27_STORAGE_KEY) setItemCalls += 1;
+        localMap.set(k, v);
+      },
+      removeItem: (k: string) => localMap.delete(k),
+    },
+    indexedDB: {
+      open: () => {
+        openCalls += 1;
+        const req: Record<string, unknown> = {
+          result: {
+            objectStoreNames: { contains: () => true },
+            close: () => {},
+            transaction: (_stores?: string | string[], mode = 'readonly') => {
+              if (mode === 'readwrite' && throwInvalidStateOnNextReadwrite) {
+                throwInvalidStateOnNextReadwrite = false;
+                const err = new Error('The database connection is closing.');
+                err.name = 'InvalidStateError';
+                throw err;
+              }
+              const entry = { mode, keys: [] as string[] };
+              txLog.push(entry);
+              const staged: Array<{ op: 'put' | 'delete'; key: string; val?: unknown }> = [];
+              const tx: Record<string, unknown> = {
+                objectStore: () => ({
+                  get: (key: string) => {
+                    const getReq: Record<string, unknown> = {};
+                    queueMicrotask(() => {
+                      getReq.result = idbStore.get(key);
+                      if (typeof getReq.onsuccess === 'function') {
+                        (getReq.onsuccess as () => void)();
+                      }
+                    });
+                    return getReq;
+                  },
+                  put: (val: unknown, key: string) => {
+                    entry.keys.push(key);
+                    staged.push({ op: 'put', key, val });
+                    if (staged.length === 1) {
+                      queueMicrotask(() => {
+                        for (const item of staged) {
+                          if (item.op === 'put') idbStore.set(item.key, item.val);
+                          else idbStore.delete(item.key);
+                        }
+                        if (typeof tx.oncomplete === 'function') {
+                          (tx.oncomplete as () => void)();
+                        }
+                      });
+                    }
+                  },
+                  delete: (key: string) => {
+                    staged.push({ op: 'delete', key });
+                  },
+                }),
+              };
+              return tx;
+            },
+          },
+        };
+        queueMicrotask(() => {
+          if (typeof req.onsuccess === 'function') (req.onsuccess as () => void)();
+        });
+        return req;
+      },
+    },
+  };
+
+  const runner = createRunner();
+  const conflicts: Array<CrossTabConflict | null> = [];
+  let currentSnapshot: PersistableSnapshot = empty();
+  const handlers = {
+    onRestore: (saved: FmHubPersistedState) => {
+      const { version: _v, lastSyncedAt: _l, syncRevision: _r, ...rest } = saved;
+      currentSnapshot = rest;
+    },
+    onJourneyReport: () => {},
+    onPersisted: () => {},
+    onConflict: (c: CrossTabConflict | null) => conflicts.push(c),
+  };
+
+  try {
+    // 1. Cold start opens and caches the IDB handle.
+    runner.render({ ...handlers, snapshot: currentSnapshot });
+    await new Promise((r) => setTimeout(r, 20));
+    runner.render({ ...handlers, snapshot: currentSnapshot });
+    assert.equal(openCalls, 1);
+
+    // 2. Non-hydrated pagehide must write localStorage AND open readwrite IDB tx + put synchronously (no setTimeout!).
+    const edit1: PersistableSnapshot = { ...currentSnapshot, nextFixture: 'vs Sync PageHide' };
+    runner.render({ ...handlers, snapshot: edit1 });
+    const setItemBefore = setItemCalls;
+    const txCountBefore = txLog.length;
+    for (const cb of pageHideListeners) cb();
+
+    assert.equal(
+      setItemCalls,
+      setItemBefore + 1,
+      'pagehide must call localStorage.setItem synchronously',
+    );
+    assert.equal(
+      (JSON.parse(localMap.get(FM27_STORAGE_KEY) || '{}') as FmHubPersistedState).nextFixture,
+      'vs Sync PageHide',
+    );
+    assert.equal(txLog.length, txCountBefore + 1, 'pagehide must open IDB tx synchronously');
+    assert.equal(txLog[txCountBefore].mode, 'readwrite');
+    assert.ok(
+      txLog[txCountBefore].keys.includes(FM27_STORAGE_KEY),
+      'pagehide must call store.put synchronously before returning',
+    );
+    assert.equal(openCalls, 1, 'pagehide must reuse cached IDB handle without reopening');
+    await new Promise((r) => setTimeout(r, 10));
+
+    // 3. visibilitychange (hidden) with InvalidStateError on cached handle evicts and falls back cleanly without throwing.
+    throwInvalidStateOnNextReadwrite = true;
+    const edit2: PersistableSnapshot = {
+      ...currentSnapshot,
+      nextFixture: 'vs Visibility Fallback',
+    };
+    runner.render({ ...handlers, snapshot: edit2 });
+    const setItemBeforeVis = setItemCalls;
+    docVisibility = 'hidden';
+    assert.doesNotThrow(() => {
+      for (const cb of visibilityListeners) cb();
+    });
+    assert.equal(
+      setItemCalls,
+      setItemBeforeVis + 1,
+      'visibilitychange hidden must still commit localStorage synchronously even when cached IDB handle throws InvalidStateError',
+    );
+    await new Promise((r) => setTimeout(r, 20));
+    assert.equal(openCalls, 2, 'stale handle must be evicted and reopened on fallback');
+    assert.equal(
+      (idbStore.get(FM27_STORAGE_KEY) as FmHubPersistedState).nextFixture,
+      'vs Visibility Fallback',
+    );
+
+    // 4. Standard debounced timer flush (non-unload) still awaits readLatestStoredCampaignRevision and detects IDB-only conflict.
+    docVisibility = 'visible';
+    idbStore.set(FM27_STORAGE_KEY, {
+      ...(idbStore.get(FM27_STORAGE_KEY) as FmHubPersistedState),
+      syncRevision: 99,
+      nextFixture: 'vs Other Tab IDB Only',
+    });
+    const edit3: PersistableSnapshot = {
+      ...currentSnapshot,
+      nextFixture: 'vs Stale Debounced Edit',
+    };
+    runner.render({ ...handlers, snapshot: edit3 });
+    for (const [id, cb] of Array.from(scheduledTimers.entries())) {
+      scheduledTimers.delete(id);
+      cb();
+    }
+    await new Promise((r) => setTimeout(r, 20));
+    const detected = conflicts.filter(Boolean);
+    assert.equal(
+      detected.length,
+      1,
+      'normal debounced save must still detect IDB-only cross-tab conflict',
+    );
+    assert.equal(detected[0]?.storedRevision, 99);
+    assert.equal(detected[0]?.reason, 'newer_revision');
+  } finally {
+    runner.unmount();
     if (prevWindow === undefined) {
       delete (globalThis as { window?: unknown }).window;
     } else {
