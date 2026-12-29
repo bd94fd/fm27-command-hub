@@ -302,7 +302,7 @@ describe('SeasonRecapAwardsCard (R767)', () => {
     assert.equal(tabs[5].getAttribute('aria-selected'), 'true');
     assert.ok(screen.getByText('Moe Bumbercatch'));
     assert.ok(screen.getByText('Watford'));
-    assert.ok(screen.getByText('Ends 30/06/2027'));
+    assert.ok(screen.getByText('Ends 2027-06-30'));
 
     // Trigger AI Season Story
     fireEvent.click(screen.getByRole('button', { name: /AI Season Story/ }));
@@ -1902,7 +1902,7 @@ describe('SeasonRecapAwardsCard (R767)', () => {
       );
       assert.ok(within(loaneeSpotlight).getByTestId('season-recap-spotlight-loan-info'));
       assert.ok(within(loaneeSpotlight).getByText('Bristol City'));
-      assert.ok(within(loaneeSpotlight).getByText(/Loan ends 31\/05\/2027/));
+      assert.ok(within(loaneeSpotlight).getByText(/Loan ends 2027-05-31/));
       assert.equal(
         within(loaneeSpotlight).queryByRole('button', { name: /Open Full Profile/i }),
         null,

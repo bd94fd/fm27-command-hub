@@ -1,5 +1,6 @@
 import type { MatchLogEntry, PlayerRecord } from '../types/fm27';
 import type { DecodedFmSavePayload } from './fmSaveHydrator';
+import { formatDisplayDate } from './dateFormat';
 import { classifyMatchCompetitionBucket, deriveFootballSeasonLabel } from './matchScopeHelpers';
 
 export interface ExecutiveLabelsInput {
@@ -40,7 +41,7 @@ export function buildExecutiveLabels({
     const standingSuffix = oppStanding
       ? ` — #${oppStanding.position} (${oppStanding.points} Pts)`
       : '';
-    nextFixtureLabel = `${nf.dateDmy || nf.dateIso} vs ${nf.opponent} (${nf.venue === 'H' ? 'Home' : 'Away'}${standingSuffix})`;
+    nextFixtureLabel = `${formatDisplayDate(nf.dateDmy || nf.dateIso)} vs ${nf.opponent} (${nf.venue === 'H' ? 'Home' : 'Away'}${standingSuffix})`;
   }
 
   let leagueRecordLabel: string | null = null;

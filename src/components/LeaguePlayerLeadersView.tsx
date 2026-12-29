@@ -12,7 +12,7 @@ import { ChevronRight, Trophy } from 'lucide-react';
 import type { PlayerRecord } from '../types/fm27';
 import type { RecruitmentTarget } from '../types/fmSave';
 import { useInlineFocusHandoff } from '../hooks/useInlineFocusHandoff';
-import { MISSING_VALUE } from '../utils/formatting';
+import { MISSING_VALUE, formatPlayedMinutes } from '../utils/formatting';
 import { nextWindowLimit, takeLeadingWindow } from '../utils/listWindow';
 import type { PositionGroupFilter } from '../utils/positionGroup';
 import {
@@ -342,7 +342,7 @@ export const LeaguePlayerLeadersView: React.FC<LeaguePlayerLeadersViewProps> = R
           header: 'Min',
           align: 'right',
           cellClassName: 'font-mono tabular-nums text-slate-400',
-          render: (row) => (row.minutes > 0 ? `${row.minutes.toLocaleString()}'` : MISSING_VALUE),
+          render: (row) => (row.minutes > 0 ? formatPlayedMinutes(row.minutes) : MISSING_VALUE),
         },
         {
           id: 'averageRating',

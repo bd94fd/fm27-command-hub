@@ -159,7 +159,7 @@ describe('ContractTab', () => {
 
     // Contract & Squad Standing + Loan rows + Capped value + Ranged potential + Promise mismatch
     assert.ok(screen.getByText('Club Brugge'));
-    assert.ok(screen.getByText('30/06/2027 (4m left)'));
+    assert.ok(screen.getByText('2027-06-30 (4m left)'));
     assert.ok(screen.getByText('60%'));
     assert.ok(screen.getByText(/Not for sale/i));
     assert.ok(screen.getByText(/\(Ranged\)/));

@@ -29,7 +29,7 @@ import {
   renderMonthlyPointsSvgString,
   renderRollingPpgWaveSvgString,
 } from './seasonDataGraphicsSvg';
-import { MISSING_VALUE, escapeHtml } from './formatting';
+import { MISSING_VALUE, escapeHtml, formatDisplayDate } from './formatting';
 
 export { escapeHtml };
 
@@ -187,7 +187,7 @@ function renderLoanedOutHtml(loanees: ReadonlyArray<GradedLoanedOutPlayer>): str
   const rows = loanees
     .map(
       (l) =>
-        `<tr><td><strong>${escapeHtml(l.name)}</strong> <span class="badge">${escapeHtml(l.position)}</span></td><td>${escapeHtml(l.loanClub ?? 'Loan Club')}${l.loanEnd ? `<div class="meta">Ends ${escapeHtml(l.loanEnd)}</div>` : ''}</td><td><span class="${gradeBadgeClass(l.grade)}">${l.grade}</span></td><td class="num">${l.score}</td><td class="num">${l.rating !== null ? l.rating.toFixed(2) : '--'}</td><td class="num">${escapeHtml(l.appearances)} (${l.minutes.toLocaleString()}m)</td><td class="num">${l.goals} / ${l.assists}</td><td>${escapeHtml(l.rationale)}</td></tr>`,
+        `<tr><td><strong>${escapeHtml(l.name)}</strong> <span class="badge">${escapeHtml(l.position)}</span></td><td>${escapeHtml(l.loanClub ?? 'Loan Club')}${l.loanEnd ? `<div class="meta">Ends ${escapeHtml(formatDisplayDate(l.loanEnd))}</div>` : ''}</td><td><span class="${gradeBadgeClass(l.grade)}">${l.grade}</span></td><td class="num">${l.score}</td><td class="num">${l.rating !== null ? l.rating.toFixed(2) : '--'}</td><td class="num">${escapeHtml(l.appearances)} (${l.minutes.toLocaleString()}m)</td><td class="num">${l.goals} / ${l.assists}</td><td>${escapeHtml(l.rationale)}</td></tr>`,
     )
     .join('');
   return `<section class="card"><h2>Loaned-Out Players (${loanees.length})</h2>${renderDataTableHtml('<th>Player</th><th>Loan Club</th><th>Grade</th><th class="num">Score</th><th class="num">Avg Rating</th><th class="num">Apps / Mins</th><th class="num">G / A</th><th>Rationale</th>', rows)}</section>`;
@@ -519,7 +519,7 @@ export function buildSeasonRecapMarkdown(
     for (const l of loanedOutGrades) {
       const rating = l.rating !== null ? l.rating.toFixed(2) : '--';
       lines.push(
-        `| ${l.name} | ${l.position} | ${l.loanClub ?? '--'} | ${l.loanEnd ?? '--'} | ${l.grade} | ${l.score} | ${rating} | ${l.appearances} (${l.minutes}m) | ${l.goals}/${l.assists} | ${l.rationale} |`,
+        `| ${l.name} | ${l.position} | ${l.loanClub ?? '--'} | ${formatDisplayDate(l.loanEnd)} | ${l.grade} | ${l.score} | ${rating} | ${l.appearances} (${l.minutes}m) | ${l.goals}/${l.assists} | ${l.rationale} |`,
       );
     }
     lines.push('');

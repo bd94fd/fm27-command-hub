@@ -1401,7 +1401,7 @@ const SeasonRecapAwardsCardInner: React.FC<SeasonRecapAwardsCardProps> = ({
                             </div>
                             {loanee.loanEnd && (
                               <div className="font-mono type-meta text-slate-400">
-                                Ends {loanee.loanEnd}
+                                Ends {formatDisplayDate(loanee.loanEnd)}
                               </div>
                             )}
                           </td>

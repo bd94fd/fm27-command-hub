@@ -199,9 +199,8 @@ export function formatPlayerLeaderboardMetricValue(
       return String(Math.round(value));
     case 'finishing_vs_xg':
     case 'peer_adjusted_rating': {
-      const decimals = metric === 'finishing_vs_xg' ? 1 : 2;
-      const rounded = roundTo(value, decimals);
-      const formatted = Math.abs(rounded).toFixed(decimals);
+      const rounded = roundTo(value, 2);
+      const formatted = Math.abs(rounded).toFixed(2);
       return rounded > 0 ? `+${formatted}` : rounded < 0 ? `-${formatted}` : formatted;
     }
     case 'goals_per_90':

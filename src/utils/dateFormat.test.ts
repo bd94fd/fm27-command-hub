@@ -158,9 +158,49 @@ test('R845: check-formatting-contract flags raw date renders in components while
   ].join('\n');
   assert.deepEqual(checkFormattingSource(goodComponent, 'src/components/DemoCard.tsx'), []);
 
-  // Scoped to src/components/ only — raw fields in src/utils/ builders/schemas do not trigger raw-date-display.
+  // Scoped to non-key expressions — dedup/cache keys do not trigger raw-date-display.
   assert.deepEqual(
     checkFormattingSource('const key = `${snap.saveDate}-${m.dateDmy}`;', 'src/utils/helper.ts'),
     [],
   );
+});
+
+test('R914: check-formatting-contract catches raw loanEnd, inGameDate, contractEnd, and dueDateDmy renders while allowing canonical formatters and prop forwarding', () => {
+  const badComponent = [
+    '<span>{player.loanDetails.loanEnd}</span>',
+    '<div>{snapshot.inGameDate}</div>',
+    '<td>{player.contractEnd ?? MISSING_VALUE}</td>',
+    '<span>Due {pc.dueDateDmy}</span>',
+    'const label = `Ends ${item.loanEnd} · ${pt.inGameDate}`;',
+  ].join('\n');
+  const badHits: string[] = checkFormattingSource(badComponent, 'src/components/LoanPanel.tsx');
+  assert.equal(badHits.length, 5);
+  for (const hit of badHits) {
+    assert.match(hit, /\[raw-date-display\]/);
+  }
+
+  // Resolved allowlisted utilities are now enforced too.
+  for (const rel of [
+    'src/utils/hydrateExecutiveLabels.ts',
+    'src/utils/managerActionRadar.ts',
+    'src/utils/saveHistoryPoint.ts',
+  ]) {
+    const utilHits: string[] = checkFormattingSource(
+      'const text = `Since ${report.fromDate}`;',
+      rel,
+    );
+    assert.equal(utilHits.length, 1, `Expected violation for ${rel}`);
+    assert.match(utilHits[0], /\[raw-date-display\]/);
+  }
+
+  const goodComponent = [
+    '<span>{formatContractExpiry(player.loanDetails.loanEnd)}</span>',
+    '<td>{formatContractYear(player.contractEnd)}</td>',
+    '<div>{formatDisplayDate(snapshot.inGameDate)}</div>',
+    '<span>Due {formatDisplayDate(pc.dueDateDmy)}</span>',
+    '<Child loanEnd={player.loanEnd} inGameDate={snap.inGameDate} contractEnd={p.contractEnd} dueDateDmy={pc.dueDateDmy} />',
+    'const promKey = (p: { dueDateDmy?: string }) => `${p.dueDateDmy ?? "none"}`;',
+    '{turn.inGameDate && turn.inGameDate !== "--" && <span>{formatDisplayDate(turn.inGameDate)}</span>}',
+  ].join('\n');
+  assert.deepEqual(checkFormattingSource(goodComponent, 'src/components/LoanPanel.tsx'), []);
 });

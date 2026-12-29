@@ -49,8 +49,8 @@ test('a binary diff names the save and the in-game date', () => {
     tactics: [{ name: '433 Counter' }],
   } as unknown as DecodedFmSavePayload;
   const diff = buildBinaryDiffSnapshot(hydrated, decoded);
-  assert.equal(diff?.label, '11/08/2027 · auto_save_v03_.fm');
-  assert.equal(diff?.inGameDate, '11/08/2027');
+  assert.equal(diff?.label, '2027-08-11 · auto_save_v03_.fm');
+  assert.equal(diff?.inGameDate, '2027-08-11');
   assert.equal(diff?.tactics.length, 1);
 });
 

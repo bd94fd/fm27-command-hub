@@ -764,7 +764,7 @@ describe('Fm27BinaryCalibrationLab interactive handlers', () => {
         </WorkspaceSessionProvider>,
       );
 
-      assert.ok((await screen.findAllByText(/01\/08\/2027 · Live FC\.fm/)).length > 0);
+      assert.ok((await screen.findAllByText(/2027-08-01 · Live FC\.fm/)).length > 0);
 
       // Peer tab adds a second snapshot + writes a binaryDictionary update
       idbStore.set('snap-live-2', makeHistoryPoint('snap-live-2', 'Peer Tab FC', '15/08/2027'));
@@ -811,7 +811,7 @@ describe('Fm27BinaryCalibrationLab interactive handlers', () => {
       });
 
       assert.ok(
-        (await screen.findAllByText(/15\/08\/2027 · Peer Tab FC\.fm/)).length > 0,
+        (await screen.findAllByText(/2027-08-15 · Peer Tab FC\.fm/)).length > 0,
         'Peer-tab snapshotHistory event must reload Diff Lab history snapshots',
       );
 

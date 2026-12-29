@@ -427,9 +427,9 @@ describe('R881 playerLeaderboard selector', () => {
     assert.equal(formatPlayerLeaderboardMetricValue('top_scorers', null), MISSING_VALUE);
     assert.equal(formatPlayerLeaderboardMetricValue('goals_per_90', 0.642), '0.64');
     assert.equal(formatPlayerLeaderboardMetricValue('assists_per_90', 0.31), '0.31');
-    assert.equal(formatPlayerLeaderboardMetricValue('finishing_vs_xg', 4.24), '+4.2');
-    assert.equal(formatPlayerLeaderboardMetricValue('finishing_vs_xg', -0.64), '-0.6');
-    assert.equal(formatPlayerLeaderboardMetricValue('finishing_vs_xg', 0), '0.0');
+    assert.equal(formatPlayerLeaderboardMetricValue('finishing_vs_xg', 4.24), '+4.24');
+    assert.equal(formatPlayerLeaderboardMetricValue('finishing_vs_xg', -0.64), '-0.64');
+    assert.equal(formatPlayerLeaderboardMetricValue('finishing_vs_xg', 0), '0.00');
     assert.equal(formatPlayerLeaderboardMetricValue('peer_adjusted_rating', 0.48), '+0.48');
     assert.equal(formatPlayerLeaderboardMetricValue('peer_adjusted_rating', -0.08), '-0.08');
     assert.equal(formatPlayerLeaderboardMetricValue('peer_adjusted_rating', 0), '0.00');

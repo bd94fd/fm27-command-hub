@@ -629,16 +629,17 @@ function evaluateFinanceAlerts(
   ) {
     const rose = wageShift > 0;
     const signed = formatSignedWeeklyWageDelta(wageShift, currencySymbol);
+    const formattedFromDate = formatDisplayDate(latestJourneyReport.fromDate);
     out.push(
       makeAlert(
         'wage-cap-shift',
         rose ? 'soon' : 'fyi',
         'finances',
         rose ? 'Wage Bill Rose Since Last Save' : 'Wage Bill Dropped Since Last Save',
-        `${signed} since ${latestJourneyReport.fromDate}`,
+        `${signed} since ${formattedFromDate}`,
         target,
         'Open Finances',
-        `Our weekly wage bill shifted by ${signed} since ${latestJourneyReport.fromDate}. Summarise what drove it.`,
+        `Our weekly wage bill shifted by ${signed} since ${formattedFromDate}. Summarise what drove it.`,
       ),
     );
   }

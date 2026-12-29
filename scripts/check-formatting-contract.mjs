@@ -37,12 +37,10 @@ const PERIOD_SUFFIX_DEFINITION_ALLOWLIST = new Set([
   // Legacy prose/prompt/export utility builders outside R877 UI drift sites:
   'src/utils/cardIntelligenceEngine.ts',
   'src/utils/hydrateAnalystContext.ts',
-  'src/utils/recruitmentHelpers.ts',
   'src/utils/reportExport.ts',
   'src/utils/shortlistBidRealism.ts',
   'src/utils/tacticalAnalystContext.ts',
   'src/utils/tacticalAnalystContextAsync.ts',
-  'src/utils/transferPlan.ts',
 ]);
 
 const RAW_DATE_UTIL_ALLOWLIST = new Set([
@@ -53,25 +51,125 @@ const RAW_DATE_UTIL_ALLOWLIST = new Set([
   'src/utils/chronicleExport.ts',
   'src/utils/fmSaveUiHelpers.ts',
   'src/utils/hydrateAnalystContext.ts',
-  'src/utils/hydrateExecutiveLabels.ts',
-  'src/utils/managerActionRadar.ts',
   'src/utils/mobileClubHomeSummary.ts',
   'src/utils/reportExport.ts',
-  'src/utils/saveHistoryPoint.ts',
   'src/utils/seasonRecapAwards.ts',
   'src/utils/shareSummary.ts',
   'src/utils/tacticalAnalystContext.ts',
   'src/utils/tacticalAnalystContextAsync.ts',
 ]);
 
-const ONE_DECIMAL_XG_ALLOWLIST = new Set([
-  // Pre-R877 export/recap prose summaries with locked baseline tests:
-  'src/utils/reportExport.ts',
-  'src/utils/seasonRecapAwards.ts',
-]);
+const ONE_DECIMAL_XG_ALLOWLIST = new Set([]);
 
 const XG_ONE_DECIMAL_RX =
   /(?:\b(?:x[gGaA]\w*|expected(?:Goals|Assists)\w*)|\b[a-zA-Z_$][\w$]*(?:Xg|Xa|XG|XA)\w*)\.toFixed\(\s*1\s*\)/;
+const XG_CASE_LABEL_RX =
+  /^\s*case\s+['"`][^'"`]*(?:xg|xa|expected_?goals|expected_?assists)[^'"`]*['"`]\s*:/i;
+const XG_FN_DECL_RX =
+  /\b(?:function\s+(?:[a-zA-Z_$][\w$]*(?:Xg|Xa|XG|XA|ExpectedGoals|ExpectedAssists)\w*|x[gGaA]\w*)\s*\(|(?:const|let|var)\s+(?:[a-zA-Z_$][\w$]*(?:Xg|Xa|XG|XA|ExpectedGoals|ExpectedAssists)\w*|x[gGaA]\w*)\s*=\s*(?:async\s*)?(?:\([^)]*\)|[a-zA-Z_$][\w$]*)\s*=>)/;
+const XG_TERNARY_ONE_DECIMAL_RX =
+  /['"`][^'"`]*(?:xg|xa|expected_?goals|expected_?assists)[^'"`]*['"`]\s*\?\s*1\b/i;
+
+function countCodeBraces(code) {
+  let delta = 0;
+  let inStr = null;
+  let escaped = false;
+  for (let i = 0; i < code.length; i += 1) {
+    const ch = code[i];
+    if (inStr) {
+      if (escaped) {
+        escaped = false;
+        continue;
+      }
+      if (ch === '\\') {
+        escaped = true;
+        continue;
+      }
+      if (ch === inStr) inStr = null;
+      continue;
+    }
+    if (ch === "'" || ch === '"' || ch === '`') {
+      inStr = ch;
+    } else if (ch === '{') {
+      delta += 1;
+    } else if (ch === '}') {
+      delta -= 1;
+    }
+  }
+  return delta;
+}
+
+function computeXgContextLines(lines) {
+  const ctx = new Set();
+  let braceDepth = 0;
+  let fnXgDepth = null;
+  let caseXgActive = false;
+  let caseXgBlockDepth = null;
+  let prevWasCaseLabel = false;
+
+  for (let i = 0; i < lines.length; i += 1) {
+    const line = lines[i];
+    if (isCommentLine(line)) continue;
+    const codeOnly = line.replace(/\/\/.*$/, '');
+    const trimmed = codeOnly.trim();
+    const depthBefore = braceDepth;
+    const braceDelta = countCodeBraces(codeOnly);
+    braceDepth += braceDelta;
+
+    const isAnyCaseOrDefault = /^(?:case\s+.+|default)\s*:/.test(trimmed);
+    const isXgCase = XG_CASE_LABEL_RX.test(codeOnly);
+
+    if (
+      caseXgActive &&
+      caseXgBlockDepth === null &&
+      isAnyCaseOrDefault &&
+      !prevWasCaseLabel &&
+      !isXgCase
+    ) {
+      caseXgActive = false;
+    }
+
+    if (isXgCase) {
+      caseXgActive = true;
+      caseXgBlockDepth = braceDelta > 0 ? depthBefore + 1 : null;
+    } else if (caseXgActive && caseXgBlockDepth === null && braceDelta > 0 && prevWasCaseLabel) {
+      caseXgBlockDepth = depthBefore + 1;
+    }
+
+    if (fnXgDepth === null && XG_FN_DECL_RX.test(codeOnly)) {
+      ctx.add(i);
+      if (braceDelta > 0) {
+        fnXgDepth = depthBefore + 1;
+      }
+    }
+
+    if (fnXgDepth !== null || caseXgActive) {
+      ctx.add(i);
+    }
+
+    if (fnXgDepth !== null && braceDepth < fnXgDepth) {
+      fnXgDepth = null;
+    }
+
+    if (caseXgActive) {
+      if (caseXgBlockDepth !== null) {
+        if (braceDepth < caseXgBlockDepth) {
+          caseXgActive = false;
+          caseXgBlockDepth = null;
+        }
+      } else if (!isAnyCaseOrDefault && /\b(?:break|return)\b/.test(trimmed)) {
+        caseXgActive = false;
+      }
+    }
+
+    if (trimmed.length > 0) {
+      prevWasCaseLabel =
+        isAnyCaseOrDefault && !trimmed.includes('{') && !/\b(?:break|return)\b/.test(trimmed);
+    }
+  }
+
+  return ctx;
+}
 
 const MONEY_FORMATTER_NAMES = [
   'formatClubMoney',
@@ -170,42 +268,49 @@ function findSingleArgMoneyCalls(lines) {
 const HARDCODED_CURRENCY_RX =
   /[£€]|(?<!\\)\$(?=\s*(?:\d{2,}|0\b|\d+(?:\.\d+)?[KkMm]\b|\d+,\d+))|['"`]\$['"`]|(?<=[\s'"`(])\$(?=[\s'"`),])/;
 
-const RAW_DATE_PROP_RX =
-  /\.(?:dateDmy|saveDateLabel|saveDate|baselineSaveDate|latestSaveDate|fromDate|toDate|lastFacedDate)\b/g;
+const RAW_DATE_PROP_NAMES =
+  'dateDmy|saveDateLabel|saveDate|baselineSaveDate|latestSaveDate|fromDate|toDate|lastFacedDate|loanEnd|inGameDate|contractEnd|dueDateDmy';
+const RAW_DATE_PROP_RX = new RegExp(`\\.(?:${RAW_DATE_PROP_NAMES})\\b`, 'g');
+const RAW_DATE_PROP_FORWARD_RX = new RegExp(
+  `^\\s*[a-zA-Z_$][\\w$-]*=\\{\\s*[\\w$.?]+\\.(?:${RAW_DATE_PROP_NAMES})\\b`,
+);
 
 function hasUnformattedRawDateDisplay(line, prevLine = '', nextLine = '') {
   if (isCommentLine(line)) return false;
   RAW_DATE_PROP_RX.lastIndex = 0;
   if (!RAW_DATE_PROP_RX.test(line)) return false;
-  // Ignore React keys, cache/status keys, and non-display prop forwarding (e.g. `saveDate={x.saveDate}`).
-  if (/(?:\b(?:key|refreshKey|refreshToken)|StatusKey)\s*[:=]/.test(line)) return false;
-  if (/(?:\b(?:key|refreshKey|refreshToken)|StatusKey)\s*[:=]/.test(prevLine)) return false;
-  if (
-    /^\s*[a-zA-Z_$][\w$-]*=\{\s*[\w$.?]+\.(?:dateDmy|saveDateLabel|saveDate|baselineSaveDate|latestSaveDate|fromDate|toDate|lastFacedDate)\b/.test(
-      line,
-    )
-  ) {
+  // Ignore React keys, cache/status/dedup keys, and non-display prop forwarding (e.g. `saveDate={x.saveDate}`).
+  if (/(?:\b(?:key|refreshKey|refreshToken)|[a-zA-Z_$][\w$]*Key)\s*[:=]/.test(line)) return false;
+  if (/(?:\b(?:key|refreshKey|refreshToken)|[a-zA-Z_$][\w$]*Key)\s*[:=]/.test(prevLine))
+    return false;
+  if (RAW_DATE_PROP_FORWARD_RX.test(line)) {
     return false;
   }
   // Check each raw date property occurrence on the line: flag when inside a JSX `{...}` or template `${...}` display expression
-  // and not already wrapped in `formatDisplayDate(...)` or `formatShortChartDate(...)`.
+  // and not already wrapped in `formatDisplayDate(...)`, `formatShortChartDate(...)`, `formatContractExpiry(...)`, or `formatContractYear(...)`.
   RAW_DATE_PROP_RX.lastIndex = 0;
   let match;
   while ((match = RAW_DATE_PROP_RX.exec(line)) !== null) {
     const before = line.slice(0, match.index);
-    const wrappedInFormatter = /\bformat(?:DisplayDate|ShortChartDate)\s*\([^)]*$/.test(before);
+    const wrappedInFormatter =
+      /\bformat(?:DisplayDate|ShortChartDate|ContractExpiry|ContractYear)\s*\([^)]*$/.test(before);
     if (wrappedInFormatter) continue;
     // Detect template interpolation `${...prop...}` or JSX child expression `{...prop...}` (not object literal or prop assignment).
     const inTemplateInterpolation = /\$\{[^}]*$/.test(before);
+    const lastBraceIdx = before.lastIndexOf('{');
+    const insideBraceText = lastBraceIdx >= 0 ? before.slice(lastBraceIdx + 1) : '';
+    const isObjectLiteralProp = /(?:^|,)\s*[a-zA-Z_$][\w$]*\s*:/.test(insideBraceText);
     const inJsxExpression =
-      /(?:^|[\s>([[])\{[^{}]*$/.test(before) && !/\b[a-zA-Z_$][\w$-]*=\s*\{[^{}]*$/.test(before);
+      /(?:^|[\s>([[])\{[^{}]*$/.test(before) &&
+      !/\b[a-zA-Z_$][\w$-]*=\s*\{[^{}]*$/.test(before) &&
+      !isObjectLiteralProp;
     if (inTemplateInterpolation || inJsxExpression) {
-      // Allow ternary/boolean guard conditions like `{nem.lastFacedDate ? ... : ''}` (single-line or multi-line).
+      // Allow ternary/boolean/comparison guard conditions like `{nem.lastFacedDate ? ... : ''}` or `{turn.inGameDate !== '--' && ...}`.
       const after = line.slice(match.index + match[0].length);
       if (
         !inTemplateInterpolation &&
-        (/^\s*(?:\?|&&|\|\|)/.test(after) ||
-          (/^\s*$/.test(after) && /^\s*(?:\?|&&|\|\|)/.test(nextLine)))
+        (/^\s*(?:\?(?!\?)|&&|\|\||===|!==|==|!=)/.test(after) ||
+          (/^\s*$/.test(after) && /^\s*(?:\?(?!\?)|&&|\|\|)/.test(nextLine)))
       ) {
         continue;
       }
@@ -271,7 +376,7 @@ const RULES = [
     scope: 'all',
     description:
       'one-decimal .toFixed(1) on xG/xA field (use .toFixed(2) to match sibling xG charts)',
-    test(line, rel) {
+    test(line, rel, _prevLine, _nextLine, inXgContext) {
       if (ONE_DECIMAL_XG_ALLOWLIST.has(rel)) return false;
       if (isCommentLine(line)) return false;
       const codeOnly = line.replace(/\/\/.*$/, '');
@@ -280,6 +385,12 @@ const RULES = [
         /\.expected\.toFixed\(\s*1\s*\)/.test(codeOnly) &&
         /\b(?:xG|xA|expectedLabel)\b/.test(codeOnly)
       ) {
+        return true;
+      }
+      if (inXgContext && /\.toFixed\(\s*1\s*\)/.test(codeOnly)) {
+        return true;
+      }
+      if (inXgContext && XG_TERNARY_ONE_DECIMAL_RX.test(codeOnly)) {
         return true;
       }
       return false;
@@ -382,14 +493,16 @@ export function checkFormattingSource(source, rel) {
   const normalizedRel = rel.replace(/\\/g, '/');
   const isComponent = normalizedRel.startsWith('src/components/');
   const lines = source.split('\n');
+  const xgContextLines = computeXgContextLines(lines);
   const hits = [];
   for (let i = 0; i < lines.length; i += 1) {
     const line = lines[i];
     const prevLine = i > 0 ? lines[i - 1] : '';
     const nextLine = i + 1 < lines.length ? lines[i + 1] : '';
+    const inXgContext = xgContextLines.has(i);
     for (const rule of RULES) {
       if (rule.scope === 'components' && !isComponent) continue;
-      if (rule.test(line, normalizedRel, prevLine, nextLine)) {
+      if (rule.test(line, normalizedRel, prevLine, nextLine, inXgContext)) {
         hits.push(`${normalizedRel}:${i + 1} [${rule.id}]: ${rule.description}`);
       }
     }

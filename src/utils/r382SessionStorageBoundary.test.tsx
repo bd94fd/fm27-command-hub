@@ -1982,7 +1982,7 @@ describe('R382: session-scoped storage boundary and unified transition reset', (
 
       // Real snapshots must not appear in Demo Mode
       assert.equal(view.queryByText(/Real United/), null);
-      assert.ok(view.getAllByText(/01\/12\/2026/).length > 0);
+      assert.ok(view.getAllByText(/2026-12-01/).length > 0);
 
       // Clear Snapshots in Demo Mode must leave real IndexedDB snapshots intact
       const clearBtn = view.getByRole('button', { name: /Clear Snapshots/i });
@@ -2014,8 +2014,8 @@ describe('R382: session-scoped storage boundary and unified transition reset', (
         await new Promise((r) => setTimeout(r, 25));
       });
 
-      assert.ok(view.getAllByText(/01\/11\/2026/).length > 0);
-      assert.ok(view.getAllByText(/01\/09\/2026/).length > 0);
+      assert.ok(view.getAllByText(/2026-11-01/).length > 0);
+      assert.ok(view.getAllByText(/2026-09-01/).length > 0);
       assert.equal((await listSaveHistoryPoints()).length, 2);
     } finally {
       Object.defineProperty(globalThis, 'indexedDB', {

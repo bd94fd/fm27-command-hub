@@ -131,7 +131,7 @@ test('the next fixture names the opponent, venue and known league position', () 
       }),
     }),
   );
-  assert.equal(withStanding.nextFixtureLabel, '15/11/2027 vs Rival FC (Home — #5 (30 Pts))');
+  assert.equal(withStanding.nextFixtureLabel, '2027-11-15 vs Rival FC (Home — #5 (30 Pts))');
 
   const away = labels(
     decodedWith({

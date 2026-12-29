@@ -666,7 +666,7 @@ test('evaluateScoutTargetCard compares age and wage with the current starter', (
     { currencySymbol: '$' },
   );
   assert.equal(usdSummary.promiseTag, '2y older · +$400/wk');
-  assert.ok(usdSummary.contractSummary.includes('~$1,200/wk share (of $2,400)'));
+  assert.ok(usdSummary.contractSummary.includes('~$1.20K/wk share (of $2.40K/wk)'));
   assert.ok(usdSummary.contractSummary.includes('$0 Loan Fee Target'));
   assert.ok(!usdSummary.contractSummary.includes('£'));
 });
@@ -1217,5 +1217,5 @@ test('R906: evaluateScoutTargetCard renders Wage TBD for unknown wages, uses cur
   });
   assert.equal(currentWageCard.cost3YrLabel, '£12.48M / 3y');
   assert.ok(currentWageCard.promiseTag?.includes('+£30000/wk'));
-  assert.ok(currentWageCard.contractSummary.includes('£80,000/wk'));
+  assert.ok(currentWageCard.contractSummary.includes('£80.0K/wk'));
 });

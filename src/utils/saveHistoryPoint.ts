@@ -11,6 +11,7 @@ import type {
 } from '../types/fmSave';
 import type { DecodedFmSavePayload, HydratedSaveState } from './fmSaveHydrator';
 import { normalizeClubUid } from './clubKey';
+import { formatDisplayDate } from './dateFormat';
 
 /** The part of a save history point that comes from the save itself. */
 export interface SaveHistoryPointDraft {
@@ -70,9 +71,10 @@ export function buildBinaryDiffSnapshot(
   decoded: DecodedFmSavePayload,
 ): CompactBinaryDiffSnapshot | null {
   if (!decoded.tactics?.length && !decoded.binaryForensics) return null;
+  const formattedDate = formatDisplayDate(hydrated.saveDateLabel);
   return {
-    label: `${hydrated.saveDateLabel} · ${decoded.meta.fileName || decoded.meta.clubName || 'FM27 Save'}`,
-    inGameDate: hydrated.saveDateLabel,
+    label: `${formattedDate} · ${decoded.meta.fileName || decoded.meta.clubName || 'FM27 Save'}`,
+    inGameDate: formattedDate,
     fmBuild: decoded.binaryForensics?.fmBuild || decoded.meta.build || undefined,
     tactics: decoded.tactics || [],
     binaryForensics: decoded.binaryForensics ?? null,

@@ -8,7 +8,12 @@
 import type { PlayerRecord } from '../types/fm27';
 import type { DecodedLoanedOutPlayer, PlayerMatchRating } from '../types/fmSave';
 import { readValidAge } from './ageValidity';
-import { DEFAULT_CURRENCY_SYMBOL, formatWeeklyAmount, type CurrencySymbol } from './formatting';
+import {
+  DEFAULT_CURRENCY_SYMBOL,
+  formatDisplayDate,
+  formatWeeklyAmount,
+  type CurrencySymbol,
+} from './formatting';
 import { resolvePlayerContractMonthsLeft } from './contractExpiryHelper';
 import { parseFmDate } from './fmDate';
 import {
@@ -297,7 +302,7 @@ function analystLine(i: LoanWatchItem): string {
     i.loanMonthsLeft !== null
       ? `, ${i.loanMonthsLeft} mo left`
       : i.loanEnd
-        ? `, ends ${i.loanEnd}`
+        ? `, ends ${formatDisplayDate(i.loanEnd)}`
         : '';
   const risk = i.contractExpiresWithLoan ? ' [parent contract ends with loan]' : '';
   if (i.statsPending) {

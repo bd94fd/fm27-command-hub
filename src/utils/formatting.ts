@@ -283,6 +283,16 @@ export function formatStarRating(
 }
 
 /**
+ * Canonical played-minutes formatter (`1,440m`, `0m`, or `MISSING_VALUE`).
+ */
+export function formatPlayedMinutes(minutes?: number | null): string {
+  if (typeof minutes !== 'number' || !Number.isFinite(minutes) || minutes < 0) {
+    return MISSING_VALUE;
+  }
+  return `${Math.round(minutes).toLocaleString()}m`;
+}
+
+/**
  * Canonical English ordinal formatter (`1st`, `2nd`, `3rd`, `11th`, `21st`).
  * Normalizes negative and fractional numbers via `Math.abs(Math.trunc(n))`.
  */

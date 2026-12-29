@@ -289,7 +289,7 @@ test('hydrateAppFromDecodedFmSave updates squad stats/attributes, logs new match
 
   // Save date & live KPIs updated
   assert.equal(hydrated.saveDateLabel, '19/09/2027');
-  assert.match(hydrated.nextFixtureLabel || '', /02\/10\/2027 vs KFC Dessel Sport/);
+  assert.match(hydrated.nextFixtureLabel || '', /2027-10-02 vs KFC Dessel Sport/);
   assert.match(hydrated.leagueRecordLabel || '', /5 GP .* 9 Pts/);
   assert.match(hydrated.leagueStandingLabel || '', /#3 of 16 .* \+3 GD/);
   assert.match(hydrated.squadOutputLabel || '', /5 Gls \(5\.57 xG\)/);

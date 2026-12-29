@@ -22,6 +22,7 @@ import {
   DEFAULT_CURRENCY_SYMBOL,
   computeMedian,
   formatClubMoney,
+  formatDisplayDate,
   formatWeeklyWage,
   type CurrencySymbol,
 } from './formatting';
@@ -536,7 +537,7 @@ export function buildRivalClubAnalystPrompt(options: {
         typeof p.wagePw === 'number' && p.wagePw > 0
           ? formatWeeklyWage(p.wagePw, currencySymbol)
           : '';
-      const expTxt = p.contractEnd ? `exp ${p.contractEnd}` : '';
+      const expTxt = p.contractEnd ? `exp ${formatDisplayDate(p.contractEnd)}` : '';
       return `${p.name} (${p.position}${p.age ? `, ${p.age}y` : ''}${wageTxt ? `, ${wageTxt}` : ''}${expTxt ? `, ${expTxt}` : ''}${attrTxt ? `, ${attrTxt}` : ''})`;
     })
     .join('; ');

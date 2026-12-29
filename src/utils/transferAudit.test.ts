@@ -965,7 +965,7 @@ test('Bidirectional Loan Strategy & League Level Calibration scale dynamically f
     },
   });
   assert.equal(loanContractDisplay.trialBadge, '£0 Loan Fee Target');
-  assert.match(loanContractDisplay.wageLabel || '', /~£112\/wk share \(of £320\)/);
+  assert.match(loanContractDisplay.wageLabel || '', /~£112\/wk share \(of £320\/wk\)/);
 });
 
 test('R407: buildSquadTransferAudit produces zero £ characters for EUR and USD saves', () => {
