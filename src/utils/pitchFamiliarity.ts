@@ -31,28 +31,47 @@ export const PITCH_ROWS: Array<Array<{ code: string; label: string }>> = [
   [{ code: 'GK', label: 'GK' }],
 ];
 
+function isAllOneSentinelMap(ratings: Record<string, number>): boolean {
+  let hasFinite = false;
+  for (const key in ratings) {
+    if (!Object.hasOwn(ratings, key)) continue;
+    const value = ratings[key];
+    if (typeof value === 'number' && Number.isFinite(value)) {
+      hasFinite = true;
+      if (value !== 1) return false;
+    }
+  }
+  return hasFinite;
+}
+
 /**
  * Familiarity for one pitch slot, 1–20. Explicit position ratings win; when the
- * save carries none, the player's listed positions are used as a fallback.
+ * save carries none (or only an unpopulated all-1 sentinel map), the player's
+ * listed positions are used as a fallback.
  */
 export function getPositionScore(
   player: Pick<PlayerRecord, 'position' | 'positionRatings'>,
   code: string,
 ): number {
-  if (player.positionRatings) {
-    if (typeof player.positionRatings[code] === 'number') {
-      return player.positionRatings[code];
+  const ratings = player.positionRatings;
+  if (ratings && !isAllOneSentinelMap(ratings)) {
+    const direct = ratings[code];
+    if (typeof direct === 'number' && Number.isFinite(direct)) {
+      return direct;
     }
     const upper = code.toUpperCase();
-    if (upper === 'ST' && typeof player.positionRatings['STC'] === 'number') {
-      return player.positionRatings['STC'];
+    if (upper === 'ST' && typeof ratings['STC'] === 'number' && Number.isFinite(ratings['STC'])) {
+      return ratings['STC'];
     }
-    if (upper === 'STC' && typeof player.positionRatings['ST'] === 'number') {
-      return player.positionRatings['ST'];
+    if (upper === 'STC' && typeof ratings['ST'] === 'number' && Number.isFinite(ratings['ST'])) {
+      return ratings['ST'];
     }
-    const matchedKey = Object.keys(player.positionRatings).find((k) => k.toUpperCase() === upper);
-    if (matchedKey && typeof player.positionRatings[matchedKey] === 'number') {
-      return player.positionRatings[matchedKey];
+    const matchedKey = Object.keys(ratings).find(
+      (k) =>
+        k.toUpperCase() === upper && typeof ratings[k] === 'number' && Number.isFinite(ratings[k]),
+    );
+    if (matchedKey) {
+      return ratings[matchedKey];
     }
   }
   const targetCode = normalizeCanonicalPositionCode(code);

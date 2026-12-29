@@ -11,9 +11,9 @@ import type { PlayerRecord } from '../types/fm27';
 import type { IndividualTrainingIntensity } from '../types/fmSave';
 import { readPlayerAttribute } from './attributeValidity';
 import { getCanonicalAttributeLabel, type PlayerAttributeKey } from './fm27AttributeRegistry';
+import { isGoalkeeperPlayer } from './goalkeeperHelpers';
 import { isActiveClubPlayer } from './loanSemantics';
 import { normalizePlayerNameKey, normalizePlayerUid } from './playerIdentity';
-import { classifyPositionSlot } from './recruitmentHelpers';
 
 export interface ActiveInjuryLike {
   playerUid?: number | null;
@@ -318,7 +318,7 @@ export function evaluateVisibleTraitRules(player: PlayerRecord): {
   traitsToLearn: TraitRecommendation[];
   traitsToUnlearn: TraitRecommendation[];
 } {
-  const isGk = classifyPositionSlot(player.position) === 'GK';
+  const isGk = isGoalkeeperPlayer(player);
   const normalizedTraits = (Array.isArray(player.traits) ? player.traits : [])
     .filter((t): t is string => typeof t === 'string' && t.trim().length > 0)
     .map((t) => t.trim().toLowerCase());

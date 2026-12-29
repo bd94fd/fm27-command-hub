@@ -1,7 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import type { ActiveSuspensionRecord } from '../types/fmSave.ts';
-import { classifyCompetitionKind, isSuspensionActiveForCompetition } from './suspensionHelpers.ts';
+import {
+  classifyCompetitionKind,
+  hasActiveMatchesRemaining,
+  isSuspensionActiveForCompetition,
+} from './suspensionHelpers.ts';
 
 function makeBan(overrides: Partial<ActiveSuspensionRecord> = {}): ActiveSuspensionRecord {
   return {
@@ -142,4 +146,15 @@ test('R687: isSuspensionActiveForCompetition uses exact normalized competition m
     ),
     true,
   );
+});
+
+test('hasActiveMatchesRemaining rejects <= 0 and non-finite counts while preserving undefined', () => {
+  assert.equal(hasActiveMatchesRemaining({ matchesRemaining: undefined }), true);
+  assert.equal(hasActiveMatchesRemaining({ matchesRemaining: 1 }), true);
+  assert.equal(hasActiveMatchesRemaining({ matchesRemaining: 3 }), true);
+  assert.equal(hasActiveMatchesRemaining({ matchesRemaining: 0 }), false);
+  assert.equal(hasActiveMatchesRemaining({ matchesRemaining: -1 }), false);
+  assert.equal(hasActiveMatchesRemaining({ matchesRemaining: Number.NaN }), false);
+  assert.equal(hasActiveMatchesRemaining({ matchesRemaining: Number.POSITIVE_INFINITY }), false);
+  assert.equal(hasActiveMatchesRemaining({ matchesRemaining: Number.NEGATIVE_INFINITY }), false);
 });

@@ -700,4 +700,64 @@ describe('individualTrainingAudit rule engine (R519)', () => {
     assert.equal(injuredAudit.hasActiveInjury, true);
     assert.equal(injuredAudit.severity, 'critical');
   });
+
+  test('evaluateVisibleTraitRules uses canonical isGoalkeeperPlayer for outfieldOnly gating', () => {
+    const highOutfieldAttrs = {
+      finishing: 18,
+      composure: 18,
+      technique: 18,
+      passing: 18,
+      vision: 18,
+      decisions: 18,
+      dribbling: 18,
+      offTheBall: 18,
+      pace: 18,
+      acceleration: 18,
+      longShots: 18,
+      firstTouch: 18,
+      agility: 18,
+      anticipation: 18,
+    };
+
+    // Keeper with stale outfield position text must receive 0 outfieldOnly trait suggestions
+    const mislabeledKeeper = makePlayer({
+      id: 'gk-stale-dc',
+      position: 'D (C)',
+      positionRatings: { GK: 20, DC: 1 },
+      traits: [],
+      attributes: highOutfieldAttrs,
+    });
+    const keeperResult = evaluateVisibleTraitRules(mislabeledKeeper);
+    assert.equal(keeperResult.traitsToLearn.length, 0);
+
+    // Outfielder with stale GK position text must receive qualifying outfieldOnly trait suggestions
+    const mislabeledOutfielder = makePlayer({
+      id: 'outfield-stale-gk',
+      position: 'GK',
+      positionRatings: { GK: 1, DC: 20 },
+      traits: [],
+      attributes: highOutfieldAttrs,
+    });
+    const outfieldResult = evaluateVisibleTraitRules(mislabeledOutfielder);
+    assert.ok(outfieldResult.traitsToLearn.length > 0);
+
+    // Fallback when positionRatings is absent or all-1 preserves player.position behavior
+    const allOneKeeper = makePlayer({
+      id: 'gk-all-one',
+      position: 'GK',
+      positionRatings: { GK: 1, DC: 1 },
+      traits: [],
+      attributes: highOutfieldAttrs,
+    });
+    assert.equal(evaluateVisibleTraitRules(allOneKeeper).traitsToLearn.length, 0);
+
+    const noRatingsOutfielder = makePlayer({
+      id: 'outfield-no-ratings',
+      position: 'D (C)',
+      positionRatings: undefined,
+      traits: [],
+      attributes: highOutfieldAttrs,
+    });
+    assert.ok(evaluateVisibleTraitRules(noRatingsOutfielder).traitsToLearn.length > 0);
+  });
 });
