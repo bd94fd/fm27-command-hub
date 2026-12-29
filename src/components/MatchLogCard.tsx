@@ -3,10 +3,11 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { Suspense, useEffect, useId, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { Sparkles, ChevronDown, ChevronUp, Pencil, Trash2 } from 'lucide-react';
 import { createRetryableLazy } from '../utils/lazyModuleCache';
 import { DisclosureButton } from './DisclosureButton';
+import { LazyBoundary } from './LazyBoundary';
 import { ActionButton, PrimaryButton } from './ui/PrimaryButton';
 import { useWorkspaceSession } from '../context/WorkspaceSessionContext';
 import { useInlineConfirm } from '../hooks/useInlineConfirm';
@@ -911,7 +912,8 @@ const MatchLogCardInner: React.FC<MatchLogCardProps> = ({
 
       {/* Expanded Debrief Panel */}
       {isDebriefOpen && debrief && (
-        <Suspense
+        <LazyBoundary
+          scopeLabel="Match Debrief"
           fallback={
             <div
               id={debriefPanelId}
@@ -930,7 +932,7 @@ const MatchLogCardInner: React.FC<MatchLogCardProps> = ({
             onRequestAiDebriefClick={handleRequestAiDebriefClick}
             onDismissAiErrorClick={handleDismissAiErrorClick}
           />
-        </Suspense>
+        </LazyBoundary>
       )}
     </div>
   );

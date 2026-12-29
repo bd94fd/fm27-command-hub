@@ -211,14 +211,20 @@ test('R263/R484/R572: vite.config.ts keeps durable version-pinned Pyodide and wh
   }
   for (const allowlisted of [
     'PwaStatusBanners-*',
-    'fmSaveImportRuntime-*',
-    'FmUploadProgressCard-*',
+    'share-table-tab-primitives-*',
     'lucide-lazy-icons-*',
     'shared-lazy-ui-primitives-*',
   ]) {
     assert.ok(
       globIgnoresMatch[1].includes(allowlisted),
       `R908: globIgnores allowlist must include offline-critical chunk ${allowlisted}`,
+    );
+  }
+  for (const warmupOnly of ['fmSaveImportRuntime-*', 'FmUploadProgressCard-*']) {
+    assert.equal(
+      globIgnoresMatch[1].includes(warmupOnly),
+      false,
+      `globIgnores install-time precache allowlist must omit incomplete entry chunk ${warmupOnly} (warmed via shell idle warmup)`,
     );
   }
 
@@ -240,8 +246,7 @@ test('R263/R484/R572: vite.config.ts keeps durable version-pinned Pyodide and wh
     );
     for (const requiredPattern of [
       /url:["']assets\/PwaStatusBanners-[^"']+\.js["']/,
-      /url:["']assets\/fmSaveImportRuntime-[^"']+\.js["']/,
-      /url:["']assets\/FmUploadProgressCard-[^"']+\.js["']/,
+      /url:["']assets\/share-table-tab-primitives-[^"']+\.js["']/,
       /url:["']assets\/lucide-lazy-icons-[^"']+\.js["']/,
       /url:["']assets\/shared-lazy-ui-primitives-[^"']+\.js["']/,
     ]) {
@@ -259,6 +264,8 @@ test('R263/R484/R572: vite.config.ts keeps durable version-pinned Pyodide and wh
       /url:["']assets\/DemoModeBanner-[^"']+\.js["']/,
       /url:["']assets\/sampleClubFixture-[^"']+\.js["']/,
       /url:["']assets\/speed-insights-[^"']+\.js["']/,
+      /url:["']assets\/fmSaveImportRuntime-[^"']+\.js["']/,
+      /url:["']assets\/FmUploadProgressCard-[^"']+\.js["']/,
     ]) {
       assert.doesNotMatch(
         swSrc,

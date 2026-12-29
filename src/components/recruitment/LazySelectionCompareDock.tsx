@@ -3,9 +3,10 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { Suspense, useEffect } from 'react';
+import React, { useEffect } from 'react';
 import { createRetryableLazy } from '../../utils/lazyModuleCache';
 import { useCompareTrayTargets } from '../../context/CompareTrayContext';
+import { LazyBoundary } from '../LazyBoundary';
 import type { SelectionCompareDockProps } from './SelectionCompareDock';
 
 const SelectionCompareDock = createRetryableLazy(() =>
@@ -33,8 +34,11 @@ export const LazySelectionCompareDock: React.FC<SelectionCompareDockProps> = Rea
   }
 
   return (
-    <Suspense fallback={<span className="sr-only" aria-hidden="true" />}>
+    <LazyBoundary
+      scopeLabel="Player Compare Tray"
+      fallback={<span className="sr-only" aria-hidden="true" />}
+    >
       <SelectionCompareDock {...props} />
-    </Suspense>
+    </LazyBoundary>
   );
 });

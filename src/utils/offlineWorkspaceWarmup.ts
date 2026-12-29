@@ -37,6 +37,8 @@ export type ChunkLoader = () => Promise<unknown>;
 
 export interface ScheduleOfflineWarmupOptions extends OfflineWorkspaceWarmupEnv {
   loaders?: readonly ChunkLoader[];
+  loadersByTier?: Partial<Record<OfflineWarmupTier, readonly ChunkLoader[]>>;
+  trackCompletion?: boolean;
   idleTimeoutMs?: number;
   fallbackDelayMs?: number;
   swControllerTimeoutMs?: number;
@@ -104,6 +106,8 @@ export function getOfflineShellWarmupLoaders(): readonly ChunkLoader[] {
     () => import('../components/shell/SaveLibraryDrawer'),
     () => import('../components/BackupRestoreConfirmModal'),
     () => import('../components/MobileMoreSheet'),
+    () => import('../hooks/fmSaveImportRuntime'),
+    () => import('../components/FmUploadProgressCard'),
   ];
 }
 
@@ -179,26 +183,34 @@ export function scheduleOfflineWorkspaceWarmup(options: ScheduleOfflineWarmupOpt
     shell: 0,
     workspace: 0,
   };
+  const hasFailureByTier: Record<OfflineWarmupTier, boolean> = {
+    shell: false,
+    workspace: false,
+  };
 
   for (const tier of ownedTiers) {
-    const useCustomLoaders = options.loaders !== undefined;
-    if (options.force && !useCustomLoaders) {
+    const customTierLoaders = options.loadersByTier?.[tier];
+    const useCustomLoaders = options.loaders !== undefined || customTierLoaders !== undefined;
+    const trackCompletion = options.trackCompletion ?? !useCustomLoaders;
+    if (options.force && trackCompletion) {
       completedLoaderIndices[tier].clear();
     }
-    const tierLoaders = useCustomLoaders
-      ? (options.loaders as readonly ChunkLoader[])
-      : tier === 'shell'
-        ? getOfflineShellWarmupLoaders()
-        : getCoreOfflineWorkspaceLoaders();
+    const tierLoaders =
+      customTierLoaders ??
+      (options.loaders !== undefined
+        ? options.loaders
+        : tier === 'shell'
+          ? getOfflineShellWarmupLoaders()
+          : getCoreOfflineWorkspaceLoaders());
 
     for (let i = 0; i < tierLoaders.length; i += 1) {
-      if (!useCustomLoaders && completedLoaderIndices[tier].has(i)) {
+      if (trackCompletion && completedLoaderIndices[tier].has(i)) {
         continue;
       }
       steps.push({
         tier,
         loaderIndex: i,
-        trackCompletion: !useCustomLoaders,
+        trackCompletion,
         load: tierLoaders[i],
       });
       remainingCountByTier[tier] += 1;
@@ -223,7 +235,7 @@ export function scheduleOfflineWorkspaceWarmup(options: ScheduleOfflineWarmupOpt
 
   const setActiveTiersState = (state: WarmupLifecycleState) => {
     for (const tier of activeTiers) {
-      if (tierStates[tier] !== 'completed') {
+      if (remainingCountByTier[tier] > 0) {
         tierStates[tier] = state;
       }
     }
@@ -292,6 +304,7 @@ export function scheduleOfflineWorkspaceWarmup(options: ScheduleOfflineWarmupOpt
       })
       .catch(() => {
         // Best-effort warmup; ignore transient network or chunk errors.
+        hasFailureByTier[step.tier] = true;
       })
       .finally(() => {
         if (succeeded && step.trackCompletion) {
@@ -300,7 +313,7 @@ export function scheduleOfflineWorkspaceWarmup(options: ScheduleOfflineWarmupOpt
         if (cancelled) return;
         remainingCountByTier[step.tier] -= 1;
         if (remainingCountByTier[step.tier] <= 0) {
-          tierStates[step.tier] = 'completed';
+          tierStates[step.tier] = hasFailureByTier[step.tier] ? 'idle' : 'completed';
         }
         if (nextIndex >= steps.length) {
           return;

@@ -255,7 +255,7 @@ for arg in sys.argv[1:]:
             'assets/DemoModeBanner-*.js',
             'assets/sampleClubFixture-*.js',
             'assets/speed-insights-*.js',
-            'assets/!(index-*|react-*|CommandHubApp-*|hub-shared-core-*|hub-shared-storage-*|hub-boot-schemas-*|lucide-boot-icons-*|share-core-primitives-*|PwaStatusBanners-*|fmSaveImportRuntime-*|FmUploadProgressCard-*|lucide-lazy-icons-*|shared-lazy-ui-primitives-*).js',
+            'assets/!(index-*|react-*|CommandHubApp-*|hub-shared-core-*|hub-shared-storage-*|hub-boot-schemas-*|lucide-boot-icons-*|share-core-primitives-*|share-table-tab-primitives-*|PwaStatusBanners-*|lucide-lazy-icons-*|shared-lazy-ui-primitives-*).js',
           ],
           ignoreURLParametersMatching: [/^v$/],
           navigateFallback: '/index.html',
