@@ -330,6 +330,11 @@ class TestStepOpen(_MapperStateMixin):
                 fee=8_000_000,
                 installment_fees=[types.SimpleNamespace(fee=2_000_000)],
                 appearance_fees=[types.SimpleNamespace(fee=500_000)],
+                international_appearance_fees=[
+                    types.SimpleNamespace(fee=1_500_000),
+                    types.SimpleNamespace(fee=None),
+                    types.SimpleNamespace(fee="not-a-number"),
+                ],
                 next_sale_profit_percent=10,
                 status="accepted",
                 submitted_on=date(2026, 8, 1),
@@ -343,7 +348,20 @@ class TestStepOpen(_MapperStateMixin):
                 player_uid=402,
                 player_name="Outbound Midfielder",
                 fee=12_000_000,
+                international_appearance_fees=None,
                 status="unknown",
+            ),
+            types.SimpleNamespace(
+                id=13,
+                buyer_club_uid=20,
+                seller_club_uid=77,
+                seller_club_name="PSV",
+                player_uid=403,
+                player_name="International Winger",
+                fee=6_000_000,
+                appearance_fees=None,
+                international_appearance_fees=[types.SimpleNamespace(fee=750_000)],
+                status="accepted",
             ),
         ]
 
@@ -454,14 +472,17 @@ class TestStepOpen(_MapperStateMixin):
         self.assertIn("save.player_promises()", gov["binaryProbedFields"])
 
         offers = mapper._STATE["active_transfer_offers"]
-        self.assertEqual(len(offers), 4)
+        self.assertEqual(len(offers), 5)
         self.assertEqual(offers[0]["direction"], "incoming")
         self.assertEqual(offers[0]["installmentsTotal"], 2_000_000)
-        self.assertEqual(offers[0]["appearanceFeesTotal"], 500_000)
+        self.assertEqual(offers[0]["appearanceFeesTotal"], 2_000_000)
         self.assertEqual(offers[1]["direction"], "outgoing")
-        self.assertTrue(offers[2]["isLoan"])
-        self.assertEqual(offers[2]["playingWagePercent"], 80)
-        self.assertEqual(offers[3]["direction"], "outgoing")
+        self.assertEqual(offers[1]["appearanceFeesTotal"], 0)
+        self.assertEqual(offers[2]["direction"], "incoming")
+        self.assertEqual(offers[2]["appearanceFeesTotal"], 750_000)
+        self.assertTrue(offers[3]["isLoan"])
+        self.assertEqual(offers[3]["playingWagePercent"], 80)
+        self.assertEqual(offers[4]["direction"], "outgoing")
 
         # Cleanup closes pinned game_db context manager cleanly
         mapper.step_close()
