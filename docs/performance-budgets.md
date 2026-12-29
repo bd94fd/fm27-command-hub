@@ -14,7 +14,7 @@ so the result does not depend on the browser's compression settings.
 | Measurement                         |    Budget |                                                                                                         Build on 28 Nov 2026 |
 | ----------------------------------- | --------: | ---------------------------------------------------------------------------------------------------------------------------: |
 | Total `dist/` size                  |   5.09 MB |                                                                                   2.58 MB (3.04 MB at R230; 3.81 MB at R494) |
-| App JavaScript, all chunks, gzip    |   1.21 MB | 484.9 KiB (539.0 KiB at R116; 562.5 KiB at R131; 584.8 KiB at R140; 605.3 KiB at R187; 653.9 KiB at R230; 853.8 KiB at R494) |
+| App JavaScript, all chunks, gzip    |   1.22 MB | 484.9 KiB (539.0 KiB at R116; 562.5 KiB at R131; 584.8 KiB at R140; 605.3 KiB at R187; 653.9 KiB at R230; 853.8 KiB at R494) |
 | Initial JavaScript, gzip            | 138.7 KiB |                                        120.9 KiB (130.8 KiB at R131; 131.8 KiB at R140; 129.9 KiB at R230; 72.2 KiB at R494) |
 | Initial CSS, gzip                   |  26.9 KiB |                                                                                23.5 KiB (23.4 KiB at R230; 24.3 KiB at R494) |
 | Initial shell transfer, gzip        | 175.8 KiB |                                                                              145.1 KiB (154.2 KiB at R230; 97.2 KiB at R494) |
@@ -107,6 +107,8 @@ so the result does not depend on the browser's compression settings.
 > **29 Dec 2026 (R908 — Shortlists & Mentor Market hot-path CPU optimisations):** Raised `totalDistBytes` (`5_280_000 → 5_295_000 B`, `5.05 MB`) for lazy budget/comparison getters + `LazyShortlistAdvice` class, single-target incremental bid-realism patching (`evaluateSingleShortlistTarget` + `patchBidRealismTargetInShortlistAudit`), and multi-word mentor pair-admissibility bitmasks (`5,283,979 B` actual; `totalJsGzipBytes`, initial/shell/largest-async/font/precache, and all route/tab/overlay closures unchanged).
 >
 > **29 Dec 2026 (R909 — Desktop Match Log fold ergonomics & sibling button geometry):** Raised `totalDistBytes` (`5_325_000 → 5_335_000 B`, `5.09 MB`) for `FixtureRunInStrip` collapsible single-row summary strip and `MatchLogArchive` desktop Formation `<select>` control (`5,325,543 B` actual; `totalJsGzipBytes`, initial/shell/largest-async/font/precache, and all route/tab/overlay closures unchanged).
+>
+> **29 Dec 2026 (R911 — Desktop compare dock single-row layout, training planner headers & compact toolbar sort select):** Raised `totalJsGzipBytes` (`1_265_000 → 1_275_000 B`, `1.22 MB`) after `formatCompactPlannerDate`, `SelectionCompareDock` single-row chip layout + `--bottom-dock-offset` clearance, and `CompactListToolbar` sort select width/tooltip consumed the remaining ~600 B of headroom after R910 (`1,264,913 B` local / slightly over `1_265_000 B` in CI; `totalDistBytes`, initial/shell/largest-async/font/precache, and all route/tab/overlay closures unchanged).
 
 The "initial shell transfer" is the gzip size of `index.html` plus every script
 and stylesheet that `index.html` references. It is a transfer-weight proxy for
