@@ -24,7 +24,12 @@ import type { PlayerRecord } from '../types/fm27';
 import type { BestXiLineup } from '../utils/bestXiPitch';
 import { formatAge } from '../utils/displayValue';
 import { feedback } from '../utils/feedbackBus';
-import { MISSING_VALUE, formatStarRating } from '../utils/formatting';
+import {
+  MISSING_VALUE,
+  formatDisplayDate,
+  formatPlayedMinutes,
+  formatStarRating,
+} from '../utils/formatting';
 import { captureEvent, reportWorkflowFailure } from '../utils/telemetry';
 import { useInlineFocusHandoff } from '../hooks/useInlineFocusHandoff';
 import type {
@@ -652,7 +657,7 @@ export const SeasonPlayerSpotlightPanel: React.FC<SeasonPlayerSpotlightPanelProp
                     </div>
                     {activeLoaneePlayer.loanEnd && (
                       <div className="font-mono type-meta text-slate-300">
-                        Loan ends {activeLoaneePlayer.loanEnd}
+                        Loan ends {formatDisplayDate(activeLoaneePlayer.loanEnd)}
                       </div>
                     )}
                   </div>
@@ -714,7 +719,7 @@ export const SeasonPlayerSpotlightPanel: React.FC<SeasonPlayerSpotlightPanelProp
                     <div className="rounded-lg border border-slate-800 surface-recessed p-3 flex flex-col gap-1">
                       <span className="type-label uppercase text-slate-400">Mins</span>
                       <span className="type-kpi-value text-slate-100 tabular-nums">
-                        {activePlayer.minutes.toLocaleString()}m
+                        {formatPlayedMinutes(activePlayer.minutes)}
                       </span>
                     </div>
                     <div className="rounded-lg border border-slate-800 surface-recessed p-3 flex flex-col gap-1">
@@ -742,7 +747,7 @@ export const SeasonPlayerSpotlightPanel: React.FC<SeasonPlayerSpotlightPanelProp
                       <div className="rounded-lg border border-slate-800 surface-recessed p-3 flex flex-col gap-1">
                         <span className="type-label uppercase text-slate-400">Loan End</span>
                         <span className="type-kpi-value text-amber-300 tabular-nums">
-                          {activeLoaneePlayer?.loanEnd ?? MISSING_VALUE}
+                          {formatDisplayDate(activeLoaneePlayer?.loanEnd)}
                         </span>
                       </div>
                     )}

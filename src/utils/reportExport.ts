@@ -673,8 +673,8 @@ export function buildReportCardModel(context: ReportContext, kind?: ReportKind):
       headline = [
         { label: 'Matches', value: String(matches.length) },
         { label: 'Record (W-D-L)', value: `${wins}-${draws}-${losses}` },
-        { label: 'Total xG for', value: matches.length ? xGForTotal.toFixed(1) : '--' },
-        { label: 'Total xG against', value: matches.length ? xGAgainstTotal.toFixed(1) : '--' },
+        { label: 'Total xG for', value: matches.length ? xGForTotal.toFixed(2) : '--' },
+        { label: 'Total xG against', value: matches.length ? xGAgainstTotal.toFixed(2) : '--' },
         { label: 'Shots for', value: String(shotsFor) },
         { label: 'Shots against', value: String(shotsAgainst) },
         { label: 'Squad', value: String(context.players.length) },

@@ -22,7 +22,7 @@ import { PrimaryButton } from './ui/PrimaryButton';
 import { SectionHeading } from './ui/SectionHeading';
 import { DeepTacticRecord, RawTacticSettingUnit, TacticSlotAssignment } from '../types/fmSave';
 import type { DecodedFmSavePayload } from '../utils/fmSaveHydrator';
-import { MISSING_VALUE } from '../utils/formatting';
+import { MISSING_VALUE, formatDisplayDate } from '../utils/formatting';
 import { VERIFIED_FM27_PATCH } from '../data/fm27GuidanceRegistry';
 import {
   applyDictionaryMerge,
@@ -455,7 +455,7 @@ export const Fm27BinaryCalibrationLab: React.FC<Fm27BinaryCalibrationLabProps> =
       if (pt.binaryDiffSnapshot) {
         list.push({
           key: pt.cacheKey,
-          label: `${pt.inGameDate} · ${pt.saveName}`,
+          label: `${formatDisplayDate(pt.inGameDate)} · ${pt.saveName}`,
           snap: pt.binaryDiffSnapshot,
         });
       }

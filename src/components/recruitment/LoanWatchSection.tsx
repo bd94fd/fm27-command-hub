@@ -6,6 +6,7 @@ import React from 'react';
 import { ArrowDownLeft, ArrowUpRight, Eye, Sparkles } from 'lucide-react';
 import type { SemanticTone } from '../../design/statusTokens';
 import type { LoanWatchItem, LoanWatchSummary, LoanWatchTone } from '../../utils/loanWatch';
+import { formatDisplayDate } from '../../utils/dateFormat';
 import { PartialSaveNotice } from '../ui/PartialSaveNotice';
 import { SectionHeading } from '../ui/SectionHeading';
 import { StatusBadge } from '../ui/StatusBadge';
@@ -37,7 +38,7 @@ function LoanCard({
     item.loanMonthsLeft !== null
       ? `${item.loanMonthsLeft} mo left`
       : item.loanEnd
-        ? `Ends ${item.loanEnd}`
+        ? `Ends ${formatDisplayDate(item.loanEnd)}`
         : 'End date --';
   const nameEl =
     item.playerId && onSelectPlayerById ? (

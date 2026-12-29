@@ -31,6 +31,7 @@ import {
   type AnalystNumberedListItem,
 } from '../../utils/analystMarkdown';
 import { mergeFm27AccuracyWarnings } from '../../utils/fm27AccuracyCheck';
+import { formatDisplayDate } from '../../utils/dateFormat';
 import { renderAnalystInlineMarkdown } from './AnalystInlineMarkdown';
 import { useIsMobileViewport } from '../../hooks/useIsMobileViewport';
 import { ScrollableTableRegion } from '../ScrollableTableRegion';
@@ -418,6 +419,9 @@ const AssistantChatTurn = React.memo(function AssistantChatTurn({
     );
   }
 
+  const turnDateLabel =
+    turn.inGameDate && turn.inGameDate !== '--' ? formatDisplayDate(turn.inGameDate) : null;
+
   return (
     <div className="p-3 sm:p-4 rounded-xl surface-recessed border border-slate-800 space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-slate-800">
@@ -425,9 +429,9 @@ const AssistantChatTurn = React.memo(function AssistantChatTurn({
           Tactical Analyst{turn.screenDetected ? ` · ${turn.screenDetected}` : ''}
         </span>
         <div className="flex items-center gap-2">
-          {turn.inGameDate && turn.inGameDate !== '--' && (
+          {turnDateLabel && (
             <span className="hidden sm:inline type-meta font-mono text-slate-500">
-              {turn.inGameDate}
+              {turnDateLabel}
             </span>
           )}
           {showCollapseButton && (

@@ -357,7 +357,7 @@ test('R645: formatTargetContractSummary and getPlaybookContractNotes emit € an
     },
     '€',
   );
-  assert.equal(loanWithParent.wageLabel, '~€1,200/wk share (of €3,000)');
+  assert.equal(loanWithParent.wageLabel, '~€1.20K/wk share (of €3.00K/wk)');
   assert.equal(loanWithParent.trialBadge, '€0 Loan Fee Target');
 
   const loanNoWage = formatTargetContractSummary(
@@ -393,7 +393,7 @@ test('R645: formatTargetContractSummary and getPlaybookContractNotes emit € an
     },
     '$',
   );
-  assert.equal(expiringUsd.wageLabel, '$2,500/wk');
+  assert.equal(expiringUsd.wageLabel, '$2.50K/wk');
 
   const player = makePlayer({
     wagePw: 1000,
@@ -941,7 +941,7 @@ test('R906: target wage helpers follow canonical resolveTargetExpectedWagePw and
   assert.equal(resolveComparisonWagePw(currentOnly), 80_000);
   assert.equal(buildScoutTargetPlayerRecord(currentOnly).wagePw, 80_000);
   assert.equal(buildTargetVsStarterComparison(currentOnly, starter).wageDelta, 30_000);
-  assert.equal(formatTargetContractSummary(currentOnly, '£').wageLabel, '£80,000/wk');
+  assert.equal(formatTargetContractSummary(currentOnly, '£').wageLabel, '£80.0K/wk');
 
   // Dual-wage fixture: demandedWageEur takes precedence over currentWagePw
   const dualWage: RecruitmentTarget = {
@@ -953,7 +953,7 @@ test('R906: target wage helpers follow canonical resolveTargetExpectedWagePw and
   assert.equal(resolveComparisonWagePw(dualWage), 60_000);
   assert.equal(buildScoutTargetPlayerRecord(dualWage).wagePw, 60_000);
   assert.equal(buildTargetVsStarterComparison(dualWage, starter).wageDelta, 10_000);
-  assert.equal(formatTargetContractSummary(dualWage, '£').wageLabel, '£60,000/wk');
+  assert.equal(formatTargetContractSummary(dualWage, '£').wageLabel, '£60.0K/wk');
   // PlayerRecord keeps input.wagePw in resolveComparisonWagePw
   assert.equal(resolveComparisonWagePw(starter), 50_000);
 });

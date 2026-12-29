@@ -339,7 +339,7 @@ function buildVisibleGradeRationale(ctx: {
   if (ctx.goals + ctx.assists > 0) {
     const outputDetail = `${ctx.goals}G / ${ctx.assists}A`;
     if (ctx.xgDiff >= 1.5) {
-      parts.push(`clinical ${outputDetail} (+${ctx.xgDiff.toFixed(1)} vs xG)`);
+      parts.push(`clinical ${outputDetail} (+${ctx.xgDiff.toFixed(2)} vs xG)`);
     } else {
       parts.push(`contributing ${outputDetail}`);
     }
@@ -487,7 +487,7 @@ export function buildSeasonRecapReport(input: SeasonRecapInput): SeasonRecapRepo
     .filter((p) => p.goals >= 1)
     .sort((a, b) => b.goals - a.goals || a.minutes - b.minutes)[0];
   if (topScorer) {
-    const xgPart = topScorer.xG > 0 ? ` (${topScorer.xG.toFixed(1)} xG)` : '';
+    const xgPart = topScorer.xG > 0 ? ` (${topScorer.xG.toFixed(2)} xG)` : '';
     awards.push({
       id: 'top_scorer',
       title: 'Golden Boot',
@@ -510,7 +510,7 @@ export function buildSeasonRecapReport(input: SeasonRecapInput): SeasonRecapRepo
       title: 'Most Clinical Finisher',
       winnerName: clinical.name,
       position: clinical.position,
-      statHighlight: `+${diff.toFixed(2)} over xG (${clinical.goals}G / ${clinical.xG.toFixed(1)} xG)`,
+      statHighlight: `+${diff.toFixed(2)} over xG (${clinical.goals}G / ${clinical.xG.toFixed(2)} xG)`,
       rationale: `Outperforming expected goals by +${diff.toFixed(2)} — converting half-chances into points.`,
       playerId: clinical.id,
     });

@@ -9,7 +9,12 @@
  */
 
 import { formatAge } from './displayValue';
-import { MISSING_VALUE, formatDisplayDate, formatStarRating } from './formatting';
+import {
+  MISSING_VALUE,
+  formatDisplayDate,
+  formatPlayedMinutes,
+  formatStarRating,
+} from './formatting';
 import type {
   GradedLoanedOutPlayer,
   GradedSquadPlayer,
@@ -151,7 +156,9 @@ export function buildSeasonPlayerCardModel({
 
   const loanedOut = isLoanedOutPlayer(scope, player);
   const loanClub = loanedOut ? player.loanClub?.trim() || 'Loan Club' : null;
-  const loanEnd = loanedOut ? player.loanEnd?.trim() || null : null;
+  const rawLoanEnd = loanedOut ? player.loanEnd?.trim() || null : null;
+  const formattedLoanEnd = rawLoanEnd ? formatDisplayDate(rawLoanEnd) : null;
+  const loanEnd = formattedLoanEnd && formattedLoanEnd !== MISSING_VALUE ? formattedLoanEnd : null;
   const loanLine = loanedOut
     ? loanEnd
       ? `On Loan at ${loanClub} · Ends ${loanEnd}`
@@ -166,7 +173,7 @@ export function buildSeasonPlayerCardModel({
 
   const ratingDisplay = player.rating !== null ? player.rating.toFixed(2) : MISSING_VALUE;
   const appsDisplay = player.appearances.trim() || MISSING_VALUE;
-  const minutesDisplay = `${player.minutes.toLocaleString()}m`;
+  const minutesDisplay = formatPlayedMinutes(player.minutes);
 
   const stats: SeasonPlayerCardStatTile[] = [
     {

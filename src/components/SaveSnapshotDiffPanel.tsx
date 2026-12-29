@@ -1027,7 +1027,8 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
           <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 surface-recessed rounded-lg px-3 py-3 text-xs">
             <div className="min-w-0">
               <div className="font-mono font-semibold text-sky-300">
-                1 snapshot stored: {snapshots[0].inGameDate} · {snapshots[0].clubName}
+                1 snapshot stored: {formatDisplayDate(snapshots[0].inGameDate)} ·{' '}
+                {snapshots[0].clubName}
               </div>
               <div className="type-meta text-slate-400">
                 {snapshots[0].players.length} players cached — sync a newer save date to compare, or
@@ -1090,7 +1091,8 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
                         const seasonTag = s.seasonLabel || deriveFootballSeasonLabel(s.inGameDate);
                         return (
                           <option key={s.cacheKey} value={s.cacheKey}>
-                            {s.inGameDate} ({seasonTag}) · {s.clubName} ({s.players.length} players)
+                            {formatDisplayDate(s.inGameDate)} ({seasonTag}) · {s.clubName} (
+                            {s.players.length} players)
                           </option>
                         );
                       })}

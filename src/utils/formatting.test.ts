@@ -19,6 +19,7 @@ import {
   formatMarketValue,
   formatMonthlyMoney,
   formatOrdinal,
+  formatPlayedMinutes,
   formatSignedClubMoney,
   formatSignedCompactWeeklyWage,
   formatSignedWeeklyWageDelta,
@@ -384,6 +385,104 @@ test('R877: check-formatting-contract catches utility-layer currency, manual /wk
     'const opened = `Opened ${formatDisplayDate(iso)}`;',
   ].join('\n');
   assert.deepEqual(checkFormattingSource(safeComponentSource, 'src/components/CleanPanel.tsx'), []);
+});
+
+test('R914: formatPlayedMinutes formats finite non-negative minutes with canonical m suffix and MISSING_VALUE for invalid inputs', () => {
+  assert.equal(formatPlayedMinutes(0), '0m');
+  assert.equal(formatPlayedMinutes(90), '90m');
+  assert.equal(formatPlayedMinutes(1440), '1,440m');
+  assert.equal(formatPlayedMinutes(92.6), '93m');
+  assert.equal(formatPlayedMinutes(-5), MISSING_VALUE);
+  assert.equal(formatPlayedMinutes(Number.NaN), MISSING_VALUE);
+  assert.equal(formatPlayedMinutes(Number.POSITIVE_INFINITY), MISSING_VALUE);
+  assert.equal(formatPlayedMinutes(null), MISSING_VALUE);
+  assert.equal(formatPlayedMinutes(undefined), MISSING_VALUE);
+});
+
+test('R914: check-formatting-contract catches generic-variable .toFixed(1) inside xG switch branches/formatters and enforces pruned allowlists', () => {
+  const badXgSwitch = [
+    'function formatMetric(metric: string, value: number) {',
+    '  switch (metric) {',
+    "    case 'finishing_vs_xg':",
+    '      return value.toFixed(1);',
+    "    case 'runway':",
+    '      return value.toFixed(1);',
+    '  }',
+    '}',
+  ].join('\n');
+  const switchHits: string[] = checkFormattingSource(badXgSwitch, 'src/utils/playerLeaderboard.ts');
+  assert.equal(switchHits.length, 1);
+  assert.match(switchHits[0], /:4 \[one-decimal-xg\]/);
+
+  const badXgFallthrough = [
+    'switch (metric) {',
+    "  case 'finishing_vs_xg':",
+    "  case 'peer_adjusted_rating': {",
+    "    const decimals = metric === 'finishing_vs_xg' ? 1 : 2;",
+    '    return value.toFixed(decimals);',
+    '  }',
+    '}',
+  ].join('\n');
+  const fallthroughHits: string[] = checkFormattingSource(
+    badXgFallthrough,
+    'src/utils/playerLeaderboard.ts',
+  );
+  assert.equal(fallthroughHits.length, 1);
+  assert.match(fallthroughHits[0], /\[one-decimal-xg\]/);
+
+  const badXgFn = [
+    'function formatXgDelta(value: number) {',
+    '  return value.toFixed(1);',
+    '}',
+    'const formatExpectedGoals = (v: number) => v.toFixed(1);',
+  ].join('\n');
+  const fnHits: string[] = checkFormattingSource(badXgFn, 'src/utils/metricHelper.ts');
+  assert.equal(fnHits.length, 2);
+  for (const hit of fnHits) {
+    assert.match(hit, /\[one-decimal-xg\]/);
+  }
+
+  // Pruned ONE_DECIMAL_XG_ALLOWLIST and PERIOD_SUFFIX_DEFINITION_ALLOWLIST entries are now enforced.
+  assert.equal(
+    checkFormattingSource('const s = `${xGForTotal.toFixed(1)}`;', 'src/utils/reportExport.ts')
+      .length,
+    1,
+  );
+  assert.equal(
+    checkFormattingSource(
+      'const s = `${clinical.xG.toFixed(1)}`;',
+      'src/utils/seasonRecapAwards.ts',
+    ).length,
+    1,
+  );
+  assert.equal(
+    checkFormattingSource(
+      'const w = `${currencySymbol}${wage}/wk`;',
+      'src/utils/recruitmentHelpers.ts',
+    ).length,
+    1,
+  );
+  assert.equal(
+    checkFormattingSource(
+      'const w = `+${currencySymbol}${rounded}/wk`;',
+      'src/utils/transferPlan.ts',
+    ).length,
+    1,
+  );
+
+  // Two-decimal formatting inside xG switch branches and formatters passes cleanly.
+  const cleanXgCode = [
+    'function formatXgDelta(value: number) {',
+    '  return value.toFixed(2);',
+    '}',
+    'switch (metric) {',
+    "  case 'finishing_vs_xg':",
+    '    return value.toFixed(2);',
+    "  case 'runway':",
+    '    return value.toFixed(1);',
+    '}',
+  ].join('\n');
+  assert.deepEqual(checkFormattingSource(cleanXgCode, 'src/utils/playerLeaderboard.ts'), []);
 });
 
 test('R778: formatOrdinal normalizes negative and fractional inputs and handles English teen suffixes', () => {

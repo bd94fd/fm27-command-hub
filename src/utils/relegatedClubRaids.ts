@@ -15,6 +15,7 @@ import { normalizeClubUid } from './clubKey';
 import {
   DEFAULT_CURRENCY_SYMBOL,
   MISSING_VALUE,
+  formatDisplayDate,
   formatWeeklyWage,
   type CurrencySymbol,
 } from './formatting';
@@ -170,7 +171,7 @@ export function buildRelegatedClubRaidAnalystPrompt(options: {
         typeof p.wagePw === 'number' && p.wagePw > 0
           ? formatWeeklyWage(p.wagePw, currencySymbol)
           : `wage ${MISSING_VALUE}`;
-      const exp = p.contractEnd ? `exp ${p.contractEnd}` : '';
+      const exp = p.contractEnd ? `exp ${formatDisplayDate(p.contractEnd)}` : '';
       return `${p.name} (${p.position}${p.age ? `, ${p.age}y` : ''}, ${wage}${exp ? `, ${exp}` : ''})`;
     })
     .join('; ');

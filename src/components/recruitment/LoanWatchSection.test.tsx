@@ -171,7 +171,7 @@ describe('LoanWatchSection', () => {
 
     // Date and club fallbacks
     assert.ok(screen.getByText(/At KV Kortrijk · 4 mo left/));
-    assert.ok(screen.getByText(/At -- · Ends 31\/05\/2027/));
+    assert.ok(screen.getByText(/At -- · Ends 2027-05-31/));
     assert.ok(screen.getByText(/From Club Brugge · End date --/));
     assert.ok(screen.getByText(/rating 7\.28/));
     assert.ok(screen.getByText(/rating --/));

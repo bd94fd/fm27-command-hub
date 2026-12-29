@@ -192,11 +192,11 @@ describe('seasonPlayerCardExport (R884)', () => {
     });
 
     assert.equal(model.scopeLabel, 'LOANED OUT');
-    assert.equal(model.loanLine, 'On Loan at Watford · Ends 30/06/2027');
+    assert.equal(model.loanLine, 'On Loan at Watford · Ends 2027-06-30');
     assert.equal(model.awardsLine, null);
     assert.equal(model.bestXiLabel, null);
     assert.equal(model.stats[5]?.label, 'Loan End');
-    assert.equal(model.stats[5]?.value, '30/06/2027');
+    assert.equal(model.stats[5]?.value, '2027-06-30');
 
     const missingMetaLoanee = buildSeasonPlayerCardModel({
       clubName: '  ',

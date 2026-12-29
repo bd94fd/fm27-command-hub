@@ -11,7 +11,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { AlertTriangle, FolderOpen, Loader2, Plus, RefreshCw, ShieldCheck } from 'lucide-react';
 import type { SaveLibraryEntry } from '../../services/saveCache';
-import { MISSING_VALUE, formatDisplayDate } from '../../utils/formatting';
+import { formatDisplayDate } from '../../utils/formatting';
 import { resolveNeighborFocusKeys, useInlineFocusHandoff } from '../../hooks/useInlineFocusHandoff';
 import { ActionButton, PrimaryButton } from '../ui/PrimaryButton';
 import { SectionHeading } from '../ui/SectionHeading';
@@ -211,9 +211,10 @@ export const SaveLibraryDrawer: React.FC<SaveLibraryDrawerProps> = ({
             const isActive = !isDemoMode && activeSaveKey === entry.cacheKey;
             const isArmed = confirmDeleteKey === entry.cacheKey;
             const isRowBusy = busyKey === entry.cacheKey;
+            const formattedDate = formatDisplayDate(entry.inGameDate);
             const divisionAndDate = entry.divisionName
-              ? `${entry.divisionName} · ${entry.inGameDate || MISSING_VALUE}`
-              : entry.inGameDate || MISSING_VALUE;
+              ? `${entry.divisionName} · ${formattedDate}`
+              : formattedDate;
 
             return (
               <div

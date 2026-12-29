@@ -453,7 +453,7 @@ export const CalibrationGovernanceTab: React.FC<CalibrationGovernanceTabProps> =
                     Promise Candidate · {pc.playerName || `UID ${pc.playerUid}`}
                   </div>
                   <div className="font-mono type-meta text-slate-400 tabular-nums">
-                    {pc.section}@{pc.anchorOffset} · Due {pc.dueDateDmy || '--'} · type=
+                    {pc.section}@{pc.anchorOffset} · Due {formatDisplayDate(pc.dueDateDmy)} · type=
                     {pc.typeCode ?? '--'} · status={pc.statusCode ?? '--'}
                   </div>
                 </div>

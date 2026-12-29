@@ -2,6 +2,7 @@ import { PlayerRecord } from '../types/fm27';
 import { classifyPositionGroup, type PositionGroupFilter } from './positionGroup';
 import { FinanceScenarioProjection, projectFinanceScenario } from './financeScenarios';
 import { isActiveClubPlayer, resolveClubWeeklyWageShare } from './loanSemantics';
+import { formatSignedWeeklyWageDelta, resolveCurrencySymbol } from './formatting';
 
 export type PlanMoveKind = 'sign' | 'sell' | 'release' | 'wage';
 
@@ -283,9 +284,8 @@ export function buildPlanImpact(
 }
 
 const signedWeekly = (amount: number, currencySymbol: string): string => {
-  if (amount === 0) return 'no wage change';
-  const rounded = Math.round(Math.abs(amount)).toLocaleString();
-  return amount > 0 ? `+${currencySymbol}${rounded}/wk` : `-${currencySymbol}${rounded}/wk`;
+  if (Math.round(amount) === 0) return 'no wage change';
+  return formatSignedWeeklyWageDelta(amount, resolveCurrencySymbol(currencySymbol), 'compact');
 };
 
 const buildVerdict = (input: {

@@ -12,7 +12,7 @@ import { formatNation } from './displayValue';
 import { resolvePositionRatingsWithPrimaryFallback } from './fmPositionParser';
 import { isActiveClubPlayer, resolveClubWeeklyWageShare } from './loanSemantics';
 import { classifyPositionGroup } from './positionGroup';
-import { DEFAULT_CURRENCY_SYMBOL, type CurrencySymbol } from './formatting';
+import { DEFAULT_CURRENCY_SYMBOL, formatWeeklyWage, type CurrencySymbol } from './formatting';
 import { resolveTargetExpectedWagePw } from './targetWagePrecedence';
 import { readValidMarketValue } from './valuationGuards';
 
@@ -906,8 +906,8 @@ export function formatTargetContractSummary(
     const wageLabel =
       estShare > 0
         ? parentWage > estShare
-          ? `~${currencySymbol}${estShare.toLocaleString()}/wk share (of ${currencySymbol}${parentWage.toLocaleString()})`
-          : `~${currencySymbol}${estShare.toLocaleString()}/wk share`
+          ? `~${formatWeeklyWage(estShare, currencySymbol)} share (of ${formatWeeklyWage(parentWage, currencySymbol)})`
+          : `~${formatWeeklyWage(estShare, currencySymbol)} share`
         : `${currencySymbol}0–30% Wage Share`;
     return {
       primaryLabel: `Loan Candidate · ${target.currentClub || 'Parent Club'}`,
@@ -917,8 +917,7 @@ export function formatTargetContractSummary(
   }
   const months = resolveTargetContractExpiryMonths(target);
   const expectedWage = resolveTargetExpectedWagePw(target);
-  const wageLabel =
-    expectedWage !== null ? `${currencySymbol}${expectedWage.toLocaleString()}/wk` : null;
+  const wageLabel = expectedWage !== null ? formatWeeklyWage(expectedWage, currencySymbol) : null;
   return {
     primaryLabel: months !== null ? `Expiring <= ${months}m` : 'Contract Unknown',
     wageLabel,

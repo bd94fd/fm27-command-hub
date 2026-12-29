@@ -216,7 +216,7 @@ export function ContractTab({ player, analysis, onRequestFullSync }: ContractTab
               <div className="flex items-baseline justify-between gap-2">
                 <span className="text-slate-400">Loan Ends:</span>
                 <span className="font-mono text-sky-300 text-right tabular-nums">
-                  {player.loanDetails.loanEnd || MISSING_VALUE}
+                  {formatContractExpiry(player.loanDetails.loanEnd)}
                   {typeof player.loanDetails.loanMonthsLeft === 'number'
                     ? ` (${player.loanDetails.loanMonthsLeft}m left)`
                     : ''}

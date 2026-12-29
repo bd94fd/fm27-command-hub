@@ -26,6 +26,7 @@ import type {
 import type { CompactPlayerSnapshot, SaveHistoryPoint } from '../services/saveCache';
 import { filterPendingAgreedIncomingDeals } from './agreedDealsFilter';
 import { parseFmDate } from './fmDate';
+import { formatDisplayDate } from './dateFormat';
 import {
   normalizeNameKey,
   toPositiveRoundedInt as toFiniteNonNeg,
@@ -543,7 +544,7 @@ export function buildPostDealBudgetLedger(input: PostDealBudgetLedgerInput): Pos
           wageDelta !== null
             ? formatSignedWeeklyWageDelta(wageDelta, currencySymbol, 'compact')
             : MISSING_VALUE,
-        statusNote: `Arrived since ${priorSnapshot.inGameDate}`,
+        statusNote: `Arrived since ${formatDisplayDate(priorSnapshot.inGameDate)}`,
       });
     }
 
@@ -588,7 +589,7 @@ export function buildPostDealBudgetLedger(input: PostDealBudgetLedgerInput): Pos
           wageDelta !== null
             ? formatSignedWeeklyWageDelta(wageDelta, currencySymbol, 'compact')
             : MISSING_VALUE,
-        statusNote: `Left since ${priorSnapshot.inGameDate}`,
+        statusNote: `Left since ${formatDisplayDate(priorSnapshot.inGameDate)}`,
       });
     }
   }

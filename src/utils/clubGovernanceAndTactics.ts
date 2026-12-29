@@ -19,7 +19,12 @@ import {
   TacticSlotAssignment,
   TacticTeamInstructions,
 } from '../types/fmSave';
-import { DEFAULT_CURRENCY_SYMBOL, formatWeeklyAmount, type CurrencySymbol } from './formatting';
+import {
+  DEFAULT_CURRENCY_SYMBOL,
+  formatDisplayDate,
+  formatWeeklyAmount,
+  type CurrencySymbol,
+} from './formatting';
 import type { DecodedFmSavePayload } from './fmSaveHydrator';
 import { classifyMatchCompetitionBucket, deriveFootballSeasonLabel } from './matchScopeHelpers';
 import { filterMeaningfulInstructions } from './squadPlannerHelper';
@@ -469,7 +474,7 @@ export function buildClubGovernanceState(
             : 'Save Promise (Binary Candidate)',
         targetName: cand.playerName || 'Club / Squad',
         summary: `Anchored in '${cand.section}' @ 0x${cand.anchorOffset.toString(16)}${
-          cand.dueDateDmy ? ` · Due ${cand.dueDateDmy}` : ''
+          cand.dueDateDmy ? ` · Due ${formatDisplayDate(cand.dueDateDmy)}` : ''
         }`,
         dueDate: cand.dueDateDmy ?? null,
         status: 'active',

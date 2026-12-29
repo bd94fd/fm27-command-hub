@@ -23,6 +23,7 @@ import { ScrollableTableRegion } from './ScrollableTableRegion';
 import type { RecruitmentTarget } from '../types/fmSave';
 import type { RelegatedClubRaidEntry, RelegatedClubRaidsReport } from '../utils/relegatedClubRaids';
 import { normalizeClubUid } from '../utils/clubKey';
+import { formatContractExpiry } from '../utils/displayValue';
 import { resolveRivalPlayerToRecruitmentTarget } from '../utils/rivalTargetResolver';
 import {
   formatStarRating,
@@ -226,7 +227,7 @@ export const RelegatedClubRaidsTab: React.FC<RelegatedClubRaidsTabProps> = ({
                                 : MISSING_VALUE}
                             </td>
                             <td className="py-1 px-2 text-right font-mono tabular-nums text-slate-400 whitespace-nowrap">
-                              {player.contractEnd ?? MISSING_VALUE}
+                              {formatContractExpiry(player.contractEnd)}
                             </td>
                             <td className="py-1 px-2 font-mono tabular-nums text-slate-300 whitespace-nowrap">
                               {player.keyAttributes.length > 0
