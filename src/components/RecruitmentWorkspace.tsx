@@ -473,7 +473,7 @@ const RecruitmentWorkspaceInner: React.FC<RecruitmentWorkspaceProps> = ({
         estimatedWagePw: target.demandedWageEur,
         expiresOn:
           target.expires || (target.isFreeAgent ? 'Free' : `<= ${target.contractExpiryMonths}m`),
-        notes: `In-Game Shortlist (${formatNation(target.nationality)}) · ${bestRole.roleName} (${bestRole.fitPct}% Fit)`,
+        notes: `In-Game Shortlist (${formatNation(target.nationality)}) · ${bestRole.roleName} (${bestRole.fitPct !== null ? `${bestRole.fitPct}% Fit` : 'Unrated'})`,
       });
     }
     if (tracked) {

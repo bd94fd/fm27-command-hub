@@ -9,6 +9,7 @@
 import type { PlayerRecord } from '../types/fm27';
 import type { RecruitmentTarget } from '../types/fmSave';
 import { readValidAttribute } from './attributeValidity';
+import { resolveTargetExpectedWagePw } from './targetWagePrecedence';
 import { isFiniteNumber } from './valueGuards';
 
 function isPositiveFiniteNumber(value: unknown): value is number {
@@ -58,13 +59,7 @@ export function resolveComparisonWagePw(input: PlayerRecord | RecruitmentTarget)
   if (isPlayerRecord(input)) {
     return isPositiveFiniteNumber(input.wagePw) ? input.wagePw : null;
   }
-  if (isPositiveFiniteNumber(input.currentWagePw)) {
-    return input.currentWagePw;
-  }
-  if (isPositiveFiniteNumber(input.demandedWageEur)) {
-    return input.demandedWageEur;
-  }
-  return null;
+  return resolveTargetExpectedWagePw(input);
 }
 
 export function resolveComparisonAge(age: number | null | undefined): number | null {

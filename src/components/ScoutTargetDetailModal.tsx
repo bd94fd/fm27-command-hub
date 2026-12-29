@@ -385,7 +385,7 @@ export const ScoutTargetDetailModal: React.FC<ScoutTargetDetailModalProps> = ({
                 </span>
                 <span className="font-mono text-xs tabular-nums text-slate-200">
                   Club DNA {intel.dnaFitPct !== null ? `${intel.dnaFitPct}%` : '--'} · Role Fit{' '}
-                  {displayRoleFit}%
+                  {displayRoleFit !== null ? `${displayRoleFit}%` : '--'}
                 </span>
               </div>
               <p className="text-xs text-slate-200 leading-relaxed">
@@ -422,7 +422,10 @@ export const ScoutTargetDetailModal: React.FC<ScoutTargetDetailModalProps> = ({
                 {
                   id: 'dual-phase-roles',
                   label: 'FM27 Dual-Phase Roles',
-                  value: `IP: ${displayIpRole} (${displayRoleFit}%)`,
+                  value:
+                    displayRoleFit !== null
+                      ? `IP: ${displayIpRole} (${displayRoleFit}%)`
+                      : `IP: ${displayIpRole} (Unrated)`,
                   valueClassName: 'text-emerald-300',
                   sublabel: `OOP: ${displayOopRole}${shortlistAdvice ? ` (${shortlistAdvice.oopRoleFitPct}%)` : ''}`,
                   sublabelClassName: 'font-semibold text-sky-300',

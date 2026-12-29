@@ -1,6 +1,10 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { resolveTargetContractExpiryMonths } from './contractExpiryHelper';
+import { formatTargetContractSummary } from './recruitmentHelpers';
 import { buildScoutTargetFromPlayer } from './scoutTargetFromPlayer';
+import type { ShortlistTargetAdvice } from './shortlistAdviceEngine';
+import { isShortlistBosman6m, isShortlistExpiring12m } from './shortlistFilterEngine';
 import type { PlayerRecord } from '../types/fm27';
 import type { RecruitmentTarget } from '../types/fmSave';
 
@@ -72,9 +76,9 @@ test('a player with a free-transfer expiry counts as a free agent', () => {
   assert.equal(result.isFreeAgent, true);
 });
 
-test('a missing expiry does not fabricate a six-month contract length', () => {
+test('a missing expiry does not fabricate a zero or six-month contract length when saveDate is omitted', () => {
   const result = buildScoutTargetFromPlayer(player({ contractExpiryMonths: undefined }), []);
-  assert.equal(result.contractExpiryMonths, 0);
+  assert.equal(result.contractExpiryMonths, -1);
 });
 
 test('a player with no uid falls back to zero so the row still renders', () => {
@@ -98,11 +102,62 @@ test('R859: a uid 0 squad player does not match an unrelated uid 0 scout pool en
   assert.notEqual(unmatched, unrelatedPoolEntry);
   assert.equal(unmatched.name, 'Squad Midfielder');
   assert.equal(unmatched.isFreeAgent, false);
-  assert.equal(unmatched.contractExpiryMonths, 0);
+  assert.equal(unmatched.contractExpiryMonths, -1);
 
   const matchedByName = buildScoutTargetFromPlayer(squadMid, [
     unrelatedPoolEntry,
     sameNamePoolEntry,
   ]);
   assert.equal(matchedByName, sameNamePoolEntry);
+});
+
+test('R906: buildScoutTargetFromPlayer derives missing contractExpiryMonths from expires + saveDate and avoids false Bosman classification', () => {
+  const multiYearPlayer = player({
+    expires: '2029-06-30',
+    contractExpiryMonths: undefined,
+  });
+
+  const asAdvice = (t: RecruitmentTarget): ShortlistTargetAdvice =>
+    ({
+      target: t,
+      budget: { dealRoute: t.isFreeAgent ? 'free_agent' : 'transfer_fee' },
+    }) as ShortlistTargetAdvice;
+
+  // Without saveDate: falls back to -1 (unknown), never Bosman or Expiring <= 1m
+  const withoutSaveDate = buildScoutTargetFromPlayer(multiYearPlayer, []);
+  assert.equal(withoutSaveDate.contractExpiryMonths, -1);
+  assert.equal(resolveTargetContractExpiryMonths(withoutSaveDate), null);
+  assert.equal(formatTargetContractSummary(withoutSaveDate).primaryLabel, 'Contract Unknown');
+  assert.equal(isShortlistBosman6m(asAdvice(withoutSaveDate)), false);
+  assert.equal(isShortlistExpiring12m(asAdvice(withoutSaveDate)), false);
+
+  // With saveDate: derives accurate remaining months from expires
+  const withSaveDate = buildScoutTargetFromPlayer(multiYearPlayer, [], '2026-10-01');
+  assert.equal(withSaveDate.contractExpiryMonths, 33);
+  assert.equal(resolveTargetContractExpiryMonths(withSaveDate), 33);
+  assert.equal(formatTargetContractSummary(withSaveDate).primaryLabel, 'Expiring <= 33m');
+  assert.equal(isShortlistBosman6m(asAdvice(withSaveDate)), false);
+  assert.equal(isShortlistExpiring12m(asAdvice(withSaveDate)), false);
+
+  // With saveDate and imminent 4-month expiry: matches Bosman & Expiring 12m accurately
+  const expiringPlayer = player({
+    expires: '2027-06-30',
+    contractExpiryMonths: undefined,
+  });
+  const expiringTarget = buildScoutTargetFromPlayer(expiringPlayer, [], '2027-03-01');
+  assert.equal(expiringTarget.contractExpiryMonths, 4);
+  assert.equal(resolveTargetContractExpiryMonths(expiringTarget), 4);
+  assert.equal(formatTargetContractSummary(expiringTarget).primaryLabel, 'Expiring <= 4m');
+  assert.equal(isShortlistBosman6m(asAdvice(expiringTarget)), true);
+  assert.equal(isShortlistExpiring12m(asAdvice(expiringTarget)), true);
+
+  // Explicit 0 contractExpiryMonths with a valid imminent expires date is preserved
+  const explicitZero = buildScoutTargetFromPlayer(
+    player({ expires: '2027-06-30', contractExpiryMonths: 0 }),
+    [],
+    '2027-06-15',
+  );
+  assert.equal(explicitZero.contractExpiryMonths, 0);
+  assert.equal(resolveTargetContractExpiryMonths(explicitZero), 1);
+  assert.equal(formatTargetContractSummary(explicitZero).primaryLabel, 'Expiring <= 1m');
 });

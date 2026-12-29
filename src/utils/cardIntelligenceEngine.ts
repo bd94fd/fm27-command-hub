@@ -31,6 +31,7 @@ import {
   isIncomingLoanPlayer,
   resolveClubWeeklyWageShare,
 } from './loanSemantics';
+import { resolveTargetExpectedWagePw } from './targetWagePrecedence';
 
 export interface PercentilePizzaSlice {
   key: string;
@@ -70,7 +71,7 @@ export interface CardIntelligenceSummary {
 export interface ScoutCardIntelligenceSummary extends CardIntelligenceSummary {
   bestIpRole: string;
   bestOopRole: string;
-  bestRoleFitPct: number;
+  bestRoleFitPct: number | null;
   archetypeLabel: string;
   starterName: string | null;
   starterDnaDelta: number | null;
@@ -489,7 +490,9 @@ export function evaluateScoutTargetCard(
   const sortedSlices = [...ratedSlices].sort((a, b) => b.percentile - a.percentile);
   const topStrength = sortedSlices[0]
     ? `${sortedSlices[0].label} ${sortedSlices[0].value}/20 (${sortedSlices[0].percentile}th pct)`
-    : `${bestIpRole} (${roleFit.fitPct}%)`;
+    : roleFit.fitPct !== null
+      ? `${bestIpRole} (${roleFit.fitPct}%)`
+      : `${bestIpRole} (Unrated)`;
 
   const weakSlice = sortedSlices[sortedSlices.length - 1];
   let primaryRisk = weakSlice
@@ -534,10 +537,10 @@ export function evaluateScoutTargetCard(
         ? 'Depth Cover'
         : 'Well Covered';
 
-  const weeklyWage = Math.max(0, Math.round(target.demandedWageEur || 0));
-  const annual3Yr = weeklyWage * 52 * 3;
+  const expectedWagePw = resolveTargetExpectedWagePw(target);
+  const annual3Yr = expectedWagePw !== null ? expectedWagePw * 52 * 3 : 0;
   const cost3YrLabel =
-    weeklyWage === 0 ? 'Wage TBD' : `${formatClubMoney(annual3Yr, currencySymbol)} / 3y`;
+    expectedWagePw === null ? 'Wage TBD' : `${formatClubMoney(annual3Yr, currencySymbol)} / 3y`;
 
   const valueTag = target.isFreeAgent
     ? 'Free Agent'
@@ -583,15 +586,23 @@ export function evaluateScoutTargetCard(
       ? `${starterDnaDelta >= 0 ? '+' : ''}${starterDnaDelta} DNA vs ${starter.name.split(' ').slice(-1)[0]}`
       : depth.label;
 
+  const roleFitLabel = roleFit.fitPct !== null ? `${roleFit.fitPct}% role fit` : 'Role fit unrated';
   const tacticalFitNote = options?.activeTactic
-    ? `Fits ${options.activeTactic.inPossessionFormation} as ${bestIpRole} IP / ${bestOopRole} OOP (${roleFit.fitPct}% role fit)`
-    : `${bestIpRole} IP / ${bestOopRole} OOP (${roleFit.fitPct}% role fit)`;
+    ? `Fits ${options.activeTactic.inPossessionFormation} as ${bestIpRole} IP / ${bestOopRole} OOP (${roleFitLabel})`
+    : `${bestIpRole} IP / ${bestOopRole} OOP (${roleFitLabel})`;
+
+  const wageDeltaLabel =
+    comparison?.wageDelta == null
+      ? 'Wage TBD'
+      : comparison.wageDelta <= 0
+        ? `${currencySymbol}${Math.abs(comparison.wageDelta)}/wk cheaper`
+        : `+${currencySymbol}${comparison.wageDelta}/wk`;
 
   const promiseTag =
     options?.governance && options.governance.promisesAtRiskCount > 0 && isOverstocked
       ? 'Watch Squad Promises'
       : comparison
-        ? `${comparison.ageDelta === null ? 'Age unknown' : comparison.ageDelta <= 0 ? `${Math.abs(comparison.ageDelta)}y younger` : `${comparison.ageDelta}y older`} · ${comparison.wageDelta <= 0 ? `${currencySymbol}${Math.abs(comparison.wageDelta)}/wk cheaper` : `+${currencySymbol}${comparison.wageDelta}/wk`}`
+        ? `${comparison.ageDelta === null ? 'Age unknown' : comparison.ageDelta <= 0 ? `${Math.abs(comparison.ageDelta)}y younger` : `${comparison.ageDelta}y older`} · ${wageDeltaLabel}`
         : null;
 
   const inlineRationale = `${starterBit} · ${valueTag}`;

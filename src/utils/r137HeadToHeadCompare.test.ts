@@ -294,7 +294,12 @@ test('R137: QuickCompareSheet renders both Squad VS Squad and Shortlist Target m
     ),
     '',
   );
-  const olderTarget = makeTarget({ name: 'Jeroen Vos', age: 29, currentWagePw: 1200 });
+  const olderTarget = makeTarget({
+    name: 'Jeroen Vos',
+    age: 29,
+    demandedWageEur: 0,
+    currentWagePw: 1200,
+  });
   const olderComparison = buildTargetVsStarterComparison(olderTarget, starter);
   const olderHtml = renderToStaticMarkup(
     React.createElement(QuickCompareSheet, {
