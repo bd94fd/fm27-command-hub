@@ -1884,8 +1884,8 @@ test('R880 WCAG 2.2 SC 2.4.3: all unmounting interactive panels adopt useInlineF
   const errorFallbackSrc = read('src/components/AppErrorBoundaryFallback.tsx');
   assert.match(
     errorFallbackSrc,
-    /<ActionButton[\s\S]{0,180}registerTarget\(['"]reset-cache-button['"]\)/,
-    'AppErrorBoundaryFallback must keep armed/unarmed cache reset on a single stable ActionButton node',
+    /<button[\s\S]{0,180}registerTarget\(['"]reset-cache-button['"]\)/,
+    'AppErrorBoundaryFallback must keep armed/unarmed cache reset on a single stable <button> node',
   );
   assert.match(
     errorFallbackSrc,

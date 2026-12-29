@@ -13,6 +13,7 @@ import { ToggleButton } from '../ToggleButton';
 import { FilterResultsStatus } from '../ui/FilterResultsStatus';
 import { SectionHeading } from '../ui/SectionHeading';
 import { StatusBadge } from '../ui/StatusBadge';
+import { InlineMetricStrip, type InlineMetricItem } from '../shell/InlineMetricStrip';
 import type { MatchLogEntry, PlayerRecord } from '../../types/fm27';
 import type { LastMatchTacticBlueprint, SquadPlannerSlot } from '../../types/fmSave';
 import type { SquadTransferAuditSummary } from '../../utils/transferAudit';
@@ -201,41 +202,41 @@ export const WageValueChart: React.FC<WageValueChartProps> = ({
         </div>
       </div>
 
-      {/* Compact payroll summary strip */}
-      <div className="rounded-xl border surface-recessed px-3 py-2 flex flex-wrap items-center gap-x-4 gap-y-2 text-xs font-mono tabular-nums">
-        <div className="flex items-center gap-2 text-white">
-          <span className="text-slate-400">Weekly Wage Bill:</span>
-          <span className="font-bold">
-            {formatCompactWeeklyWageOrZero(wageReview.weeklyWageBill, currencySymbol)}
-          </span>
-        </div>
-        <span aria-hidden="true" className="hidden sm:inline-block h-3 w-px bg-slate-700" />
-        <div className="flex items-center gap-2 text-amber-300">
-          <span>Surplus Savings:</span>
-          <span className="font-bold">
-            {formatCompactWeeklyWageOrZero(wageReview.surplusWeeklyTotal, currencySymbol)} (
-            {wageReview.surplusSharePct.toFixed(1)}%)
-          </span>
-        </div>
-        <span aria-hidden="true" className="hidden sm:inline-block h-3 w-px bg-slate-700" />
-        <div
-          className={`flex items-center gap-2 ${
-            wageReview.overpaidCount > 0 ? 'text-amber-300' : 'text-emerald-400'
-          }`}
-        >
-          <span>Overpaid &gt;=1.5x:</span>
-          <span className="font-bold">
-            {wageReview.overpaidCount} player{wageReview.overpaidCount === 1 ? '' : 's'}
-          </span>
-        </div>
-        {wageReview.paidPlayerCount > 0 && (
-          <>
-            <span aria-hidden="true" className="hidden sm:inline-block h-3 w-px bg-slate-700" />
-            <span className="text-slate-300">
-              {CLASSIFICATION_SOURCE_LABEL[wageReview.classificationSource]}
-            </span>
-          </>
-        )}
+      {/* Payroll summary strip */}
+      <div className="rounded-xl border surface-recessed px-3 py-2">
+        <InlineMetricStrip
+          ariaLabel="Payroll summary"
+          size="summary"
+          gridClassName="grid-cols-1 sm:grid-cols-3"
+          className="border-y-0 py-0"
+          items={
+            [
+              {
+                id: 'weekly-wage-bill',
+                label: 'Weekly Wage Bill',
+                value: formatCompactWeeklyWageOrZero(wageReview.weeklyWageBill, currencySymbol),
+                sublabel:
+                  wageReview.paidPlayerCount > 0
+                    ? CLASSIFICATION_SOURCE_LABEL[wageReview.classificationSource]
+                    : undefined,
+                valueClassName: 'text-white',
+              },
+              {
+                id: 'surplus-savings',
+                label: 'Surplus Savings',
+                value: `${formatCompactWeeklyWageOrZero(wageReview.surplusWeeklyTotal, currencySymbol)} (${wageReview.surplusSharePct.toFixed(1)}%)`,
+                valueClassName: 'text-amber-300',
+              },
+              {
+                id: 'overpaid-players',
+                label: 'Overpaid >=1.5x',
+                value: `${wageReview.overpaidCount} player${wageReview.overpaidCount === 1 ? '' : 's'}`,
+                valueClassName:
+                  wageReview.overpaidCount > 0 ? 'text-amber-300' : 'text-emerald-400',
+              },
+            ] satisfies InlineMetricItem[]
+          }
+        />
       </div>
 
       {wageReview.paidPlayerCount === 0 ? (

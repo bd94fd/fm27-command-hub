@@ -367,6 +367,104 @@ test('R235/R366 AST typography ratchet: 0 non-pitch text-3xs, 0 non-pitch sub-12
   );
   assert.deepEqual(validSteppedKpiTiles.violations, []);
 
+  // R912: AST flat KPI audit catches inline <span> pairs, text-sm KPI values, text-xs breakdown tiles, and type-meta inherited text-xs tiles
+  const flatInlineSpanStrip = scanSourceTypography(
+    'src/components/FakeInlineWageStrip.tsx',
+    `export const Strip = () => (
+      <div className="rounded-xl border px-3 py-2 flex flex-wrap gap-4 text-xs font-mono tabular-nums">
+        <div className="flex items-center gap-2 text-white">
+          <span className="text-slate-400">Weekly Wage Bill:</span>
+          <span className="font-bold">£69k/w</span>
+        </div>
+      </div>
+    );`,
+  );
+  assert.equal(flatInlineSpanStrip.violations.length, 1);
+  assert.match(flatInlineSpanStrip.violations[0], /inline <span> KPI label-value pair/);
+
+  const flatTextSmKpiCard = scanSourceTypography(
+    'src/components/FakeBargainCard.tsx',
+    `export const Card = () => (
+      <div className="space-y-1">
+        <div className="type-label text-slate-400">Value Index</div>
+        <div className="flex items-baseline justify-between font-mono tabular-nums">
+          <span className="text-sm font-semibold text-white">£12k/pt</span>
+          <span className="text-xs font-semibold text-emerald-400">-22% vs your division</span>
+        </div>
+      </div>
+    );`,
+  );
+  assert.equal(flatTextSmKpiCard.violations.length, 1);
+  assert.match(flatTextSmKpiCard.violations[0], /pairs a text-sm KPI value with a type-label/);
+
+  const flatBreakdownTile = scanSourceTypography(
+    'src/components/FakeBreakdownTile.tsx',
+    `export const Tile = () => (
+      <div className="rounded-lg border px-3 py-2">
+        <div className="flex items-center justify-between text-xs">
+          <span className="font-mono font-semibold text-white">MID</span>
+          <span className="font-mono tabular-nums text-slate-400">12p</span>
+        </div>
+        <div className="font-mono text-xs tabular-nums text-emerald-400 font-semibold">£9k/pt</div>
+      </div>
+    );`,
+  );
+  assert.equal(flatBreakdownTile.violations.length, 1);
+  assert.match(flatBreakdownTile.violations[0], /pairs a text-xs KPI value with a text-xs tile/);
+
+  const flatTypeMetaTile = scanSourceTypography(
+    'src/components/FakeStandingTile.tsx',
+    `export const Standings = () => (
+      <div className="flex flex-wrap gap-2 text-xs font-mono tabular-nums">
+        <div className="px-3 py-1.5 rounded-lg border">
+          <div className="type-meta text-slate-500">Opponent Standing</div>
+          <div className="font-bold text-slate-100">#4 · 32 pts (+8 GD)</div>
+        </div>
+      </div>
+    );`,
+  );
+  assert.equal(flatTypeMetaTile.violations.length, 1);
+  assert.match(flatTypeMetaTile.violations[0], /inherited text-xs bold KPI value with a type-meta/);
+
+  const allowedNonKpiRows = scanSourceTypography(
+    'src/components/FakeAllowedRows.tsx',
+    `export const Allowed = () => (
+      <div>
+        <table className="text-xs font-mono tabular-nums">
+          <tbody>
+            <tr>
+              <td>
+                <div className="flex items-center gap-1">
+                  <span>Label:</span>
+                  <span className="font-bold">10</span>
+                </div>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+        <form className="text-xs font-mono tabular-nums">
+          <div>
+            <div className="type-meta text-slate-400">Hint</div>
+            <div className="font-semibold text-slate-200">Read-only</div>
+          </div>
+        </form>
+        <div className="text-xs font-mono tabular-nums">
+          <div className="flex items-center gap-1">
+            <span className="text-slate-400">xG:</span>
+            <span className="font-bold text-emerald-400">1.45</span>
+            <span className="text-slate-400">–</span>
+            <span className="font-bold text-amber-400">0.92</span>
+          </div>
+        </div>
+        <button type="button" className="rounded-lg border p-2">
+          <div className="type-label text-slate-400">Balance</div>
+          <div className="text-sm font-bold font-mono tabular-nums text-white">£4.2M</div>
+        </button>
+      </div>
+    );`,
+  );
+  assert.deepEqual(allowedNonKpiRows.violations, []);
+
   // R876: AST ResponsiveChartFrame guard rejects zero-arg callbacks, unused dimension params, and fixed-viewBox SVGs using w-full h-auto
   const zeroArgChartFrame = scanSourceTypography(
     'src/components/FakeZeroArgChart.tsx',
@@ -1340,14 +1438,41 @@ test('R539/R647 primary & semantic action button guard: zero raw emerald/rose/sk
   assert.match(badWrapperButtons.violations[4], /<IconButton>.*bg-emerald-600/);
   assert.match(badWrapperButtons.violations[5], /<IconButton>.*bg-amber-500/);
 
+  // R912: Reject resting bg-* and text-* color overrides on <PrimaryButton> and <ActionButton>
+  // while keeping state-scoped overrides (disabled:*, hover:*) and non-color text-* utilities allowed.
+  const badCanonicalColorOverrides = scanPrimaryButtons(
+    'src/components/Sample.tsx',
+    `export const BadOverrides = () => (
+      <div>
+        <ActionButton variant="danger" className="border border-rose-500/35 bg-rose-500/15 hover:bg-rose-500/25 text-rose-200">Reset</ActionButton>
+        <PrimaryButton className="bg-emerald-600 text-white">Reload</PrimaryButton>
+        <PrimaryButton className="dark:bg-slate-800">Dark override</PrimaryButton>
+      </div>
+    );`,
+  );
+  assert.equal(badCanonicalColorOverrides.violations.length, 3);
+  assert.match(
+    badCanonicalColorOverrides.violations[0],
+    /<ActionButton> overrides variant color at rest \(bg-rose-500\/15, text-rose-200\)/,
+  );
+  assert.match(
+    badCanonicalColorOverrides.violations[1],
+    /<PrimaryButton> overrides variant color at rest \(bg-emerald-600, text-white\)/,
+  );
+  assert.match(
+    badCanonicalColorOverrides.violations[2],
+    /<PrimaryButton> overrides variant color at rest \(dark:bg-slate-800\)/,
+  );
+
   // Verify translucent active toggles, translucent semantic outlines, switches, active nav items,
-  // and <PrimaryButton>/<ActionButton> remain allowed.
+  // and <PrimaryButton>/<ActionButton> (including state-scoped disabled:* overrides) remain allowed.
   const allowedCases = scanPrimaryButtons(
     'src/components/Sample.tsx',
     `export const D = () => (
       <div>
         <PrimaryButton>Canonical</PrimaryButton>
-        <ActionButton variant="danger">Delete</ActionButton>
+        <PrimaryButton className="disabled:bg-slate-800 disabled:text-slate-400 disabled:hover:bg-slate-800 text-left">Save Quote</PrimaryButton>
+        <ActionButton variant="danger" className="border border-rose-400 hover:bg-rose-500">Delete</ActionButton>
         <ToggleButton pressed={true} className="bg-emerald-500/15 border border-emerald-500/40 text-emerald-700 dark:text-emerald-300">Active toggle</ToggleButton>
         <ToggleButton pressed={true} className="bg-sky-500/15 border border-sky-500/40 text-sky-700 dark:text-sky-300">Active sky toggle</ToggleButton>
         <ToggleButton pressed={true} className="bg-amber-500/15 border border-amber-500/40 text-amber-800 dark:text-amber-300">Active amber toggle</ToggleButton>
@@ -1673,4 +1798,81 @@ test('R843: desktop action row sibling buttons align to 36px height and rounded-
     assert.ok(cls.includes('desktop-shell:min-h-[36px]'));
     assert.ok(cls.includes('rounded-lg'));
   }
+});
+
+test('R912 semantic badge & score tone guard: staff star badges use suitability helper and League Leaders / Season Spotlight tones stay aligned', () => {
+  const scanHardcodedStaffStarWarningBadges = (relPath: string, sourceText: string): string[] => {
+    const violations: string[] = [];
+    const statusBadgeRe = /<StatusBadge\b([\s\S]*?)>([\s\S]*?)<\/StatusBadge>/g;
+    for (const match of sourceText.matchAll(statusBadgeRe)) {
+      const attrs = match[1] ?? '';
+      const children = match[2] ?? '';
+      if (/\btone="warning"/.test(attrs) && /\bformatStars\s*\(/.test(children)) {
+        const lineNo = sourceText.slice(0, match.index ?? 0).split('\n').length;
+        violations.push(
+          `${relPath}:${lineNo}: staff star-rating <StatusBadge> hardcodes tone="warning" (route through getStaffStarSuitabilityTone instead)`,
+        );
+      }
+    }
+    return violations;
+  };
+
+  const repoViolations: string[] = [];
+  for (const { file, text } of sources()) {
+    const rel = file.replace(/\\/g, '/');
+    if (!rel.startsWith('src/components/') || !rel.endsWith('.tsx')) continue;
+    repoViolations.push(...scanHardcodedStaffStarWarningBadges(rel, text));
+  }
+  assert.deepEqual(
+    repoViolations,
+    [],
+    `Found hardcoded warning tone on staff star-rating badges:\n${repoViolations.join('\n')}`,
+  );
+
+  // League Leaders active metric badge uses info (not positive)
+  const leadersSrc = read('src/components/LeaguePlayerLeadersView.tsx');
+  assert.match(
+    leadersSrc,
+    /<StatusBadge\s+tone="info"\s+size="sm">\s*\{activeMetricMeta\.label\}\s*<\/StatusBadge>/,
+    'LeaguePlayerLeadersView activeMetricMeta.label badge must use tone="info"',
+  );
+
+  // Season Player Spotlight uses grade-aligned score color and neutral Loaned Out badge
+  const spotlightSrc = read('src/components/SeasonPlayerSpotlightPanel.tsx');
+  assert.match(
+    spotlightSrc,
+    /<StatusBadge\s+tone="neutral"\s+size="xs">\s*Loaned Out\s*<\/StatusBadge>/,
+    'SeasonPlayerSpotlightPanel Loaned Out badge must use tone="neutral"',
+  );
+  assert.match(
+    spotlightSrc,
+    /getStatusTextClass\(getGradeBadgeTone\(activePlayer\.grade\)\)[\s\S]*?\{activePlayer\.score\}\/100/,
+    'SeasonPlayerSpotlightPanel score text must derive color from getStatusTextClass(getGradeBadgeTone(activePlayer.grade))',
+  );
+  assert.doesNotMatch(
+    spotlightSrc,
+    /text-emerald-300[^>]*>\s*\{activePlayer\.score\}\/100/,
+    'SeasonPlayerSpotlightPanel score text must not hardcode text-emerald-300',
+  );
+
+  // Synthetic positive/negative tests for the star-rating semantic tone guard
+  const badStarBadge = scanHardcodedStaffStarWarningBadges(
+    'src/components/FakeStaffCard.tsx',
+    `export const Card = ({ stars }: { stars: number }) => (
+      <StatusBadge tone="warning" icon={<Star className="h-3 w-3" />}>{formatStars(stars)}</StatusBadge>
+    );`,
+  );
+  assert.equal(badStarBadge.length, 1);
+  assert.match(badStarBadge[0], /getStaffStarSuitabilityTone/);
+
+  const goodStarAndWorkloadBadges = scanHardcodedStaffStarWarningBadges(
+    'src/components/FakeStaffCard.tsx',
+    `export const Card = ({ stars }: { stars: number }) => (
+      <div>
+        <StatusBadge tone={getStaffStarSuitabilityTone(stars)} icon={<Star className="h-3 w-3" />}>{formatStars(stars)}</StatusBadge>
+        <StatusBadge tone="warning">Average Workload</StatusBadge>
+      </div>
+    );`,
+  );
+  assert.deepEqual(goodStarAndWorkloadBadges, []);
 });

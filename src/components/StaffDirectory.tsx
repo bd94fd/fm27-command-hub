@@ -27,7 +27,7 @@ import { EmptyStatePanel } from './EmptyStatePanel';
 import { KpiStrip, KpiTile } from './KpiTile';
 import { SectionHeading } from './ui/SectionHeading';
 import { StatusBadge } from './ui/StatusBadge';
-import type { SemanticTone } from '../design/statusTokens';
+import { getStaffStarSuitabilityTone, type SemanticTone } from '../design/statusTokens';
 import {
   EMPTY_STATES,
   PARTIAL_IMPORT_EMPTY_STATES,
@@ -445,7 +445,7 @@ const StaffDirectoryInner: React.FC<StaffDirectoryProps> = ({
                 </StatusBadge>
               ) : (
                 <StatusBadge
-                  tone="warning"
+                  tone={getStaffStarSuitabilityTone(headline.stars)}
                   icon={<Star className="h-3 w-3" />}
                   className="font-mono tabular-nums"
                 >
@@ -776,7 +776,7 @@ const StaffDirectoryInner: React.FC<StaffDirectoryProps> = ({
                             </StatusBadge>
                           ) : (
                             <StatusBadge
-                              tone="warning"
+                              tone={getStaffStarSuitabilityTone(headline.stars)}
                               icon={<Star className="h-3 w-3" />}
                               className="font-mono shrink-0"
                             >
@@ -1015,7 +1015,7 @@ const StaffDirectoryInner: React.FC<StaffDirectoryProps> = ({
                           {row.label}
                         </span>
                         <StatusBadge
-                          tone="warning"
+                          tone={getStaffStarSuitabilityTone(row.stars)}
                           icon={<Star className="h-3 w-3" />}
                           className="font-mono shrink-0"
                         >

@@ -200,9 +200,9 @@ describe('R723 SquadAnalyticsView interactions', () => {
       />,
     );
 
-    assert.ok(screen.getByText('Weekly Wage Bill:'));
-    assert.ok(screen.getByText('Surplus Savings:'));
-    assert.ok(screen.getByText('Overpaid >=1.5x:'));
+    assert.ok(screen.getByText('Weekly Wage Bill'));
+    assert.ok(screen.getByText('Surplus Savings'));
+    assert.ok(screen.getByText('Overpaid >=1.5x'));
     assert.ok(screen.getByRole('tab', { name: /Overpaid \(/i }));
     assert.ok(screen.getByRole('tab', { name: /Surplus Audit \(/i }));
     assert.ok(screen.getByRole('tab', { name: 'Best Value' }));

@@ -22,6 +22,7 @@ import {
 } from '../../utils/staffOrgChart';
 import { SectionHeading } from '../ui/SectionHeading';
 import { StatusBadge } from '../ui/StatusBadge';
+import { getStaffStarSuitabilityTone } from '../../design/statusTokens';
 
 interface StaffOrgChartViewProps {
   staff: StaffRecord[];
@@ -47,7 +48,7 @@ const StarsBadge: React.FC<{ stars: number | null }> = ({ stars }) =>
     </span>
   ) : (
     <StatusBadge
-      tone="warning"
+      tone={getStaffStarSuitabilityTone(stars)}
       size="sm"
       wrap={false}
       icon={<Star className="h-3 w-3" />}

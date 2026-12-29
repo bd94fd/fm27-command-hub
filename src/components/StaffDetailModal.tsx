@@ -18,6 +18,7 @@ import { formatStaffScoutingKnowledgeSummary } from '../utils/staffScoutingKnowl
 import { useCurrency } from '../context/CurrencyContext';
 import { SectionHeading } from './ui/SectionHeading';
 import { StatusBadge } from './ui/StatusBadge';
+import { getStaffStarSuitabilityTone } from '../design/statusTokens';
 
 interface StaffDetailModalProps {
   staff: StaffRecord | null;
@@ -223,7 +224,11 @@ export const StaffDetailModal: React.FC<StaffDetailModalProps> = ({
                     Dept: {headline.label}
                   </StatusBadge>
                 ) : (
-                  <StatusBadge tone="warning" size="sm" icon={<Star className="h-3 w-3" />}>
+                  <StatusBadge
+                    tone={getStaffStarSuitabilityTone(headline.stars)}
+                    size="sm"
+                    icon={<Star className="h-3 w-3" />}
+                  >
                     Dept: {headline.label} ({formatStars(headline.stars)})
                   </StatusBadge>
                 )}

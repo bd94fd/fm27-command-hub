@@ -25,7 +25,7 @@ import {
 import { redactSensitiveText } from '../utils/errorRedaction';
 import { captureException } from '../utils/telemetry';
 import { SectionHeading } from './ui/SectionHeading';
-import { ActionButton } from './ui/PrimaryButton';
+import { getActionButtonClassName, PrimaryButton } from './ui/PrimaryButton';
 
 const noop = () => {};
 
@@ -86,6 +86,9 @@ function TechnicalDetailsDisclosure({
 
 const SECONDARY_BUTTON_CLASS =
   'min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center gap-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 px-4 py-2 text-xs font-semibold text-slate-200 transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400';
+
+const UNARMED_RESET_BUTTON_CLASS =
+  'min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center justify-center gap-1.5 rounded-lg border border-rose-500/35 bg-rose-500/15 hover:bg-rose-500/25 px-4 py-2 text-xs font-semibold text-rose-200 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-400 disabled:opacity-50 disabled:cursor-not-allowed';
 
 const COPY_REPORT_LABELS: Record<'idle' | 'copied' | 'failed', string> = {
   idle: 'Copy Error Report',
@@ -189,14 +192,10 @@ function OverlayErrorDialog({
         </div>
 
         <div className="shrink-0 px-5 sm:px-6 py-4 surface-recessed border-t border-slate-800/80 flex flex-wrap items-center gap-3">
-          <button
-            type="button"
-            onClick={onRetry}
-            className="min-h-[44px] inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/30 text-emerald-300 text-xs font-semibold transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400"
-          >
+          <PrimaryButton onClick={onRetry}>
             <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
             Reload View
-          </button>
+          </PrimaryButton>
 
           <button
             type="button"
@@ -378,15 +377,10 @@ export function AppErrorBoundaryFallback({
       />
 
       <div className="flex flex-wrap items-center gap-3 pt-1">
-        <button
-          ref={focusHandoff.registerTarget('reload-view-button')}
-          type="button"
-          onClick={onRetry}
-          className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center gap-1.5 rounded-xl bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-500/40 px-4 py-2 text-xs font-semibold text-emerald-200 transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400"
-        >
-          <RefreshCw className="h-3.5 w-3.5" />
+        <PrimaryButton ref={focusHandoff.registerTarget('reload-view-button')} onClick={onRetry}>
+          <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
           Reload View
-        </button>
+        </PrimaryButton>
 
         <button type="button" onClick={handleCopyReport} className={SECONDARY_BUTTON_CLASS}>
           {copyState === 'copied' ? (
@@ -408,15 +402,18 @@ export function AppErrorBoundaryFallback({
           </button>
         ) : (
           <>
-            <ActionButton
+            <button
               ref={focusHandoff.registerTarget('reset-cache-button')}
-              variant="danger"
+              type="button"
               disabled={isResetting}
               onClick={handleResetCacheAndReload}
               className={
                 confirmResetPending
-                  ? 'border border-rose-400'
-                  : 'border border-rose-500/35 bg-rose-500/15 hover:bg-rose-500/25 text-rose-200'
+                  ? getActionButtonClassName({
+                      variant: 'danger',
+                      className: 'border border-rose-400',
+                    })
+                  : UNARMED_RESET_BUTTON_CLASS
               }
             >
               <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
@@ -425,7 +422,7 @@ export function AppErrorBoundaryFallback({
                 : confirmResetPending
                   ? 'Tap Again to Confirm Reset'
                   : 'Reset Local Cache & Reload'}
-            </ActionButton>
+            </button>
 
             {confirmResetPending && (
               <button

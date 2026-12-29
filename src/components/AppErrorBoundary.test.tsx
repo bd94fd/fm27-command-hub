@@ -766,4 +766,46 @@ describe('AppErrorBoundary interactive component tests', () => {
     assert.ok(deletedIdbKeys.includes('fm27_command_hub_state_v1'));
     assert.ok(deletedIdbKeys.includes('fm27_command_hub_hydrated_save_v1'));
   });
+
+  test('R912 error boundary CTA hierarchy: Reload View uses PrimaryButton and Reset transitions classes on one button node', async () => {
+    const { unmount } = render(
+      <AppErrorBoundary scopeLabel="Squad Workspace" mode="inline">
+        <CrashingChild shouldThrow message="Inline render error" />
+      </AppErrorBoundary>,
+    );
+
+    const inlineReloadBtn = await screen.findByRole('button', { name: 'Reload View' });
+    assert.match(inlineReloadBtn.className, /\bbg-emerald-500\b/);
+    assert.match(inlineReloadBtn.className, /\btext-slate-950\b/);
+
+    const resetBtn = screen.getByRole('button', { name: 'Reset Local Cache & Reload' });
+    assert.match(resetBtn.className, /\bbg-rose-500\/15\b/);
+    assert.doesNotMatch(resetBtn.className, /\bbg-rose-600\b/);
+    assert.doesNotMatch(resetBtn.className, /\btext-white\b/);
+
+    // Arming keeps the exact same <button> DOM node and switches to solid danger fill
+    fireEvent.click(resetBtn);
+    const armedBtn = screen.getByRole('button', { name: 'Tap Again to Confirm Reset' });
+    assert.equal(armedBtn, resetBtn);
+    assert.match(armedBtn.className, /\bbg-rose-600\b/);
+    assert.match(armedBtn.className, /\btext-white\b/);
+    assert.doesNotMatch(armedBtn.className, /\bbg-rose-500\/15\b/);
+
+    // Canceling returns to unarmed muted rose styling on the same node
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    assert.match(resetBtn.className, /\bbg-rose-500\/15\b/);
+    assert.doesNotMatch(resetBtn.className, /\bbg-rose-600\b/);
+
+    unmount();
+
+    render(
+      <AppErrorBoundary scopeLabel="Player Modal" mode="overlay" onClose={() => {}}>
+        <CrashingChild shouldThrow message="Overlay render error" />
+      </AppErrorBoundary>,
+    );
+
+    const overlayReloadBtn = await screen.findByRole('button', { name: 'Reload View' });
+    assert.match(overlayReloadBtn.className, /\bbg-emerald-500\b/);
+    assert.match(overlayReloadBtn.className, /\btext-slate-950\b/);
+  });
 });
