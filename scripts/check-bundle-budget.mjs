@@ -820,7 +820,8 @@ if (fs.existsSync(assetsDir)) {
       label: 'hub-card: LeagueReportPanel',
       prefix: 'LeagueReportPanel-',
       // R788: Decoupled from clubFinances, postDealBudgetLedger, and staffRatings via shared-lazy-wage-projections.
-      maxIncrementalGzipBytes: 96 * 1024,
+      // R882: Restore ~2 KiB Node 26 GITHUB_SHA chunk-hash variance headroom after Player Leaders Fast Sync recovery (#1099) left incremental closure within 4 B of 96 KiB.
+      maxIncrementalGzipBytes: 98 * 1024,
       forbidden: [
         /^lazy-hub-cards-/,
         /^shared-lazy-save-runtime-/,
