@@ -87,7 +87,8 @@ type StorageWriteStoreValue =
   | 'shortlist_agent_quotes'
   | 'club_dna_weights'
   | 'mentoring_plan'
-  | 'saved_match_tables';
+  | 'saved_match_tables'
+  | 'personal_playbook';
 type StorageWriteOperationValue = 'put' | 'delete' | 'restore' | 'reorder' | 'clear';
 type SaveLibrarySwitchFailureStageValue =
   'missing_cached_payload' | 'hydrate_cached_save' | 'load_runtime';
@@ -163,6 +164,9 @@ export type AnalystPromptSourceValue =
   | 'staff_audit'
   | 'mobile_home'
   | 'action_radar'
+  | 'compare_tray'
+  | 'squad_compare'
+  | 'quick_compare'
   | 'other';
 type JourneySnapshotSelectorValue = 'from' | 'to';
 type JourneyTimelineMetricValue = 'avgAbility' | 'totalWagePw' | 'xgDiff' | 'leaguePosition';
@@ -392,6 +396,106 @@ export type MatchLogSavedTableActionValue = 'saved' | 'applied' | 'renamed' | 'd
 export type MatchLogManagerNoteActionValue = 'saved' | 'cleared';
 export type MatchLogManagerNoteSurfaceValue = 'quick_note' | 'edit_form';
 export type MatchLogManagerNoteLengthBucketValue = 'empty' | 'short' | 'medium' | 'long';
+export type PlayerDetailTabValue = 'overview' | 'attributes' | 'positions' | 'metrics' | 'contract';
+export type CompareSheetSurfaceValue =
+  'compare_tray' | 'quick_compare_squad' | 'quick_compare_shortlist';
+export type CompareViewSurfaceValue = 'compare_tray' | 'squad_compare';
+export type CompareViewTabValue = 'h2h' | 'radar' | 'pizza' | 'bars' | 'charts' | 'attributes';
+export type CompareThirdSlotActionValue = 'added' | 'removed';
+export type CompareAnalystHandoffSurfaceValue =
+  'compare_tray' | 'squad_compare' | 'quick_compare_squad' | 'quick_compare_shortlist';
+export type KnowledgeBaseTabValue = 'mechanics' | 'roles' | 'playbook';
+export type KnowledgeBaseTabSourceValue = 'tablist' | 'deep_link';
+export type KnowledgeBaseFilterTabValue = 'mechanics' | 'roles';
+export type KnowledgeBaseFilterControlValue =
+  'category' | 'tier' | 'status' | 'phase' | 'position_group' | 'reset';
+export type KnowledgeBaseCategoryFilterValue =
+  | 'All'
+  | 'Match Engine & Patch Notes'
+  | 'Dual-Phase Tactics (IP/OOP)'
+  | 'Tactical Effectiveness'
+  | 'Attributes & Engine Metrics'
+  | 'Training & Fatigue'
+  | 'Set Pieces'
+  | 'Recruitment, SCR & Contracts'
+  | 'Squad Dynamics & Mentoring';
+export type KnowledgeBaseTierFilterValue =
+  'All' | 'developer-primary' | 'reproducible-test' | 'community-benchmark' | 'personal-heuristic';
+export type KnowledgeBaseStatusFilterValue = 'active' | 'all' | 'deprecated';
+export type KnowledgeBaseRolePhaseFilterValue = 'ALL' | 'IP' | 'OOP';
+export type KnowledgeBaseRolePositionGroupFilterValue =
+  | 'All'
+  | 'Goalkeeper'
+  | 'Centre-Back'
+  | 'Full-Back / Wing-Back'
+  | 'Defensive Midfielder'
+  | 'Central Midfielder'
+  | 'Wide Midfielder / Winger'
+  | 'Attacking Midfielder'
+  | 'Striker';
+export type PersonalPlaybookSourceValue = 'template' | 'custom';
+export type PersonalPlaybookEditorModeValue = 'template' | 'blank' | 'edit';
+export type ShortlistMarketLensValue =
+  'in_game' | 'expiring' | 'release_clauses' | 'surplus_pool' | 'custom';
+export type ShortlistMarketLensSourceValue = 'switcher' | 'empty_state_cta';
+export type StaffHireFilterControlValue =
+  'availability' | 'role' | 'unit' | 'min_stars' | 'affinity' | 'reset';
+export type StaffHireAvailabilityFilterValue = 'all' | 'free_agent' | 'expiring';
+export type StaffHireRoleFilterValue =
+  | 'all'
+  | 'coaching'
+  | 'set_piece_coach'
+  | 'goalkeeping_coach'
+  | 'fitness_coach'
+  | 'scouting'
+  | 'medical';
+export type StaffHireUnitFilterValue =
+  | 'all'
+  | 'att_tac'
+  | 'att_tech'
+  | 'def_tac'
+  | 'def_tech'
+  | 'pos_tac'
+  | 'pos_tech'
+  | 'set_pieces'
+  | 'goalkeeping'
+  | 'fitness'
+  | 'scouting'
+  | 'analysis'
+  | 'medical';
+export type StaffHireMinStarsFilterValue = '0' | '2.5' | '3' | '3.5' | '4';
+export type StaffHireAffinityFilterValue =
+  | 'all'
+  | 'coach'
+  | 'assistant_manager'
+  | 'set_piece_coach'
+  | 'goalkeeping_coach'
+  | 'fitness_coach'
+  | 'scout'
+  | 'chief_data_analyst'
+  | 'physio'
+  | 'sports_scientist'
+  | 'head_of_youth_development'
+  | 'loan_manager'
+  | 'director_of_football'
+  | 'technical_director'
+  | 'manager';
+export type JobMarketFilterControlValue = 'realism' | 'sort';
+export type JobMarketFilterValue =
+  'all' | 'step_up' | 'Step-Up' | 'Stretch' | 'Realistic' | 'Rebuilding';
+export type JobMarketSortKeyValue =
+  'reputation' | 'balance' | 'transferBudget' | 'squadStrength' | 'advertisedDate';
+export type JobMarketRealismTierValue =
+  'Step-Up' | 'Stretch' | 'Realistic' | 'Rebuilding' | 'unknown';
+export type JobMarketSelectionSurfaceValue = 'mobile_card' | 'desktop_row';
+export type FormationPresetShapeValue =
+  | '4-3-3 DM Wide'
+  | '4-2-3-1 DM AM Wide'
+  | '4-4-2'
+  | '3-4-2-1'
+  | '3-5-2'
+  | '3-4-3'
+  | '4-4-2 Diamond Narrow';
 
 export type AiFailureReason =
   | 'missing_api_key'
@@ -425,7 +529,7 @@ BF:file_read_error|empty_file|invalid_json|invalid_schema|storage_write_failed|r
 BE:download_failed|export_error|runtime_load_failed
 RE:prepare|download|render|print
 SL:payload_too_large|copy_failed|share_failed
-ST:save_history|save_chronicle|save_library|role_weight_profiles|transfer_plan|shortlist_agent_quotes|club_dna_weights|mentoring_plan|saved_match_tables
+ST:save_history|save_chronicle|save_library|role_weight_profiles|transfer_plan|shortlist_agent_quotes|club_dna_weights|mentoring_plan|saved_match_tables|personal_playbook
 SO:put|delete|restore|reorder|clear
 SLS:missing_cached_payload|hydrate_cached_save|load_runtime
 TS:parse_error|file_read_error
@@ -444,7 +548,7 @@ U2:Extremely Interested|Very Interested|Interested|Unsure|Dubious|No Interest
 HP:analyst|league|finances|journey|quality
 JD:toast|hub_tab|mobile_home_tile
 FS:finances_panel|mobile_club_home|baseline_strip|match_prep|market_scan|staff_hire_targets|career_job_market|squad_stats_notice|player_contract_tab|club_governance|league_report|loan_watch|match_log_archive|season_recap
-PS:manual|follow_up_chip|journey_handoff|league_report|staff_audit|mobile_home|action_radar|other
+PS:manual|follow_up_chip|journey_handoff|league_report|staff_audit|mobile_home|action_radar|compare_tray|squad_compare|quick_compare|other
 JS:from|to
 JM:avgAbility|totalWagePw|xgDiff|leaguePosition
 JT:summary|sell_high|relegated_raids|risers|fallers|stats|contracts|arrivals|departed
@@ -551,7 +655,38 @@ OHA:save_location_guide|squad_view_guide|starter_csv_download|import_options_ope
 UFA:stall_tip_shown|paused|resumed|local_fallback_clicked
 UFT:server_upload|server_decode|browser_worker
 UFP:manual|offline
-UFB:0_24|25_49|50_74|75_99|unknown`;
+UFB:0_24|25_49|50_74|75_99|unknown
+PDT:overview|attributes|positions|metrics|contract
+CSURF:compare_tray|quick_compare_squad|quick_compare_shortlist
+CVSRF:compare_tray|squad_compare
+CVTAB:h2h|radar|pizza|bars|charts|attributes
+CTSA:added|removed
+CHSRF:compare_tray|squad_compare|quick_compare_squad|quick_compare_shortlist
+KBT:mechanics|roles|playbook
+KBTS:tablist|deep_link
+KBFT:mechanics|roles
+KBFC:category|tier|status|phase|position_group|reset
+KBC:All|Match Engine & Patch Notes|Dual-Phase Tactics (IP/OOP)|Tactical Effectiveness|Attributes & Engine Metrics|Training & Fatigue|Set Pieces|Recruitment, SCR & Contracts|Squad Dynamics & Mentoring
+KBTF:All|developer-primary|reproducible-test|community-benchmark|personal-heuristic
+KBSF:active|all|deprecated
+KBRP:ALL|IP|OOP
+KBRG:All|Goalkeeper|Centre-Back|Full-Back / Wing-Back|Defensive Midfielder|Central Midfielder|Wide Midfielder / Winger|Attacking Midfielder|Striker
+PPBS:template|custom
+PPEM:template|blank|edit
+SML:in_game|expiring|release_clauses|surplus_pool|custom
+SMLS:switcher|empty_state_cta
+SHFC:availability|role|unit|min_stars|affinity|reset
+SHA:all|free_agent|expiring
+SHR:all|coaching|set_piece_coach|goalkeeping_coach|fitness_coach|scouting|medical
+SHU:all|att_tac|att_tech|def_tac|def_tech|pos_tac|pos_tech|set_pieces|goalkeeping|fitness|scouting|analysis|medical
+SHMS:0|2.5|3|3.5|4
+SHAF:all|coach|assistant_manager|set_piece_coach|goalkeeping_coach|fitness_coach|scout|chief_data_analyst|physio|sports_scientist|head_of_youth_development|loan_manager|director_of_football|technical_director|manager
+JMFC:realism|sort
+JMF:all|step_up|Step-Up|Stretch|Realistic|Rebuilding
+JMS:reputation|balance|transferBudget|squadStrength|advertisedDate
+JMRT:Step-Up|Stretch|Realistic|Rebuilding|unknown
+JMV:mobile_card|desktop_row
+FPS:4-3-3 DM Wide|4-2-3-1 DM AM Wide|4-4-2|3-4-2-1|3-5-2|3-4-3|4-4-2 Diamond Narrow`;
 
 const RULE_ENUMS: Record<string, readonly string[]> = {
   S: USAGE_SECTIONS,
@@ -754,7 +889,26 @@ mentoring_plan_analyst_handoff:group_count=i,has_custom_plan=b
 mentoring_plan_edited:action=MPE,group_count=i
 training_audit_filtered:control=TAC,unit=TAU,flagged_only=b,has_search=b,result_count=i
 onboarding_help_interacted:action=OHA,surface=O,viewport_class=V,decode_target=L,enabled=b
-upload_friction_event:action=UFA,device_class=V,transport=UFT,pause_reason=UFP,progress_bucket=UFB`;
+upload_friction_event:action=UFA,device_class=V,transport=UFT,pause_reason=UFP,progress_bucket=UFB
+player_detail_tab_changed:tab=PDT
+recruitment_shortlist_players_added:added_count=i,shortlist_size_after=i,is_bulk=b
+recruitment_shortlist_players_removed:removed_count=i,shortlist_size_after=i,is_bulk=b
+compare_sheet_opened:surface=CSURF,player_count=i
+compare_view_tab_changed:surface=CVSRF,tab=CVTAB
+compare_third_slot_changed:action=CTSA,has_compare_tray=b
+compare_analyst_handoff:surface=CHSRF,player_count=i
+knowledge_base_tab_changed:tab=KBT,source=KBTS
+knowledge_base_filtered:tab=KBFT,control=KBFC,category=KBC,tier=KBTF,status=KBSF,phase=KBRP,position_group=KBRG,has_search=b,result_count=i
+knowledge_base_replacement_jumped:category=KBC
+personal_playbook_activated:source=PPBS,custom_count=i
+personal_playbook_editor_opened:mode=PPEM,custom_count=i
+personal_playbook_saved:is_update=b,rule_count=i,custom_count=i
+personal_playbook_deleted:remaining_count=i,was_active=b
+shortlist_market_lens_changed:lens=SML,source=SMLS,result_count=i
+staff_hire_targets_filtered:control=SHFC,availability=SHA,role_filter=SHR,unit_filter=SHU,min_stars=SHMS,affinity=SHAF,has_search=b,result_count=i
+job_market_filtered:control=JMFC,filter=JMF,sort_by=JMS,has_search=b,result_count=i
+job_market_vacancy_selected:realism_tier=JMRT,surface=JMV,is_step_up=b
+tactics_formation_preset_changed:shape=FPS,has_saved_slots=b`;
 
 export type AnalyticsEventProperties = {
   section_viewed: { section: UsageSection; app_version?: string };
@@ -1365,6 +1519,101 @@ export type AnalyticsEventProperties = {
     transport?: UploadFrictionTransportValue;
     pause_reason?: UploadPauseReasonValue;
     progress_bucket?: UploadProgressBucketValue;
+  };
+  player_detail_tab_changed: {
+    tab: PlayerDetailTabValue;
+  };
+  recruitment_shortlist_players_added: {
+    added_count: number;
+    shortlist_size_after: number;
+    is_bulk: boolean;
+  };
+  recruitment_shortlist_players_removed: {
+    removed_count: number;
+    shortlist_size_after: number;
+    is_bulk: boolean;
+  };
+  compare_sheet_opened: {
+    surface: CompareSheetSurfaceValue;
+    player_count: number;
+  };
+  compare_view_tab_changed: {
+    surface: CompareViewSurfaceValue;
+    tab: CompareViewTabValue;
+  };
+  compare_third_slot_changed: {
+    action: CompareThirdSlotActionValue;
+    has_compare_tray: boolean;
+  };
+  compare_analyst_handoff: {
+    surface: CompareAnalystHandoffSurfaceValue;
+    player_count: number;
+  };
+  knowledge_base_tab_changed: {
+    tab: KnowledgeBaseTabValue;
+    source: KnowledgeBaseTabSourceValue;
+  };
+  knowledge_base_filtered: {
+    tab: KnowledgeBaseFilterTabValue;
+    control: KnowledgeBaseFilterControlValue;
+    category?: KnowledgeBaseCategoryFilterValue;
+    tier?: KnowledgeBaseTierFilterValue;
+    status?: KnowledgeBaseStatusFilterValue;
+    phase?: KnowledgeBaseRolePhaseFilterValue;
+    position_group?: KnowledgeBaseRolePositionGroupFilterValue;
+    has_search: boolean;
+    result_count: number;
+  };
+  knowledge_base_replacement_jumped: {
+    category: KnowledgeBaseCategoryFilterValue;
+  };
+  personal_playbook_activated: {
+    source: PersonalPlaybookSourceValue;
+    custom_count: number;
+  };
+  personal_playbook_editor_opened: {
+    mode: PersonalPlaybookEditorModeValue;
+    custom_count: number;
+  };
+  personal_playbook_saved: {
+    is_update: boolean;
+    rule_count: number;
+    custom_count: number;
+  };
+  personal_playbook_deleted: {
+    remaining_count: number;
+    was_active: boolean;
+  };
+  shortlist_market_lens_changed: {
+    lens: ShortlistMarketLensValue;
+    source: ShortlistMarketLensSourceValue;
+    result_count: number;
+  };
+  staff_hire_targets_filtered: {
+    control: StaffHireFilterControlValue;
+    availability: StaffHireAvailabilityFilterValue;
+    role_filter: StaffHireRoleFilterValue;
+    unit_filter: StaffHireUnitFilterValue;
+    min_stars: StaffHireMinStarsFilterValue;
+    affinity: StaffHireAffinityFilterValue;
+    has_search: boolean;
+    result_count: number;
+  };
+  job_market_filtered: {
+    control: JobMarketFilterControlValue;
+    filter: JobMarketFilterValue;
+    sort_by: JobMarketSortKeyValue;
+    has_search: boolean;
+    result_count: number;
+  };
+  job_market_vacancy_selected: {
+    realism_tier: JobMarketRealismTierValue;
+    surface: JobMarketSelectionSurfaceValue;
+    is_step_up: boolean;
+  };
+  tactics_formation_preset_changed: {
+    shape: FormationPresetShapeValue;
+    has_saved_slots: boolean;
   };
 };
 

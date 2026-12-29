@@ -68,7 +68,7 @@ import { resolveChatClubKey } from '../services/chatStorage';
 import { subscribeCrossTabStore } from '../services/crossTabSync';
 import type { StorageWriteResult } from '../utils/browserStorage';
 import { emitFeedback } from '../utils/feedbackBus';
-import { captureEvent } from '../utils/telemetry';
+import { captureEvent, type AnalystPromptSourceValue } from '../utils/telemetry';
 import { useSubtabTelemetry } from '../hooks/useSubtabTelemetry';
 import { useWorkspaceSession } from '../context/WorkspaceSessionContext';
 import { useWorkspaceRecruitmentDossier } from '../context/RecruitmentDossierContext';
@@ -229,7 +229,7 @@ interface RecruitmentWorkspaceProps {
     targets: RecruitmentTarget[],
     meta: { fileName: string; parsedCount: number },
   ) => StorageWriteResult | boolean | void;
-  onAskAnalyst?: (prompt: string) => void;
+  onAskAnalyst?: (prompt: string, source?: AnalystPromptSourceValue) => void;
   onOpenKnowledgeBase?: (topicQuery?: string) => void;
   onAddCase: (entry: Omit<RecruitmentCase, 'id' | 'updatedAt'>) => void;
   onUpdateCase: (id: string, patch: Partial<RecruitmentCase>) => void;

@@ -528,4 +528,81 @@ describe('HireTargetsPanel and StaffDirectory deep-links', () => {
     assert.equal(countMobileCards(), 9);
     assert.equal(mobileView.queryByTestId('hire-targets-pagination'), null);
   });
+
+  test('emits staff_hire_targets_filtered on user filter/reset changes, skips deepLink and search keystrokes, and suppresses no-ops', async () => {
+    const { initTelemetry, resetTelemetryStateForTests } = await import('../../utils/telemetry');
+    const { resetUsageSignalStateForTests } = await import('../../utils/usageSignals');
+    resetTelemetryStateForTests();
+    resetUsageSignalStateForTests();
+
+    const captured: Array<{ event: string; properties?: Record<string, unknown> }> = [];
+
+    try {
+      await initTelemetry(
+        { posthogKey: 'phc_hire_targets' },
+        {
+          loadPostHog: async () => ({
+            init: () => {},
+            capture: (event, properties) => {
+              captured.push({ event, properties });
+            },
+          }),
+        },
+      );
+
+      const view = render(
+        <HireTargetsPanel
+          candidates={candidates}
+          deepLink={{
+            kind: 'missing_role',
+            role: 'Coach',
+            department: 'Coaching',
+            label: 'Coach',
+            nonce: 1,
+          }}
+          onSelectStaff={() => {}}
+        />,
+      );
+
+      // Programmatic deepLink on mount must not emit
+      assert.equal(captured.length, 0);
+
+      // Typing in search box must not emit
+      await act(async () => {
+        fireEvent.change(view.getByLabelText('Search staff hire targets'), {
+          target: { value: 'Marco' },
+        });
+      });
+      assert.equal(captured.length, 0);
+
+      // Clicking Free Agent chip emits availability change; clicking again is a no-op
+      const freeAgentBtn = view.getByText('Free Agent (1)');
+      await act(async () => {
+        fireEvent.click(freeAgentBtn);
+      });
+      await act(async () => {
+        fireEvent.click(freeAgentBtn);
+      });
+      assert.equal(captured.length, 1);
+      assert.equal(captured[0]?.event, 'staff_hire_targets_filtered');
+      assert.equal(captured[0]?.properties?.control, 'availability');
+      assert.equal(captured[0]?.properties?.availability, 'free_agent');
+      assert.equal(captured[0]?.properties?.has_search, true);
+
+      // Changing min stars select emits min_stars as string enum
+      const minStarsSelect = view.getByLabelText('Filter by minimum star rating');
+      await act(async () => {
+        fireEvent.change(minStarsSelect, { target: { value: '3.5' } });
+      });
+      assert.equal(captured.length, 2);
+      assert.equal(captured[1]?.properties?.control, 'min_stars');
+      assert.equal(captured[1]?.properties?.min_stars, '3.5');
+
+      // Zero staff names or search text in telemetry
+      assert.doesNotMatch(JSON.stringify(captured), /Marco|Elena/i);
+    } finally {
+      resetTelemetryStateForTests();
+      resetUsageSignalStateForTests();
+    }
+  });
 });

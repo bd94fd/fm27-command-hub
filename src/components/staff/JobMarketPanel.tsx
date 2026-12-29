@@ -33,7 +33,7 @@ import { ScrollableTableRegion } from '../ScrollableTableRegion';
 import { ActionButton, PrimaryButton } from '../ui/PrimaryButton';
 import { SectionHeading } from '../ui/SectionHeading';
 import { StatusBadge } from '../ui/StatusBadge';
-import { captureEvent } from '../../utils/telemetry';
+import { captureEvent, type JobMarketSelectionSurfaceValue } from '../../utils/telemetry';
 
 export interface JobMarketPanelProps {
   jobVacancies: readonly JobVacancyEntry[];
@@ -128,6 +128,48 @@ export const JobMarketPanel: React.FC<JobMarketPanelProps> = ({
     () => rows.find((r) => rowKeyOf(r) === selectedKey) ?? rows[0] ?? null,
     [rows, selectedKey],
   );
+
+  const handleSelectFilter = (nextFilter: JobMarketFilter) => {
+    if (nextFilter === filter) return;
+    setFilter(nextFilter);
+    const nextRows = filterAndSortManagerJobs(verifiedJobs, {
+      filter: nextFilter,
+      search: deferredSearch,
+      sortBy,
+    });
+    captureEvent('job_market_filtered', {
+      control: 'realism',
+      filter: nextFilter,
+      sort_by: sortBy,
+      has_search: Boolean(search.trim()),
+      result_count: nextRows.length,
+    });
+  };
+
+  const handleSelectSort = (nextSort: JobMarketSortKey) => {
+    if (nextSort === sortBy) return;
+    setSortBy(nextSort);
+    captureEvent('job_market_filtered', {
+      control: 'sort',
+      filter,
+      sort_by: nextSort,
+      has_search: Boolean(search.trim()),
+      result_count: rows.length,
+    });
+  };
+
+  const handleSelectVacancy = (job: JobVacancyEntry, surface: JobMarketSelectionSurfaceValue) => {
+    const key = rowKeyOf(job);
+    if (selectedJob && rowKeyOf(selectedJob) === key) return;
+    setSelectedKey(key);
+    captureEvent('job_market_vacancy_selected', {
+      realism_tier: job.realismTier ?? 'unknown',
+      surface,
+      is_step_up:
+        job.realismTier === 'Step-Up' ||
+        (typeof job.reputationDelta === 'number' && job.reputationDelta > 0),
+    });
+  };
 
   const columns: ReadonlyArray<DataTableColumn<JobVacancyEntry>> = useMemo(
     () => [
@@ -316,7 +358,7 @@ export const JobMarketPanel: React.FC<JobMarketPanelProps> = ({
                   key={chip.id}
                   type="button"
                   aria-pressed={active}
-                  onClick={() => setFilter(chip.id)}
+                  onClick={() => handleSelectFilter(chip.id)}
                   className={`min-h-[44px] desktop-shell:min-h-[36px] rounded-lg px-3 py-1 text-xs font-semibold border transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${
                     active
                       ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/45'
@@ -334,7 +376,7 @@ export const JobMarketPanel: React.FC<JobMarketPanelProps> = ({
           <select
             aria-label="Sort open manager jobs"
             value={sortBy}
-            onChange={(e) => setSortBy(e.target.value as JobMarketSortKey)}
+            onChange={(e) => handleSelectSort(e.target.value as JobMarketSortKey)}
             className="min-w-0 max-w-full min-h-[44px] desktop-shell:min-h-[36px] rounded-lg border border-slate-700 bg-slate-900 px-3 py-1 text-xs font-semibold text-slate-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
           >
             {JOB_MARKET_SORT_OPTIONS.map((opt) => (
@@ -395,7 +437,7 @@ export const JobMarketPanel: React.FC<JobMarketPanelProps> = ({
                         key={key}
                         type="button"
                         aria-pressed={Boolean(isSelected)}
-                        onClick={() => setSelectedKey(key)}
+                        onClick={() => handleSelectVacancy(job, 'mobile_card')}
                         className={`w-full min-h-[44px] text-left rounded-xl border px-3 py-2 space-y-1 transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${
                           isSelected
                             ? 'border-emerald-500/60 bg-emerald-500/10'
@@ -450,11 +492,11 @@ export const JobMarketPanel: React.FC<JobMarketPanelProps> = ({
                   rowAriaCurrent={(job) =>
                     selectedJob && rowKeyOf(selectedJob) === rowKeyOf(job) ? 'true' : undefined
                   }
-                  onRowClick={(job) => setSelectedKey(rowKeyOf(job))}
+                  onRowClick={(job) => handleSelectVacancy(job, 'desktop_row')}
                   onRowKeyDown={(e, job) => {
                     if (e.key === 'Enter' || e.key === ' ') {
                       e.preventDefault();
-                      setSelectedKey(rowKeyOf(job));
+                      handleSelectVacancy(job, 'desktop_row');
                     }
                   }}
                   rowClassName={(job) =>

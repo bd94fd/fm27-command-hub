@@ -17,6 +17,7 @@ import { SectionHeading } from '../ui/SectionHeading';
 import { ActionButton, PrimaryButton } from '../ui/PrimaryButton';
 import { subscribeCrossTabStore } from '../../services/crossTabSync';
 import { emitFeedback, emitStorageQuotaWarning } from '../../utils/feedbackBus';
+import { captureEvent, reportStorageWriteFailure } from '../../utils/telemetry';
 import {
   BUILT_IN_PLAYBOOK_TEMPLATES,
   PERSONAL_PLAYBOOK_STORAGE_KEY,
@@ -156,7 +157,10 @@ export const PersonalPlaybookManager: React.FC = () => {
   const allPlaybooks = useMemo(() => getAllPlaybooks(store), [store]);
   const activePlaybook = useMemo(() => getActivePlaybook(store), [store]);
 
-  const persistStore = (next: PersonalPlaybookStore) => {
+  const persistStore = (
+    next: PersonalPlaybookStore,
+    stage: 'activate' | 'save' | 'delete',
+  ): boolean => {
     setStore(next);
     const result = writePersonalPlaybookStore(next, sessionStorage);
     if (!result.ok) {
@@ -165,7 +169,10 @@ export const PersonalPlaybookManager: React.FC = () => {
         featureLabel: 'Personal playbooks',
         quotaExceeded: result.quotaExceeded,
       });
+      reportStorageWriteFailure('personal_playbook', stage, stage === 'delete' ? 'delete' : 'put');
+      return false;
     }
+    return true;
   };
 
   const closeEditor = () => {
@@ -183,19 +190,34 @@ export const PersonalPlaybookManager: React.FC = () => {
   const executeActivate = (id: string) => {
     deleteConfirm.cancel({ restoreFocus: false, silent: true });
     closeEditor();
-    persistStore({ ...store, activePlaybookId: id });
+    if (id === store.activePlaybookId) return;
+    const isCustom = store.customPlaybooks.some((p) => p.id === id);
+    if (persistStore({ ...store, activePlaybookId: id }, 'activate')) {
+      captureEvent('personal_playbook_activated', {
+        source: isCustom ? 'custom' : 'template',
+        custom_count: store.customPlaybooks.length,
+      });
+    }
   };
 
   const executeStartFromTemplate = (template: PersonalPlaybook) => {
     deleteConfirm.cancel({ restoreFocus: false, silent: true });
     const cloned = cloneTemplateToCustomPlaybook(template);
     openDraftEditor(cloned, cloned.nonNegotiables.join('\n'));
+    captureEvent('personal_playbook_editor_opened', {
+      mode: 'template',
+      custom_count: store.customPlaybooks.length,
+    });
   };
 
   const executeStartBlank = () => {
     deleteConfirm.cancel({ restoreFocus: false, silent: true });
     const blank = createBlankCustomPlaybook();
     openDraftEditor(blank, '');
+    captureEvent('personal_playbook_editor_opened', {
+      mode: 'blank',
+      custom_count: store.customPlaybooks.length,
+    });
   };
 
   const armDiscardConfirm = (action: PendingPlaybookDiscardAction) => {
@@ -242,6 +264,10 @@ export const PersonalPlaybookManager: React.FC = () => {
       { ...playbook, nonNegotiables: [...playbook.nonNegotiables] },
       playbook.nonNegotiables.join('\n'),
     );
+    captureEvent('personal_playbook_editor_opened', {
+      mode: 'edit',
+      custom_count: store.customPlaybooks.length,
+    });
   };
 
   const handleCancelEdit = () => {
@@ -304,10 +330,21 @@ export const PersonalPlaybookManager: React.FC = () => {
 
     pendingDiscardActionRef.current = null;
     discardConfirm.cancel({ restoreFocus: false, silent: true });
-    persistStore({
-      activePlaybookId: saved.id,
-      customPlaybooks: nextCustom,
-    });
+    if (
+      persistStore(
+        {
+          activePlaybookId: saved.id,
+          customPlaybooks: nextCustom,
+        },
+        'save',
+      )
+    ) {
+      captureEvent('personal_playbook_saved', {
+        is_update: exists,
+        rule_count: nonNegotiables.length,
+        custom_count: nextCustom.length,
+      });
+    }
     closeEditor();
   };
 
@@ -327,13 +364,23 @@ export const PersonalPlaybookManager: React.FC = () => {
   };
 
   const handleDeleteCustom = (id: string) => {
+    const wasActive = store.activePlaybookId === id;
     const nextCustom = store.customPlaybooks.filter((p) => p.id !== id);
-    const nextActiveId =
-      store.activePlaybookId === id ? BUILT_IN_PLAYBOOK_TEMPLATES[0].id : store.activePlaybookId;
-    persistStore({
-      activePlaybookId: nextActiveId,
-      customPlaybooks: nextCustom,
-    });
+    const nextActiveId = wasActive ? BUILT_IN_PLAYBOOK_TEMPLATES[0].id : store.activePlaybookId;
+    if (
+      persistStore(
+        {
+          activePlaybookId: nextActiveId,
+          customPlaybooks: nextCustom,
+        },
+        'delete',
+      )
+    ) {
+      captureEvent('personal_playbook_deleted', {
+        remaining_count: nextCustom.length,
+        was_active: wasActive,
+      });
+    }
     if (editingDraft?.id === id) {
       closeEditor();
     }

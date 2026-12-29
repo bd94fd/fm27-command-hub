@@ -42,6 +42,7 @@ import {
   computeAttributeHighlight,
   groupPlayersForComparePicker,
 } from '../../utils/headToHeadViewHelpers';
+import { captureEvent, type AnalystPromptSourceValue } from '../../utils/telemetry';
 
 type UnifiedCompareTab = 'h2h' | 'charts' | 'attributes';
 type PickerSlot = 'a' | 'b' | 'c' | null;
@@ -50,7 +51,7 @@ type ComparablePlayer = PlayerRecord | RecruitmentTarget;
 interface SquadCompareViewProps {
   players: PlayerRecord[];
   clubName?: string;
-  onAskAnalyst?: (prompt: string) => void;
+  onAskAnalyst?: (prompt: string, source?: AnalystPromptSourceValue) => void;
 }
 
 const COMPARE_TABS: readonly { id: UnifiedCompareTab; label: string }[] = [
@@ -82,10 +83,18 @@ export const SquadCompareView: React.FC<SquadCompareViewProps> = ({
   const compareTrayActions = useOptionalCompareTrayActions();
   const hasCompareTray = compareTrayTargets !== null && compareTrayActions !== null;
   const [activeTab, setActiveTab] = useState<UnifiedCompareTab>('h2h');
+  const handleTabChange = (nextTab: UnifiedCompareTab) => {
+    if (nextTab === activeTab) return;
+    setActiveTab(nextTab);
+    captureEvent('compare_view_tab_changed', {
+      surface: 'squad_compare',
+      tab: nextTab,
+    });
+  };
   const compareTablist = useRovingTablist<UnifiedCompareTab>({
     items: COMPARE_TABS.map((tab) => tab.id),
     activeId: activeTab,
-    onChange: setActiveTab,
+    onChange: handleTabChange,
     ariaLabel: 'Unified player comparison views',
   });
   const [compareCId, setCompareCId] = useState<string>('');
@@ -247,6 +256,10 @@ export const SquadCompareView: React.FC<SquadCompareViewProps> = ({
     } else {
       setCompareCId(candidate.id);
     }
+    captureEvent('compare_third_slot_changed', {
+      action: 'added',
+      has_compare_tray: hasCompareTray,
+    });
   };
 
   const handleRemoveThirdPlayer = () => {
@@ -259,6 +272,12 @@ export const SquadCompareView: React.FC<SquadCompareViewProps> = ({
       setCompareCId('');
     }
     setH2hPairKey('ab');
+    if (comparePlayerC) {
+      captureEvent('compare_third_slot_changed', {
+        action: 'removed',
+        has_compare_tray: hasCompareTray,
+      });
+    }
   };
 
   const activePickerEntry =
@@ -440,7 +459,7 @@ export const SquadCompareView: React.FC<SquadCompareViewProps> = ({
               <MobileViewLensPicker
                 options={COMPARE_TABS}
                 activeId={activeTab}
-                onChange={setActiveTab}
+                onChange={handleTabChange}
                 prefix="View"
                 dialogTitle="Player Comparison View"
                 className="desktop-shell:hidden w-full"
@@ -517,6 +536,8 @@ export const SquadCompareView: React.FC<SquadCompareViewProps> = ({
                     hideSnapshotCards
                     headingLevel={2}
                     onAskAnalyst={onAskAnalyst}
+                    analystSource="squad_compare"
+                    handoffPlayerCount={selectedPlayers.length}
                   />
                 </div>
               )}

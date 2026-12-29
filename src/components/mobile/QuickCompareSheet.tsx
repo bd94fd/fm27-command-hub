@@ -10,7 +10,7 @@
  * Strictly zero fake data and zero raw CA/PA.
  */
 
-import React, { useMemo } from 'react';
+import React, { useEffect, useMemo, useRef } from 'react';
 import { GitCompare, Sparkles } from 'lucide-react';
 import type { PlayerRecord } from '../../types/fm27';
 import type { RecruitmentTarget } from '../../types/fmSave';
@@ -33,6 +33,7 @@ import {
 import { resolveComparisonWagePw } from '../../utils/comparisonPlayerNormalizer';
 
 import type { TargetVsStarterComparison } from '../../utils/recruitmentHelpers';
+import { captureEvent, type AnalystPromptSourceValue } from '../../utils/telemetry';
 
 export interface ShortlistComparisonContextCardProps {
   target: RecruitmentTarget;
@@ -132,7 +133,7 @@ export interface QuickCompareSquadProps {
   onClose: () => void;
   leftPlayer: PlayerRecord | null;
   rightPlayer: PlayerRecord | null;
-  onAskAnalyst?: (prompt: string) => void;
+  onAskAnalyst?: (prompt: string, source?: AnalystPromptSourceValue) => void;
   zIndexClass?: string;
 }
 
@@ -145,7 +146,7 @@ export interface QuickCompareShortlistProps {
   trackedTargets?: RecruitmentTarget[];
   onOpenTargetCard?: (target: RecruitmentTarget) => void;
   onToggleTrack?: (target: RecruitmentTarget) => void;
-  onAskAnalyst?: (prompt: string) => void;
+  onAskAnalyst?: (prompt: string, source?: AnalystPromptSourceValue) => void;
   zIndexClass?: string;
   headerSubtitle?: string;
   ariaLabel?: string;
@@ -168,6 +169,25 @@ export const QuickCompareSheet: React.FC<QuickCompareSheetProps> = (props) => {
     return buildHeadToHeadComparison(props.activeComparison.target, props.activeComparison.starter);
   }, [props]);
 
+  const canRenderSheet =
+    isOpen &&
+    (props.mode === 'squad'
+      ? Boolean(props.leftPlayer && props.rightPlayer && h2hModel)
+      : Boolean(props.activeComparison));
+  const sheetPlayerCount = props.mode === 'squad' ? 2 : props.activeComparison?.starter ? 2 : 1;
+  const sheetSurface = props.mode === 'squad' ? 'quick_compare_squad' : 'quick_compare_shortlist';
+  const wasSheetOpenRef = useRef(false);
+
+  useEffect(() => {
+    if (canRenderSheet && !wasSheetOpenRef.current) {
+      captureEvent('compare_sheet_opened', {
+        surface: sheetSurface,
+        player_count: sheetPlayerCount,
+      });
+    }
+    wasSheetOpenRef.current = canRenderSheet;
+  }, [canRenderSheet, sheetSurface, sheetPlayerCount]);
+
   if (!isOpen) return null;
 
   if (props.mode === 'squad') {
@@ -176,8 +196,12 @@ export const QuickCompareSheet: React.FC<QuickCompareSheetProps> = (props) => {
     const handleAskAnalyst = () => {
       if (!onAskAnalyst) return;
       const prompt = buildHeadToHeadAnalystPrompt(h2hModel);
+      captureEvent('compare_analyst_handoff', {
+        surface: 'quick_compare_squad',
+        player_count: 2,
+      });
       onClose();
-      onAskAnalyst(prompt);
+      onAskAnalyst(prompt, 'quick_compare');
     };
 
     return (
@@ -258,8 +282,12 @@ export const QuickCompareSheet: React.FC<QuickCompareSheetProps> = (props) => {
   const handleAskAnalyst = () => {
     if (!onAskAnalyst || !h2hModel) return;
     const prompt = buildHeadToHeadAnalystPrompt(h2hModel);
+    captureEvent('compare_analyst_handoff', {
+      surface: 'quick_compare_shortlist',
+      player_count: 2,
+    });
     onClose();
-    onAskAnalyst(prompt);
+    onAskAnalyst(prompt, 'quick_compare');
   };
 
   const targetWage = resolveComparisonWagePw(activeComparison.target) ?? 0;

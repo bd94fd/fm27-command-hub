@@ -16,6 +16,11 @@ import {
   type HeadToHeadMetricRow,
 } from '../utils/headToHeadComparison';
 import { buildCompactEdgeChips } from '../utils/headToHeadViewHelpers';
+import {
+  captureEvent,
+  type AnalystPromptSourceValue,
+  type CompareAnalystHandoffSurfaceValue,
+} from '../utils/telemetry';
 
 export interface HeadToHeadPanelProps {
   model: HeadToHeadComparisonModel;
@@ -24,7 +29,11 @@ export interface HeadToHeadPanelProps {
   /** Semantic heading level for section titles (2 in top-level views, 3 inside dialogs/sheets). */
   headingLevel?: 2 | 3;
   /** Optional inline Ask Analyst CTA (omit when parent renders Ask Analyst in a sheet footer). */
-  onAskAnalyst?: (prompt: string) => void;
+  onAskAnalyst?: (prompt: string, source?: AnalystPromptSourceValue) => void;
+  /** Optional attribution source forwarded to onAskAnalyst (defaults to 'squad_compare'). */
+  analystSource?: AnalystPromptSourceValue;
+  /** Optional compared player count for compare_analyst_handoff telemetry (defaults to 2). */
+  handoffPlayerCount?: number;
 }
 
 const MetricBarRow: React.FC<{ row: HeadToHeadMetricRow }> = ({ row }) => {
@@ -74,6 +83,8 @@ export const HeadToHeadPanel: React.FC<HeadToHeadPanelProps> = ({
   hideSnapshotCards = false,
   headingLevel = 3,
   onAskAnalyst,
+  analystSource = 'squad_compare',
+  handoffPlayerCount = 2,
 }) => {
   const [showEdgeDetails, setShowEdgeDetails] = useState(false);
   const edgeChips = useMemo(() => buildCompactEdgeChips(model.edges), [model.edges]);
@@ -239,7 +250,19 @@ export const HeadToHeadPanel: React.FC<HeadToHeadPanelProps> = ({
         <div className="flex justify-end">
           <button
             type="button"
-            onClick={() => onAskAnalyst(buildHeadToHeadAnalystPrompt(model))}
+            onClick={() => {
+              const surface: CompareAnalystHandoffSurfaceValue =
+                analystSource === 'compare_tray'
+                  ? 'compare_tray'
+                  : analystSource === 'quick_compare'
+                    ? 'quick_compare_squad'
+                    : 'squad_compare';
+              captureEvent('compare_analyst_handoff', {
+                surface,
+                player_count: handoffPlayerCount,
+              });
+              onAskAnalyst(buildHeadToHeadAnalystPrompt(model), analystSource);
+            }}
             className="min-h-[44px] desktop-shell:min-h-[38px] inline-flex items-center gap-1.5 rounded-xl bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-500/40 px-4 text-xs font-semibold text-emerald-200 transition cursor-pointer"
           >
             <Sparkles aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />

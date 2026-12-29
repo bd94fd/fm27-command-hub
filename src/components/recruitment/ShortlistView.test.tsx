@@ -2659,4 +2659,87 @@ describe('ShortlistView interactive DOM tests (R410)', () => {
       resetUsageSignalStateForTests();
     }
   });
+
+  test('emits shortlist_market_lens_changed for built-in and custom lenses with switcher source and no-op guard', async () => {
+    const { initTelemetry, resetTelemetryStateForTests } = await import('../../utils/telemetry');
+    const { resetUsageSignalStateForTests } = await import('../../utils/usageSignals');
+    resetTelemetryStateForTests();
+    resetUsageSignalStateForTests();
+
+    const captured: Array<{ event: string; properties?: Record<string, unknown> }> = [];
+
+    try {
+      await initTelemetry(
+        { posthogKey: 'phc_shortlist_lens' },
+        {
+          loadPostHog: async () => ({
+            init: () => {},
+            capture: (event, properties) => {
+              captured.push({ event, properties });
+            },
+          }),
+        },
+      );
+
+      const fx = buildFixtures();
+      render(
+        <CompareTrayProvider>
+          <ShortlistView
+            shortlistAudit={fx.audit}
+            trackedTargets={[]}
+            shortlists={[fx.customShortlist]}
+            players={[fx.squadPlayer]}
+            clubName="KVV Zelzate"
+            handleAskAnalystCompareShortlist={() => {}}
+            handleOpenTargetCard={() => {}}
+            setCompareTarget={() => {}}
+            handleToggleTrack={() => {}}
+            handleToggleCompareTray={() => {}}
+            compareTrayTargets={[]}
+          />
+        </CompareTrayProvider>,
+      );
+
+      // Zero events on initial mount
+      assert.equal(captured.length, 0);
+
+      // Switch to Expiring lens
+      const expiringTab = screen.getAllByRole('button', { name: /Expiring/i })[0]!;
+      fireEvent.click(expiringTab);
+      // Clicking active lens again is a no-op
+      fireEvent.click(expiringTab);
+
+      const lensEvents = captured.filter((e) => e.event === 'shortlist_market_lens_changed');
+      assert.equal(lensEvents.length, 1);
+      assert.equal(lensEvents[0]?.properties?.lens, 'expiring');
+      assert.equal(lensEvents[0]?.properties?.source, 'switcher');
+      assert.equal(typeof lensEvents[0]?.properties?.result_count, 'number');
+
+      // Click empty-state CTA "View In-Game Shortlist" -> source='empty_state_cta'
+      fireEvent.click(screen.getByRole('button', { name: /View In-Game Shortlist/i }));
+      const afterCtaEvents = captured.filter((e) => e.event === 'shortlist_market_lens_changed');
+      assert.equal(afterCtaEvents.length, 2);
+      assert.equal(afterCtaEvents[1]?.properties?.lens, 'in_game');
+      assert.equal(afterCtaEvents[1]?.properties?.source, 'empty_state_cta');
+
+      // Switch to custom shortlist -> maps to lens='custom' with zero custom list name in payload
+      const customTab = screen.getByRole('button', {
+        name: new RegExp(fx.customShortlist.name, 'i'),
+      });
+      fireEvent.click(customTab);
+
+      const allLensEvents = captured.filter((e) => e.event === 'shortlist_market_lens_changed');
+      assert.equal(allLensEvents.length, 3);
+      assert.equal(allLensEvents[2]?.properties?.lens, 'custom');
+      assert.equal(allLensEvents[2]?.properties?.source, 'switcher');
+
+      assert.doesNotMatch(
+        JSON.stringify(allLensEvents),
+        new RegExp(`${fx.customShortlist.name}|KVV Zelzate`, 'i'),
+      );
+    } finally {
+      resetTelemetryStateForTests();
+      resetUsageSignalStateForTests();
+    }
+  });
 });

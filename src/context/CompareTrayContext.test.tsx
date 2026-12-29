@@ -241,4 +241,76 @@ describe('CompareTrayContext R440 telemetry', () => {
     assert.equal(actionOnlyRenders, 1, 'toggle must not re-render action-only consumers');
     assert.equal(targetsOnlyRenders, 3);
   });
+
+  test('emits compare_sheet_opened on false->true open transitions with targets and avoids duplicates', async () => {
+    const events: Array<{ event: string; properties?: Record<string, unknown> }> = [];
+    await initTelemetry(
+      { posthogKey: 'phc_compare_sheet_open' },
+      {
+        loadPostHog: async () => ({
+          init: () => {},
+          capture: (event, properties) => {
+            events.push({ event, properties });
+          },
+        }),
+      },
+    );
+
+    function OpenHarness() {
+      const { toggle, setOpen, openTargetComparison } = useCompareTray();
+      return (
+        <div>
+          <button type="button" onClick={() => toggle(TARGETS[0]!)}>
+            Add 101
+          </button>
+          <button type="button" onClick={() => setOpen(true)}>
+            Open Sheet
+          </button>
+          <button type="button" onClick={() => setOpen(false)}>
+            Close Sheet
+          </button>
+          <button type="button" onClick={() => openTargetComparison(TARGETS[1]!)}>
+            Open Target 102
+          </button>
+        </div>
+      );
+    }
+
+    render(
+      <WorkspaceSessionProvider isDemoMode={false} clubKey="club:kvv-zelzate" sessionResetNonce={1}>
+        <CompareTrayProvider>
+          <OpenHarness />
+        </CompareTrayProvider>
+      </WorkspaceSessionProvider>,
+    );
+
+    // Opening with empty tray emits nothing
+    fireEvent.click(screen.getByRole('button', { name: 'Open Sheet' }));
+    await harness.flushMicrotasks(5);
+    assert.equal(events.filter((e) => e.event === 'compare_sheet_opened').length, 0);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Close Sheet' }));
+
+    // Add 101 then open -> emits compare_sheet_opened once
+    fireEvent.click(screen.getByRole('button', { name: 'Add 101' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Open Sheet' }));
+    await waitFor(() => {
+      assert.equal(events.filter((e) => e.event === 'compare_sheet_opened').length, 1);
+    });
+    const firstOpen = events.find((e) => e.event === 'compare_sheet_opened');
+    assert.equal(firstOpen?.properties?.surface, 'compare_tray');
+    assert.equal(firstOpen?.properties?.player_count, 1);
+
+    // Calling setOpen(true) while already open does not duplicate
+    fireEvent.click(screen.getByRole('button', { name: 'Open Sheet' }));
+    await harness.flushMicrotasks(5);
+    assert.equal(events.filter((e) => e.event === 'compare_sheet_opened').length, 1);
+
+    // Close then openTargetComparison -> emits compare_sheet_opened with player_count 1
+    fireEvent.click(screen.getByRole('button', { name: 'Close Sheet' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Open Target 102' }));
+    await waitFor(() => {
+      assert.equal(events.filter((e) => e.event === 'compare_sheet_opened').length, 2);
+    });
+  });
 });

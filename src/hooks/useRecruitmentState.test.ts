@@ -797,3 +797,80 @@ test('R879: addPlayerToShortlist emits feedback.success for a new player and fee
     harness.cleanup();
   }
 });
+
+test('emits recruitment_shortlist_players_added and recruitment_shortlist_players_removed only on actual membership changes', async () => {
+  const harness = createComponentTestHarness();
+  __resetFeedbackBusForTests();
+  resetTelemetryStateForTests();
+  resetUsageSignalStateForTests();
+  const captured: Array<{ event: string; properties?: Record<string, unknown> }> = [];
+
+  try {
+    await initTelemetry(
+      { posthogKey: 'phc_shortlist_membership' },
+      {
+        loadPostHog: async () => ({
+          init: () => {},
+          capture: (event, properties) => {
+            captured.push({ event, properties });
+          },
+        }),
+      },
+    );
+
+    let shortlists: ShortlistRecord[] = [makeShortlistRecord('sl-1', 'Summer Targets', ['101'])];
+    const applyShortlists = (
+      next: ShortlistRecord[] | ((prev: ShortlistRecord[]) => ShortlistRecord[]),
+    ) => {
+      shortlists = typeof next === 'function' ? next(shortlists) : next;
+    };
+
+    // Single add (1 new)
+    addPlayersToShortlistWithFeedback(shortlists, 'sl-1', ['202'], applyShortlists);
+    assert.equal(captured.length, 1);
+    assert.equal(captured[0]?.event, 'recruitment_shortlist_players_added');
+    assert.equal(captured[0]?.properties?.added_count, 1);
+    assert.equal(captured[0]?.properties?.shortlist_size_after, 2);
+    assert.equal(captured[0]?.properties?.is_bulk, false);
+
+    // Duplicate add (0 new) -> no-op
+    addPlayersToShortlistWithFeedback(shortlists, 'sl-1', ['202'], applyShortlists);
+    assert.equal(captured.length, 1);
+
+    // Bulk add (2 new, 1 already present)
+    addPlayersToShortlistWithFeedback(shortlists, 'sl-1', ['202', '303', '404'], applyShortlists);
+    assert.equal(captured.length, 2);
+    assert.equal(captured[1]?.event, 'recruitment_shortlist_players_added');
+    assert.equal(captured[1]?.properties?.added_count, 2);
+    assert.equal(captured[1]?.properties?.shortlist_size_after, 4);
+    assert.equal(captured[1]?.properties?.is_bulk, true);
+
+    // Single remove (1 removed)
+    removePlayerFromShortlistWithUndo(shortlists, 'sl-1', '202', applyShortlists);
+    assert.equal(captured.length, 3);
+    assert.equal(captured[2]?.event, 'recruitment_shortlist_players_removed');
+    assert.equal(captured[2]?.properties?.removed_count, 1);
+    assert.equal(captured[2]?.properties?.shortlist_size_after, 3);
+    assert.equal(captured[2]?.properties?.is_bulk, false);
+
+    // Remove missing player -> no-op
+    removePlayerFromShortlistWithUndo(shortlists, 'sl-1', '999', applyShortlists);
+    assert.equal(captured.length, 3);
+
+    // Bulk remove (2 removed)
+    removePlayersFromShortlistWithUndo(shortlists, 'sl-1', ['303', '404'], applyShortlists);
+    assert.equal(captured.length, 4);
+    assert.equal(captured[3]?.event, 'recruitment_shortlist_players_removed');
+    assert.equal(captured[3]?.properties?.removed_count, 2);
+    assert.equal(captured[3]?.properties?.shortlist_size_after, 1);
+    assert.equal(captured[3]?.properties?.is_bulk, true);
+
+    // Zero shortlist names or player IDs in telemetry
+    assert.doesNotMatch(JSON.stringify(captured), /Summer Targets|sl-1|101|202|303|404/i);
+  } finally {
+    resetTelemetryStateForTests();
+    resetUsageSignalStateForTests();
+    __resetFeedbackBusForTests();
+    harness.cleanup();
+  }
+});

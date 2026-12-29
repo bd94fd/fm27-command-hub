@@ -60,7 +60,12 @@ import {
 import { CompactListToolbar } from '../CompactListToolbar';
 import { DisclosureButton } from '../DisclosureButton';
 import { SlideOverDrawerShell } from '../ui/SlideOverDrawerShell';
-import { captureEvent, runTrackedReportExport } from '../../utils/telemetry';
+import {
+  captureEvent,
+  runTrackedReportExport,
+  type ShortlistMarketLensSourceValue,
+  type ShortlistMarketLensValue,
+} from '../../utils/telemetry';
 import { useOptionalCompareTrayTargets } from '../../context/CompareTrayContext';
 
 const RATIONALE_FALLBACK_CLAMP_CHARS = 115;
@@ -2186,13 +2191,42 @@ const ShortlistViewInner: React.FC<ShortlistViewProps> = ({
     ],
   );
 
-  const handleSelectList = (nextListId: string) => {
+  const handleSelectList = (
+    nextListId: string,
+    source: ShortlistMarketLensSourceValue = 'switcher',
+  ) => {
+    if (nextListId === activeListId) return;
     setActiveListId(nextListId);
     if (nextListId !== EXPIRING_MARKET_LIST_ID && tierFilter === 'BOSMAN_6M') {
       setTierFilter('ALL');
     }
     setSearch('');
     selection.clear();
+    const lens: ShortlistMarketLensValue =
+      nextListId === IN_GAME_SHORTLIST_ID
+        ? 'in_game'
+        : nextListId === EXPIRING_MARKET_LIST_ID
+          ? 'expiring'
+          : nextListId === RELEASE_CLAUSES_MARKET_LIST_ID
+            ? 'release_clauses'
+            : nextListId === SURPLUS_POOL_MARKET_LIST_ID
+              ? 'surplus_pool'
+              : 'custom';
+    const resultCount =
+      lens === 'in_game'
+        ? inGameItems.length
+        : lens === 'expiring'
+          ? expiringMarketItems.length
+          : lens === 'release_clauses'
+            ? releaseClauseItems.length
+            : lens === 'surplus_pool'
+              ? surplusPoolItems.length
+              : (shortlists.find((list) => list.id === nextListId)?.playerIds.length ?? 0);
+    captureEvent('shortlist_market_lens_changed', {
+      lens,
+      source,
+      result_count: resultCount,
+    });
   };
 
   const handleDeleteShortlistClick = (id: string) => {
@@ -3727,7 +3761,7 @@ const ShortlistViewInner: React.FC<ShortlistViewProps> = ({
                     )}
                     <button
                       type="button"
-                      onClick={() => handleSelectList(IN_GAME_SHORTLIST_ID)}
+                      onClick={() => handleSelectList(IN_GAME_SHORTLIST_ID, 'empty_state_cta')}
                       className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center justify-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800/70 hover:bg-slate-800 text-slate-100 px-4 py-2 text-xs font-semibold transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
                     >
                       <Bookmark className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
@@ -3750,7 +3784,7 @@ const ShortlistViewInner: React.FC<ShortlistViewProps> = ({
                   <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
                     <button
                       type="button"
-                      onClick={() => handleSelectList(IN_GAME_SHORTLIST_ID)}
+                      onClick={() => handleSelectList(IN_GAME_SHORTLIST_ID, 'empty_state_cta')}
                       className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center justify-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800/70 hover:bg-slate-800 text-slate-100 px-4 py-2 text-xs font-semibold transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
                     >
                       <Bookmark className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
@@ -3790,7 +3824,7 @@ const ShortlistViewInner: React.FC<ShortlistViewProps> = ({
                   {expiringMarketItems.length > 0 ? (
                     <button
                       type="button"
-                      onClick={() => handleSelectList(EXPIRING_MARKET_LIST_ID)}
+                      onClick={() => handleSelectList(EXPIRING_MARKET_LIST_ID, 'empty_state_cta')}
                       className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center justify-center gap-1.5 rounded-lg border border-emerald-500/40 bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-200 px-4 py-2 text-xs font-semibold transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
                     >
                       <Sparkles className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
@@ -3799,7 +3833,9 @@ const ShortlistViewInner: React.FC<ShortlistViewProps> = ({
                   ) : releaseClauseItems.length > 0 ? (
                     <button
                       type="button"
-                      onClick={() => handleSelectList(RELEASE_CLAUSES_MARKET_LIST_ID)}
+                      onClick={() =>
+                        handleSelectList(RELEASE_CLAUSES_MARKET_LIST_ID, 'empty_state_cta')
+                      }
                       className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center justify-center gap-1.5 rounded-lg border border-emerald-500/40 bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-200 px-4 py-2 text-xs font-semibold transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
                     >
                       <Sparkles className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
@@ -3808,7 +3844,9 @@ const ShortlistViewInner: React.FC<ShortlistViewProps> = ({
                   ) : surplusPoolItems.length > 0 ? (
                     <button
                       type="button"
-                      onClick={() => handleSelectList(SURPLUS_POOL_MARKET_LIST_ID)}
+                      onClick={() =>
+                        handleSelectList(SURPLUS_POOL_MARKET_LIST_ID, 'empty_state_cta')
+                      }
                       className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center justify-center gap-1.5 rounded-lg border border-emerald-500/40 bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-200 px-4 py-2 text-xs font-semibold transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
                     >
                       <Sparkles className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />

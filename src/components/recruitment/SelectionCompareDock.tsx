@@ -29,6 +29,7 @@ import { PrimaryButton } from '../ui/PrimaryButton';
 import { SectionHeading } from '../ui/SectionHeading';
 import { useRovingTablist } from '../../hooks/useRovingTablist';
 import { useBottomOverlayOffset } from '../../hooks/useViewportScrollOffset';
+import { captureEvent, type AnalystPromptSourceValue } from '../../utils/telemetry';
 
 type TraySheetMode = 'h2h' | ComparisonChartMode;
 
@@ -38,7 +39,7 @@ export interface SelectionCompareDockProps {
   trackedTargets?: RecruitmentTarget[];
   onOpenTargetCard?: (target: RecruitmentTarget) => void;
   onToggleTrack?: (target: RecruitmentTarget) => void;
-  onAskAnalyst?: (prompt: string) => void;
+  onAskAnalyst?: (prompt: string, source?: AnalystPromptSourceValue) => void;
   onSingleShortlistTargetChange?: (hasSingle: boolean) => void;
 }
 
@@ -164,18 +165,31 @@ export const SelectionCompareDock: React.FC<SelectionCompareDockProps> = React.m
       [h2hModel],
     );
 
+    const handleSheetModeChange = (nextMode: TraySheetMode) => {
+      if (nextMode === activeMode) return;
+      setSheetMode(nextMode);
+      captureEvent('compare_view_tab_changed', {
+        surface: 'compare_tray',
+        tab: nextMode,
+      });
+    };
+
     const trayTablist = useRovingTablist<TraySheetMode>({
       items: visibleTrayTabs.map((tab) => tab.id),
       activeId: activeMode,
-      onChange: setSheetMode,
+      onChange: handleSheetModeChange,
       ariaLabel: 'Compare tray view mode',
     });
 
     const handleAskAnalyst = () => {
       if (!onAskAnalyst || !h2hModel) return;
       const prompt = buildHeadToHeadAnalystPrompt(h2hModel);
+      captureEvent('compare_analyst_handoff', {
+        surface: 'compare_tray',
+        player_count: effectiveEntries.length,
+      });
       setIsMultiCompareOpen(false);
-      onAskAnalyst(prompt);
+      onAskAnalyst(prompt, 'compare_tray');
     };
 
     const singleShortlistContext =

@@ -19,6 +19,10 @@ import { useCurrency } from '../../context/CurrencyContext';
 import { VERIFICATION_TIER_META } from '../../utils/metricExplainers';
 import { LabeledInput } from '../form/FormField';
 import { StatusBadge } from '../ui/StatusBadge';
+import {
+  captureEvent,
+  type KnowledgeBaseRolePositionGroupFilterValue,
+} from '../../utils/telemetry';
 
 export interface KnowledgeBaseRolesTabProps {
   players: PlayerRecord[];
@@ -77,6 +81,55 @@ export const KnowledgeBaseRolesTab: React.FC<KnowledgeBaseRolesTabProps> = ({
     });
   }, [deferredRoleSearch, phaseFilter, posGroupFilter]);
 
+  const countFilteredRoles = (
+    nextSearch: string,
+    nextPhase: 'ALL' | 'IP' | 'OOP',
+    nextPosGroup: string,
+  ): number => {
+    const q = nextSearch.trim().toLowerCase();
+    return FM27_ROLE_CATALOG.filter((role) => {
+      if (nextPhase !== 'ALL' && role.phase !== nextPhase) return false;
+      if (nextPosGroup !== 'All' && !isRoleEligibleForPositionGroup(role, nextPosGroup)) {
+        return false;
+      }
+      if (!q) return true;
+      return (
+        role.name.toLowerCase().includes(q) ||
+        role.positionGroup.toLowerCase().includes(q) ||
+        getRolePositionGroups(role).some((group) => group.toLowerCase().includes(q)) ||
+        getRoleUiPositionBuckets(role).some((bucket) => bucket.toLowerCase().includes(q)) ||
+        role.primaryAttributes.some((a) => a.toLowerCase().includes(q)) ||
+        role.secondaryAttributes.some((a) => a.toLowerCase().includes(q))
+      );
+    }).length;
+  };
+
+  const handleSelectPhase = (nextPhase: 'ALL' | 'IP' | 'OOP') => {
+    if (nextPhase === phaseFilter) return;
+    setPhaseFilter(nextPhase);
+    captureEvent('knowledge_base_filtered', {
+      tab: 'roles',
+      control: 'phase',
+      phase: nextPhase,
+      position_group: posGroupFilter as KnowledgeBaseRolePositionGroupFilterValue,
+      has_search: Boolean(roleSearch.trim()),
+      result_count: countFilteredRoles(roleSearch, nextPhase, posGroupFilter),
+    });
+  };
+
+  const handleSelectPosGroup = (nextPosGroup: string) => {
+    if (nextPosGroup === posGroupFilter) return;
+    setPosGroupFilter(nextPosGroup);
+    captureEvent('knowledge_base_filtered', {
+      tab: 'roles',
+      control: 'position_group',
+      phase: phaseFilter,
+      position_group: nextPosGroup as KnowledgeBaseRolePositionGroupFilterValue,
+      has_search: Boolean(roleSearch.trim()),
+      result_count: countFilteredRoles(roleSearch, phaseFilter, nextPosGroup),
+    });
+  };
+
   const rolesStatusMessage =
     filteredRoles.length === 0
       ? 'No FM27 roles match the current filters.'
@@ -132,7 +185,7 @@ export const KnowledgeBaseRolesTab: React.FC<KnowledgeBaseRolesTabProps> = ({
               <ToggleButton
                 key={ph.id}
                 pressed={phaseFilter === ph.id}
-                onClick={() => setPhaseFilter(ph.id)}
+                onClick={() => handleSelectPhase(ph.id)}
                 className={`target-min inline-flex items-center justify-center rounded-lg px-3 py-1 type-meta font-semibold border transition cursor-pointer ${
                   phaseFilter === ph.id
                     ? ph.id === 'OOP'
@@ -159,7 +212,7 @@ export const KnowledgeBaseRolesTab: React.FC<KnowledgeBaseRolesTabProps> = ({
             <ToggleButton
               key={grp}
               pressed={posGroupFilter === grp}
-              onClick={() => setPosGroupFilter(grp)}
+              onClick={() => handleSelectPosGroup(grp)}
               className={`target-min inline-flex items-center justify-center rounded-md px-2 py-0.5 type-meta font-mono font-semibold border transition cursor-pointer ${
                 posGroupFilter === grp
                   ? 'bg-slate-100 text-slate-900 border-white'

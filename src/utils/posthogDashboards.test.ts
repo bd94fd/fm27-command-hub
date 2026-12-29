@@ -1386,4 +1386,91 @@ describe('PostHog dashboard sync CLI & idempotency (R494)', () => {
     assert.deepEqual(uploadRefs.events, ['upload_friction_event']);
     assert.ok(uploadRefs.breakdowns.includes('action'));
   });
+
+  test('covers Batch 2 player detail, shortlist, compare, knowledge base/playbook, and market/formation tiles', () => {
+    const spec = loadDashboardSpec(DEFAULT_POSTHOG_SPEC_PATH, REPO_ROOT) as DashboardSpec;
+    const result = validateDashboardSpecAgainstCatalog(spec, ANALYTICS_EVENT_CATALOG);
+    assert.equal(result.valid, true, `Spec validation errors:\n${result.errors.join('\n')}`);
+
+    const primary = spec.dashboards.find((d) => d.slug === 'fm27-activation-retention');
+    assert.ok(primary);
+
+    const playerDetailTile = primary.tiles.find((t) => t.slug === 'fm27-player-detail-tabs');
+    assert.ok(playerDetailTile, 'Expected fm27-player-detail-tabs tile');
+    const playerDetailRefs = extractTileQueryReferences(playerDetailTile.query);
+    assert.deepEqual(playerDetailRefs.events, ['player_detail_tab_changed']);
+    assert.ok(playerDetailRefs.breakdowns.includes('tab'));
+
+    const shortlistMembershipTile = primary.tiles.find(
+      (t) => t.slug === 'fm27-shortlist-membership-activity',
+    );
+    assert.ok(shortlistMembershipTile, 'Expected fm27-shortlist-membership-activity tile');
+    assert.deepEqual(extractTileQueryReferences(shortlistMembershipTile.query).events, [
+      'recruitment_shortlist_players_added',
+      'recruitment_shortlist_players_removed',
+    ]);
+
+    const compareWorkflowTile = primary.tiles.find(
+      (t) => t.slug === 'fm27-compare-workflow-adoption',
+    );
+    assert.ok(compareWorkflowTile, 'Expected fm27-compare-workflow-adoption tile');
+    assert.deepEqual(extractTileQueryReferences(compareWorkflowTile.query).events, [
+      'compare_sheet_opened',
+      'compare_view_tab_changed',
+      'compare_third_slot_changed',
+      'compare_analyst_handoff',
+    ]);
+
+    const knowledgeBasePlaybookTile = primary.tiles.find(
+      (t) => t.slug === 'fm27-knowledge-base-and-playbook-adoption',
+    );
+    assert.ok(knowledgeBasePlaybookTile, 'Expected fm27-knowledge-base-and-playbook-adoption tile');
+    assert.deepEqual(extractTileQueryReferences(knowledgeBasePlaybookTile.query).events, [
+      'knowledge_base_tab_changed',
+      'knowledge_base_filtered',
+      'knowledge_base_replacement_jumped',
+      'personal_playbook_activated',
+      'personal_playbook_editor_opened',
+      'personal_playbook_saved',
+    ]);
+
+    const marketFormationsTile = primary.tiles.find(
+      (t) => t.slug === 'fm27-market-exploration-and-formations',
+    );
+    assert.ok(marketFormationsTile, 'Expected fm27-market-exploration-and-formations tile');
+    assert.deepEqual(extractTileQueryReferences(marketFormationsTile.query).events, [
+      'shortlist_market_lens_changed',
+      'staff_hire_targets_filtered',
+      'job_market_filtered',
+      'job_market_vacancy_selected',
+      'tactics_formation_preset_changed',
+    ]);
+
+    for (const tile of [
+      playerDetailTile,
+      shortlistMembershipTile,
+      compareWorkflowTile,
+      knowledgeBasePlaybookTile,
+      marketFormationsTile,
+    ]) {
+      const props = tile.query.source.properties as Array<Record<string, unknown>>;
+      assert.ok(
+        props.some(
+          (p) =>
+            p.key === 'distinct_id' &&
+            p.value === 'fm27-command-hub-server' &&
+            p.operator === 'is_not',
+        ),
+        `Tile "${tile.slug}" must exclude fm27-command-hub-server`,
+      );
+    }
+
+    assert.ok(spec.unplottedEvents?.personal_playbook_deleted);
+
+    const storageTile = primary.tiles.find(
+      (t) => t.slug === 'fm27-storage-write-failures-by-store',
+    );
+    assert.ok(storageTile?.description?.includes('saved_match_tables'));
+    assert.ok(storageTile?.description?.includes('personal_playbook'));
+  });
 });

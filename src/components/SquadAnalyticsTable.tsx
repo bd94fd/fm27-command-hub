@@ -30,7 +30,7 @@ import {
   type TransferActionVerdict,
 } from '../utils/transferAudit';
 import { clearProgressionArchive, computeProgressionDiff } from '../utils/progressionDiff';
-import { captureEvent } from '../utils/telemetry';
+import { captureEvent, type AnalystPromptSourceValue } from '../utils/telemetry';
 import { useDeferredProgressionArchive } from '../hooks/useDeferredProgressionArchive';
 import { subscribeCrossTabStore } from '../services/crossTabSync';
 import { useWorkspaceSession } from '../context/WorkspaceSessionContext';
@@ -163,7 +163,7 @@ interface SquadAnalyticsTableProps {
   isFastSync?: boolean;
   playedMatchesCount?: number;
   onSelectPlayer?: (player: PlayerRecord) => void;
-  onAskAnalyst?: (prompt: string) => void;
+  onAskAnalyst?: (prompt: string, source?: AnalystPromptSourceValue) => void;
   onOpenKnowledgeBase?: (topicQuery?: string) => void;
   shortlists?: ShortlistRecord[];
   onCreateShortlist?: (

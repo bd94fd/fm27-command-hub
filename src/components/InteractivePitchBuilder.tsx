@@ -2633,12 +2633,17 @@ const InteractivePitchBuilderInner: React.FC<InteractivePitchBuilderProps> = ({
           <select
             aria-label="Formation preset shape"
             value={activeShape}
+            className="min-h-[44px] desktop-shell:min-h-[32px] min-w-0 max-w-full px-3 py-1 rounded-lg text-xs font-semibold surface-recessed text-slate-100 shrink-0 cursor-pointer"
             onChange={(e) => {
               const nextShape = e.target.value as FormationPresetKey;
+              if (nextShape === activeShape) return;
+              captureEvent('tactics_formation_preset_changed', {
+                shape: nextShape,
+                has_saved_slots: (customSlotsByShape[nextShape]?.length ?? 0) > 0,
+              });
               onChangeShape(nextShape);
               setSelectedSlotId(FORMATION_PRESETS[nextShape][10]?.slotId || 'GK');
             }}
-            className="min-h-[44px] desktop-shell:min-h-[32px] min-w-0 max-w-full px-3 py-1 rounded-lg text-xs font-semibold surface-recessed text-slate-100 shrink-0 cursor-pointer"
           >
             {PRESET_KEYS.map((key) => {
               const savedCount =

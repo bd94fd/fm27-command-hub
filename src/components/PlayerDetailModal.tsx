@@ -19,7 +19,7 @@ import { OverviewTab } from './player-detail/OverviewTab';
 import { formatFootLabel, normalizeAttrKey, readOptionalAttr } from '../utils/playerDetailFormat';
 import { PlayerQuickActionBar } from './PlayerModalMobileStrip';
 import { feedback } from '../utils/feedbackBus';
-import { runTrackedReportExport } from '../utils/telemetry';
+import { captureEvent, runTrackedReportExport } from '../utils/telemetry';
 import { PlayerRecord, ShortlistRecord } from '../types/fm27';
 import {
   ClubGovernanceState,
@@ -160,10 +160,18 @@ export const PlayerDetailModal: React.FC<PlayerDetailModalProps> = ({
   const { activeRoleWeights } = useRoleWeightProfiles();
   const isCompactViewport = useIsMobileViewport('compact');
   const [activeTab, setActiveTab] = useState<DetailTab>('overview');
+  const handleTabChange = useCallback(
+    (nextTab: DetailTab) => {
+      if (nextTab === activeTab) return;
+      setActiveTab(nextTab);
+      captureEvent('player_detail_tab_changed', { tab: nextTab });
+    },
+    [activeTab],
+  );
   const detailTablist = useRovingTablist<DetailTab>({
     items: DETAIL_TAB_ORDER,
     activeId: activeTab,
-    onChange: setActiveTab,
+    onChange: handleTabChange,
     ariaLabel: 'Player profile sections',
     idPrefix: 'player-detail',
   });

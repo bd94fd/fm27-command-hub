@@ -47,10 +47,22 @@ const CompareTrayOpenContext = createContext<boolean | null>(null);
 export const CompareTrayProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const { clubKey, sessionResetNonce } = useWorkspaceSession();
   const [targets, setTargetsState] = useState<RecruitmentTarget[]>([]);
-  const [isOpen, setOpen] = useState(false);
-  // Mirrors `targets` so `toggle` and `isInTray` can read the latest tray synchronously.
+  const [isOpen, setOpenState] = useState(false);
+  // Mirrors `targets` and `isOpen` so actions can read latest state synchronously.
   const targetsRef = useRef<RecruitmentTarget[]>(targets);
+  const isOpenRef = useRef<boolean>(isOpen);
   const lastSessionKeyRef = useRef<string>(`${clubKey}::${sessionResetNonce}`);
+
+  const setOpen = (open: boolean) => {
+    if (open && !isOpenRef.current && targetsRef.current.length > 0) {
+      emitCompareTrayEvent('compare_sheet_opened', {
+        surface: 'compare_tray',
+        player_count: targetsRef.current.length,
+      });
+    }
+    isOpenRef.current = open;
+    setOpenState(open);
+  };
 
   const resetTray = () => {
     targetsRef.current = [];

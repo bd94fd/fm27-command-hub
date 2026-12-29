@@ -127,6 +127,11 @@ export function removePlayerFromShortlistWithUndo(
   if (!list || !list.playerIds.includes(playerId)) return previous;
   const next = removePlayerFromList(previous, shortlistId, playerId);
   setShortlists(next);
+  captureEvent('recruitment_shortlist_players_removed', {
+    removed_count: 1,
+    shortlist_size_after: Math.max(0, list.playerIds.length - 1),
+    is_bulk: false,
+  });
   feedback.undo(`Removed player from "${list.name}"`, () => {
     setShortlists(previous);
   });
@@ -146,6 +151,11 @@ export function removePlayersFromShortlistWithUndo(
   if (removedCount === 0) return previous;
   const next = removePlayersFromList(previous, shortlistId, playerIds);
   setShortlists(next);
+  captureEvent('recruitment_shortlist_players_removed', {
+    removed_count: removedCount,
+    shortlist_size_after: Math.max(0, list.playerIds.length - removedCount),
+    is_bulk: playerIds.length > 1,
+  });
   const noun = removedCount === 1 ? 'player' : 'players';
   feedback.undo(`Removed ${removedCount} ${noun} from "${list.name}"`, () => {
     setShortlists(previous);
@@ -223,6 +233,11 @@ export function addPlayersToShortlistWithFeedback(
   const newCount = uniqueNewIds.size;
   setShortlists((prev) => addPlayersToList(prev, shortlistId, playerIds));
   if (newCount > 0) {
+    captureEvent('recruitment_shortlist_players_added', {
+      added_count: newCount,
+      shortlist_size_after: list.playerIds.length + newCount,
+      is_bulk: playerIds.length > 1,
+    });
     const noun = newCount === 1 ? 'player' : 'players';
     feedback.success(`Added ${newCount} ${noun} to "${list.name}"`);
   } else {
