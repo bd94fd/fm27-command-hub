@@ -863,7 +863,7 @@ for arg in sys.argv[1:]:
                 minSize: 0,
                 name(moduleId) {
                   if (
-                    /[\\/]src[\\/](?:components[\\/](?:MobileSheetFrame|DetailEntitySwitcherBar|StatusBanner|ToggleButton)\.tsx|components[\\/]ui[\\/](?:ArmedConfirmButton|FilterResultsStatus|SlideOverDrawerShell)\.tsx|hooks[\\/](?:useArmedConfirm|useInlineFocusHandoff|usePopoverDialog|useRowSelection|useViewportScrollOffset)\.ts|utils[\\/](?:detailEntitySwitcher|listboxKeyboard|viewportScrollOffsets|mobileMoreCopy)\.ts)$/.test(
+                    /[\\/]src[\\/](?:components[\\/](?:MobileSheetFrame|StatusBanner|ToggleButton)\.tsx|components[\\/]ui[\\/](?:ArmedConfirmButton|FilterResultsStatus|SlideOverDrawerShell)\.tsx|hooks[\\/](?:useArmedConfirm|useInlineFocusHandoff|usePopoverDialog|useRowSelection|useViewportScrollOffset)\.ts|utils[\\/](?:listboxKeyboard|viewportScrollOffsets|mobileMoreCopy)\.ts)$/.test(
                       moduleId,
                     )
                   ) {

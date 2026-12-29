@@ -176,12 +176,12 @@ export function DataTable<T>({
                   typeof col.cellClassName === 'function'
                     ? col.cellClassName(row, rowIndex)
                     : (col.cellClassName ?? '');
-                const hasExplicitBg = /(?:^|\s|:|!)bg-/.test(resolvedCellCls);
-                const stickyBgFallback = col.stickyLeft && !hasExplicitBg ? 'bg-slate-900' : '';
                 const stickyCellCls = col.stickyLeft
-                  ? col.stickyLeftBreakpoint === 'sm'
-                    ? `sm:sticky ${col.stickyLeftClassName ?? 'sm:left-0'} sm:z-10 ${stickyBgFallback}`.trim()
-                    : `sticky ${col.stickyLeftClassName ?? 'left-0'} z-10 ${stickyBgFallback}`.trim()
+                  ? `${
+                      col.stickyLeftBreakpoint === 'sm'
+                        ? `sm:sticky ${col.stickyLeftClassName ?? 'sm:left-0'} sm:z-10`
+                        : `sticky ${col.stickyLeftClassName ?? 'left-0'} z-10`
+                    }${resolvedCellCls.includes('bg-') ? '' : ' bg-slate-900'}`
                   : '';
                 return (
                   <td
