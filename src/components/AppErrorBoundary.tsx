@@ -13,6 +13,7 @@ import {
   useRef,
 } from 'react';
 import { useModalDialog } from '../hooks/useModalDialog';
+import { isDemoSessionStorageActive } from '../utils/demoSessionScope';
 import type { ErrorReport } from '../utils/errorReport';
 import { trapTabKey } from '../utils/focusTrap';
 import { createRetryableLazy } from '../utils/lazyModuleCache';
@@ -41,6 +42,7 @@ interface AppErrorBoundaryState {
   hasError: boolean;
   errorMessage: string;
   lastReport: ErrorReport | null;
+  isDemoMode: boolean;
   retryCount: number;
 }
 
@@ -48,6 +50,7 @@ const IDLE_ERROR_STATE: Omit<AppErrorBoundaryState, 'retryCount'> = {
   hasError: false,
   errorMessage: '',
   lastReport: null,
+  isDemoMode: false,
 };
 
 function MinimalErrorFallback({
@@ -189,6 +192,7 @@ export class AppErrorBoundary extends Component<AppErrorBoundaryProps, AppErrorB
       ...IDLE_ERROR_STATE,
       hasError: true,
       errorMessage: error?.message || 'Unexpected rendering error occurred.',
+      isDemoMode: isDemoSessionStorageActive(),
     };
   }
 
@@ -220,7 +224,7 @@ export class AppErrorBoundary extends Component<AppErrorBoundaryProps, AppErrorB
   };
 
   private handleResetComplete = (): void => {
-    this.setState({ hasError: false, errorMessage: '' });
+    this.setState(IDLE_ERROR_STATE);
   };
 
   public override render(): ReactNode {
@@ -266,6 +270,7 @@ export class AppErrorBoundary extends Component<AppErrorBoundaryProps, AppErrorB
             headingLevel={headingLevel}
             errorMessage={this.state.errorMessage}
             lastReport={this.state.lastReport}
+            isDemoMode={this.state.isDemoMode}
             onRetry={this.handleRetry}
             onClose={onClose}
             onPauseAutosave={this.props.onPauseAutosave}

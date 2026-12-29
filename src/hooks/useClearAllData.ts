@@ -4,7 +4,10 @@
  */
 
 import { useRef, useState } from 'react';
-import { clearCoreLocalStorageFallback } from '../services/fmStorage';
+import {
+  clearCoreLocalStorageFallback,
+  clearPersistedFmStateFromIndexedDb,
+} from '../services/fmStorage';
 import { isDemoSessionStorageActive } from '../utils/browserStorage';
 import { useInlineConfirm } from './useInlineConfirm';
 import type {
@@ -67,16 +70,24 @@ export function useClearAllData({
         onResetNonce,
         showToast,
       });
-      inlineConfirm.complete(
-        ok ? 'All saved data cleared.' : 'Could not clear saved data. Please try again.',
-      );
+      const failMsg = 'Could not clear saved data. Please try again.';
+      inlineConfirm.complete(ok ? 'All saved data cleared.' : failMsg);
     } catch {
+      if (isDemoMode || isDemoSessionStorageActive()) {
+        return;
+      }
       pauseAutosave();
       cancelPendingRestore();
-      clearCoreLocalStorageFallback();
-      resumeAutosave();
-      showToast('Could not clear saved data. Please try again.', 'error');
-      inlineConfirm.complete('Could not clear saved data. Please try again.');
+      const localCleared = clearCoreLocalStorageFallback({ isDemoMode: false });
+      const idbCleared = await clearPersistedFmStateFromIndexedDb().catch(() => false);
+      if (localCleared && idbCleared) {
+        onCleared();
+        onResetNonce();
+      }
+      globalThis.setTimeout(resumeAutosave, 0);
+      const failMsg = 'Could not clear saved data. Please try again.';
+      showToast(failMsg, 'error');
+      inlineConfirm.complete(failMsg);
     } finally {
       clearingRef.current = false;
       setIsClearing(false);

@@ -6,6 +6,15 @@
  * Each caller keeps its own storage key, JSON schema, and isolation from save state.
  */
 
+import {
+  activateDemoSessionStorage,
+  deactivateDemoSessionStorage,
+  getActiveDemoSessionStorage,
+  isDemoSessionStorageActive,
+} from './demoSessionScope';
+
+export { activateDemoSessionStorage, deactivateDemoSessionStorage, isDemoSessionStorageActive };
+
 export interface ReadonlyStorage {
   getItem(key: string): string | null;
 }
@@ -83,44 +92,6 @@ export function isQuotaExceededError(err: unknown): boolean {
     code === 1014 ||
     (typeof message === 'string' && message.toLowerCase().includes('quota'))
   );
-}
-
-interface DemoSessionStorageEntry {
-  token: symbol;
-  storage: StorageLike | null;
-}
-
-const activeDemoSessionStack: DemoSessionStorageEntry[] = [];
-
-/**
- * Registers or updates an active Demo Mode storage scope for `token`.
- * While any Demo Mode scope is active, `resolveBrowserStorage()` returns the
- * top-most scope's ephemeral storage adapter instead of real `localStorage`.
- */
-export function activateDemoSessionStorage(token: symbol, storage: StorageLike | null): void {
-  const existingIndex = activeDemoSessionStack.findIndex((entry) => entry.token === token);
-  if (existingIndex >= 0) {
-    activeDemoSessionStack[existingIndex] = { token, storage };
-    return;
-  }
-  activeDemoSessionStack.push({ token, storage });
-}
-
-/**
- * Removes the Demo Mode storage scope registered under `token`.
- */
-export function deactivateDemoSessionStorage(token: symbol): void {
-  const existingIndex = activeDemoSessionStack.findIndex((entry) => entry.token === token);
-  if (existingIndex >= 0) {
-    activeDemoSessionStack.splice(existingIndex, 1);
-  }
-}
-
-/**
- * Returns `true` while an active Demo Mode storage scope is registered.
- */
-export function isDemoSessionStorageActive(): boolean {
-  return activeDemoSessionStack.length > 0;
 }
 
 function resolveBrowserGlobal<T>(key: 'localStorage' | 'indexedDB' | 'sessionStorage'): T | null {
@@ -205,8 +176,9 @@ export function resolveIndexedDbFactory(): IDBFactory | null {
  * browser `localStorage` inside a single `try/catch` guard.
  */
 export function resolveBrowserStorage(): StorageLike | null {
-  if (activeDemoSessionStack.length > 0) {
-    return activeDemoSessionStack[activeDemoSessionStack.length - 1].storage;
+  const demoStorage = getActiveDemoSessionStorage();
+  if (demoStorage !== undefined) {
+    return demoStorage;
   }
   return resolvePersistentBrowserStorage();
 }

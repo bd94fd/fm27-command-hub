@@ -384,9 +384,14 @@ describe('AppErrorBoundary interactive component tests', () => {
       'AppErrorBoundaryFallback must not perform a secondary dynamic import of companionStores on reset fallback',
     );
     assert.equal(
-      source.includes('clearCoreLocalStorageFallback()'),
+      source.includes('clearCoreLocalStorageFallback('),
       true,
       'AppErrorBoundaryFallback must invoke zero-import clearCoreLocalStorageFallback() in its catch block',
+    );
+    assert.equal(
+      source.includes('clearPersistedFmStateFromIndexedDb()'),
+      true,
+      'AppErrorBoundaryFallback must await clearPersistedFmStateFromIndexedDb() in its catch block',
     );
   });
 
@@ -593,5 +598,172 @@ describe('AppErrorBoundary interactive component tests', () => {
       expectedDescription: 'Reset Local Cache & Reload button',
     });
     assert.equal(screen.queryByRole('button', { name: 'Cancel' }), null);
+  });
+
+  test('shell render error in Demo Mode snapshots isDemoMode before WorkspaceSessionProvider unmount and preserves real saved keys on Exit Demo Mode & Reload', async () => {
+    const { WorkspaceSessionProvider } = await import('../context/WorkspaceSessionContext');
+    const { isDemoSessionStorageActive } = await import('../utils/browserStorage');
+
+    let reloadCalls = 0;
+    let pauseAutosaveCalls = 0;
+    let cancelPendingRestoreCalls = 0;
+
+    harness.window.localStorage.setItem(
+      'fm27_command_hub_state_v1',
+      JSON.stringify({ clubName: 'Real Saved Club' }),
+    );
+    harness.window.localStorage.setItem(
+      'fm27_command_hub_tracked_targets_v1',
+      JSON.stringify([{ name: 'Real Target' }]),
+    );
+
+    Object.defineProperty(harness.window.location, 'reload', {
+      value: () => {
+        reloadCalls += 1;
+      },
+      configurable: true,
+      writable: true,
+    });
+
+    let triggerCrash!: () => void;
+    function DemoShellFixture() {
+      const [shouldCrash, setShouldCrash] = React.useState(false);
+      triggerCrash = () => setShouldCrash(true);
+      return (
+        <WorkspaceSessionProvider isDemoMode clubKey="club:demo-club" sessionResetNonce={1}>
+          <CrashingChild shouldThrow={shouldCrash} message="Demo shell crash" />
+        </WorkspaceSessionProvider>
+      );
+    }
+
+    render(
+      <AppErrorBoundary
+        scopeLabel="FM27 Command Hub"
+        onPauseAutosave={() => {
+          pauseAutosaveCalls += 1;
+        }}
+        onCancelPendingRestore={() => {
+          cancelPendingRestoreCalls += 1;
+        }}
+      >
+        <DemoShellFixture />
+      </AppErrorBoundary>,
+    );
+
+    assert.ok(screen.getByTestId('healthy-child'));
+    assert.equal(isDemoSessionStorageActive(), true);
+
+    // Trigger a shell render error while Demo Mode is active.
+    const { act } = await import('../test/domTestHarness');
+    act(() => {
+      triggerCrash();
+    });
+
+    // WorkspaceSessionProvider has unmounted, deactivating live Demo Mode storage scope.
+    const exitDemoBtn = await screen.findByRole('button', { name: 'Exit Demo Mode & Reload' });
+    assert.equal(isDemoSessionStorageActive(), false);
+    assert.equal(screen.queryByRole('button', { name: 'Reset Local Cache & Reload' }), null);
+    assert.match(screen.getByRole('alert').textContent ?? '', /real saved data.*untouched/i);
+
+    // Activating Exit Demo Mode & Reload skips destructive storage clears and preserves real keys.
+    fireEvent.click(exitDemoBtn);
+    await waitFor(() => {
+      assert.equal(reloadCalls, 1);
+    });
+    assert.equal(pauseAutosaveCalls, 0);
+    assert.equal(cancelPendingRestoreCalls, 0);
+    assert.equal(
+      harness.window.localStorage.getItem('fm27_command_hub_state_v1'),
+      JSON.stringify({ clubName: 'Real Saved Club' }),
+    );
+    assert.equal(
+      harness.window.localStorage.getItem('fm27_command_hub_tracked_targets_v1'),
+      JSON.stringify([{ name: 'Real Target' }]),
+    );
+  });
+
+  test('non-Demo fallback catch path clears localStorage and awaits IndexedDB wipe before reloading', async () => {
+    let reloadCalls = 0;
+    const deletedIdbKeys: string[] = [];
+
+    harness.window.localStorage.setItem('fm27_command_hub_state_v1', '{"seeded":true}');
+    harness.window.localStorage.setItem('fm27_view_prefs_v1', '{"squadView":"analytics"}');
+
+    const fakeDb = {
+      objectStoreNames: { contains: () => true },
+      transaction: () => {
+        const tx: {
+          objectStore: () => { delete: (k: string) => void };
+          oncomplete: (() => void) | null;
+          onerror: (() => void) | null;
+          onabort: (() => void) | null;
+        } = {
+          objectStore: () => ({
+            delete: (key: string) => {
+              deletedIdbKeys.push(key);
+            },
+          }),
+          oncomplete: null,
+          onerror: null,
+          onabort: null,
+        };
+        queueMicrotask(() => tx.oncomplete?.());
+        return tx;
+      },
+      close: () => {},
+    };
+    const fakeIdb = {
+      open: () => {
+        const req: {
+          result: typeof fakeDb;
+          onsuccess: (() => void) | null;
+          onerror: (() => void) | null;
+          onupgradeneeded: (() => void) | null;
+          onblocked: (() => void) | null;
+        } = {
+          result: fakeDb,
+          onsuccess: null,
+          onerror: null,
+          onupgradeneeded: null,
+          onblocked: null,
+        };
+        queueMicrotask(() => req.onsuccess?.());
+        return req;
+      },
+    };
+    Object.defineProperty(harness.window, 'indexedDB', {
+      configurable: true,
+      writable: true,
+      value: fakeIdb,
+    });
+    Object.defineProperty(harness.window.location, 'reload', {
+      value: () => {
+        reloadCalls += 1;
+      },
+      configurable: true,
+      writable: true,
+    });
+
+    render(
+      <AppErrorBoundary
+        scopeLabel="Hub Workspace"
+        onPauseAutosave={() => {
+          throw new Error('Force clearAllBrowserStorage into catch fallback');
+        }}
+      >
+        <CrashingChild shouldThrow message="Broken cache entry" />
+      </AppErrorBoundary>,
+    );
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Reset Local Cache & Reload' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Tap Again to Confirm Reset' }));
+
+    await waitFor(() => {
+      assert.equal(reloadCalls, 1);
+    });
+    assert.equal(harness.window.localStorage.getItem('fm27_command_hub_state_v1'), null);
+    assert.equal(harness.window.localStorage.getItem('fm27_view_prefs_v1'), null);
+    assert.ok(deletedIdbKeys.includes('fm27_command_hub_state_v1'));
+    assert.ok(deletedIdbKeys.includes('fm27_command_hub_hydrated_save_v1'));
   });
 });

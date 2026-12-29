@@ -51,10 +51,13 @@ import {
   subscribeRadarDismissalsUpdates,
 } from '../utils/managerActionRadarDismissalsSchema.ts';
 import { SAVED_MATCH_TABLES_KEY } from '../utils/savedMatchTablesSchema.ts';
-import { clearCoreLocalStorageFallback } from './fmStorage.ts';
+import { CORE_RESET_STORAGE_KEYS, clearCoreLocalStorageFallback } from './fmStorage.ts';
+import { DEVICE_LOCAL_RESET_STORAGE_KEYS } from './storageKeyRegistry.ts';
 import { subscribeGovernanceStoreUpdates } from '../utils/governanceStoreSync.ts';
 import {
+  activateDemoSessionStorage,
   createMemoryStorage as createDemoMemoryStorage,
+  deactivateDemoSessionStorage,
   type StorageLike,
 } from '../utils/browserStorage.ts';
 
@@ -1689,6 +1692,112 @@ test('savedMatchTables participates in backup export, legacy v3 restore, clearAl
     assert.equal(clearCoreLocalStorageFallback(), true);
     assert.equal(fallbackStore.getItem(SAVED_MATCH_TABLES_KEY), null);
   } finally {
+    if (prevWindow === undefined) {
+      delete (globalThis as { window?: unknown }).window;
+    } else {
+      Object.defineProperty(globalThis, 'window', {
+        configurable: true,
+        writable: true,
+        value: prevWindow,
+      });
+    }
+  }
+});
+
+test('CORE_RESET_STORAGE_KEYS covers all 17 companion stores and all 5 device-local keys, and clearCoreLocalStorageFallback removes them while preserving global preferences', () => {
+  const resetKeySet = new Set<string>(CORE_RESET_STORAGE_KEYS);
+  assert.equal(COMPANION_STORE_REGISTRY.length, 17);
+  assert.equal(DEVICE_LOCAL_RESET_STORAGE_KEYS.length, 5);
+
+  for (const entry of COMPANION_STORE_REGISTRY) {
+    assert.ok(
+      resetKeySet.has(entry.storageKey),
+      `Expected CORE_RESET_STORAGE_KEYS to include companion store key ${entry.storageKey} (${entry.id})`,
+    );
+  }
+  for (const key of DEVICE_LOCAL_RESET_STORAGE_KEYS) {
+    assert.ok(
+      resetKeySet.has(key),
+      `Expected CORE_RESET_STORAGE_KEYS to include device-local key ${key}`,
+    );
+  }
+
+  const seededEntries: Record<string, string> = {};
+  for (const entry of COMPANION_STORE_REGISTRY) {
+    seededEntries[entry.storageKey] = JSON.stringify({ seeded: entry.id });
+  }
+  for (const key of DEVICE_LOCAL_RESET_STORAGE_KEYS) {
+    seededEntries[key] = JSON.stringify({ seeded: key });
+  }
+  const globalPrefs: Record<string, string> = {
+    fm27_usage_signals_v1: '{"enabled":true}',
+    fm27_developer_diagnostics_v1: 'true',
+    fm27_pwa_install_dismissed_v1: '1',
+    fm27_hub_access_token_v1: 'keep-token',
+  };
+  const fallbackStore = createMemoryStorage({ ...seededEntries, ...globalPrefs });
+  const prevWindow = globalThis.window;
+  Object.defineProperty(globalThis, 'window', {
+    configurable: true,
+    writable: true,
+    value: { localStorage: fallbackStore },
+  });
+  try {
+    assert.equal(clearCoreLocalStorageFallback(), true);
+    for (const key of Object.keys(seededEntries)) {
+      assert.equal(fallbackStore.getItem(key), null, `Expected ${key} to be cleared`);
+    }
+    for (const [key, value] of Object.entries(globalPrefs)) {
+      assert.equal(fallbackStore.getItem(key), value, `Expected global pref ${key} to survive`);
+    }
+  } finally {
+    if (prevWindow === undefined) {
+      delete (globalThis as { window?: unknown }).window;
+    } else {
+      Object.defineProperty(globalThis, 'window', {
+        configurable: true,
+        writable: true,
+        value: prevWindow,
+      });
+    }
+  }
+});
+
+test('clearCoreLocalStorageFallback is a no-op returning true when Demo Mode is active or options.isDemoMode is true', () => {
+  const persistentStore = createMemoryStorage({
+    fm27_command_hub_state_v1: '{"club":"Real Club"}',
+    fm27_command_hub_tracked_targets_v1: '[{"name":"Real Target"}]',
+    [SAVED_MATCH_TABLES_KEY]: '[{"id":"t1"}]',
+  });
+  const prevWindow = globalThis.window;
+  Object.defineProperty(globalThis, 'window', {
+    configurable: true,
+    writable: true,
+    value: { localStorage: persistentStore },
+  });
+  const demoToken = Symbol('demo-fallback-guard-test');
+  try {
+    // 1. Explicit { isDemoMode: true } leaves persistent localStorage untouched
+    assert.equal(clearCoreLocalStorageFallback({ isDemoMode: true }), true);
+    assert.equal(persistentStore.getItem('fm27_command_hub_state_v1'), '{"club":"Real Club"}');
+    assert.equal(
+      persistentStore.getItem('fm27_command_hub_tracked_targets_v1'),
+      '[{"name":"Real Target"}]',
+    );
+    assert.equal(persistentStore.getItem(SAVED_MATCH_TABLES_KEY), '[{"id":"t1"}]');
+
+    // 2. Active Demo Mode storage scope blocks clearCoreLocalStorageFallback() even with default args
+    activateDemoSessionStorage(demoToken, createDemoMemoryStorage());
+    assert.equal(clearCoreLocalStorageFallback(), true);
+    assert.equal(clearCoreLocalStorageFallback({ isDemoMode: false }), true);
+    assert.equal(persistentStore.getItem('fm27_command_hub_state_v1'), '{"club":"Real Club"}');
+    assert.equal(
+      persistentStore.getItem('fm27_command_hub_tracked_targets_v1'),
+      '[{"name":"Real Target"}]',
+    );
+    assert.equal(persistentStore.getItem(SAVED_MATCH_TABLES_KEY), '[{"id":"t1"}]');
+  } finally {
+    deactivateDemoSessionStorage(demoToken);
     if (prevWindow === undefined) {
       delete (globalThis as { window?: unknown }).window;
     } else {
