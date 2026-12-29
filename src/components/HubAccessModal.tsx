@@ -83,10 +83,10 @@ export const HubAccessModal: React.FC<HubAccessModalProps> = ({
         aria-describedby="hub-access-modal-description"
         tabIndex={-1}
         onKeyDown={handleKeyDown}
-        className="w-full max-w-md max-h-full overflow-y-auto overscroll-contain rounded-2xl border border-slate-700/80 bg-slate-950 shadow-2xl shadow-black/70 focus:outline-none"
+        className="w-full max-w-md max-h-full overflow-y-auto overscroll-contain rounded-2xl border border-slate-700/80 bg-slate-900/95 shadow-2xl shadow-black/70 focus:outline-none"
       >
         <div className="flex items-center justify-between gap-3 px-5 pt-5 pb-3">
-          <div className="flex items-center gap-2.5 min-w-0">
+          <div className="flex items-center gap-3 min-w-0">
             <div
               className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-emerald-500/30 bg-emerald-500/10 text-emerald-400"
               aria-hidden="true"
@@ -146,7 +146,7 @@ export const HubAccessModal: React.FC<HubAccessModalProps> = ({
                 value={token}
                 onChange={(event) => setToken(event.target.value)}
                 placeholder="Paste your access token"
-                className="w-full min-h-11 rounded-lg border border-slate-700 bg-slate-900/70 pl-3.5 pr-12 py-2 text-base sm:text-sm text-white placeholder:text-slate-400 focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/40"
+                className="w-full min-h-11 rounded-lg border border-slate-700 bg-slate-900/70 pl-3 pr-12 py-2 text-base sm:text-sm text-white placeholder:text-slate-400 focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/40"
               />
               <button
                 type="button"
@@ -164,7 +164,7 @@ export const HubAccessModal: React.FC<HubAccessModalProps> = ({
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center justify-end gap-2.5 pt-2">
+          <div className="flex flex-wrap items-center justify-end gap-3 pt-2">
             <button
               type="button"
               onClick={onCancel}

@@ -7,6 +7,8 @@ import React from 'react';
 import { ArrowLeftRight, Users } from 'lucide-react';
 import { evaluatePlayerForSlot, type SolvedSlot } from '../utils/bestXiSolver';
 import { formatMobileSurname, type BenchRailEntry } from '../utils/mobilePitchLayout';
+import type { SemanticTone } from '../design/statusTokens';
+import { StatusBadge } from './ui/StatusBadge';
 
 interface PitchBenchRailProps {
   benchEntries: BenchRailEntry[];
@@ -32,7 +34,7 @@ export const PitchBenchRail: React.NamedExoticComponent<PitchBenchRailProps> = R
     return (
       <div
         data-testid="pitch-bench-rail"
-        className="rounded-xl border border-slate-800 bg-slate-950/60 p-2.5 space-y-2"
+        className="rounded-xl border border-slate-800 surface-recessed p-3 space-y-2"
       >
         <div className="flex items-center justify-between gap-2 px-0.5">
           <div className="flex items-center gap-1.5 text-micro font-bold text-slate-200 min-w-0">
@@ -65,11 +67,11 @@ export const PitchBenchRail: React.NamedExoticComponent<PitchBenchRailProps> = R
             const isNaturalFit = Boolean(fit?.isNaturalPosition);
             const fitPct = fit?.combinedFitPct ?? 0;
 
-            const fitBadgeCls = isNaturalFit
+            const fitBadgeTone: SemanticTone = isNaturalFit
               ? fitPct >= 75
-                ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40'
-                : 'bg-sky-500/15 text-sky-300 border-sky-500/35'
-              : 'bg-slate-800 text-slate-400 border-slate-700';
+                ? 'positive'
+                : 'info'
+              : 'neutral';
 
             return (
               <button
@@ -84,7 +86,7 @@ export const PitchBenchRail: React.NamedExoticComponent<PitchBenchRailProps> = R
                       ? `Select to put ${p.name} (${p.position}) into ${selectedSlot.label} (${fitPct}% fit)`
                       : `${p.name} (${p.position})`
                 }
-                className={`snap-start min-h-[54px] min-w-0 rounded-lg border px-2.5 py-1.5 text-left transition flex flex-col justify-between gap-1 ${
+                className={`snap-start min-h-[54px] min-w-0 rounded-lg border px-3 py-1.5 text-left transition flex flex-col justify-between gap-1 ${
                   readOnly
                     ? 'border-slate-800 bg-slate-900/70 opacity-75 cursor-default'
                     : isNaturalFit
@@ -97,12 +99,18 @@ export const PitchBenchRail: React.NamedExoticComponent<PitchBenchRailProps> = R
                     {formatMobileSurname(p.name)}
                   </span>
                   {selectedSlot && (
-                    <span
-                      className={`shrink-0 inline-flex items-center gap-0.5 rounded-md border px-1.5 py-0.5 font-mono text-2xs font-bold tabular-nums ${fitBadgeCls}`}
+                    <StatusBadge
+                      tone={fitBadgeTone}
+                      wrap={false}
+                      icon={
+                        !readOnly ? (
+                          <ArrowLeftRight className="w-2.5 h-2.5 opacity-80" />
+                        ) : undefined
+                      }
+                      className="shrink-0 font-mono tabular-nums"
                     >
-                      {!readOnly && <ArrowLeftRight className="w-2.5 h-2.5 opacity-80" />}
                       {fitPct}%
-                    </span>
+                    </StatusBadge>
                   )}
                 </div>
 
@@ -120,9 +128,13 @@ export const PitchBenchRail: React.NamedExoticComponent<PitchBenchRailProps> = R
                   </div>
                   <div className="flex items-center gap-1 shrink-0 whitespace-nowrap">
                     {entry.cupBanOnly && (
-                      <span className="rounded-md bg-amber-500/15 border border-amber-500/40 px-1 type-pitch-chip text-amber-300">
+                      <StatusBadge
+                        tone="warning"
+                        wrap={false}
+                        className="type-pitch-chip px-1 py-0"
+                      >
                         CUP
-                      </span>
+                      </StatusBadge>
                     )}
                     <span className="text-slate-400 tabular-nums">Sta {entry.stamina ?? '--'}</span>
                   </div>

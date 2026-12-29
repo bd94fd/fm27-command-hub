@@ -742,7 +742,7 @@ test('R236/R365/R704 status palette gate: zero non-canonical hue classes or SVG/
   );
 });
 
-test('R236/R364/R538/R646/R704/R770/R846/R878 surface, spacing & status-pill ratchet: zero legacy surface, spacing, or inline status-pill violations across all 135 unified full-guard hotspots and zero-slack capped repo-wide', () => {
+test('R236/R364/R538/R646/R704/R770/R846/R878/R913 surface, spacing & status-pill ratchet: zero legacy surface, spacing, or inline status-pill violations across all 151 unified full-guard hotspots and zero-slack capped repo-wide', () => {
   const R646_HOTSPOTS = new Set([
     'src/components/recruitment/SquadAdviceView.tsx',
     'src/components/squad/IndividualTrainingAuditPanel.tsx',
@@ -870,6 +870,26 @@ test('R236/R364/R538/R646/R704/R770/R846/R878 surface, spacing & status-pill rat
     'src/components/CommandPaletteModal.tsx',
     'src/components/shell/WorkspaceViewShell.tsx',
   ]);
+  const R913_CLEAN_DESKTOP_HOTSPOTS = new Set([
+    'src/components/LeaguePlayerLeadersView.tsx',
+    'src/components/MatchLogDebriefPanel.tsx',
+    'src/components/SavedMatchTablesBar.tsx',
+    'src/components/SeasonPlayerSpotlightPanel.tsx',
+    'src/components/recruitment/LazySelectionCompareDock.tsx',
+  ]);
+  const R913_MIGRATED_HOTSPOTS = new Set([
+    'src/components/PwaStatusBanners.tsx',
+    'src/components/pitch/FormationFitRetrainingDrawer.tsx',
+    'src/components/pitch/PreMatchDiagnosticsPanel.tsx',
+    'src/components/analyst/AnalystComposer.tsx',
+    'src/components/BackupRestoreConfirmModal.tsx',
+    'src/components/charts/RollingXgTrendChart.tsx',
+    'src/components/HubAccessModal.tsx',
+    'src/components/InlineAiErrorBanner.tsx',
+    'src/components/PitchBenchRail.tsx',
+    'src/components/share/SharedTacticsPitchView.tsx',
+    'src/components/squad/SquadDataTable.tsx',
+  ]);
   const FLATTENED_HOTSPOTS = new Set([
     'src/components/recruitment/TransferDecisionsView.tsx',
     'src/components/recruitment/ContractHorizonView.tsx',
@@ -907,8 +927,11 @@ test('R236/R364/R538/R646/R704/R770/R846/R878 surface, spacing & status-pill rat
     // R878: 43 clean desktop components locked + 12 high-traffic desktop components migrated
     ...R878_CLEAN_DESKTOP_HOTSPOTS,
     ...R878_MIGRATED_HOTSPOTS,
+    // R913: 5 clean unguarded desktop components locked + top 11 desktop debt components migrated
+    ...R913_CLEAN_DESKTOP_HOTSPOTS,
+    ...R913_MIGRATED_HOTSPOTS,
   ]);
-  // R770/R846/R878: Unify FULL_GUARD_HOTSPOTS with FLATTENED_HOTSPOTS so all 135 files enforce all 6 guards.
+  // R770/R846/R878/R913: Unify FULL_GUARD_HOTSPOTS with FLATTENED_HOTSPOTS so all 151 files enforce all 6 guards.
   const FULL_GUARD_HOTSPOTS = new Set(FLATTENED_HOTSPOTS);
   const halfStepPaddingRe = /\b(?:sm:|md:|lg:|xl:)?(?:p|px|py)-(?:2\.5|3\.5)\b/g;
   // R646 expanded spacing guards: directional half-step paddings and half-step gap/space utilities.
@@ -1049,10 +1072,14 @@ test('R236/R364/R538/R646/R704/R770/R846/R878 surface, spacing & status-pill rat
 
       const combined = result.segments.join(' ');
       if (tagName === 'div' && !/\binline-(?:flex|block)\b/.test(combined)) return;
+      const hasCompactPillSizing =
+        /\bpy-(?:0\.5|1)\b/.test(combined) ||
+        (/\bpx-(?:\d+(?:\.\d+)?|px)\b/.test(combined) &&
+          !/\bpy-(?:1\.5|[2-9]|\d{2,})\b/.test(combined));
       if (
         /\brounded-(?:md|lg|full)\b/.test(combined) &&
         semanticBgRe.test(combined) &&
-        /\bpy-(?:0\.5|1)\b/.test(combined)
+        hasCompactPillSizing
       ) {
         count += 1;
       }
@@ -1118,20 +1145,20 @@ test('R236/R364/R538/R646/R704/R770/R846/R878 surface, spacing & status-pill rat
     }
   }
 
-  assert.equal(FLATTENED_HOTSPOTS.size, 135, 'Expected 135 flattened hotspot files');
-  assert.equal(FULL_GUARD_HOTSPOTS.size, 135, 'Expected 135 unified full-guard hotspot files');
+  assert.equal(FLATTENED_HOTSPOTS.size, 151, 'Expected 151 flattened hotspot files');
+  assert.equal(FULL_GUARD_HOTSPOTS.size, 151, 'Expected 151 unified full-guard hotspot files');
   assert.deepEqual(
     hotspotViolations,
     [],
-    'Flattened R236/R364/R538/R646/R704/R770/R846/R878 hotspot files must stay at 0 half-step paddings, 0 directional half-steps, 0 half-step gap/space tokens, 0 non-scrim dark boxes, 0 bare bg-slate-950 containers, and 0 ad-hoc inline status pills',
+    'Flattened R236/R364/R538/R646/R704/R770/R846/R878/R913 hotspot files must stay at 0 half-step paddings, 0 directional half-steps, 0 half-step gap/space tokens, 0 non-scrim dark boxes, 0 bare bg-slate-950 containers, and 0 ad-hoc inline status pills',
   );
 
-  const HALF_STEP_CAP = 56;
-  const DIRECTIONAL_HALF_STEP_CAP = 8;
-  const HALF_STEP_GAP_SPACE_CAP = 37;
-  const DARK_BOX_CAP = 19;
-  const BARE_SLATE_950_CAP = 30;
-  const INLINE_PILL_CAP = 14;
+  const HALF_STEP_CAP = 46;
+  const DIRECTIONAL_HALF_STEP_CAP = 4;
+  const HALF_STEP_GAP_SPACE_CAP = 25;
+  const DARK_BOX_CAP = 16;
+  const BARE_SLATE_950_CAP = 15;
+  const INLINE_PILL_CAP = 9;
 
   assert.ok(
     totalHalfStepPaddings <= HALF_STEP_CAP,
@@ -1345,6 +1372,51 @@ test('R236/R364/R538/R646/R704/R770/R846/R878 surface, spacing & status-pill rat
         <span className={\`inline-flex rounded-md border px-2 py-0.5 \${resultBadge(win)}\`}>{win ? 'W' : 'L'}</span>
       );
     `),
+    0,
+  );
+  // Synthetic positive/negative checks for R913 broadened pill scanner:
+  // (a) py-px semantic pill
+  assert.equal(
+    countInlineStatusPills(
+      '<span className="rounded-md px-2 py-px type-meta font-mono bg-emerald-500/15 text-emerald-300">Key (3.0)</span>',
+    ),
+    1,
+  );
+  // (b) compact height h-5 semantic pill
+  assert.equal(
+    countInlineStatusPills(
+      '<span className="inline-flex h-5 min-w-5 items-center justify-center rounded-md border border-emerald-500/40 bg-emerald-500/20 px-1.5 type-meta font-semibold text-emerald-300">3</span>',
+    ),
+    1,
+  );
+  // (c) compact height min-h-[26px] semantic pill
+  assert.equal(
+    countInlineStatusPills(
+      '<span className="inline-flex items-center justify-center min-h-[26px] px-3 rounded-md bg-emerald-500/15 border border-emerald-500/35 text-emerald-300 type-meta font-semibold">Active</span>',
+    ),
+    1,
+  );
+  // (d) omitted-py semantic pill with horizontal padding
+  assert.equal(
+    countInlineStatusPills(
+      '<span className="rounded-md bg-sky-500/20 px-1.5 type-meta font-semibold text-sky-300">Custom</span>',
+    ),
+    1,
+  );
+  // (e) decorative indicator dots without horizontal padding stay exempt (zero false positives)
+  assert.equal(
+    countInlineStatusPills(`
+      <>
+        <span aria-hidden="true" className="w-1.5 h-1.5 rounded-full bg-sky-500" />
+        <span aria-hidden="true" className="h-2 w-2 rounded-full bg-amber-400 shrink-0" />
+        <span aria-hidden="true" className="w-1.5 h-5 rounded-full bg-sky-500 shrink-0" />
+      </>
+    `),
+    0,
+  );
+  // (f) StatusBadge remains exempt
+  assert.equal(
+    countInlineStatusPills('<StatusBadge tone="positive" wrap={false}>Active</StatusBadge>'),
     0,
   );
 });

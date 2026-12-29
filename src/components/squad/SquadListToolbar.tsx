@@ -23,6 +23,7 @@ import { SQUAD_SORT_CATEGORIES, getSortOptionsForCategory } from '../../utils/sq
 import type { ListDisplayMode } from './squadTableConfig';
 import { useAutoCenterActiveChip } from '../../hooks/useMobileSwipeNav';
 import { ToggleButton } from '../ToggleButton';
+import { StatusBadge } from '../ui/StatusBadge';
 
 interface SquadListToolbarProps {
   youthReservesCount: number;
@@ -275,9 +276,9 @@ export const SquadListToolbar: React.FC<SquadListToolbarProps> = ({
             <Filter aria-hidden="true" className="w-3.5 h-3.5 shrink-0" />
             <span className="hidden sm:inline">Filters</span>
             {activeSecondaryFilterCount > 0 && (
-              <span className="rounded-md bg-emerald-500 px-1.5 type-meta font-bold text-slate-950 tabular-nums">
+              <StatusBadge tone="positive" wrap={false} className="tabular-nums">
                 {activeSecondaryFilterCount}
-              </span>
+              </StatusBadge>
             )}
           </button>
 
@@ -306,9 +307,9 @@ export const SquadListToolbar: React.FC<SquadListToolbarProps> = ({
             {hasCustomColumnsForPreset && (
               <>
                 <span aria-hidden="true" className="w-1.5 h-1.5 rounded-full bg-sky-400" />
-                <span className="rounded-md bg-sky-500/20 px-1.5 type-meta font-semibold text-sky-300">
+                <StatusBadge tone="info" wrap={false}>
                   Custom
-                </span>
+                </StatusBadge>
               </>
             )}
           </button>

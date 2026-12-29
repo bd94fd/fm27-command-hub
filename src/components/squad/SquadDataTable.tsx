@@ -122,7 +122,7 @@ const SquadDataTableInner: React.FC<SquadDataTableProps> = ({
       stickyLeftClassName: hasSelection ? 'left-11' : 'left-0',
       ariaSort: sortBy === 'name' ? (sortDir === 'asc' ? 'ascending' : 'descending') : 'none',
       headerClassName:
-        'squad-sticky-player-cell pl-2.5 pr-2 sm:pl-3 sm:pr-3 border-r border-slate-800 min-w-[136px] max-w-[158px] sm:min-w-[170px] sm:max-w-[240px] transition-shadow',
+        'squad-sticky-player-cell pl-3 pr-2 sm:pl-3 sm:pr-3 border-r border-slate-800 min-w-[136px] max-w-[158px] sm:min-w-[170px] sm:max-w-[240px] transition-shadow',
       header: (
         <button
           type="button"
@@ -138,7 +138,7 @@ const SquadDataTableInner: React.FC<SquadDataTableProps> = ({
         </button>
       ),
       cellClassName:
-        'squad-sticky-player-cell bg-slate-900 group-hover:bg-slate-800 pl-2.5 pr-2 sm:pl-3 sm:pr-3 border-r border-slate-800 min-w-[136px] max-w-[158px] sm:min-w-[170px] sm:max-w-[240px] transition-shadow',
+        'squad-sticky-player-cell bg-slate-900 group-hover:bg-slate-800 pl-3 pr-2 sm:pl-3 sm:pr-3 border-r border-slate-800 min-w-[136px] max-w-[158px] sm:min-w-[170px] sm:max-w-[240px] transition-shadow',
       render: (row) => {
         const p = row.player;
         const roleSubline = [p.ipRole, p.oopRole].filter(Boolean).join(' / ');
@@ -282,7 +282,7 @@ const SquadDataTableInner: React.FC<SquadDataTableProps> = ({
                 checked={allSelected}
                 onChange={() => onToggleSelectAll?.(visibleRowIds)}
                 aria-label="Select all visible squad players"
-                className="h-4 w-4 rounded-md border-slate-600 bg-slate-950 text-emerald-500 focus:ring-2 focus:ring-emerald-500 cursor-pointer"
+                className="h-4 w-4 rounded-md border-slate-600 bg-slate-900 text-emerald-500 focus:ring-2 focus:ring-emerald-500 cursor-pointer"
               />
             </label>
           ),
@@ -300,7 +300,7 @@ const SquadDataTableInner: React.FC<SquadDataTableProps> = ({
                   checked={checked}
                   onChange={() => onToggleSelect(row.player.id)}
                   aria-label={`Select ${row.player.name}`}
-                  className="h-4 w-4 rounded-md border-slate-600 bg-slate-950 text-emerald-500 focus:ring-2 focus:ring-emerald-500 cursor-pointer"
+                  className="h-4 w-4 rounded-md border-slate-600 bg-slate-900 text-emerald-500 focus:ring-2 focus:ring-emerald-500 cursor-pointer"
                 />
               </label>
             );

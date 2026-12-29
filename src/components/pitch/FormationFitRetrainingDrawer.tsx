@@ -83,7 +83,7 @@ export const FormationFitRetrainingDrawer: React.FC<FormationFitRetrainingDrawer
     <section
       id={id}
       aria-label="Formation Fit and Retraining"
-      className="rounded-xl border border-slate-800 bg-slate-950 overflow-hidden"
+      className="rounded-xl border border-slate-800 surface-recessed overflow-hidden"
     >
       {/* Drawer Header & View Toggle */}
       <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 bg-slate-900 border-b border-slate-800">
@@ -98,7 +98,7 @@ export const FormationFitRetrainingDrawer: React.FC<FormationFitRetrainingDrawer
           <div
             role="group"
             aria-label="Formation Fit and Retraining views"
-            className="flex flex-wrap items-center gap-1 w-full max-w-full min-w-0 desktop-shell:inline-flex desktop-shell:w-auto rounded-lg bg-slate-950 border border-slate-800 p-1"
+            className="flex flex-wrap items-center gap-1 w-full max-w-full min-w-0 desktop-shell:inline-flex desktop-shell:w-auto rounded-lg surface-recessed border border-slate-800 p-1"
           >
             <button
               type="button"
@@ -152,7 +152,7 @@ export const FormationFitRetrainingDrawer: React.FC<FormationFitRetrainingDrawer
               <table className="w-full text-left border-collapse">
                 <caption className="sr-only">Formation fit ranker</caption>
                 <thead>
-                  <tr className="border-b border-slate-800 bg-slate-950 type-meta font-semibold uppercase tracking-wide text-slate-400">
+                  <tr className="border-b border-slate-800 surface-recessed type-meta font-semibold uppercase tracking-wide text-slate-400">
                     <th scope="col" className="py-2 px-3 w-14">
                       Rank
                     </th>
@@ -225,9 +225,9 @@ export const FormationFitRetrainingDrawer: React.FC<FormationFitRetrainingDrawer
                         </td>
                         <td className="py-2 px-3 text-right">
                           {isActive ? (
-                            <span className="inline-flex items-center justify-center min-h-[26px] px-3 rounded-md bg-emerald-500/15 border border-emerald-500/35 text-emerald-300 type-meta font-semibold">
+                            <StatusBadge tone="positive" size="sm" wrap={false}>
                               Active
-                            </span>
+                            </StatusBadge>
                           ) : isTop ? (
                             <PrimaryButton
                               size="sm"
@@ -257,7 +257,7 @@ export const FormationFitRetrainingDrawer: React.FC<FormationFitRetrainingDrawer
           </div>
 
           {/* Right Compact Side Panel: Retraining Upside Preview */}
-          <div className="xl:col-span-4 p-3 bg-slate-950 flex flex-col gap-2 border-t xl:border-t-0 border-slate-800">
+          <div className="xl:col-span-4 p-3 surface-recessed flex flex-col gap-2 border-t xl:border-t-0 border-slate-800">
             <div className="flex items-center justify-between gap-2 pb-2 border-b border-slate-800">
               <SectionHeading level={3} scale="card" className="text-slate-100">
                 Retraining Upside (Visible 1–20)
@@ -341,7 +341,7 @@ export const FormationFitRetrainingDrawer: React.FC<FormationFitRetrainingDrawer
               <table className="w-full text-left border-collapse">
                 <caption className="sr-only">Starter retraining upside audit</caption>
                 <thead>
-                  <tr className="border-b border-slate-800 bg-slate-950 type-meta font-semibold uppercase tracking-wide text-slate-400">
+                  <tr className="border-b border-slate-800 surface-recessed type-meta font-semibold uppercase tracking-wide text-slate-400">
                     <th scope="col" className="py-2 px-3">
                       Player
                     </th>

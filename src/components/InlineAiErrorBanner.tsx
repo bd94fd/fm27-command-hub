@@ -59,8 +59,8 @@ export const InlineAiErrorBanner: React.FC<InlineAiErrorBannerProps> = ({
   return (
     <StatusBanner
       severity="error"
-      className={`flex flex-wrap sm:flex-nowrap items-start sm:items-center justify-between gap-2.5 sm:gap-3 rounded-xl border border-rose-500/35 bg-rose-950/35 px-3.5 py-3 text-xs ${className}`.trim()}
-      bodyClassName="flex items-start gap-2.5 min-w-0 flex-1"
+      className={`flex flex-wrap sm:flex-nowrap items-start sm:items-center justify-between gap-3 rounded-xl border border-rose-500/35 bg-rose-950/35 px-4 py-3 text-xs ${className}`.trim()}
+      bodyClassName="flex items-start gap-3 min-w-0 flex-1"
       actionsClassName="flex flex-wrap sm:flex-nowrap min-w-0 max-w-full w-full sm:w-auto sm:shrink-0 items-center justify-end gap-2 ml-auto self-end sm:self-center"
       icon={<AlertCircle className="h-4 w-4 shrink-0 mt-0.5 text-rose-400" aria-hidden="true" />}
       message={
@@ -82,7 +82,7 @@ export const InlineAiErrorBanner: React.FC<InlineAiErrorBannerProps> = ({
                 )}
               </button>
               {showTechnicalDetails && (
-                <div className="mt-1 rounded-md border border-rose-900/60 bg-rose-950/60 px-2.5 py-1.5 font-mono type-meta text-rose-200 break-words">
+                <div className="mt-1 rounded-md border border-rose-900/60 bg-rose-950/60 px-3 py-1.5 font-mono type-meta text-rose-200 break-words">
                   {trimmedDetail}
                 </div>
               )}

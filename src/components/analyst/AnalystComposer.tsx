@@ -262,7 +262,7 @@ const AnalystComposerInner: React.FC<AnalystComposerProps> = ({
                   handleImportClick();
                 }}
                 aria-label="Import .fm / View / Image"
-                className="w-full min-h-[44px] flex items-center gap-2.5 px-3 py-2 text-xs font-semibold text-slate-100 hover:bg-slate-800 rounded-lg transition cursor-pointer text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+                className="w-full min-h-[44px] flex items-center gap-2 px-3 py-2 text-xs font-semibold text-slate-100 hover:bg-slate-800 rounded-lg transition cursor-pointer text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
               >
                 <Upload aria-hidden="true" className="w-4 h-4 text-emerald-400 shrink-0" />
                 <span>Import .fm / View / Image</span>
@@ -275,7 +275,7 @@ const AnalystComposerInner: React.FC<AnalystComposerProps> = ({
                   onPasteButtonClick();
                 }}
                 aria-label="Paste text or screenshot"
-                className="w-full min-h-[44px] flex items-center gap-2.5 px-3 py-2 text-xs font-semibold text-slate-100 hover:bg-slate-800 rounded-lg transition cursor-pointer text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+                className="w-full min-h-[44px] flex items-center gap-2 px-3 py-2 text-xs font-semibold text-slate-100 hover:bg-slate-800 rounded-lg transition cursor-pointer text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
               >
                 <ClipboardPaste aria-hidden="true" className="w-4 h-4 text-sky-400 shrink-0" />
                 <span>Paste</span>
@@ -321,7 +321,7 @@ const AnalystComposerInner: React.FC<AnalystComposerProps> = ({
           onChange={(e) => updateMessageInput(e.target.value)}
           onKeyDown={handleTextareaKeyDown}
           onPaste={onTextareaPaste}
-          className="flex-1 min-w-0 min-h-[62px] short-viewport:min-h-[44px] desktop-shell:min-h-[48px] max-h-32 overflow-y-auto px-3 py-2 text-base desktop-shell:text-xs leading-snug bg-slate-950 border border-slate-700 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500 resize-none"
+          className="flex-1 min-w-0 min-h-[62px] short-viewport:min-h-[44px] desktop-shell:min-h-[48px] max-h-32 overflow-y-auto px-3 py-2 text-base desktop-shell:text-xs leading-snug surface-recessed border border-slate-700 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500 resize-none"
         />
 
         <PrimaryButton
@@ -345,7 +345,7 @@ const AnalystComposerInner: React.FC<AnalystComposerProps> = ({
               onClick={() => setShowSyncOptions((prev) => !prev)}
               aria-expanded={showSyncOptions}
               aria-controls="analyst-composer-sync-options"
-              className="inline-flex items-center gap-1.5 min-h-[44px] desktop-shell:min-h-[32px] px-2.5 py-1 rounded-lg border border-slate-700 bg-slate-800 hover:bg-slate-700 text-slate-200 font-semibold cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+              className="inline-flex items-center gap-1.5 min-h-[44px] desktop-shell:min-h-[32px] px-3 py-1 rounded-lg border border-slate-700 bg-slate-800 hover:bg-slate-700 text-slate-200 font-semibold cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
             >
               <SlidersHorizontal className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
               <span>{showSyncOptions ? 'Hide sync options' : 'Sync options'}</span>

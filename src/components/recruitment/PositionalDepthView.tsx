@@ -275,14 +275,14 @@ export const PositionalDepthView: React.FC<PositionalDepthViewProps> = ({
                                 {formatWeeklyWage(p.wagePw, currencySymbol)}
                               </span>
                               {isTeenStarter && (
-                                <span className="rounded-md bg-emerald-500/20 px-1 type-meta font-bold text-emerald-300">
+                                <StatusBadge tone="positive" wrap={false}>
                                   Young Starter
-                                </span>
+                                </StatusBadge>
                               )}
                               {isSurplus && (
-                                <span className="rounded-md bg-rose-500/20 px-1 type-meta font-bold text-rose-300">
+                                <StatusBadge tone="critical" wrap={false}>
                                   Surplus
-                                </span>
+                                </StatusBadge>
                               )}
                             </div>
                           </div>

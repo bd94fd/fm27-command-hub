@@ -133,7 +133,7 @@ export const SharedTacticsPitchView: React.FC<SharedTacticsPitchViewProps> = ({
 
             <div
               {...getTablistProps()}
-              className="flex flex-wrap max-w-full gap-1 p-1 rounded-lg bg-slate-950 border border-slate-800 self-start sm:self-auto"
+              className="flex flex-wrap max-w-full gap-1 p-1 rounded-lg surface-recessed border border-slate-800 self-start sm:self-auto"
             >
               {PITCH_PHASE_TABS.map((tab, index) => {
                 const active = phase === tab.id;
@@ -157,7 +157,7 @@ export const SharedTacticsPitchView: React.FC<SharedTacticsPitchViewProps> = ({
           {positionedSlots.length === 0 ? (
             <div
               {...getPanelProps(phase)}
-              className="rounded-xl border border-slate-800 bg-slate-950 p-8 text-center text-sm text-slate-400"
+              className="rounded-xl border border-slate-800 surface-recessed p-8 text-center text-sm text-slate-400"
             >
               No starting XI slots were included in this tactic link.
             </div>
@@ -228,8 +228,8 @@ export const SharedTacticsPitchView: React.FC<SharedTacticsPitchViewProps> = ({
                     <span
                       className={`flex flex-col items-center rounded-md border px-1 sm:px-2 py-0.5 max-w-[74px] sm:max-w-[116px] ${
                         isSelected
-                          ? 'bg-slate-950 border-emerald-400/60'
-                          : 'bg-slate-950 border-slate-700/80'
+                          ? 'bg-slate-900/95 border-emerald-400/60'
+                          : 'bg-slate-900/95 border-slate-700/80'
                       }`}
                     >
                       <span
