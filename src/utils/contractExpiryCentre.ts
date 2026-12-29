@@ -1,5 +1,6 @@
 import type { StaffRecord } from '../types/fm27';
 import type { PlayerTransferAdvice } from './transferAudit';
+import { readValidAge } from './ageValidity';
 import { formatContractExpiry } from './displayValue';
 import { canRenewPlayerContract } from './loanSemantics';
 import { classifyStaffRoleDepartment, staffContractDaysRemaining } from './staffContractHelpers';
@@ -152,7 +153,7 @@ export function buildContractExpiryCentre(input: {
       id: player.id,
       name: player.name,
       roleLabel: player.position,
-      age: Number.isFinite(player.age) ? player.age : null,
+      age: readValidAge(player.age),
       expiresLabel: formatContractExpiry(player.expires),
       monthsLeft,
       daysLeft: null,
@@ -178,7 +179,7 @@ export function buildContractExpiryCentre(input: {
       id: member.id,
       name: member.name,
       roleLabel: staffRoleLabel(member),
-      age: typeof member.age === 'number' && Number.isFinite(member.age) ? member.age : null,
+      age: readValidAge(member.age),
       expiresLabel: formatContractExpiry(member.expires),
       monthsLeft,
       daysLeft,

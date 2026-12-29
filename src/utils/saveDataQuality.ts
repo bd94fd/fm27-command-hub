@@ -1,4 +1,6 @@
 import type { DecodedFmSavePayload } from './fmSaveHydrator';
+import { readValidAge } from './ageValidity';
+import { isValidAttribute } from './attributeValidity';
 import { auditDecoderFieldCoverage } from './decoderFieldCoverage';
 import { extractDegradedSaveSections } from './fm27SaveCompatibility';
 import { isFiniteNumber as isNumber } from './valueGuards';
@@ -44,6 +46,15 @@ export interface SaveDataQualityReport {
 
 function isText(value: unknown): value is string {
   return typeof value === 'string' && value.trim().length > 0;
+}
+
+function hasDecodedAttributes(attributes: unknown): boolean {
+  if (!attributes || typeof attributes !== 'object' || Array.isArray(attributes)) {
+    return false;
+  }
+  return Object.values(attributes as Record<string, unknown>).some((value) =>
+    isValidAttribute(value),
+  );
 }
 
 function gap(
@@ -103,14 +114,14 @@ export function buildSaveDataQualityReport(payload: DecodedFmSavePayload): SaveD
       'player-wages',
       'Player wages',
       players.length,
-      countMissing(players, (p) => !isNumber(p.wagePw)),
+      countMissing(players, (p) => !isNumber(p.wagePw) || p.wagePw < 0),
       'critical',
     ),
     gap(
       'player-ages',
       'Player ages',
       players.length,
-      countMissing(players, (p) => !isNumber(p.age)),
+      countMissing(players, (p) => readValidAge(p.age) === null),
       'warn',
     ),
     gap(
@@ -131,7 +142,7 @@ export function buildSaveDataQualityReport(payload: DecodedFmSavePayload): SaveD
       'player-attributes',
       'Player attributes',
       players.length,
-      countMissing(players, (p) => !p.attributes),
+      countMissing(players, (p) => !hasDecodedAttributes(p.attributes)),
       'critical',
     ),
     gap(
@@ -155,7 +166,7 @@ export function buildSaveDataQualityReport(payload: DecodedFmSavePayload): SaveD
       'staff-wages',
       'Staff wages',
       staff.length,
-      countMissing(staff, (s) => !isNumber(s.wagePw)),
+      countMissing(staff, (s) => !isNumber(s.wagePw) || s.wagePw < 0),
       'warn',
     ),
     gap(
@@ -210,14 +221,19 @@ export function buildSaveDataQualityReport(payload: DecodedFmSavePayload): SaveD
       'target-wages',
       'Target wages',
       targets.length,
-      countMissing(targets, (t) => !isNumber(t.currentWagePw) && !isNumber(t.demandedWageEur)),
+      countMissing(
+        targets,
+        (t) =>
+          !(isNumber(t.currentWagePw) && t.currentWagePw > 0) &&
+          !(isNumber(t.demandedWageEur) && t.demandedWageEur > 0),
+      ),
       'warn',
     ),
     gap(
       'target-values',
       'Target values',
       targets.length,
-      countMissing(targets, (t) => !isNumber(t.transferValue)),
+      countMissing(targets, (t) => !isNumber(t.transferValue) || t.transferValue <= 0),
       'info',
     ),
   ];

@@ -276,3 +276,38 @@ test('R331: rejects sell decisions for staff rows and excludes them from sold to
   assert.equal(summary.undecidedCount, 1);
   assert.equal(summary.undecidedWeeklyWage, 1200);
 });
+
+test('emits null age for zero, negative, NaN, and undefined player/staff ages while preserving positive ages', () => {
+  const summary = buildContractExpiryCentre({
+    players: [
+      advice({ monthsLeft: 4, player: { id: 'p-zero', name: 'Zero Age Player', age: 0 } }),
+      advice({ monthsLeft: 4, player: { id: 'p-neg', name: 'Neg Age Player', age: -1 } }),
+      advice({ monthsLeft: 4, player: { id: 'p-nan', name: 'NaN Age Player', age: Number.NaN } }),
+      advice({
+        monthsLeft: 4,
+        player: { id: 'p-undef', name: 'Undef Age Player', age: undefined as unknown as number },
+      }),
+      advice({ monthsLeft: 4, player: { id: 'p-valid', name: 'Valid Age Player', age: 24 } }),
+    ],
+    staff: [
+      staff({ id: 's-zero', name: 'Zero Age Coach', age: 0, expires: '30/08/2026' }),
+      staff({ id: 's-neg', name: 'Neg Age Coach', age: -3, expires: '30/08/2026' }),
+      staff({ id: 's-nan', name: 'NaN Age Coach', age: Number.NaN, expires: '30/08/2026' }),
+      staff({ id: 's-undef', name: 'Undef Age Coach', age: undefined, expires: '30/08/2026' }),
+      staff({ id: 's-valid', name: 'Valid Age Coach', age: 42, expires: '30/08/2026' }),
+    ],
+    saveDate: '01/07/2026',
+  });
+
+  const ageByKey = new Map(summary.rows.map((row) => [row.key, row.age]));
+  assert.equal(ageByKey.get('player:p-zero'), null);
+  assert.equal(ageByKey.get('player:p-neg'), null);
+  assert.equal(ageByKey.get('player:p-nan'), null);
+  assert.equal(ageByKey.get('player:p-undef'), null);
+  assert.equal(ageByKey.get('player:p-valid'), 24);
+  assert.equal(ageByKey.get('staff:s-zero'), null);
+  assert.equal(ageByKey.get('staff:s-neg'), null);
+  assert.equal(ageByKey.get('staff:s-nan'), null);
+  assert.equal(ageByKey.get('staff:s-undef'), null);
+  assert.equal(ageByKey.get('staff:s-valid'), 42);
+});

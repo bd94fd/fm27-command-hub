@@ -25,7 +25,9 @@ import {
   formatWeeklyWage,
   type CurrencySymbol,
 } from './formatting';
+import { resolveClubWeeklyWageShare } from './loanSemantics';
 import { classifyPositionGroup, type PositionGroup } from './positionGroup';
+import { isFirstTeamPlayer, isLoanedOutSquadPlayer } from './squadPoolSummary';
 
 export type LeagueComparisonScope = 'firstTeam' | 'startingXI';
 
@@ -117,6 +119,23 @@ function isKnownAttributeKey(key: string): key is PlayerAttributeKey {
   return Object.hasOwn(FM27_ATTRIBUTE_LABELS, key);
 }
 
+function hasExplicitSquadUnitMeta(player: PlayerRecord): boolean {
+  const hasTeamType =
+    typeof player.teamType === 'number' && Number.isFinite(player.teamType) && player.teamType >= 0;
+  const hasOwnerTeamType =
+    typeof player.ownerTeamType === 'number' &&
+    Number.isFinite(player.ownerTeamType) &&
+    player.ownerTeamType >= 0;
+  const hasSquadUnit = typeof player.squadUnit === 'string' && player.squadUnit.trim().length > 0;
+  return hasTeamType || hasOwnerTeamType || hasSquadUnit;
+}
+
+function isDivisionFirstTeamEligible(player: PlayerRecord): boolean {
+  if (!isFirstTeamPlayer(player)) return false;
+  if (!hasExplicitSquadUnitMeta(player) && player.status === 'Youth') return false;
+  return true;
+}
+
 /**
  * Selects the First Team or Starting XI cohort from squad players using only
  * visible squad metadata (squad unit, starter status, minutes, and 1.0–5.0 star ratings).
@@ -126,14 +145,11 @@ export function selectCohortPlayers(
   scope: LeagueComparisonScope,
   startingXiIds?: ReadonlySet<string> | readonly string[] | null,
 ): PlayerRecord[] {
-  const pool = players.filter((p) => !p.onTrial);
-  if (pool.length === 0) return [];
+  const activePool = players.filter((p) => !p.onTrial && !isLoanedOutSquadPlayer(p));
+  if (activePool.length === 0) return [];
 
-  const hasUnitMetadata = pool.some((p) => Boolean(p.squadUnit));
-  const firstTeamCandidates = hasUnitMetadata
-    ? pool.filter((p) => p.squadUnit === 'First Team' || !p.squadUnit)
-    : pool.filter((p) => p.status !== 'Youth');
-  const firstTeamPool = firstTeamCandidates.length > 0 ? firstTeamCandidates : pool;
+  const firstTeamCandidates = activePool.filter(isDivisionFirstTeamEligible);
+  const firstTeamPool = firstTeamCandidates.length > 0 ? firstTeamCandidates : activePool;
 
   if (scope === 'firstTeam') {
     return firstTeamPool;
@@ -143,7 +159,7 @@ export function selectCohortPlayers(
   if (startingXiIds) {
     const idSet = startingXiIds instanceof Set ? startingXiIds : new Set(startingXiIds);
     if (idSet.size > 0) {
-      const bySlot = pool.filter((p) => idSet.has(p.id));
+      const bySlot = firstTeamPool.filter((p) => idSet.has(p.id));
       if (bySlot.length > 0) {
         return bySlot.slice(0, 11);
       }
@@ -218,8 +234,8 @@ export function buildDivisionComparison(
     const groupPlayers = grouped[group];
 
     const validWages = groupPlayers
-      .map((p) => p.wagePw)
-      .filter((w): w is number => typeof w === 'number' && Number.isFinite(w) && w > 0);
+      .map((p) => resolveClubWeeklyWageShare(p))
+      .filter((w): w is number => typeof w === 'number' && Number.isFinite(w) && w >= 0);
     const clubMedianWeeklyWage = computeMedian(validWages);
     const divisionMedianWeeklyWage =
       bench && typeof bench.medianWeeklyWage === 'number' && bench.medianWeeklyWage > 0

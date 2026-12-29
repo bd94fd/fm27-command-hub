@@ -385,3 +385,204 @@ test('R453: reader-rejected and fallback patchCompatibility sections reduce scor
   );
   assert.doesNotMatch(analystBlock, /ReaderCheckError|UnsupportedGameError/);
 });
+
+test('flags sentinel zero/negative ages, negative wages, empty/all-zero attributes, and non-positive target wages/values', () => {
+  const payload = basePayload();
+  payload.players = [
+    {
+      uid: 1,
+      name: 'Zero Age & Empty Attrs',
+      position: 'ST',
+      wagePw: -1,
+      age: 0,
+      expires: '30/06/2028',
+      attributes: {},
+      marketValue: 500_000,
+    },
+    {
+      uid: 2,
+      name: 'Neg Age & Zero Attrs',
+      position: 'CB',
+      wagePw: -100,
+      age: -5,
+      expires: '30/06/2028',
+      attributes: { finishing: 0, pace: 0, note: 'unencoded' },
+      marketValue: 400_000,
+    },
+  ];
+  payload.staff = [
+    {
+      uid: 11,
+      name: 'Negative Wage Coach',
+      role: 'Coach',
+      wagePw: -50,
+      expires: '30/06/2028',
+      jobRatings: { fitness_coach: 10 },
+      secondaryJob: 'Fitness Coach',
+    },
+  ];
+  payload.playedMatches = [
+    {
+      dateIso: '2026-10-01',
+      dateDmy: '01/10/2026',
+      opponent: 'Opponent',
+      xGFor: 1.2,
+      xGAgainst: 0.8,
+    },
+  ];
+  payload.upcomingFixtures = [
+    { dateIso: '2026-11-05', dateDmy: '05/11/2026', opponent: 'Next', venue: 'H' },
+  ];
+  payload.tactics = [{ index: 0, name: '4-3-3', styleName: 'Counter', mentality: 'Positive' }];
+  payload.monthlyFinances = [{ month: 'October', balance: 1000, wageSpend: 500, netCashflow: 10 }];
+  payload.sponsorships = [
+    { name: 'Sponsor', type: 'Main', annualValue: 1000, expires: '30/06/2027' },
+  ];
+  payload.recruitmentTargets = [
+    {
+      uid: 21,
+      name: 'Zero Sentinel Target',
+      currentWagePw: 0,
+      demandedWageEur: 0,
+      transferValue: 0,
+    },
+    {
+      uid: 22,
+      name: 'Negative Sentinel Target',
+      currentWagePw: -10,
+      demandedWageEur: -25,
+      transferValue: -500,
+    },
+  ];
+  payload.finances = {
+    month: 'October',
+    balance: 1000,
+    wagePayrollWeekly: 1000,
+    wageBudgetWeekly: 1200,
+    transferBudgetRemaining: 5000,
+  };
+  payload.leagueStanding = {
+    competitionName: 'League',
+    position: 1,
+    totalTeams: 16,
+    played: 10,
+    won: 7,
+    drawn: 2,
+    lost: 1,
+    goalsFor: 20,
+    goalsAgainst: 8,
+    goalDiff: 12,
+    points: 23,
+    nextOpponentStanding: null,
+    top5: [],
+  };
+
+  const report = buildSaveDataQualityReport(payload as unknown as DecodedFmSavePayload);
+  const squad = report.sections.find((section) => section.id === 'squad');
+  const staff = report.sections.find((section) => section.id === 'staff');
+  const recruitment = report.sections.find((section) => section.id === 'recruitment');
+
+  assert.equal(squad?.gaps.find((g) => g.key === 'player-wages')?.missing, 2);
+  assert.equal(squad?.gaps.find((g) => g.key === 'player-ages')?.missing, 2);
+  assert.equal(squad?.gaps.find((g) => g.key === 'player-attributes')?.missing, 2);
+  assert.equal(staff?.gaps.find((g) => g.key === 'staff-wages')?.missing, 1);
+  assert.equal(recruitment?.gaps.find((g) => g.key === 'target-wages')?.missing, 2);
+  assert.equal(recruitment?.gaps.find((g) => g.key === 'target-values')?.missing, 2);
+  assert.ok(report.scorePct < 100);
+});
+
+test('accepts legitimate zero amateur wages, mixed attribute metadata with valid ratings, and either positive target wage', () => {
+  const payload = basePayload();
+  payload.players = [
+    {
+      uid: 1,
+      name: 'Amateur Player',
+      position: 'ST',
+      wagePw: 0,
+      age: 19,
+      expires: '30/06/2028',
+      attributes: { finishing: 0, pace: 14, note: 'valid-with-metadata' },
+      marketValue: 50_000,
+    },
+  ];
+  payload.staff = [
+    {
+      uid: 11,
+      name: 'Unpaid Volunteer Coach',
+      role: 'Coach',
+      wagePw: 0,
+      expires: '30/06/2028',
+      jobRatings: { fitness_coach: 10 },
+      secondaryJob: 'Fitness Coach',
+    },
+  ];
+  payload.playedMatches = [
+    {
+      dateIso: '2026-10-01',
+      dateDmy: '01/10/2026',
+      opponent: 'Opponent',
+      xGFor: 1.2,
+      xGAgainst: 0.8,
+    },
+  ];
+  payload.upcomingFixtures = [
+    { dateIso: '2026-11-05', dateDmy: '05/11/2026', opponent: 'Next', venue: 'H' },
+  ];
+  payload.tactics = [{ index: 0, name: '4-3-3', styleName: 'Counter', mentality: 'Positive' }];
+  payload.monthlyFinances = [{ month: 'October', balance: 1000, wageSpend: 500, netCashflow: 10 }];
+  payload.sponsorships = [
+    { name: 'Sponsor', type: 'Main', annualValue: 1000, expires: '30/06/2027' },
+  ];
+  payload.recruitmentTargets = [
+    {
+      uid: 21,
+      name: 'Demanded Wage Target',
+      currentWagePw: 0,
+      demandedWageEur: 600,
+      transferValue: 100_000,
+    },
+    {
+      uid: 22,
+      name: 'Current Wage Target',
+      currentWagePw: 450,
+      demandedWageEur: 0,
+      transferValue: 75_000,
+    },
+  ];
+  payload.finances = {
+    month: 'October',
+    balance: 1000,
+    wagePayrollWeekly: 0,
+    wageBudgetWeekly: 1200,
+    transferBudgetRemaining: 5000,
+  };
+  payload.leagueStanding = {
+    competitionName: 'League',
+    position: 1,
+    totalTeams: 16,
+    played: 10,
+    won: 7,
+    drawn: 2,
+    lost: 1,
+    goalsFor: 20,
+    goalsAgainst: 8,
+    goalDiff: 12,
+    points: 23,
+    nextOpponentStanding: null,
+    top5: [],
+  };
+
+  const report = buildSaveDataQualityReport(payload as unknown as DecodedFmSavePayload);
+  const squad = report.sections.find((section) => section.id === 'squad');
+  const staff = report.sections.find((section) => section.id === 'staff');
+  const recruitment = report.sections.find((section) => section.id === 'recruitment');
+
+  assert.equal(squad?.gaps.find((g) => g.key === 'player-wages')?.missing, 0);
+  assert.equal(squad?.gaps.find((g) => g.key === 'player-ages')?.missing, 0);
+  assert.equal(squad?.gaps.find((g) => g.key === 'player-attributes')?.missing, 0);
+  assert.equal(staff?.gaps.find((g) => g.key === 'staff-wages')?.missing, 0);
+  assert.equal(recruitment?.gaps.find((g) => g.key === 'target-wages')?.missing, 0);
+  assert.equal(recruitment?.gaps.find((g) => g.key === 'target-values')?.missing, 0);
+  assert.equal(report.scorePct, 100);
+  assert.equal(report.checks.missing, 0);
+});
