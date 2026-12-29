@@ -524,7 +524,7 @@ describe('StaffDirectory hook stability and state transition tests', () => {
     assert.equal(selected.length, 1);
     assert.equal(selected[0]!.id, SAMPLE_STAFF[0]!.id);
 
-    const upgradeBtns = screen.getAllByRole('button', { name: /^Find hire targets to upgrade/i });
+    const upgradeBtns = screen.getAllByRole('button', { name: /^Find Upgrade for /i });
     assert.ok(upgradeBtns.length > 0, 'expected matrix Find Upgrade buttons');
     fireEvent.click(upgradeBtns[0]!);
     assert.equal(viewChanges.at(-1), 'targets');

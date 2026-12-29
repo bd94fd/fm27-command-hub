@@ -1055,7 +1055,7 @@ const StaffDirectoryInner: React.FC<StaffDirectoryProps> = ({
                       <button
                         type="button"
                         onClick={() => handleFindUnitUpgrade(row.key, row.label)}
-                        aria-label={`Find hire targets to upgrade ${row.label}`}
+                        aria-label={`Find Upgrade for ${row.label}`}
                         className="w-full min-h-11 desktop-shell:min-h-9 inline-flex items-center justify-center gap-1 rounded-lg border border-slate-700 bg-slate-800/70 hover:bg-slate-800 hover:border-emerald-500/40 px-3 py-1 text-xs font-semibold text-emerald-300 transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400"
                       >
                         <UserPlus className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
