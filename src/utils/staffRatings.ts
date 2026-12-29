@@ -445,6 +445,7 @@ export function classifyStaffDepartment(member: StaffRecord): StaffDepartmentGro
 export interface CoachingCategoryMatrixRow {
   key: string;
   label: string;
+  leadStaffId: string | null;
   leadCoachName: string;
   leadCoachRole: string;
   stars: number;
@@ -523,8 +524,8 @@ export function buildCoachingCategoryMatrix(staffList: StaffRecord[]): CoachingC
     leadCounts.set(row.leadStaffId, (leadCounts.get(row.leadStaffId) ?? 0) + 1);
   }
 
-  return drafts.map(({ leadStaffId, ...row }) => {
-    const leadUnitCount = leadStaffId ? (leadCounts.get(leadStaffId) ?? 0) : 0;
+  return drafts.map((row) => {
+    const leadUnitCount = row.leadStaffId ? (leadCounts.get(row.leadStaffId) ?? 0) : 0;
     const workload: CoachingCategoryMatrixRow['workload'] =
       leadUnitCount >= 3 || pool.length <= 3 || row.qualifiedCount === 0
         ? 'Heavy / Overloaded'
@@ -539,6 +540,7 @@ export interface UnifiedStaffMatrixRow {
   key: string;
   label: string;
   group: 'Pitch Training' | 'Scouting & Recruitment' | 'Medical & Sports Science';
+  leadStaffId: string | null;
   leadStaffName: string;
   leadStaffRole: string;
   stars: number;
@@ -582,6 +584,7 @@ export function buildUnifiedStaffMatrix(staffList: StaffRecord[]): UnifiedStaffM
       key: row.key,
       label: row.label,
       group: 'Pitch Training',
+      leadStaffId: row.leadStaffId,
       leadStaffName: row.leadCoachName,
       leadStaffRole: row.leadCoachRole,
       stars: row.stars,
@@ -618,6 +621,7 @@ export function buildUnifiedStaffMatrix(staffList: StaffRecord[]): UnifiedStaffM
       key: spec.key,
       label: spec.label,
       group: spec.group,
+      leadStaffId: bestMember ? bestMember.id : null,
       leadStaffName: bestMember ? bestMember.name : 'Unassigned',
       leadStaffRole: bestMember ? bestMember.role : '--',
       stars: bestRating?.stars ?? 0.5,

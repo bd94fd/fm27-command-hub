@@ -133,6 +133,7 @@ export interface AppOverlaysProps {
   calibrationLabTab: CalibrationLabTab;
   selectedPlayer: PlayerRecord | null;
   selectedStaff: StaffRecord | null;
+  selectedStaffList?: readonly StaffRecord[] | null;
   shortlistUpgrades?: ShortlistTargetAdvice[];
   onOpenShortlistTarget?: (target: RecruitmentTarget) => void;
   onFindSimilar?: (player: PlayerRecord) => void;
@@ -242,6 +243,7 @@ function AppOverlaysInner(props: AppOverlaysProps) {
     calibrationLabTab,
     selectedPlayer,
     selectedStaff,
+    selectedStaffList,
     shortlistUpgrades: shortlistUpgradesOverride,
     onOpenShortlistTarget,
     onFindSimilar,
@@ -580,7 +582,19 @@ function AppOverlaysInner(props: AppOverlaysProps) {
         <OverlayBoundary scopeLabel="Staff Profile" size="md" onClose={handleCloseSelectedStaff}>
           <StaffDetailModal
             staff={selectedStaff}
-            staffList={staff}
+            staffList={(() => {
+              if (selectedStaffList?.some((m) => m.id === selectedStaff.id)) {
+                return selectedStaffList;
+              }
+              if (staff.some((m) => m.id === selectedStaff.id)) {
+                return staff;
+              }
+              const marketStaff = hydratedFmSave?.decodedPayload?.staffMarket;
+              if (marketStaff?.some((m) => m.id === selectedStaff.id)) {
+                return marketStaff;
+              }
+              return staff;
+            })()}
             onSelectStaff={onSetSelectedStaff}
             onClose={handleCloseSelectedStaff}
           />

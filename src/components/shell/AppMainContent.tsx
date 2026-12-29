@@ -183,7 +183,7 @@ export interface AppMainContentProps {
   onSelectPlayer: (player: PlayerRecord | null) => void;
   onFindSimilar?: (player: PlayerRecord) => void;
   onOpenShortlistTarget?: (target: RecruitmentTarget) => void;
-  onSelectStaff: (staff: StaffRecord | null) => void;
+  onSelectStaff: (staff: StaffRecord | null, staffList?: readonly StaffRecord[]) => void;
   onBusyStateChange: ComponentProps<typeof AutoSyncWorkspace>['onBusyStateChange'];
   onAddMatch: ComponentProps<typeof AutoSyncWorkspace>['onAddMatch'];
   onUpdateMatch?: (updatedMatch: MatchLogEntry) => void;

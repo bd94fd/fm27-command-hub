@@ -58,7 +58,7 @@ export interface HireTargetsPanelProps {
   isFastSync?: boolean;
   deepLink?: HireTargetDeepLink | null;
   onClearDeepLink?: () => void;
-  onSelectStaff: (member: StaffRecord) => void;
+  onSelectStaff: (member: StaffRecord, staffList?: readonly StaffRecord[]) => void;
   onRequestImport?: () => void;
   onRequestFullSync?: () => void;
 }
@@ -139,6 +139,8 @@ export const HireTargetsPanel: React.FC<HireTargetsPanelProps> = ({
     deferredSearch,
     deepLink,
   ]);
+
+  const activeCandidates = useMemo(() => scoredRows.map((row) => row.candidate), [scoredRows]);
 
   const visibleDesktopRows = useMemo(
     () => takeLeadingWindow(scoredRows, desktopLimit),
@@ -486,7 +488,7 @@ export const HireTargetsPanel: React.FC<HireTargetsPanelProps> = ({
         <div className="px-4 py-3 border-b border-slate-800 flex items-center justify-between gap-2">
           <div className="flex items-center gap-2 min-w-0">
             <SectionHeading level={2} scale="section" className="text-white truncate">
-              Bounded Staff Market Pool
+              Available Staff Market
             </SectionHeading>
             <span className="rounded-md bg-slate-800 px-2 py-1 font-mono type-meta text-slate-300 tabular-nums shrink-0">
               {scoredRows.length} shown
@@ -519,7 +521,7 @@ export const HireTargetsPanel: React.FC<HireTargetsPanelProps> = ({
                   <button
                     key={row.candidate.id}
                     type="button"
-                    onClick={() => onSelectStaff(row.candidate)}
+                    onClick={() => onSelectStaff(row.candidate, activeCandidates)}
                     className="w-full min-h-[44px] text-left rounded-xl border border-slate-800 surface-recessed hover:border-emerald-500/45 px-3 py-2 space-y-1 transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
                   >
                     <div className="flex items-center justify-between gap-2">
@@ -576,11 +578,11 @@ export const HireTargetsPanel: React.FC<HireTargetsPanelProps> = ({
                 rows={visibleDesktopRows}
                 getRowKey={(row) => row.candidate.id}
                 rowTabIndex={0}
-                onRowClick={(row) => onSelectStaff(row.candidate)}
+                onRowClick={(row) => onSelectStaff(row.candidate, activeCandidates)}
                 onRowKeyDown={(e, row) => {
                   if (e.key === 'Enter' || e.key === ' ') {
                     e.preventDefault();
-                    onSelectStaff(row.candidate);
+                    onSelectStaff(row.candidate, activeCandidates);
                   }
                 }}
                 rowClassName="cursor-pointer hover:bg-slate-800/70 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"

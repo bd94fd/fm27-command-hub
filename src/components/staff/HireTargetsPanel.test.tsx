@@ -104,11 +104,16 @@ describe('HireTargetsPanel and StaffDirectory deep-links', () => {
   });
 
   test('filters candidates by availability, role, min stars, and triggers onSelectStaff on click', async () => {
-    const selected: StaffRecord[] = [];
+    const selected: Array<{ member: StaffRecord; list?: readonly StaffRecord[] }> = [];
     const view = render(
-      <HireTargetsPanel candidates={candidates} onSelectStaff={(s) => selected.push(s)} />,
+      <HireTargetsPanel
+        candidates={candidates}
+        onSelectStaff={(s, list) => selected.push({ member: s, list })}
+      />,
     );
 
+    assert.ok(view.getByText('Available Staff Market'));
+    assert.equal(view.queryByText('Bounded Staff Market Pool'), null);
     assert.ok(view.getByText('Marco Setpiece'));
     assert.ok(view.getByText('Elena Scout'));
 
@@ -122,7 +127,11 @@ describe('HireTargetsPanel and StaffDirectory deep-links', () => {
       fireEvent.click(view.getByText('Marco Setpiece'));
     });
     assert.equal(selected.length, 1);
-    assert.equal(selected[0].name, 'Marco Setpiece');
+    assert.equal(selected[0].member.name, 'Marco Setpiece');
+    assert.deepEqual(
+      selected[0].list?.map((c) => c.id),
+      ['mkt-1'],
+    );
 
     await act(async () => {
       fireEvent.change(view.getByLabelText('Search staff hire targets'), {

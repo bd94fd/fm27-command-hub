@@ -146,6 +146,14 @@ describe('JobMarketPanel', () => {
       });
     });
     assert.ok(view.getByText('No open manager roles match your filters'));
+
+    // Click Reset Filters -> clears search and resets filter to All Open
+    await act(async () => {
+      fireEvent.click(view.getByRole('button', { name: 'Reset Filters' }));
+    });
+    assert.equal(view.queryByText('No open manager roles match your filters'), null);
+    assert.ok(view.getByText('PSV Eindhoven'));
+    assert.ok(view.getAllByText('Aston Villa').length >= 1);
   });
 
   test('renders mobile cards cleanly when viewport is compact', async () => {

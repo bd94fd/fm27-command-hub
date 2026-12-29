@@ -227,3 +227,47 @@ test('R793: resetSaveBoundOverlays clears all save-bound entity overlays while k
   unmount();
   await env.flushMicrotasks(4);
 });
+
+test('setSelectedStaff preserves active external candidate list during in-list switching and resets on club switch or close', async (t) => {
+  const env = createDomTestEnv();
+  t.after(env.cleanup);
+  const { result, unmount, act } = renderHook(() => useOverlayState(), { env });
+
+  const marketA = { id: 'mkt-1', name: 'Market Coach A' } as unknown as StaffRecord;
+  const marketB = { id: 'mkt-2', name: 'Market Coach B' } as unknown as StaffRecord;
+  const clubCoach = { id: 'club-1', name: 'Club Coach' } as unknown as StaffRecord;
+  const filteredMarket = [marketA, marketB];
+
+  act(() => {
+    result.current.setSelectedStaff(marketA, filteredMarket);
+  });
+  assert.equal(result.current.selectedStaff?.id, 'mkt-1');
+  assert.deepEqual(result.current.selectedStaffList, filteredMarket);
+
+  // Switching via switcher bar (1-arg call) keeps the active filtered list
+  act(() => {
+    result.current.setSelectedStaff(marketB);
+  });
+  assert.equal(result.current.selectedStaff?.id, 'mkt-2');
+  assert.deepEqual(result.current.selectedStaffList, filteredMarket);
+
+  // Opening a club staff member outside the filtered list clears selectedStaffList
+  act(() => {
+    result.current.setSelectedStaff(clubCoach);
+  });
+  assert.equal(result.current.selectedStaff?.id, 'club-1');
+  assert.equal(result.current.selectedStaffList, null);
+
+  // Closing modal clears both selectedStaff and selectedStaffList
+  act(() => {
+    result.current.setSelectedStaff(marketA, filteredMarket);
+  });
+  act(() => {
+    result.current.setSelectedStaff(null);
+  });
+  assert.equal(result.current.selectedStaff, null);
+  assert.equal(result.current.selectedStaffList, null);
+
+  unmount();
+  await env.flushMicrotasks(4);
+});
