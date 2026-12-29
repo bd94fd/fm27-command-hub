@@ -416,7 +416,9 @@ const SeasonRecapAwardsCardInner: React.FC<SeasonRecapAwardsCardProps> = ({
 
   const handleResetGradeFilters = () => {
     if (gradeFilter === 'ALL' && positionFilter === 'ALL') return;
-    requestGradeFocus(['grade-filter:ALL', 'grade-sort']);
+    if (activeTab === 'squad_grades') {
+      requestGradeFocus(['grade-filter:ALL', 'grade-sort']);
+    }
     setGradeFilter('ALL');
     setPositionFilter('ALL');
     emitGradesFilter('reset', { grade_filter: 'ALL', position_filter: 'ALL' });

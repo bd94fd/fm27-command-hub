@@ -520,6 +520,7 @@ export const HireTargetsPanel: React.FC<HireTargetsPanelProps> = ({
                 {visibleMobileRows.map((row) => (
                   <button
                     key={row.candidate.id}
+                    ref={focusHandoff.registerTarget(`mobile-candidate:${row.candidate.id}`)}
                     type="button"
                     onClick={() => onSelectStaff(row.candidate, activeCandidates)}
                     className="w-full min-h-[44px] text-left rounded-xl border border-slate-800 surface-recessed hover:border-emerald-500/45 px-3 py-2 space-y-1 transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
@@ -577,6 +578,9 @@ export const HireTargetsPanel: React.FC<HireTargetsPanelProps> = ({
                 columns={columns}
                 rows={visibleDesktopRows}
                 getRowKey={(row) => row.candidate.id}
+                getRowRef={(row) =>
+                  focusHandoff.registerTarget(`desktop-candidate:${row.candidate.id}`)
+                }
                 rowTabIndex={0}
                 onRowClick={(row) => onSelectStaff(row.candidate, activeCandidates)}
                 onRowKeyDown={(e, row) => {
@@ -596,6 +600,16 @@ export const HireTargetsPanel: React.FC<HireTargetsPanelProps> = ({
                 const remaining = scoredRows.length - visibleCount;
                 const nextStep = Math.min(pageSize, remaining);
                 const setLimit = isMobileViewport ? setMobileLimit : setDesktopLimit;
+                const expandCandidatesWindow = (nextLimit: number) => {
+                  const firstRevealed = scoredRows[visibleCount];
+                  const targetPrefix = isMobileViewport ? 'mobile-candidate' : 'desktop-candidate';
+                  focusHandoff.requestFocus(
+                    firstRevealed
+                      ? [`${targetPrefix}:${firstRevealed.candidate.id}`, 'search-input']
+                      : ['search-input'],
+                  );
+                  setLimit(nextLimit);
+                };
                 return (
                   <div
                     data-testid="hire-targets-pagination"
@@ -608,7 +622,9 @@ export const HireTargetsPanel: React.FC<HireTargetsPanelProps> = ({
                       <button
                         type="button"
                         onClick={() =>
-                          setLimit((prev) => nextWindowLimit(prev, pageSize, scoredRows.length))
+                          expandCandidatesWindow(
+                            nextWindowLimit(visibleCount, pageSize, scoredRows.length),
+                          )
                         }
                         className="min-h-[44px] desktop-shell:min-h-[36px] rounded-lg border border-slate-700 bg-slate-800/70 px-3 py-1 text-xs font-semibold text-slate-200 hover:bg-slate-800 cursor-pointer transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
                       >
@@ -617,7 +633,7 @@ export const HireTargetsPanel: React.FC<HireTargetsPanelProps> = ({
                       {remaining > pageSize && (
                         <button
                           type="button"
-                          onClick={() => setLimit(scoredRows.length)}
+                          onClick={() => expandCandidatesWindow(scoredRows.length)}
                           className="min-h-[44px] desktop-shell:min-h-[36px] rounded-lg border border-emerald-500/40 bg-emerald-500/15 px-3 py-1 text-xs font-semibold text-emerald-300 hover:bg-emerald-500/25 cursor-pointer transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
                         >
                           Show all ({scoredRows.length})

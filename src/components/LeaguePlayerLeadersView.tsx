@@ -11,6 +11,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ChevronRight, Trophy } from 'lucide-react';
 import type { PlayerRecord } from '../types/fm27';
 import type { RecruitmentTarget } from '../types/fmSave';
+import { useInlineFocusHandoff } from '../hooks/useInlineFocusHandoff';
 import { MISSING_VALUE } from '../utils/formatting';
 import { nextWindowLimit, takeLeadingWindow } from '../utils/listWindow';
 import type { PositionGroupFilter } from '../utils/positionGroup';
@@ -113,6 +114,7 @@ export const LeaguePlayerLeadersView: React.FC<LeaguePlayerLeadersViewProps> = R
         metric,
       ],
     );
+    const focusHandoff = useInlineFocusHandoff();
     const [visibleLimit, setVisibleLimit] = useState(PLAYER_LEADERS_PAGE_SIZE);
 
     useEffect(() => {
@@ -123,6 +125,16 @@ export const LeaguePlayerLeadersView: React.FC<LeaguePlayerLeadersViewProps> = R
       () => takeLeadingWindow(result.rows, visibleLimit),
       [result.rows, visibleLimit],
     );
+
+    const expandLeadersWindow = (nextLimit: number) => {
+      const firstRevealed = result.rows[visibleRows.length];
+      focusHandoff.requestFocus(
+        firstRevealed
+          ? [`row-action:${firstRevealed.key}`, 'scope:everyone', 'min-minutes-select']
+          : ['scope:everyone', 'min-minutes-select'],
+      );
+      setVisibleLimit(nextLimit);
+    };
     const activeMetricMeta =
       PLAYER_LEADERBOARD_METRICS.find((item) => item.id === metric) ??
       PLAYER_LEADERBOARD_METRICS[0];
@@ -281,6 +293,7 @@ export const LeaguePlayerLeadersView: React.FC<LeaguePlayerLeadersViewProps> = R
               <div className="flex flex-wrap items-center gap-2 min-w-0">
                 {interactive ? (
                   <button
+                    ref={focusHandoff.registerTarget(`row-action:${row.key}`)}
                     type="button"
                     onClick={(event) => {
                       event.stopPropagation();
@@ -500,6 +513,7 @@ export const LeaguePlayerLeadersView: React.FC<LeaguePlayerLeadersViewProps> = R
               {PLAYER_LEADERBOARD_SCOPES.map((item) => (
                 <button
                   key={item.id}
+                  ref={focusHandoff.registerTarget(`scope:${item.id}`)}
                   type="button"
                   aria-pressed={scope === item.id}
                   onClick={() => {
@@ -548,6 +562,7 @@ export const LeaguePlayerLeadersView: React.FC<LeaguePlayerLeadersViewProps> = R
             {/* Minimum Minutes Selector */}
             <div className="inline-flex items-center">
               <select
+                ref={focusHandoff.registerTarget('min-minutes-select')}
                 aria-label="Minimum minutes"
                 value={minMinutes}
                 onChange={(event) => {
@@ -662,8 +677,12 @@ export const LeaguePlayerLeadersView: React.FC<LeaguePlayerLeadersViewProps> = R
                       <button
                         type="button"
                         onClick={() =>
-                          setVisibleLimit((prev) =>
-                            nextWindowLimit(prev, PLAYER_LEADERS_PAGE_SIZE, result.rows.length),
+                          expandLeadersWindow(
+                            nextWindowLimit(
+                              visibleLimit,
+                              PLAYER_LEADERS_PAGE_SIZE,
+                              result.rows.length,
+                            ),
                           )
                         }
                         className="min-h-[44px] desktop-shell:min-h-[36px] rounded-lg border border-slate-700 bg-slate-800/70 px-3 py-1 text-xs font-semibold text-slate-200 hover:bg-slate-800 cursor-pointer transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
@@ -673,7 +692,7 @@ export const LeaguePlayerLeadersView: React.FC<LeaguePlayerLeadersViewProps> = R
                       {remaining > PLAYER_LEADERS_PAGE_SIZE && (
                         <button
                           type="button"
-                          onClick={() => setVisibleLimit(result.rows.length)}
+                          onClick={() => expandLeadersWindow(result.rows.length)}
                           className="min-h-[44px] desktop-shell:min-h-[36px] rounded-lg border border-emerald-500/40 bg-emerald-500/15 px-3 py-1 text-xs font-semibold text-emerald-300 hover:bg-emerald-500/25 cursor-pointer transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
                         >
                           Show all ({result.rows.length})
@@ -698,6 +717,7 @@ export const LeaguePlayerLeadersView: React.FC<LeaguePlayerLeadersViewProps> = R
               <button
                 type="button"
                 onClick={() => {
+                  focusHandoff.requestFocus(['scope:everyone', 'min-minutes-select']);
                   onResetFilters();
                   emitFilterTelemetry('reset', {
                     scope: 'everyone',

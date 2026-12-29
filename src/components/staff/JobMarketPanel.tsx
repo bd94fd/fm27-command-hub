@@ -467,6 +467,7 @@ export const JobMarketPanel: React.FC<JobMarketPanelProps> = ({
                     return (
                       <button
                         key={key}
+                        ref={focusHandoff.registerTarget(`mobile-job:${key}`)}
                         type="button"
                         aria-pressed={Boolean(isSelected)}
                         onClick={() => handleSelectVacancy(job, 'mobile_card')}
@@ -520,6 +521,7 @@ export const JobMarketPanel: React.FC<JobMarketPanelProps> = ({
                   columns={columns}
                   rows={visibleDesktopRows}
                   getRowKey={rowKeyOf}
+                  getRowRef={(job) => focusHandoff.registerTarget(`desktop-job:${rowKeyOf(job)}`)}
                   rowTabIndex={0}
                   rowAriaCurrent={(job) =>
                     selectedJob && rowKeyOf(selectedJob) === rowKeyOf(job) ? 'true' : undefined
@@ -546,6 +548,16 @@ export const JobMarketPanel: React.FC<JobMarketPanelProps> = ({
                 const remaining = rows.length - visibleCount;
                 const nextStep = Math.min(pageSize, remaining);
                 const setLimit = isMobileViewport ? setMobileLimit : setDesktopLimit;
+                const expandJobsWindow = (nextLimit: number) => {
+                  const firstRevealed = rows[visibleCount];
+                  const targetPrefix = isMobileViewport ? 'mobile-job' : 'desktop-job';
+                  focusHandoff.requestFocus(
+                    firstRevealed
+                      ? [`${targetPrefix}:${rowKeyOf(firstRevealed)}`, 'search-input']
+                      : ['search-input'],
+                  );
+                  setLimit(nextLimit);
+                };
                 return (
                   <div
                     data-testid="job-market-pagination"
@@ -558,7 +570,7 @@ export const JobMarketPanel: React.FC<JobMarketPanelProps> = ({
                       <button
                         type="button"
                         onClick={() =>
-                          setLimit((prev) => nextWindowLimit(prev, pageSize, rows.length))
+                          expandJobsWindow(nextWindowLimit(visibleCount, pageSize, rows.length))
                         }
                         className="min-h-[44px] desktop-shell:min-h-[36px] rounded-lg border border-slate-700 bg-slate-800/70 px-3 py-1 text-xs font-semibold text-slate-200 hover:bg-slate-800 cursor-pointer transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
                       >
@@ -567,7 +579,7 @@ export const JobMarketPanel: React.FC<JobMarketPanelProps> = ({
                       {remaining > pageSize && (
                         <button
                           type="button"
-                          onClick={() => setLimit(rows.length)}
+                          onClick={() => expandJobsWindow(rows.length)}
                           className="min-h-[44px] desktop-shell:min-h-[36px] rounded-lg border border-emerald-500/40 bg-emerald-500/15 px-3 py-1 text-xs font-semibold text-emerald-300 hover:bg-emerald-500/25 cursor-pointer transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
                         >
                           Show all ({rows.length})

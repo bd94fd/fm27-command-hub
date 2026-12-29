@@ -26,6 +26,7 @@ import { formatAge } from '../utils/displayValue';
 import { feedback } from '../utils/feedbackBus';
 import { MISSING_VALUE, formatStarRating } from '../utils/formatting';
 import { captureEvent, reportWorkflowFailure } from '../utils/telemetry';
+import { useInlineFocusHandoff } from '../hooks/useInlineFocusHandoff';
 import type {
   GradedLoanedOutPlayer,
   GradedSquadPlayer,
@@ -132,6 +133,7 @@ export const SeasonPlayerSpotlightPanel: React.FC<SeasonPlayerSpotlightPanelProp
   resolveFullProfile,
   onOpenFullProfile,
 }) => {
+  const focusHandoff = useInlineFocusHandoff();
   const [exportingPng, setExportingPng] = useState(false);
   const exportInFlightRef = useRef(false);
 
@@ -168,6 +170,12 @@ export const SeasonPlayerSpotlightPanel: React.FC<SeasonPlayerSpotlightPanelProp
   const handleScopeSelect = useCallback(
     (nextScope: SeasonSpotlightScope, inputMethod: 'toggle' | 'empty_state') => {
       if (nextScope === scope) return;
+      if (inputMethod === 'empty_state') {
+        focusHandoff.requestFocus([
+          'player-picker',
+          nextScope === 'squad' ? 'scope:squad' : 'scope:loaned_out',
+        ]);
+      }
       captureEvent('season_recap_spotlight_interacted', {
         action: 'scope_changed',
         scope: nextScope,
@@ -175,8 +183,13 @@ export const SeasonPlayerSpotlightPanel: React.FC<SeasonPlayerSpotlightPanelProp
       });
       onScopeChange(nextScope);
     },
-    [onScopeChange, scope],
+    [focusHandoff, onScopeChange, scope],
   );
+
+  const handleResetSquadFiltersClick = useCallback(() => {
+    focusHandoff.requestFocus(['player-picker', 'scope:squad', 'scope:loaned_out']);
+    onResetSquadFilters();
+  }, [focusHandoff, onResetSquadFilters]);
 
   const stepBy = useCallback(
     (delta: -1 | 1, inputMethod: 'button' | 'keyboard') => {
@@ -184,6 +197,11 @@ export const SeasonPlayerSpotlightPanel: React.FC<SeasonPlayerSpotlightPanelProp
         if (squadPlayers.length <= 1) return;
         const nextIdx = Math.max(0, Math.min(squadPlayers.length - 1, currentIndex + delta));
         if (nextIdx !== currentIndex && squadPlayers[nextIdx]) {
+          if (nextIdx === 0) {
+            focusHandoff.requestFocus(['step-next', 'player-picker', 'scope:squad']);
+          } else if (nextIdx === squadPlayers.length - 1) {
+            focusHandoff.requestFocus(['step-prev', 'player-picker', 'scope:squad']);
+          }
           captureEvent('season_recap_spotlight_interacted', {
             action: 'player_stepped',
             scope,
@@ -196,6 +214,11 @@ export const SeasonPlayerSpotlightPanel: React.FC<SeasonPlayerSpotlightPanelProp
       if (loanedOutPlayers.length <= 1) return;
       const nextIdx = Math.max(0, Math.min(loanedOutPlayers.length - 1, currentIndex + delta));
       if (nextIdx !== currentIndex && loanedOutPlayers[nextIdx]) {
+        if (nextIdx === 0) {
+          focusHandoff.requestFocus(['step-next', 'player-picker', 'scope:loaned_out']);
+        } else if (nextIdx === loanedOutPlayers.length - 1) {
+          focusHandoff.requestFocus(['step-prev', 'player-picker', 'scope:loaned_out']);
+        }
         captureEvent('season_recap_spotlight_interacted', {
           action: 'player_stepped',
           scope,
@@ -206,6 +229,7 @@ export const SeasonPlayerSpotlightPanel: React.FC<SeasonPlayerSpotlightPanelProp
     },
     [
       currentIndex,
+      focusHandoff,
       isSquadScope,
       loanedOutPlayers,
       onSelectLoaneeUid,
@@ -324,6 +348,7 @@ export const SeasonPlayerSpotlightPanel: React.FC<SeasonPlayerSpotlightPanelProp
             className="inline-flex flex-wrap max-w-full items-center gap-1 rounded-lg border border-slate-800 bg-slate-900 p-1"
           >
             <ToggleButton
+              ref={focusHandoff.registerTarget('scope:squad')}
               pressed={isSquadScope}
               onClick={() => handleScopeSelect('squad', 'toggle')}
               className={`min-h-[44px] desktop-shell:min-h-[36px] max-w-full px-3 py-1 rounded-md font-mono type-meta transition cursor-pointer ${
@@ -335,6 +360,7 @@ export const SeasonPlayerSpotlightPanel: React.FC<SeasonPlayerSpotlightPanelProp
               Active Squad ({squadPlayers.length})
             </ToggleButton>
             <ToggleButton
+              ref={focusHandoff.registerTarget('scope:loaned_out')}
               pressed={!isSquadScope}
               onClick={() => handleScopeSelect('loaned_out', 'toggle')}
               className={`min-h-[44px] desktop-shell:min-h-[36px] max-w-full px-3 py-1 rounded-md font-mono type-meta transition cursor-pointer ${
@@ -353,6 +379,7 @@ export const SeasonPlayerSpotlightPanel: React.FC<SeasonPlayerSpotlightPanelProp
                 Select player in spotlight
               </label>
               <select
+                ref={focusHandoff.registerTarget('player-picker')}
                 id="season-recap-spotlight-picker"
                 value={
                   isSquadScope
@@ -408,6 +435,7 @@ export const SeasonPlayerSpotlightPanel: React.FC<SeasonPlayerSpotlightPanelProp
           )}
           <div className="flex flex-wrap items-center gap-2 max-w-full">
             <button
+              ref={focusHandoff.registerTarget('step-prev')}
               type="button"
               onClick={() => stepBy(-1, 'button')}
               disabled={!canStepPrev}
@@ -417,6 +445,7 @@ export const SeasonPlayerSpotlightPanel: React.FC<SeasonPlayerSpotlightPanelProp
               <span>Previous</span>
             </button>
             <button
+              ref={focusHandoff.registerTarget('step-next')}
               type="button"
               onClick={() => stepBy(1, 'button')}
               disabled={!canStepNext}
@@ -443,7 +472,7 @@ export const SeasonPlayerSpotlightPanel: React.FC<SeasonPlayerSpotlightPanelProp
             </span>
             <button
               type="button"
-              onClick={onResetSquadFilters}
+              onClick={handleResetSquadFiltersClick}
               className="min-h-[44px] desktop-shell:min-h-[36px] px-3 py-1 rounded-lg border border-sky-500/40 bg-slate-900 text-xs font-semibold text-sky-300 hover:bg-slate-800 cursor-pointer transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
             >
               Reset squad filters
@@ -492,7 +521,7 @@ export const SeasonPlayerSpotlightPanel: React.FC<SeasonPlayerSpotlightPanelProp
               {isSquadScope && hasActiveSquadFilters && totalSquadCount > 0 && (
                 <button
                   type="button"
-                  onClick={onResetSquadFilters}
+                  onClick={handleResetSquadFiltersClick}
                   className="min-h-[44px] desktop-shell:min-h-[36px] px-3 py-2 rounded-lg border border-slate-700 bg-slate-900 text-xs font-semibold text-slate-100 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
                 >
                   Reset squad filters

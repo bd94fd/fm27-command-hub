@@ -2335,4 +2335,98 @@ describe('SeasonRecapAwardsCard (R767)', () => {
     fireEvent.click(nextBtn);
     assert.match(spotlightStatus.textContent ?? '', /^Player 2 of /);
   });
+
+  test('WCAG 2.2 SC 2.4.3: SeasonPlayerSpotlightPanel preserves focus on boundary-disabled steppers, inline/empty Reset squad filters, and empty-state scope switch', async () => {
+    const twoPlayers = [
+      makePlayer(1, {
+        name: 'Alpha Striker',
+        position: 'STC',
+        rating: 7.8,
+        goals: 20,
+        minutes: 2400,
+      }),
+      makePlayer(2, { name: 'Beta Keeper', position: 'GK', rating: 7.2, goals: 0, minutes: 2200 }),
+    ];
+    render(
+      <SeasonRecapAwardsCard
+        clubName="AFC Richmond"
+        saveDate="2027-05-24"
+        players={twoPlayers}
+        matches={makeMatches()}
+        loansOut={makeLoansOut()}
+        tacticFormation="4-3-3 DM Wide"
+      />,
+    );
+
+    // 1. Open Player Spotlight tab and test boundary-disabled Next / Previous steppers
+    fireEvent.click(screen.getByRole('tab', { name: /Player Spotlight/i }));
+    const spotlight = await screen.findByTestId('season-recap-player-spotlight');
+    const prevBtn = within(spotlight).getByRole('button', { name: /^Previous$/i });
+    const nextBtn = within(spotlight).getByRole('button', { name: /^Next$/i });
+
+    // Stepping Next to the last player disables Next and hands focus to Previous
+    activateAndAssertFocusPreserved(nextBtn, {
+      label: 'Spotlight Next reaching final player',
+      expectTarget: (el) => el === prevBtn && !(el as HTMLButtonElement).disabled,
+      expectedDescription: 'enabled Previous stepper button',
+    });
+    assert.equal((nextBtn as HTMLButtonElement).disabled, true);
+
+    // Stepping Previous back to the first player disables Previous and hands focus to Next
+    activateAndAssertFocusPreserved(prevBtn, {
+      label: 'Spotlight Previous reaching first player',
+      expectTarget: (el) => el === nextBtn && !(el as HTMLButtonElement).disabled,
+      expectedDescription: 'enabled Next stepper button',
+    });
+    assert.equal((prevBtn as HTMLButtonElement).disabled, true);
+
+    // 2. Inline notice Reset squad filters: filter Squad Grades to GK (1 match), then return to Spotlight
+    fireEvent.click(screen.getByRole('tab', { name: /Squad Grades/i }));
+    const posGroup = screen.getByRole('group', { name: 'Filter by position group' });
+    fireEvent.click(within(posGroup).getByRole('button', { name: 'GK' }));
+    fireEvent.click(screen.getByRole('tab', { name: /Player Spotlight/i }));
+
+    const spotlightAfterFilter = await screen.findByTestId('season-recap-player-spotlight');
+    const inlineResetBtn = within(spotlightAfterFilter).getByRole('button', {
+      name: /Reset squad filters/i,
+    });
+    activateAndAssertFocusPreserved(inlineResetBtn, {
+      label: 'Spotlight inline notice Reset squad filters',
+      expectTarget: (el) =>
+        spotlightAfterFilter.contains(el) && (el.tagName === 'SELECT' || el.tagName === 'BUTTON'),
+      expectedDescription: 'mounted Spotlight control (player selector or scope toggle)',
+    });
+
+    // 3. Empty-state scope switch & Reset squad filters: filter Squad Grades to zero matches (DEF)
+    fireEvent.click(screen.getByRole('tab', { name: /Squad Grades/i }));
+    const posGroup2 = screen.getByRole('group', { name: 'Filter by position group' });
+    fireEvent.click(within(posGroup2).getByRole('button', { name: 'DEF' }));
+    fireEvent.click(screen.getByRole('tab', { name: /Player Spotlight/i }));
+
+    const spotlightEmpty = await screen.findByTestId('season-recap-player-spotlight');
+    const emptySwitchBtn = within(spotlightEmpty).getByRole('button', {
+      name: /View Loaned Out/i,
+    });
+    activateAndAssertFocusPreserved(emptySwitchBtn, {
+      label: 'Spotlight empty-state View Loaned Out',
+      expectTarget: (el) =>
+        spotlightEmpty.contains(el) && (el.tagName === 'SELECT' || el.tagName === 'BUTTON'),
+      expectedDescription: 'mounted Spotlight control after empty-state scope switch',
+    });
+
+    // Switch back to Active Squad (still empty under DEF filter) and click empty-state Reset squad filters
+    const scopeGroup = within(spotlightEmpty).getByRole('group', {
+      name: 'Spotlight player scope',
+    });
+    fireEvent.click(within(scopeGroup).getByRole('button', { name: /Active Squad/i }));
+    const emptyResetBtn = within(spotlightEmpty).getByRole('button', {
+      name: /Reset squad filters/i,
+    });
+    activateAndAssertFocusPreserved(emptyResetBtn, {
+      label: 'Spotlight empty-state Reset squad filters',
+      expectTarget: (el) =>
+        spotlightEmpty.contains(el) && (el.tagName === 'SELECT' || el.tagName === 'BUTTON'),
+      expectedDescription: 'mounted Spotlight control after empty-state Reset squad filters',
+    });
+  });
 });

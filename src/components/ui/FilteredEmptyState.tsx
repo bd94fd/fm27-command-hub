@@ -18,6 +18,7 @@ export interface FilteredEmptyStateBadge {
   label: string;
   tone?: 'sky' | 'emerald' | 'amber' | 'slate';
   onRemove?: () => void;
+  buttonRef?: React.Ref<HTMLButtonElement>;
 }
 
 export interface FilteredEmptyStateProps {
@@ -26,6 +27,7 @@ export interface FilteredEmptyStateProps {
   activeFilters: readonly FilteredEmptyStateBadge[];
   onReset: () => void;
   resetLabel?: string;
+  resetButtonRef?: React.Ref<HTMLButtonElement>;
   compact?: boolean;
   secondaryAction?: {
     label: string;
@@ -53,6 +55,7 @@ export const FilteredEmptyState: React.FC<FilteredEmptyStateProps> = ({
   activeFilters,
   onReset,
   resetLabel = 'Reset filters',
+  resetButtonRef,
   compact = false,
   secondaryAction,
 }) => (
@@ -86,6 +89,7 @@ export const FilteredEmptyState: React.FC<FilteredEmptyStateProps> = ({
           badge.onRemove ? (
             <button
               key={`${badge.label}-${index}`}
+              ref={badge.buttonRef}
               type="button"
               onClick={badge.onRemove}
               aria-label={`Remove ${badge.label} filter`}
@@ -112,7 +116,7 @@ export const FilteredEmptyState: React.FC<FilteredEmptyStateProps> = ({
     <div
       className={`${compact ? 'mt-3' : 'mt-4'} flex flex-wrap items-center justify-center gap-2`}
     >
-      <PrimaryButton onClick={onReset}>
+      <PrimaryButton ref={resetButtonRef} onClick={onReset}>
         <RotateCcw aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
         <span>{resetLabel}</span>
       </PrimaryButton>

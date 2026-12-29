@@ -5,6 +5,7 @@
 
 import assert from 'node:assert/strict';
 import { afterEach, beforeEach, describe, test } from 'node:test';
+import { useState } from 'react';
 import {
   createComponentTestHarness,
   fireEvent,
@@ -12,11 +13,13 @@ import {
   screen,
   type ComponentTestHarness,
 } from '../test/domTestHarness';
+import { activateAndAssertFocusPreserved } from '../test/focusPreservation';
 import { SavedMatchTablesBar } from './SavedMatchTablesBar';
-import type {
-  SavedMatchTable,
-  SavedMatchTableFilters,
-  SavedMatchTableSummary,
+import {
+  SAVED_MATCH_TABLES_LIMIT,
+  type SavedMatchTable,
+  type SavedMatchTableFilters,
+  type SavedMatchTableSummary,
 } from '../utils/savedMatchTables';
 import { buildMatchSplitRecord } from '../utils/matchScopeHelpers';
 import { makeComponentMatch } from '../test/componentFixtures';
@@ -131,5 +134,53 @@ describe('SavedMatchTablesBar accessibility live regions (WCAG 2.2 SC 4.1.3)', (
       .getAllByRole('status')
       .filter((el: HTMLElement) => el.textContent?.includes('Saved record table deleted.'));
     assert.equal(deleteStatuses.length, 1);
+  });
+
+  test('WCAG 2.2 SC 2.4.3: hands focus to a mounted fallback control when creating the final allowed saved table disables Save Current View', () => {
+    function StatefulBar() {
+      const [summaries, setSummaries] = useState<SavedMatchTableSummary[]>(() =>
+        Array.from({ length: SAVED_MATCH_TABLES_LIMIT - 1 }, (_, i) =>
+          makeSummary(`tbl-${i + 1}`, `Saved View ${i + 1}`),
+        ),
+      );
+      return (
+        <SavedMatchTablesBar
+          summaries={summaries}
+          activeFilters={DEFAULT_FILTERS}
+          onSaveCurrentView={(name) => {
+            const trimmed = name.trim();
+            if (!trimmed) return { ok: false, error: 'Name required' };
+            setSummaries((prev) => [...prev, makeSummary(`tbl-${prev.length + 1}`, trimmed)]);
+            return { ok: true };
+          }}
+          onApplyTable={() => {}}
+          onRenameTable={() => {}}
+          onDeleteTable={() => {}}
+        />
+      );
+    }
+
+    render(<StatefulBar />);
+
+    const saveCurrentBtn = screen.getByRole('button', { name: /Save Current View/i });
+    assert.equal((saveCurrentBtn as HTMLButtonElement).disabled, false);
+    fireEvent.click(saveCurrentBtn);
+
+    const createInput = screen.getByLabelText('Saved record table name');
+    fireEvent.change(createInput, { target: { value: 'Final Slot View' } });
+
+    const submitBtn = screen.getByRole('button', { name: 'Save' });
+    activateAndAssertFocusPreserved(submitBtn, {
+      label: 'SavedMatchTablesBar submit at SAVED_MATCH_TABLES_LIMIT',
+      expectTarget: (el) => el.tagName === 'BUTTON' && !(el as HTMLButtonElement).disabled,
+      expectedDescription: 'enabled fallback button when Save Current View becomes disabled',
+    });
+
+    const disabledSaveCurrent = screen.getByRole('button', {
+      name: new RegExp(
+        `Limit Reached \\(${SAVED_MATCH_TABLES_LIMIT}/${SAVED_MATCH_TABLES_LIMIT}\\)`,
+      ),
+    }) as HTMLButtonElement;
+    assert.equal(disabledSaveCurrent.disabled, true);
   });
 });

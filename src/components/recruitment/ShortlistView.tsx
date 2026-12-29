@@ -343,7 +343,7 @@ import { emitStorageQuotaWarning, feedback } from '../../utils/feedbackBus';
 import { subscribeCrossTabStore } from '../../services/crossTabSync';
 import { useWorkspaceSession } from '../../context/WorkspaceSessionContext';
 import { useRoleWeightProfiles } from '../../hooks/useRoleWeightProfiles';
-import { useInlineFocusHandoff } from '../../hooks/useInlineFocusHandoff';
+import { resolveNeighborFocusKeys, useInlineFocusHandoff } from '../../hooks/useInlineFocusHandoff';
 import type { StorageWriteResult } from '../../utils/browserStorage';
 import { useRowSelection } from '../../hooks/useRowSelection';
 import {
@@ -377,6 +377,7 @@ interface ShortlistCardHeaderProps {
   nationality?: string | null;
   secondNationality?: string | null;
   trailingAction?: React.ReactNode;
+  nameButtonRef?: React.Ref<HTMLButtonElement>;
 }
 
 const ShortlistCardHeader: React.FC<ShortlistCardHeaderProps> = ({
@@ -391,6 +392,7 @@ const ShortlistCardHeader: React.FC<ShortlistCardHeaderProps> = ({
   nationality,
   secondNationality,
   trailingAction,
+  nameButtonRef,
 }) => {
   const cardMeta = formatShortlistCardMetadata({
     position,
@@ -413,6 +415,7 @@ const ShortlistCardHeader: React.FC<ShortlistCardHeaderProps> = ({
       <div className="min-w-[8rem] flex-1">
         <SectionHeading level={3} scale="card" className="text-white">
           <button
+            ref={nameButtonRef}
             type="button"
             onClick={onOpen}
             className="inline-flex items-center min-h-[36px] desktop-shell:min-h-6 max-w-full leading-snug break-words text-left rounded-md cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400 focus-visible:ring-offset-2 focus-visible:ring-offset-slate-900 after:content-[''] after:absolute after:inset-0"
@@ -545,6 +548,7 @@ interface ShortlistTargetCardProps {
   onCompareTarget: (target: RecruitmentTarget) => void;
   onLogAgentQuote?: (target: RecruitmentTarget) => void;
   onToggleTrack: (target: RecruitmentTarget) => void;
+  nameButtonRef?: React.Ref<HTMLButtonElement>;
 }
 
 const ShortlistTargetCard: React.FC<ShortlistTargetCardProps> = memo(
@@ -573,6 +577,7 @@ const ShortlistTargetCard: React.FC<ShortlistTargetCardProps> = memo(
     onCompareTarget,
     onLogAgentQuote,
     onToggleTrack,
+    nameButtonRef,
   }) => {
     const { target } = item;
     const relevantAttributes = isMobileViewport ? [] : getPositionRelevantAttributes(target);
@@ -631,6 +636,7 @@ const ShortlistTargetCard: React.FC<ShortlistTargetCardProps> = memo(
             club={target.currentClub || 'Free Agent'}
             nationality={target.nationality}
             secondNationality={target.secondNationality}
+            nameButtonRef={nameButtonRef}
             trailingAction={
               hasSaveAgentQuote || hasClearAgentQuote ? (
                 <div className="relative z-10 shrink-0 ml-auto">
@@ -1016,6 +1022,7 @@ interface CustomShortlistEntryCardProps {
   onRemoveFromShortlist?: (shortlistId: string, entryId: string) => void;
   onUpdateCase?: (caseId: string, patch: Partial<RecruitmentCase>) => void;
   onDeleteCase?: (caseId: string) => void;
+  nameButtonRef?: React.Ref<HTMLButtonElement>;
 }
 
 const CustomShortlistEntryCard: React.FC<CustomShortlistEntryCardProps> = memo(
@@ -1039,6 +1046,7 @@ const CustomShortlistEntryCard: React.FC<CustomShortlistEntryCardProps> = memo(
     onRemoveFromShortlist,
     onUpdateCase,
     onDeleteCase,
+    nameButtonRef,
   }) => {
     if (advice) {
       const { target } = advice;
@@ -1068,6 +1076,7 @@ const CustomShortlistEntryCard: React.FC<CustomShortlistEntryCardProps> = memo(
               club={target.currentClub || 'Free Agent'}
               nationality={target.nationality}
               secondNationality={target.secondNationality}
+              nameButtonRef={nameButtonRef}
             />
             <ShortlistTargetBadgeRow
               tierTone={advice.badgeTone}
@@ -1189,6 +1198,7 @@ const CustomShortlistEntryCard: React.FC<CustomShortlistEntryCardProps> = memo(
               age={player.age}
               club={clubName || 'Managed Squad'}
               nationality={player.nation}
+              nameButtonRef={nameButtonRef}
             />
             <div className="flex flex-wrap items-center gap-1.5">
               <StatusBadge tone="neutral" wrap className="font-bold max-w-full">
@@ -1651,6 +1661,7 @@ const ShortlistViewInner: React.FC<ShortlistViewProps> = ({
 
   const agentQuotesRef = useRef(agentQuotes);
   agentQuotesRef.current = agentQuotes;
+  const visibleItemKeysRef = useRef<string[]>([]);
 
   const handleToggleDismissMenu = useCallback((uid: number) => {
     setDismissMenuTargetUid((prev) => (prev === uid ? null : uid));
@@ -1659,6 +1670,13 @@ const ShortlistViewInner: React.FC<ShortlistViewProps> = ({
   const handleQuickDismissTarget = useCallback(
     (target: RecruitmentTarget, reason: AgentQuoteDismissReason) => {
       if (!onSaveAgentQuote) return;
+      const itemKey = String(target.uid || target.name);
+      const neighborKeys = resolveNeighborFocusKeys(
+        visibleItemKeysRef.current,
+        itemKey,
+        'shortlist-card:',
+      );
+      requestShortlistFocus([...neighborKeys, `shortlist-card:${itemKey}`, 'shortlist-search']);
       const existing = agentQuotesRef.current[String(target.uid)] ?? null;
       const today = new Date().toISOString().slice(0, 10);
       onSaveAgentQuote({
@@ -1682,7 +1700,7 @@ const ShortlistViewInner: React.FC<ShortlistViewProps> = ({
         `Dismissed ${target.name} (${AGENT_QUOTE_DISMISS_REASON_LABELS[reason]}) — use Hidden toggle to view`,
       );
     },
-    [onSaveAgentQuote, activeSaveDate, clubName, wageBudgetWeekly],
+    [onSaveAgentQuote, activeSaveDate, clubName, wageBudgetWeekly, requestShortlistFocus],
   );
 
   const handleRestoreDismissedTargetByUid = useCallback(
@@ -1702,9 +1720,16 @@ const ShortlistViewInner: React.FC<ShortlistViewProps> = ({
 
   const handleRestoreDismissedTarget = useCallback(
     (target: RecruitmentTarget) => {
+      const itemKey = String(target.uid || target.name);
+      const neighborKeys = resolveNeighborFocusKeys(
+        visibleItemKeysRef.current,
+        itemKey,
+        'shortlist-card:',
+      );
+      requestShortlistFocus([`shortlist-card:${itemKey}`, ...neighborKeys, 'shortlist-search']);
       handleRestoreDismissedTargetByUid(target.uid, target.name);
     },
-    [handleRestoreDismissedTargetByUid],
+    [handleRestoreDismissedTargetByUid, requestShortlistFocus],
   );
 
   const handleKeepDismissedHidden = (item: DismissedTargetRecheckItem) => {
@@ -1778,6 +1803,7 @@ const ShortlistViewInner: React.FC<ShortlistViewProps> = ({
     search.trim().length > 0;
 
   const handleResetAllFilters = useCallback(() => {
+    requestShortlistFocus('shortlist-search');
     setTierFilter('ALL');
     setPosFilter('ALL');
     setSearch('');
@@ -1797,7 +1823,7 @@ const ShortlistViewInner: React.FC<ShortlistViewProps> = ({
     setAttributeRules([]);
     setActiveDrilldownSlotLabel(null);
     setActivePresetId(null);
-  }, []);
+  }, [requestShortlistFocus]);
 
   const handleApplyPreset = (preset: ShortlistFilterPreset) => {
     if (preset.tierFilter) setTierFilter(preset.tierFilter);
@@ -2518,7 +2544,11 @@ const ShortlistViewInner: React.FC<ShortlistViewProps> = ({
     ],
   );
 
-  const handleRelaxFilter = (action: ShortlistRelaxAction) => {
+  const handleRelaxFilter = (
+    action: ShortlistRelaxAction,
+    focusCandidates: readonly string[] = ['shortlist-search'],
+  ) => {
+    requestShortlistFocus(focusCandidates);
     if (action.kind === 'clear_pos') setPosFilter('ALL');
     else if (action.kind === 'clear_tier') setTierFilter('ALL');
     else if (action.kind === 'clear_search') setSearch('');
@@ -3340,6 +3370,7 @@ const ShortlistViewInner: React.FC<ShortlistViewProps> = ({
                 </StatusBadge>
               )}
               <DisclosureButton
+                ref={registerShortlistFocusTarget('recheck-toggle')}
                 expanded={recheckBannerExpanded}
                 controlsId="shortlist-worth-another-try-list"
                 onClick={() => setRecheckBannerExpanded((prev) => !prev)}
@@ -3420,15 +3451,44 @@ const ShortlistViewInner: React.FC<ShortlistViewProps> = ({
                         </button>
                       )}
                       <PrimaryButton
+                        ref={registerShortlistFocusTarget(`recheck-restore:${item.uid}`)}
                         size="sm"
-                        onClick={() => handleRestoreDismissedTargetByUid(item.uid, item.name)}
+                        onClick={() => {
+                          const recheckUids = recheckReport.items.map((entry) => String(entry.uid));
+                          const neighborKeys = resolveNeighborFocusKeys(
+                            recheckUids,
+                            String(item.uid),
+                            'recheck-restore:',
+                          );
+                          requestShortlistFocus([
+                            ...neighborKeys,
+                            'recheck-toggle',
+                            `shortlist-card:${item.uid}`,
+                            'shortlist-search',
+                          ]);
+                          handleRestoreDismissedTargetByUid(item.uid, item.name);
+                        }}
                         className="min-h-[44px] desktop-shell:min-h-[36px]"
                       >
                         Restore
                       </PrimaryButton>
                       <button
+                        ref={registerShortlistFocusTarget(`recheck-keep:${item.uid}`)}
                         type="button"
-                        onClick={() => handleKeepDismissedHidden(item)}
+                        onClick={() => {
+                          const recheckUids = recheckReport.items.map((entry) => String(entry.uid));
+                          const neighborKeys = resolveNeighborFocusKeys(
+                            recheckUids,
+                            String(item.uid),
+                            'recheck-keep:',
+                          );
+                          requestShortlistFocus([
+                            ...neighborKeys,
+                            'recheck-toggle',
+                            'shortlist-search',
+                          ]);
+                          handleKeepDismissedHidden(item);
+                        }}
                         className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center justify-center rounded-lg border border-slate-700 bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold px-3 py-1 cursor-pointer transition"
                       >
                         Keep Hidden
@@ -3634,6 +3694,7 @@ const ShortlistViewInner: React.FC<ShortlistViewProps> = ({
                         onRemoveFromShortlist={onRemoveFromShortlist}
                         onUpdateCase={onUpdateCase}
                         onDeleteCase={onDeleteCase}
+                        nameButtonRef={registerShortlistFocusTarget(`custom-card:${entryId}`)}
                       />
                     );
                   };
@@ -3649,6 +3710,15 @@ const ShortlistViewInner: React.FC<ShortlistViewProps> = ({
                   (() => {
                     const remaining = customListEntries.length - visibleCustomListEntries.length;
                     const nextStep = Math.min(SHORTLIST_PAGE_SIZE, remaining);
+                    const expandCustomShortlistWindow = (nextLimit: number) => {
+                      const firstRevealed = customListEntries[visibleCustomListEntries.length];
+                      requestShortlistFocus(
+                        firstRevealed
+                          ? [`custom-card:${firstRevealed.entryId}`, 'shortlist-search']
+                          : ['shortlist-search'],
+                      );
+                      setCustomVisibleLimit(nextLimit);
+                    };
                     return (
                       <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
                         <span className="type-meta text-slate-400">
@@ -3659,9 +3729,9 @@ const ShortlistViewInner: React.FC<ShortlistViewProps> = ({
                           <button
                             type="button"
                             onClick={() =>
-                              setCustomVisibleLimit((prev) =>
+                              expandCustomShortlistWindow(
                                 nextWindowLimit(
-                                  prev,
+                                  visibleCustomListEntries.length,
                                   SHORTLIST_PAGE_SIZE,
                                   customListEntries.length,
                                 ),
@@ -3674,7 +3744,7 @@ const ShortlistViewInner: React.FC<ShortlistViewProps> = ({
                           {remaining > SHORTLIST_PAGE_SIZE && (
                             <button
                               type="button"
-                              onClick={() => setCustomVisibleLimit(customListEntries.length)}
+                              onClick={() => expandCustomShortlistWindow(customListEntries.length)}
                               className="min-h-[44px] desktop-shell:min-h-[32px] px-3 py-1 rounded-lg text-xs font-semibold bg-emerald-600/15 text-emerald-200 border border-emerald-500/30 hover:bg-emerald-600/25 cursor-pointer transition"
                             >
                               Show All ({customListEntries.length})
@@ -3937,9 +4007,13 @@ const ShortlistViewInner: React.FC<ShortlistViewProps> = ({
             )
           ) : (
             (() => {
+              visibleItemKeysRef.current = visibleItems.map((entry) =>
+                String(entry.target.uid || entry.target.name),
+              );
               const renderShortlistCard = (item: ShortlistTargetAdvice) => {
                 const { target } = item;
                 const cardSelectionId = adviceSelectionKey(item);
+                const cardFocusKey = String(target.uid || target.name);
                 return (
                   <ShortlistTargetCard
                     key={target.uid || target.name}
@@ -3969,6 +4043,7 @@ const ShortlistViewInner: React.FC<ShortlistViewProps> = ({
                     onCompareTarget={setCompareTarget}
                     onLogAgentQuote={onLogAgentQuote}
                     onToggleTrack={handleToggleTrack}
+                    nameButtonRef={registerShortlistFocusTarget(`shortlist-card:${cardFocusKey}`)}
                   />
                 );
               };
@@ -4049,8 +4124,28 @@ const ShortlistViewInner: React.FC<ShortlistViewProps> = ({
                         </button>
                         {nm.relaxAction && (
                           <button
+                            ref={registerShortlistFocusTarget(
+                              `near-miss-relax:${target.uid || target.name}`,
+                            )}
                             type="button"
-                            onClick={() => handleRelaxFilter(nm.relaxAction!)}
+                            onClick={() => {
+                              const currentKey = String(target.uid || target.name);
+                              const relaxableKeys = nearMisses
+                                .filter((entry) => Boolean(entry.relaxAction))
+                                .map((entry) =>
+                                  String(entry.item.target.uid || entry.item.target.name),
+                                );
+                              const neighborKeys = resolveNeighborFocusKeys(
+                                relaxableKeys,
+                                currentKey,
+                                'near-miss-relax:',
+                              );
+                              handleRelaxFilter(nm.relaxAction!, [
+                                `shortlist-card:${currentKey}`,
+                                ...neighborKeys,
+                                'shortlist-search',
+                              ]);
+                            }}
                             className="min-h-[44px] desktop-shell:min-h-[32px] inline-flex items-center justify-center rounded-lg border border-amber-500/40 bg-amber-500/15 hover:bg-amber-500/25 px-3 py-1 type-meta font-semibold text-amber-200 transition cursor-pointer"
                           >
                             {nm.relaxAction.label}
@@ -4068,6 +4163,18 @@ const ShortlistViewInner: React.FC<ShortlistViewProps> = ({
             (() => {
               const remaining = filteredItems.length - visibleItems.length;
               const nextStep = Math.min(SHORTLIST_PAGE_SIZE, remaining);
+              const expandShortlistWindow = (nextLimit: number) => {
+                const firstRevealed = filteredItems[visibleItems.length];
+                const firstKey = firstRevealed
+                  ? String(firstRevealed.target.uid || firstRevealed.target.name)
+                  : null;
+                requestShortlistFocus(
+                  firstKey
+                    ? [`shortlist-card:${firstKey}`, 'shortlist-search']
+                    : ['shortlist-search'],
+                );
+                setVisibleLimit(nextLimit);
+              };
               return (
                 <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
                   <span className="type-meta text-slate-400">
@@ -4077,8 +4184,12 @@ const ShortlistViewInner: React.FC<ShortlistViewProps> = ({
                     <button
                       type="button"
                       onClick={() =>
-                        setVisibleLimit((prev) =>
-                          nextWindowLimit(prev, SHORTLIST_PAGE_SIZE, filteredItems.length),
+                        expandShortlistWindow(
+                          nextWindowLimit(
+                            visibleItems.length,
+                            SHORTLIST_PAGE_SIZE,
+                            filteredItems.length,
+                          ),
                         )
                       }
                       className="min-h-[44px] desktop-shell:min-h-[32px] px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-800 text-slate-200 hover:bg-slate-700 cursor-pointer transition"
@@ -4088,7 +4199,7 @@ const ShortlistViewInner: React.FC<ShortlistViewProps> = ({
                     {remaining > SHORTLIST_PAGE_SIZE && (
                       <button
                         type="button"
-                        onClick={() => setVisibleLimit(filteredItems.length)}
+                        onClick={() => expandShortlistWindow(filteredItems.length)}
                         className="min-h-[44px] desktop-shell:min-h-[32px] px-3 py-1.5 rounded-lg text-xs font-semibold bg-emerald-600/15 text-emerald-200 border border-emerald-500/30 hover:bg-emerald-600/25 cursor-pointer transition"
                       >
                         Show All ({filteredItems.length})

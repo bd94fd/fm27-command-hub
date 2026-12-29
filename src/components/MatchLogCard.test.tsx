@@ -13,6 +13,10 @@ import {
   within,
   type ComponentTestHarness,
 } from '../test/domTestHarness';
+import {
+  activateAndAssertFocusPreserved,
+  assertFocusNotDroppedToBody,
+} from '../test/focusPreservation';
 import { makeComponentMatch } from '../test/componentFixtures';
 import type { MatchLogEntry } from '../types/fm27';
 import type { PostMatchDebriefData } from './MatchLogArchive';
@@ -1086,6 +1090,67 @@ describe('MatchLogCard interactive handlers', () => {
     });
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
     assert.equal((statusRegion.textContent ?? '').trim(), 'Cleared manager note for Everton.');
+
+    view.unmount();
+  });
+
+  test('WCAG 2.2 SC 2.4.3: inline edit Cancel, Discard Changes, and Save Changes return focus to the Edit disclosure button', () => {
+    const match = makeComponentMatch({ id: 'match-focus-edit', opponent: 'Everton' });
+    const view = render(
+      <WorkspaceSessionProvider isDemoMode={false} clubKey="club:arsenal" sessionResetNonce={1}>
+        <MatchLogCard
+          match={match}
+          seasonLabel="2026/27"
+          compBucket="league"
+          isDebriefOpen={false}
+          onToggleDebrief={() => {}}
+          debrief={null}
+          hasAiDebrief={false}
+          isLoadingAi={false}
+          onRequestAiDebrief={() => {}}
+          onUpdateMatch={() => {}}
+        />
+      </WorkspaceSessionProvider>,
+    );
+
+    const desktopEditBtn = screen.getAllByRole('button', { name: 'Edit' })[0]!;
+
+    // 1. Clean Cancel returns focus to Edit button
+    fireEvent.click(desktopEditBtn);
+    const cleanCancelBtn = screen.getByRole('button', { name: 'Cancel' });
+    activateAndAssertFocusPreserved(cleanCancelBtn, {
+      label: 'MatchLogCard clean Cancel',
+      expectTarget: (el) => el === desktopEditBtn,
+      expectedDescription: 'Edit disclosure button',
+    });
+
+    // 2. Dirty Discard Changes returns focus to Edit button
+    fireEvent.click(desktopEditBtn);
+    const opponentInput = screen.getByLabelText('Opponent');
+    fireEvent.change(opponentInput, { target: { value: 'Everton Modified' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    const confirmDiscardBtn = screen.getByRole('button', { name: 'Discard Changes' });
+    activateAndAssertFocusPreserved(confirmDiscardBtn, {
+      label: 'MatchLogCard Discard Changes',
+      expectTarget: (el) => el === desktopEditBtn,
+      expectedDescription: 'Edit disclosure button',
+    });
+
+    // 3. Save Changes returns focus to Edit button
+    fireEvent.click(desktopEditBtn);
+    const saveChangesBtn = screen.getByRole('button', { name: 'Save Changes' });
+    const editForm = harness.document.querySelector(
+      'form[data-purpose="inline-edit-panel"]',
+    ) as HTMLFormElement;
+    assert.ok(editForm);
+    saveChangesBtn.focus();
+    assert.equal(document.activeElement, saveChangesBtn);
+    fireEvent.submit(editForm);
+    assertFocusNotDroppedToBody({
+      label: 'MatchLogCard Save Changes',
+      expectTarget: (el) => el === desktopEditBtn,
+      expectedDescription: 'Edit disclosure button',
+    });
 
     view.unmount();
   });

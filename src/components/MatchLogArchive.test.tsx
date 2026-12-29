@@ -3088,4 +3088,110 @@ describe('MatchLogArchive R882 Saved Record Tables bar & debrief managerNote', (
       );
     }
   });
+
+  test('WCAG 2.2 SC 2.4.3: preserves focus across FilteredEmptyState chip removals/reset and Show More/Show All pagination', () => {
+    const baseMatch = buildSampleMatches()[0]!;
+    // 1. FilteredEmptyState chip removal & Reset filters
+    const homeLeagueMatches = [
+      {
+        ...baseMatch,
+        id: 'empty-m1',
+        eventNumber: 1,
+        date: '14/09/2026',
+        opponent: 'Chelsea',
+        venue: 'H' as const,
+        competition: 'Premier League',
+        formation: '4-3-3 DM Wide',
+      },
+      {
+        ...baseMatch,
+        id: 'empty-m2',
+        eventNumber: 2,
+        date: '21/09/2026',
+        opponent: 'Everton',
+        venue: 'H' as const,
+        competition: 'Premier League',
+        formation: '4-2-3-1',
+      },
+    ];
+
+    const emptyView = render(
+      <MatchLogArchive
+        matches={homeLeagueMatches}
+        clubName="Arsenal"
+        saveDate="01/10/2026"
+        importCoverage="full_save"
+      />,
+    );
+
+    // Filter to Away + 4-2-3-1 so FilteredEmptyState shows 2 removable chips (Venue + Formation)
+    const venueGroup = screen.getByRole('group', { name: 'Venue filter' });
+    fireEvent.click(within(venueGroup).getByRole('button', { name: 'Away' }));
+    const formationGroup = screen.getByRole('group', { name: 'Formation filter' });
+    fireEvent.click(within(formationGroup).getByRole('button', { name: '4-2-3-1' }));
+
+    const removeVenueChip = screen.getByRole('button', { name: /Remove Venue: Away filter/i });
+    activateAndAssertFocusPreserved(removeVenueChip, {
+      label: 'MatchLogArchive FilteredEmptyState chip removal',
+      expectTarget: (el) => el.tagName === 'BUTTON' && el.isConnected,
+      expectedDescription: 'neighbor filter chip or Competition All filter button',
+    });
+
+    // Re-apply Away so empty state returns, then activate Reset filters
+    fireEvent.click(within(venueGroup).getByRole('button', { name: 'Away' }));
+    const resetEmptyBtn = screen.getByRole('button', { name: 'Reset filters' });
+    activateAndAssertFocusPreserved(resetEmptyBtn, {
+      label: 'MatchLogArchive FilteredEmptyState Reset filters',
+      expectTarget: (el) => el.tagName === 'BUTTON' && el.isConnected,
+      expectedDescription: 'Competition All filter button',
+    });
+    emptyView.unmount();
+
+    // 2. Pagination Show More (final page) with 13 matches (page size 10)
+    const makePagedMatches = (count: number) =>
+      Array.from({ length: count }, (_, idx) => ({
+        ...baseMatch,
+        id: `paged-m-${idx + 1}`,
+        eventNumber: idx + 1,
+        date: `${String((idx % 28) + 1).padStart(2, '0')}/09/2026`,
+        opponent: `Opponent ${idx + 1}`,
+        venue: 'H' as const,
+        competition: 'Premier League',
+      }));
+
+    const moreView = render(
+      <MatchLogArchive
+        matches={makePagedMatches(13)}
+        clubName="Arsenal"
+        saveDate="01/10/2026"
+        importCoverage="full_save"
+      />,
+    );
+    const showMoreBtn = screen.getByRole('button', { name: 'Show 3 More' });
+    activateAndAssertFocusPreserved(showMoreBtn, {
+      label: 'MatchLogArchive Show 3 More (final page)',
+      expectTarget: (el) => el.tagName === 'BUTTON' && el.isConnected,
+      expectedDescription: 'first newly revealed match card button',
+    });
+    assert.equal(screen.queryByRole('button', { name: 'Show 3 More' }) === null, true);
+    moreView.unmount();
+
+    // 3. Pagination Show All with 25 matches (page size 10)
+    const allView = render(
+      <MatchLogArchive
+        matches={makePagedMatches(25)}
+        clubName="Arsenal"
+        saveDate="01/10/2026"
+        importCoverage="full_save"
+      />,
+    );
+    const showAllBtn = screen.getByRole('button', { name: 'Show All (25)' });
+    activateAndAssertFocusPreserved(showAllBtn, {
+      label: 'MatchLogArchive Show All (25)',
+      expectTarget: (el) => el.tagName === 'BUTTON' && el.isConnected,
+      expectedDescription: 'first newly revealed match card button',
+    });
+    assert.equal(screen.queryByRole('button', { name: 'Show All (25)' }) === null, true);
+    allView.unmount();
+  });
 });

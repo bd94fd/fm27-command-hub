@@ -614,4 +614,80 @@ describe('HireTargetsPanel and StaffDirectory deep-links', () => {
       resetUsageSignalStateForTests();
     }
   });
+
+  test('WCAG 2.2 SC 2.4.3: preserves focus when hire-targets-pagination Show more / Show all unmounts on desktop and mobile', () => {
+    const makePagedCandidates = (count: number): StaffMarketCandidate[] =>
+      Array.from({ length: count }, (_, idx) => ({
+        id: `paged-mkt-${idx + 1}`,
+        uid: 3000 + idx,
+        name: `Candidate Coach ${String(idx + 1).padStart(2, '0')}`,
+        role: 'Coach',
+        age: 38,
+        nation: 'ENG',
+        club: 'Free Agent',
+        availability: 'free_agent',
+        contractExpiryMonths: null,
+        marketCohort: 'coaching',
+        wagePw: null,
+        expires: 'Free Agent',
+        jobRatings: {
+          coach: 18,
+          fitness_coach: 10,
+          goalkeeping_coach: 2,
+          set_piece_coach: 10,
+          loan_manager: 6,
+          physio: 1,
+          sports_scientist: 2,
+        },
+        attributes: makeAttrs({
+          attacking: 16,
+          defending: 15,
+          tactical: 16,
+          technical: 16,
+          determination: 16,
+          motivating: 16,
+          authority: 16,
+        }),
+      }));
+
+    // 1. Desktop: Show more (final page) hands focus to first newly revealed table row
+    const desktopMore = render(
+      <HireTargetsPanel candidates={makePagedCandidates(28)} onSelectStaff={() => {}} />,
+    );
+    const showMoreBtn = desktopMore.getByRole('button', { name: 'Show 3 more' });
+    activateAndAssertFocusPreserved(showMoreBtn, {
+      label: 'HireTargetsPanel desktop Show more (final page)',
+      expectTarget: (el) => el.tagName === 'TR' && el.isConnected,
+      expectedDescription: 'first newly revealed desktop candidate row',
+    });
+    assert.equal(desktopMore.queryByTestId('hire-targets-pagination') === null, true);
+    desktopMore.unmount();
+
+    // 2. Desktop: Show all hands focus to first newly revealed table row
+    const desktopAll = render(
+      <HireTargetsPanel candidates={makePagedCandidates(55)} onSelectStaff={() => {}} />,
+    );
+    const showAllBtn = desktopAll.getByRole('button', { name: 'Show all (55)' });
+    activateAndAssertFocusPreserved(showAllBtn, {
+      label: 'HireTargetsPanel desktop Show all',
+      expectTarget: (el) => el.tagName === 'TR' && el.isConnected,
+      expectedDescription: 'first newly revealed desktop candidate row',
+    });
+    assert.equal(desktopAll.queryByTestId('hire-targets-pagination') === null, true);
+    desktopAll.unmount();
+
+    // 3. Mobile: Show more (final page) hands focus to first newly revealed mobile card
+    harness.matchMedia.setMatches(() => true);
+    const mobileMore = render(
+      <HireTargetsPanel candidates={makePagedCandidates(15)} onSelectStaff={() => {}} />,
+    );
+    const mobileShowMoreBtn = mobileMore.getByRole('button', { name: 'Show 5 more' });
+    activateAndAssertFocusPreserved(mobileShowMoreBtn, {
+      label: 'HireTargetsPanel mobile Show more (final page)',
+      expectTarget: (el) => el.tagName === 'BUTTON' && el.isConnected,
+      expectedDescription: 'first newly revealed mobile candidate card',
+    });
+    assert.equal(mobileMore.queryByTestId('hire-targets-pagination') === null, true);
+    mobileMore.unmount();
+  });
 });

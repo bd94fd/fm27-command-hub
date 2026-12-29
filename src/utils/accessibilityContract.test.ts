@@ -1823,7 +1823,7 @@ test('R879 WCAG 2.2 SC 1.1.1: AST contract requires every inline <svg> in src/co
   assert.deepEqual(repoViolations, []);
 });
 
-test('R880 WCAG 2.2 SC 2.4.3: all eight unmounting interactive panels adopt useInlineFocusHandoff', () => {
+test('R880 WCAG 2.2 SC 2.4.3: all unmounting interactive panels adopt useInlineFocusHandoff', () => {
   const guardedPanels = [
     'src/components/KnowledgeBasePanel.tsx',
     'src/components/MentoringOptimizerCard.tsx',
@@ -1834,6 +1834,14 @@ test('R880 WCAG 2.2 SC 2.4.3: all eight unmounting interactive panels adopt useI
     'src/components/LeagueReportPanel.tsx',
     'src/components/AppErrorBoundaryFallback.tsx',
     'src/components/InteractivePitchBuilder.tsx',
+    'src/components/LeaguePlayerLeadersView.tsx',
+    'src/components/staff/JobMarketPanel.tsx',
+    'src/components/SaveChroniclePanel.tsx',
+    'src/components/SeasonPlayerSpotlightPanel.tsx',
+    'src/components/SavedMatchTablesBar.tsx',
+    'src/components/MatchLogCard.tsx',
+    'src/components/MatchLogArchive.tsx',
+    'src/components/recruitment/ShortlistView.tsx',
   ] as const;
 
   for (const relPath of guardedPanels) {
@@ -1846,12 +1854,12 @@ test('R880 WCAG 2.2 SC 2.4.3: all eight unmounting interactive panels adopt useI
     assert.match(src, /\buseInlineFocusHandoff\s*\(/, `${relPath} must call useInlineFocusHandoff`);
     assert.match(
       src,
-      /\.registerTarget\s*\(/,
+      /(?:\.\s*registerTarget\s*\(|\bregister\w*Target\s*\()/,
       `${relPath} must register focus handoff targets via registerTarget`,
     );
     assert.match(
       src,
-      /\.requestFocus\s*\(/,
+      /(?:\.\s*requestFocus\s*\(|\brequest\w*Focus\s*\()/,
       `${relPath} must request focus handoff via requestFocus`,
     );
   }
@@ -1860,6 +1868,8 @@ test('R880 WCAG 2.2 SC 2.4.3: all eight unmounting interactive panels adopt useI
     'src/components/KnowledgeBasePanel.tsx',
     'src/components/MentoringOptimizerCard.tsx',
     'src/components/recruitment/ShortlistSwitcherStrip.tsx',
+    'src/components/MatchLogArchive.tsx',
+    'src/components/recruitment/ShortlistView.tsx',
   ] as const;
 
   for (const relPath of neighborGuardedPanels) {

@@ -30,6 +30,7 @@ import { useCurrency } from '../context/CurrencyContext';
 import type { ChronicleChapter, SaveHistoryPoint } from '../services/saveCache';
 import { normalizeChronicleClubScope } from '../utils/chronicleScope';
 import { useChronicleStorage } from '../hooks/useChronicleStorage';
+import { useInlineFocusHandoff } from '../hooks/useInlineFocusHandoff';
 import { useSeasonRecapReport } from '../hooks/useSeasonRecapReport';
 import {
   buildSaveChronicleExportPayload,
@@ -102,6 +103,7 @@ export const SaveChroniclePanel: React.FC<SaveChroniclePanelProps> = ({
 }) => {
   const { currencySymbol } = useCurrency();
   const roadToHereHeadingId = useId();
+  const focusHandoff = useInlineFocusHandoff();
   const chronicleStorage = useChronicleStorage();
   const [allChapters, setAllChapters] = useState<ChronicleChapter[]>([]);
   const [allSnapshots, setAllSnapshots] = useState<SaveHistoryPoint[]>([]);
@@ -448,6 +450,7 @@ export const SaveChroniclePanel: React.FC<SaveChroniclePanelProps> = ({
       is_current_club: activeSpell.isCurrent,
       spell_count: careerSpells.length,
     });
+    focusHandoff.requestFocus([`spell:${activeSpell.id}`, 'scope:all']);
     setSelectedSpellId(null);
     setChronicleScope('all');
   };
@@ -960,6 +963,7 @@ export const SaveChroniclePanel: React.FC<SaveChroniclePanelProps> = ({
               return (
                 <ToggleButton
                   key={scopeKey}
+                  ref={focusHandoff.registerTarget(`scope:${scopeKey}`)}
                   pressed={active}
                   onClick={() => void handleSelectScope(scopeKey)}
                   className={`min-h-[44px] desktop-shell:min-h-[32px] px-3 py-1 rounded-md text-xs font-semibold transition-colors cursor-pointer ${
@@ -1052,6 +1056,7 @@ export const SaveChroniclePanel: React.FC<SaveChroniclePanelProps> = ({
                       </div>
                     )}
                     <ToggleButton
+                      ref={focusHandoff.registerTarget(`spell:${spell.id}`)}
                       pressed={isSpellSelected}
                       onClick={() => void handleToggleSpell(spell)}
                       className={`flex-1 min-w-0 lg:min-w-[210px] min-h-[44px] rounded-xl border p-3 text-left transition-colors cursor-pointer flex flex-col justify-between gap-2 focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-400 ${

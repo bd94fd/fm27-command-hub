@@ -3148,4 +3148,122 @@ describe('R374 LeagueReportPanel & ClubBaselineStrip integration', () => {
       resetUsageSignalStateForTests();
     }
   });
+
+  test('WCAG 2.2 SC 2.4.3: LeaguePlayerLeadersView preserves focus on Show more, Show all, and Reset filters', async () => {
+    const { LeaguePlayerLeadersView } = await import('./LeaguePlayerLeadersView');
+    const makeLeaderPlayers = (count: number) =>
+      Array.from({ length: count }, (_, idx) =>
+        makePlayer({
+          id: `leader-p-${idx + 1}`,
+          uid: 5000 + idx,
+          name: `Leader Player ${idx + 1}`,
+          position: 'STC',
+          minutes: 1200,
+          rating: Number((9.5 - idx * 0.02).toFixed(2)),
+          goals: Math.max(1, 30 - Math.floor(idx / 4)),
+        }),
+      );
+
+    // 1. Show more (final page) unmounts pagination and hands focus to first newly revealed row action
+    const players53 = makeLeaderPlayers(53);
+    const viewMore = render(
+      <LeaguePlayerLeadersView
+        players={players53}
+        clubName="Albion Rovers"
+        competitionName="Premier Division"
+        scope="everyone"
+        positionGroup="ALL"
+        minMinutes={0}
+        metric="average_rating"
+        onScopeChange={() => {}}
+        onPositionGroupChange={() => {}}
+        onMinMinutesChange={() => {}}
+        onMetricChange={() => {}}
+        onResetFilters={() => {}}
+        onSelectPlayer={() => {}}
+      />,
+    );
+
+    const showMoreBtn = screen.getByRole('button', { name: 'Show 3 more' });
+    activateAndAssertFocusPreserved(showMoreBtn, {
+      label: 'LeaguePlayerLeadersView Show more (final page)',
+      expectTarget: (el) => el.textContent?.includes('Leader Player 51') ?? false,
+      expectedDescription: 'first newly revealed leader row action (Leader Player 51)',
+    });
+    assert.equal(screen.queryByRole('button', { name: 'Show 3 more' }) === null, true);
+    viewMore.unmount();
+
+    // 2. Show all unmounts pagination and hands focus to first newly revealed row action
+    const players105 = makeLeaderPlayers(105);
+    const viewAll = render(
+      <LeaguePlayerLeadersView
+        players={players105}
+        clubName="Albion Rovers"
+        competitionName="Premier Division"
+        scope="everyone"
+        positionGroup="ALL"
+        minMinutes={0}
+        metric="average_rating"
+        onScopeChange={() => {}}
+        onPositionGroupChange={() => {}}
+        onMinMinutesChange={() => {}}
+        onMetricChange={() => {}}
+        onResetFilters={() => {}}
+        onSelectPlayer={() => {}}
+      />,
+    );
+
+    const showAllBtn = screen.getByRole('button', { name: 'Show all (105)' });
+    activateAndAssertFocusPreserved(showAllBtn, {
+      label: 'LeaguePlayerLeadersView Show all',
+      expectTarget: (el) => el.textContent?.includes('Leader Player 51') ?? false,
+      expectedDescription: 'first newly revealed leader row action (Leader Player 51)',
+    });
+    assert.equal(screen.queryByRole('button', { name: 'Show all (105)' }) === null, true);
+    viewAll.unmount();
+
+    // 3. Reset filters in empty state hands focus to scope control instead of document.body
+    let resetClicked = false;
+    const viewEmpty = render(
+      <LeaguePlayerLeadersView
+        players={[players53[0]!]}
+        clubName="Albion Rovers"
+        competitionName="Premier Division"
+        scope="my_club"
+        positionGroup="GK"
+        minMinutes={900}
+        metric="average_rating"
+        result={{
+          rows: [],
+          totalCandidates: 1,
+          ownClubTotal: 1,
+          externalTotal: 0,
+          hasSeasonStats: true,
+          hasExternalComparison: false,
+          summary: {
+            topWindowSize: 0,
+            ownClubInTopCount: 0,
+            ownClubTopSharePct: 0,
+            ownClubTopRows: [],
+          },
+        }}
+        onScopeChange={() => {}}
+        onPositionGroupChange={() => {}}
+        onMinMinutesChange={() => {}}
+        onMetricChange={() => {}}
+        onResetFilters={() => {
+          resetClicked = true;
+        }}
+      />,
+    );
+
+    const resetBtn = screen.getByRole('button', { name: 'Reset filters' });
+    activateAndAssertFocusPreserved(resetBtn, {
+      label: 'LeaguePlayerLeadersView Reset filters',
+      expectTarget: (el) => el.textContent?.includes('Everyone') ?? false,
+      expectedDescription: 'Everyone scope button',
+    });
+    assert.equal(resetClicked, true);
+    viewEmpty.unmount();
+  });
 });
