@@ -926,7 +926,7 @@ for arg in sys.argv[1:]:
                 minSize: 0,
                 name(moduleId) {
                   if (
-                    /[\\/]src[\\/](?:types[\\/]fmSave\.ts|utils[\\/](?:caPaPrivacy|staffScoutingKnowledge|staffStandardRoles|squadWageSubtotal|playerShirtNumber|playerBadgeFormatters|nextMatchBriefing|metricExplainers|metaScoreMetadata|fm27AttributeRegistry|fm27TeamInstructionCatalog|saveJourneyTimeline|squadCardColumns|squadPoolSummary|activeTransferOffersSummary|valuationGuards|targetWagePrecedence|suspensionHelpers|saveImportErrorCopy|saveValidationCopy)\.ts|components[\\/]squad[\\/]squadTableConfig\.ts)$/.test(
+                    /[\\/]src[\\/](?:types[\\/]fmSave\.ts|utils[\\/](?:caPaPrivacy|staffScoutingKnowledge|staffStandardRoles|squadWageSubtotal|playerShirtNumber|playerBadgeFormatters|nextMatchBriefing|metricExplainers|metaScoreMetadata|fm27AttributeRegistry|saveJourneyTimeline|squadCardColumns|squadPoolSummary|activeTransferOffersSummary|valuationGuards|targetWagePrecedence|suspensionHelpers|saveImportErrorCopy|saveValidationCopy)\.ts|components[\\/]squad[\\/]squadTableConfig\.ts)$/.test(
                       moduleId,
                     )
                   ) {

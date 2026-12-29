@@ -602,4 +602,63 @@ describe('R578 HubFinancesPanel gating, neutral nulls, and sandbox baselines', (
     assert.equal(commitmentsBtn.getAttribute('aria-expanded'), 'true');
     assert.ok(screen.getByText('Agreed Winger'));
   });
+
+  test('R910: adapts Cash & Runway grid to 4 columns for 4 tiles and balanced 6-track @container grid for 5 tiles', () => {
+    const squad = makeComponentSquad();
+
+    // 4 visible tiles: Bank Balance + Latest Monthly Net + 2-Mo Avg Net + Financial Runway
+    const fourTileData = buildClubFinancesPanel({
+      financesBalance: 22_000_000,
+      wagePayrollWeekly: 100_000,
+      wageBudgetWeekly: 142_000,
+      currencySymbol: '£',
+      monthlyFinances: [
+        { month: '2027-07', balance: 21_500_000, wageSpend: 420_000, netCashflow: 500_000 },
+        { month: '2027-08', balance: 22_000_000, wageSpend: 430_000, netCashflow: 500_000 },
+      ],
+    });
+    const firstRender = render(
+      <HubFinancesPanel data={fourTileData} players={squad} saveDate="15/08/2027" />,
+    );
+    const fourGrid = screen.getByText('Bank Balance').closest('.grid');
+    assert.ok(fourGrid);
+    assert.ok(fourGrid.parentElement?.classList.contains('@container'));
+    assert.ok(fourGrid.classList.contains('grid-cols-1'));
+    assert.ok(fourGrid.classList.contains('@[15em]:grid-cols-2'));
+    assert.ok(fourGrid.classList.contains('@[48em]:grid-cols-4'));
+    assert.equal(fourGrid.classList.contains('@[36em]:grid-cols-3'), false);
+    const fourRunwayTile = screen.getByText('Financial Runway').closest('[class*="rounded-xl"]');
+    assert.ok(fourRunwayTile);
+    assert.equal(fourRunwayTile.classList.contains('@[15em]:col-span-2'), false);
+    firstRender.unmount();
+
+    // 5 visible tiles: adds Scouting Budget -> 6-track @container grid (3x2 on row 1, 2x3 on row 2)
+    const fiveTileData: ClubFinancesPanelData = {
+      ...fourTileData,
+      cash: {
+        ...fourTileData.cash,
+        scoutingBudgetRemaining: 1_200_000,
+        scoutingBudgetLabel: '£1.20M',
+      },
+    };
+    render(<HubFinancesPanel data={fiveTileData} players={squad} saveDate="15/08/2027" />);
+    const fiveGrid = screen.getByText('Bank Balance').closest('.grid');
+    assert.ok(fiveGrid);
+    assert.ok(fiveGrid.parentElement?.classList.contains('@container'));
+    assert.ok(fiveGrid.classList.contains('grid-cols-1'));
+    assert.ok(fiveGrid.classList.contains('@[15em]:grid-cols-2'));
+    assert.ok(fiveGrid.classList.contains('@[48em]:grid-cols-6'));
+
+    const bankTile = screen.getByText('Bank Balance').closest('[class*="rounded-xl"]');
+    const netTile = screen.getByText('Latest Monthly Net').closest('[class*="rounded-xl"]');
+    const avgTile = screen.getByText('2-Mo Avg Net').closest('[class*="rounded-xl"]');
+    const runwayTile = screen.getByText('Financial Runway').closest('[class*="rounded-xl"]');
+    const scoutingTile = screen.getByText('Scouting Budget').closest('[class*="rounded-xl"]');
+    assert.ok(bankTile?.classList.contains('@[48em]:col-span-2'));
+    assert.ok(netTile?.classList.contains('@[48em]:col-span-2'));
+    assert.ok(avgTile?.classList.contains('@[48em]:col-span-2'));
+    assert.ok(runwayTile?.classList.contains('@[48em]:col-span-3'));
+    assert.ok(scoutingTile?.classList.contains('@[15em]:col-span-2'));
+    assert.ok(scoutingTile?.classList.contains('@[48em]:col-span-3'));
+  });
 });

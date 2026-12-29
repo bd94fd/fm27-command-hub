@@ -2299,6 +2299,9 @@ describe('R374 LeagueReportPanel & ClubBaselineStrip integration', () => {
     assert.match(summaryCard.textContent ?? '', /2 of 4/);
     assert.match(summaryCard.textContent ?? '', /50% share/);
     assert.match(summaryCard.textContent ?? '', /all loaded players/i);
+    const summaryPlayerSpan = summaryCard.querySelector('span[title^="#"]');
+    assert.ok(summaryPlayerSpan, 'Expected summary card player row with title tooltip');
+    assert.equal(summaryPlayerSpan.getAttribute('title'), summaryPlayerSpan.textContent?.trim());
 
     // Switch scope to External -> own-club players disappear from table, summary stays constant (2 of 4 · 50% share)
     fireEvent.click(screen.getByRole('button', { name: 'External' }));
@@ -2307,12 +2310,21 @@ describe('R374 LeagueReportPanel & ClubBaselineStrip integration', () => {
     assert.match(summaryCard.textContent ?? '', /2 of 4/);
     assert.match(summaryCard.textContent ?? '', /50% share/);
 
-    // Switch back to Everyone & filter position to MID + switch to Key Passes/90
+    // Switch back to Everyone & filter position to MID + switch to KP/90 (Key Passes/90)
     fireEvent.click(screen.getByRole('button', { name: 'Everyone' }));
     fireEvent.click(screen.getByRole('button', { name: 'MID' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Key Passes/90' }));
+    const kpPill = screen.getByRole('button', { name: 'KP/90' });
+    assert.equal(kpPill.getAttribute('title'), 'Key Passes/90');
+    assert.ok(kpPill.classList.contains('px-2'));
+    assert.ok(kpPill.classList.contains('min-h-[44px]'));
+    assert.ok(kpPill.classList.contains('desktop-shell:min-h-[36px]'));
+    fireEvent.click(kpPill);
     assert.ok(screen.getByText('Cole Palmer'));
     assert.ok(screen.queryByText('Bryan Mbeumo') === null);
+
+    // Truncated club name in table exposes title tooltip
+    const chelseaClubSpan = screen.getByText('Chelsea');
+    assert.equal(chelseaClubSpan.getAttribute('title'), 'Chelsea');
 
     // Change minimum minutes to 0 -> Youth Prospect appears with missing KP/90 (--)
     const minMinutesSelect = screen.getByLabelText('Minimum minutes') as HTMLSelectElement;
@@ -2326,13 +2338,20 @@ describe('R374 LeagueReportPanel & ClubBaselineStrip integration', () => {
     assert.ok(screen.getByTestId('player-leaders-table'));
     assert.ok(screen.getByText('Bryan Mbeumo'));
 
-    // Switch through remaining metric presets to verify sorting & rendering
-    fireEvent.click(screen.getByRole('button', { name: 'Top Scorers' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Goals/90' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Assists/90' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Peer-Adjusted Rating' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Average Rating' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Defensive Output' }));
+    // Switch through remaining metric presets to verify sorting, rendering, and tooltips
+    const expectedMetricPills: ReadonlyArray<[string, string]> = [
+      ['Goals', 'Top Scorers'],
+      ['G/90', 'Goals/90'],
+      ['A/90', 'Assists/90'],
+      ['vs Peers', 'Peer-Adjusted Rating'],
+      ['Rating', 'Average Rating'],
+      ['Def/90', 'Defensive Output'],
+    ];
+    for (const [pillText, fullLabel] of expectedMetricPills) {
+      const btn = screen.getByRole('button', { name: pillText });
+      assert.equal(btn.getAttribute('title'), fullLabel);
+      fireEvent.click(btn);
+    }
     assert.ok(screen.getByTestId('player-leaders-table'));
   });
 
@@ -2777,7 +2796,7 @@ describe('R374 LeagueReportPanel & ClubBaselineStrip integration', () => {
     assert.ok(screen.getByText('Showing 100 of 124 matching players'));
 
     // Filter change (metric preset) resets visible window back to 50
-    fireEvent.click(screen.getByRole('button', { name: 'Top Scorers' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Goals' }));
     assert.equal(tableContainer.querySelectorAll('tbody tr').length, 50);
 
     // Show all (124) expands all rows and hides pagination footer
@@ -2901,7 +2920,7 @@ describe('R374 LeagueReportPanel & ClubBaselineStrip integration', () => {
       fireEvent.click(screen.getByRole('button', { name: 'External' }));
       fireEvent.click(screen.getByRole('button', { name: 'FWD' }));
       fireEvent.change(screen.getByLabelText('Minimum minutes'), { target: { value: '270' } });
-      fireEvent.click(screen.getByRole('button', { name: 'Top Scorers' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Goals' }));
 
       const filterEvents = captured.filter(
         (entry) => entry.event === 'league_player_leaders_filtered',

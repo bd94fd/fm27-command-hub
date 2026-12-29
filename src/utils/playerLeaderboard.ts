@@ -58,23 +58,31 @@ export interface PlayerLeaderboardMetricOption {
   readonly id: PlayerLeaderboardMetric;
   readonly label: string;
   readonly shortLabel: string;
+  readonly pillLabel: string;
   readonly signed?: boolean;
 }
 
 export const PLAYER_LEADERBOARD_METRICS: ReadonlyArray<PlayerLeaderboardMetricOption> = [
-  { id: 'finishing_vs_xg', label: 'Finishing vs xG', shortLabel: 'G-xG', signed: true },
-  { id: 'top_scorers', label: 'Top Scorers', shortLabel: 'G' },
-  { id: 'goals_per_90', label: 'Goals/90', shortLabel: 'G/90' },
-  { id: 'assists_per_90', label: 'Assists/90', shortLabel: 'A/90' },
+  {
+    id: 'finishing_vs_xg',
+    label: 'Finishing vs xG',
+    shortLabel: 'G-xG',
+    pillLabel: 'G-xG',
+    signed: true,
+  },
+  { id: 'top_scorers', label: 'Top Scorers', shortLabel: 'G', pillLabel: 'Goals' },
+  { id: 'goals_per_90', label: 'Goals/90', shortLabel: 'G/90', pillLabel: 'G/90' },
+  { id: 'assists_per_90', label: 'Assists/90', shortLabel: 'A/90', pillLabel: 'A/90' },
   {
     id: 'peer_adjusted_rating',
     label: 'Peer-Adjusted Rating',
     shortLabel: 'vs Peers',
+    pillLabel: 'vs Peers',
     signed: true,
   },
-  { id: 'average_rating', label: 'Average Rating', shortLabel: 'Rating' },
-  { id: 'key_passes_per_90', label: 'Key Passes/90', shortLabel: 'KP/90' },
-  { id: 'defensive_output', label: 'Defensive Output', shortLabel: 'Def/90' },
+  { id: 'average_rating', label: 'Average Rating', shortLabel: 'Rating', pillLabel: 'Rating' },
+  { id: 'key_passes_per_90', label: 'Key Passes/90', shortLabel: 'KP/90', pillLabel: 'KP/90' },
+  { id: 'defensive_output', label: 'Defensive Output', shortLabel: 'Def/90', pillLabel: 'Def/90' },
 ];
 
 export interface PlayerLeaderboardRow {

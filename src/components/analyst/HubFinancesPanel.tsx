@@ -24,6 +24,7 @@ import { DataTable, type DataTableColumn } from '../DataTable';
 import { DisclosureButton } from '../DisclosureButton';
 import { ScrollableTableRegion } from '../ScrollableTableRegion';
 import { KpiStrip, KpiTile } from '../KpiTile';
+import { getBalancedGridLayout } from '../../utils/balancedGrid';
 import { PrimaryButton } from '../ui/PrimaryButton';
 import { PartialSaveNotice } from '../ui/PartialSaveNotice';
 import { SectionHeading } from '../ui/SectionHeading';
@@ -230,8 +231,8 @@ export const HubFinancesPanel: React.FC<HubFinancesPanelProps> = ({
   const hasScoutingBudgetTile = Boolean(
     financesPanel.cash.scoutingBudgetLabel && financesPanel.cash.scoutingBudgetLabel !== '--',
   );
-  const runwaySpansMobileRow = !hasAvgNetTile && !hasScoutingBudgetTile;
-  const scoutingSpansMobileRow = hasAvgNetTile && hasScoutingBudgetTile;
+  const cashTileCount = 3 + (hasAvgNetTile ? 1 : 0) + (hasScoutingBudgetTile ? 1 : 0);
+  const cashFiveTileLayout = cashTileCount === 5 ? getBalancedGridLayout(5, 'container') : null;
 
   const payrollCurrency = (financesPanel.currencySymbol ||
     DEFAULT_CURRENCY_SYMBOL) as CurrencySymbol;
@@ -301,74 +302,95 @@ export const HubFinancesPanel: React.FC<HubFinancesPanelProps> = ({
           </SectionHeading>
           <MetricInfoPopover metricId="cash_runway" />
         </div>
-        <KpiStrip columns={3}>
-          <FinancesStat
-            label="Bank Balance"
-            value={financesPanel.cash.balanceLabel}
-            valueClassName={
-              financesPanel.cash.balanceAmount === null || financesPanel.cash.balanceLabel === '--'
-                ? NEUTRAL_VALUE_CLASS
-                : financesPanel.cash.isInDebt
-                  ? 'text-rose-300'
-                  : 'text-emerald-300'
-            }
-          />
-          <FinancesStat
-            label="Latest Monthly Net"
-            value={financesPanel.cash.monthlyNetLabel}
-            hint={latest ? latest.monthLabel : undefined}
-            valueClassName={
-              financesPanel.cash.monthlyNetAmount === null ||
-              financesPanel.cash.monthlyNetLabel === '--'
-                ? NEUTRAL_VALUE_CLASS
-                : financesPanel.cash.monthlyNetAmount < 0
-                  ? 'text-rose-300'
-                  : 'text-emerald-300'
-            }
-          />
-          {hasAvgNetTile && (
-            <FinancesStat
-              label={`${ledger.monthCount}-Mo Avg Net`}
-              value={financesPanel.cash.averageMonthlyNetLabel}
-              hint={
-                ledger.lumpSumMonths.length > 0
-                  ? 'Includes lump-sum months'
-                  : `Across ${ledger.monthCount} months`
-              }
-              valueClassName={
-                financesPanel.cash.averageMonthlyNetAmount === null ||
-                financesPanel.cash.averageMonthlyNetLabel === '--'
-                  ? NEUTRAL_VALUE_CLASS
-                  : financesPanel.cash.averageMonthlyNetAmount < 0
-                    ? 'text-amber-300'
-                    : 'text-emerald-300'
-              }
-            />
-          )}
-          <FinancesStat
-            label="Financial Runway"
-            value={financesPanel.cash.runwayLabel}
-            className={runwaySpansMobileRow ? '@[15em]:col-span-2 @[36em]:col-span-1' : undefined}
-            valueClassName={
-              financesPanel.cash.runwayStatus === null || financesPanel.cash.runwayLabel === '--'
-                ? NEUTRAL_VALUE_CLASS
-                : financesPanel.cash.runwayStatus === 'Critical'
-                  ? 'text-rose-300'
-                  : financesPanel.cash.runwayStatus === 'Warning'
-                    ? 'text-amber-300'
-                    : 'text-emerald-300'
-            }
-          />
-          {hasScoutingBudgetTile && (
-            <FinancesStat
-              label="Scouting Budget"
-              value={financesPanel.cash.scoutingBudgetLabel!}
-              className={
-                scoutingSpansMobileRow ? '@[15em]:col-span-2 @[36em]:col-span-1' : undefined
-              }
-            />
-          )}
-        </KpiStrip>
+        {(() => {
+          const cashTiles = (
+            <>
+              <FinancesStat
+                label="Bank Balance"
+                value={financesPanel.cash.balanceLabel}
+                className={cashFiveTileLayout ? cashFiveTileLayout.getItemClass(0) : undefined}
+                valueClassName={
+                  financesPanel.cash.balanceAmount === null ||
+                  financesPanel.cash.balanceLabel === '--'
+                    ? NEUTRAL_VALUE_CLASS
+                    : financesPanel.cash.isInDebt
+                      ? 'text-rose-300'
+                      : 'text-emerald-300'
+                }
+              />
+              <FinancesStat
+                label="Latest Monthly Net"
+                value={financesPanel.cash.monthlyNetLabel}
+                hint={latest ? latest.monthLabel : undefined}
+                className={cashFiveTileLayout ? cashFiveTileLayout.getItemClass(1) : undefined}
+                valueClassName={
+                  financesPanel.cash.monthlyNetAmount === null ||
+                  financesPanel.cash.monthlyNetLabel === '--'
+                    ? NEUTRAL_VALUE_CLASS
+                    : financesPanel.cash.monthlyNetAmount < 0
+                      ? 'text-rose-300'
+                      : 'text-emerald-300'
+                }
+              />
+              {hasAvgNetTile && (
+                <FinancesStat
+                  label={`${ledger.monthCount}-Mo Avg Net`}
+                  value={financesPanel.cash.averageMonthlyNetLabel}
+                  hint={
+                    ledger.lumpSumMonths.length > 0
+                      ? 'Includes lump-sum months'
+                      : `Across ${ledger.monthCount} months`
+                  }
+                  className={cashFiveTileLayout ? cashFiveTileLayout.getItemClass(2) : undefined}
+                  valueClassName={
+                    financesPanel.cash.averageMonthlyNetAmount === null ||
+                    financesPanel.cash.averageMonthlyNetLabel === '--'
+                      ? NEUTRAL_VALUE_CLASS
+                      : financesPanel.cash.averageMonthlyNetAmount < 0
+                        ? 'text-amber-300'
+                        : 'text-emerald-300'
+                  }
+                />
+              )}
+              <FinancesStat
+                label="Financial Runway"
+                value={financesPanel.cash.runwayLabel}
+                className={
+                  cashFiveTileLayout
+                    ? cashFiveTileLayout.getItemClass(3)
+                    : cashTileCount === 3
+                      ? '@[15em]:col-span-2 @[36em]:col-span-1'
+                      : undefined
+                }
+                valueClassName={
+                  financesPanel.cash.runwayStatus === null ||
+                  financesPanel.cash.runwayLabel === '--'
+                    ? NEUTRAL_VALUE_CLASS
+                    : financesPanel.cash.runwayStatus === 'Critical'
+                      ? 'text-rose-300'
+                      : financesPanel.cash.runwayStatus === 'Warning'
+                        ? 'text-amber-300'
+                        : 'text-emerald-300'
+                }
+              />
+              {hasScoutingBudgetTile && (
+                <FinancesStat
+                  label="Scouting Budget"
+                  value={financesPanel.cash.scoutingBudgetLabel!}
+                  className={cashFiveTileLayout ? cashFiveTileLayout.getItemClass(4) : undefined}
+                />
+              )}
+            </>
+          );
+
+          return cashFiveTileLayout ? (
+            <div className="@container">
+              <div className={cashFiveTileLayout.containerClass}>{cashTiles}</div>
+            </div>
+          ) : (
+            <KpiStrip columns={cashTileCount === 4 ? 4 : 3}>{cashTiles}</KpiStrip>
+          );
+        })()}
         {financesPanel.cash.runwayWarning && (
           <p
             role="status"
