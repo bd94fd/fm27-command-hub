@@ -579,6 +579,91 @@ export function reportStorageWriteFailure(
   });
 }
 
+export type TrackedReportExportOutcome =
+  { ok: true } | { ok: false; stage: 'prepare' | 'download' | 'render' };
+
+export interface TrackedReportExportOptions {
+  reportKind: AnalyticsEventProperties['report_exported']['report_kind'];
+  format: AnalyticsEventProperties['report_exported']['format'];
+  scope: string;
+  failureStage: Extract<
+    NonNullable<AnalyticsEventProperties['report_export_failed']['stage']>,
+    'download' | 'render'
+  >;
+  prepareStage?: Extract<
+    NonNullable<AnalyticsEventProperties['report_export_failed']['stage']>,
+    'prepare'
+  >;
+  message?: string;
+  prepareMessage?: string;
+}
+
+export function runTrackedReportExport(
+  options: TrackedReportExportOptions,
+  execute: () => boolean,
+): TrackedReportExportOutcome;
+export function runTrackedReportExport(
+  options: TrackedReportExportOptions,
+  execute: () => Promise<boolean>,
+): Promise<TrackedReportExportOutcome>;
+export function runTrackedReportExport(
+  options: TrackedReportExportOptions,
+  execute: () => boolean | Promise<boolean>,
+): TrackedReportExportOutcome | Promise<TrackedReportExportOutcome> {
+  const {
+    reportKind,
+    format,
+    scope,
+    failureStage,
+    prepareStage = 'prepare',
+    message = `${reportKind} ${format} export failed (${failureStage})`,
+    prepareMessage = `${reportKind} ${format} export failed (${prepareStage})`,
+  } = options;
+
+  const finalize = (succeeded: boolean): TrackedReportExportOutcome => {
+    if (succeeded) {
+      captureEvent('report_exported', { report_kind: reportKind, format });
+      return { ok: true };
+    }
+    reportWorkflowFailure({
+      scope,
+      stage: failureStage,
+      message,
+      context: { fileType: format },
+      event: {
+        name: 'report_export_failed',
+        properties: { report_kind: reportKind, format, stage: failureStage },
+      },
+    });
+    return { ok: false, stage: failureStage };
+  };
+
+  const handleThrown = (error: unknown): TrackedReportExportOutcome => {
+    reportWorkflowFailure({
+      scope,
+      stage: prepareStage,
+      error,
+      message: prepareMessage,
+      context: { fileType: format },
+      event: {
+        name: 'report_export_failed',
+        properties: { report_kind: reportKind, format, stage: prepareStage },
+      },
+    });
+    return { ok: false, stage: prepareStage };
+  };
+
+  try {
+    const result = execute();
+    if (result && typeof (result as Promise<boolean>).then === 'function') {
+      return (result as Promise<boolean>).then(finalize, handleThrown);
+    }
+    return finalize(Boolean(result));
+  } catch (error) {
+    return handleThrown(error);
+  }
+}
+
 export function normalizeEnvValue(value: unknown): string | undefined {
   if (typeof value !== 'string') return undefined;
   const trimmed = value.trim();

@@ -18,6 +18,7 @@ import {
   normalizeSentryRelease,
   reportWorkflowFailure,
   resetTelemetryStateForTests,
+  runTrackedReportExport,
   SENTRY_QUEUE_LIMIT,
   type AnalyticsEventName,
   type PostHogEventLike,
@@ -5010,6 +5011,43 @@ describe('telemetry', () => {
     );
   });
 
+  test('scrubSentryEvent scrubs .json backup and image filenames from messages, exceptions, and breadcrumbs', () => {
+    const rawEvent = {
+      message: 'Failed to read "KVV Zelzate Tactics.png" and kvv-zelzate-backup.json',
+      exception: {
+        values: [
+          {
+            type: 'Error',
+            value:
+              'Cannot parse C:\\Users\\alice\\Wrexham Backup 2026.JSON or /Users/alice/Pictures/Squad Screen.HEIC',
+          },
+        ],
+      },
+      breadcrumbs: [
+        {
+          category: 'import',
+          message: 'Loaded photo.jpg, card.jpeg, badge.webp, and replay.gif',
+        },
+      ],
+    };
+
+    const scrubbed = scrubSentryEvent(rawEvent);
+    assert.ok(scrubbed);
+    assert.equal(scrubbed.message, 'Failed to read "<image-file>" and <backup-file>');
+    assert.equal(
+      scrubbed.exception.values[0].value,
+      'Cannot parse C:\\<user>\\<backup-file> or /<user>/Pictures/<image-file>',
+    );
+    assert.equal(
+      scrubbed.breadcrumbs[0].message,
+      'Loaded <image-file>, <image-file>, <image-file>, and <image-file>',
+    );
+    assert.doesNotMatch(
+      JSON.stringify(scrubbed),
+      /KVV Zelzate|kvv-zelzate|Wrexham Backup|Squad Screen|photo\.jpg|card\.jpeg|badge\.webp|replay\.gif|\.(?:json|png|jpg|jpeg|webp|gif|heic)\b/i,
+    );
+  });
+
   test('R848: allows all three Tactics surface events and drops free-text or invalid properties', () => {
     const newEvents = [
       'tactics_blueprint_toggled',
@@ -5996,5 +6034,189 @@ describe('telemetry', () => {
       [],
       `TS-to-runtime enum parity failures:\n${mismatches.join('\n')}`,
     );
+  });
+
+  test('allow-lists player_card report kind, onboarding_help_interacted, and upload_friction_event while rejecting invalid enums and stripping PII', () => {
+    assert.deepEqual(
+      sanitizeAnalyticsProperties('report_exported', {
+        report_kind: 'player_card',
+        format: 'png',
+        playerName: 'Kylian Mbappe',
+        clubName: 'KVV Zelzate',
+      }),
+      { report_kind: 'player_card', format: 'png' },
+    );
+
+    assert.deepEqual(
+      sanitizeAnalyticsProperties('report_export_failed', {
+        report_kind: 'player_card',
+        format: 'png',
+        stage: 'render',
+        fileName: 'mbappe.png',
+      }),
+      { report_kind: 'player_card', format: 'png', stage: 'render' },
+    );
+
+    assert.deepEqual(
+      sanitizeAnalyticsProperties('onboarding_help_interacted', {
+        action: 'save_location_guide',
+        surface: 'hub_onboarding_card',
+        viewport_class: 'desktop',
+        decode_target: 'local',
+        enabled: true,
+        clubName: 'KVV Zelzate',
+      }),
+      {
+        action: 'save_location_guide',
+        surface: 'hub_onboarding_card',
+        viewport_class: 'desktop',
+        decode_target: 'local',
+        enabled: true,
+      },
+    );
+
+    assert.deepEqual(
+      sanitizeAnalyticsProperties('onboarding_help_interacted', {
+        action: 'invalid_action',
+        surface: 'unknown_surface',
+        viewport_class: 'tablet',
+        decode_target: 'cloud',
+        enabled: 'yes',
+      }),
+      undefined,
+    );
+
+    assert.deepEqual(
+      sanitizeAnalyticsProperties('upload_friction_event', {
+        action: 'stall_tip_shown',
+        device_class: 'mobile',
+        transport: 'server_upload',
+        pause_reason: 'offline',
+        progress_bucket: '25_49',
+        fileName: 'KVV Zelzate.fm',
+      }),
+      {
+        action: 'stall_tip_shown',
+        device_class: 'mobile',
+        transport: 'server_upload',
+        pause_reason: 'offline',
+        progress_bucket: '25_49',
+      },
+    );
+
+    assert.deepEqual(
+      sanitizeAnalyticsProperties('upload_friction_event', {
+        action: 'bogus_action',
+        device_class: 'tv',
+        transport: 'ftp',
+        pause_reason: 'timeout',
+        progress_bucket: '100',
+      }),
+      undefined,
+    );
+  });
+
+  test('runTrackedReportExport emits report_exported on true, report_export_failed on false or throw, and honors opt-out and ?share= mode', async () => {
+    const capturedEvents: Array<{ event: string; properties?: Record<string, unknown> }> = [];
+    const capturedExceptions: Array<{ error: unknown; context?: unknown }> = [];
+
+    await initTelemetry(
+      { posthogKey: 'phc_inline_export_helper', sentryDsn: 'https://key@sentry.io/42' },
+      {
+        loadPostHog: async () => ({
+          init: () => {},
+          capture: (event, properties) => {
+            capturedEvents.push({ event, properties });
+          },
+        }),
+        loadSentry: async () => ({
+          init: () => {},
+          captureException: (error, context) => {
+            capturedExceptions.push({ error, context });
+          },
+        }),
+      },
+    );
+
+    // 1. Sync success
+    const syncOk = runTrackedReportExport(
+      {
+        reportKind: 'shortlist',
+        format: 'csv',
+        scope: 'shortlist.csv_export',
+        failureStage: 'download',
+      },
+      () => true,
+    );
+    assert.deepEqual(syncOk, { ok: true });
+
+    // 2. Async false-return failure (render stage)
+    const asyncFail = await runTrackedReportExport(
+      {
+        reportKind: 'player_card',
+        format: 'png',
+        scope: 'player_detail.card_export',
+        failureStage: 'render',
+      },
+      async () => false,
+    );
+    assert.deepEqual(asyncFail, { ok: false, stage: 'render' });
+
+    // 3. Async thrown error (prepare stage)
+    const asyncThrow = await runTrackedReportExport(
+      {
+        reportKind: 'squad',
+        format: 'csv',
+        scope: 'squad_list.csv_export',
+        failureStage: 'download',
+        prepareStage: 'prepare',
+      },
+      async () => {
+        throw new Error('chunk load failed');
+      },
+    );
+    assert.deepEqual(asyncThrow, { ok: false, stage: 'prepare' });
+
+    assert.equal(capturedEvents.length, 3);
+    assert.equal(capturedEvents[0].event, 'report_exported');
+    assert.equal(capturedEvents[0].properties?.report_kind, 'shortlist');
+    assert.equal(capturedEvents[0].properties?.format, 'csv');
+
+    assert.equal(capturedEvents[1].event, 'report_export_failed');
+    assert.equal(capturedEvents[1].properties?.report_kind, 'player_card');
+    assert.equal(capturedEvents[1].properties?.format, 'png');
+    assert.equal(capturedEvents[1].properties?.stage, 'render');
+
+    assert.equal(capturedEvents[2].event, 'report_export_failed');
+    assert.equal(capturedEvents[2].properties?.report_kind, 'squad');
+    assert.equal(capturedEvents[2].properties?.format, 'csv');
+    assert.equal(capturedEvents[2].properties?.stage, 'prepare');
+
+    assert.equal(capturedExceptions.length, 2);
+
+    // 4. Opt-out suppresses both PostHog and Sentry
+    setUsageSignalsEnabled(false);
+    const optedOutOk = runTrackedReportExport(
+      {
+        reportKind: 'shortlist',
+        format: 'csv',
+        scope: 'shortlist.csv_export',
+        failureStage: 'download',
+      },
+      () => true,
+    );
+    const optedOutFail = runTrackedReportExport(
+      {
+        reportKind: 'shortlist',
+        format: 'csv',
+        scope: 'shortlist.csv_export',
+        failureStage: 'download',
+      },
+      () => false,
+    );
+    assert.deepEqual(optedOutOk, { ok: true });
+    assert.deepEqual(optedOutFail, { ok: false, stage: 'download' });
+    assert.equal(capturedEvents.length, 3);
+    assert.equal(capturedExceptions.length, 2);
   });
 });

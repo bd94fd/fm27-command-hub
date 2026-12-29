@@ -829,4 +829,134 @@ describe('PlayerDetailModal interactive component tests', () => {
       new RegExp(`Switch player \\(${player.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\)`),
     );
   });
+
+  test('emits report_exported and report_export_failed for player_card PNG exports with zero PII and opt-out compliance', async () => {
+    const { initTelemetry, resetTelemetryStateForTests } = await import('../utils/telemetry');
+    const { resetUsageSignalStateForTests, setUsageSignalsEnabled } =
+      await import('../utils/usageSignals');
+
+    const capturedEvents: Array<{ event: string; properties?: Record<string, unknown> }> = [];
+    const capturedExceptions: Array<{ error: unknown; context?: unknown }> = [];
+    resetTelemetryStateForTests();
+    resetUsageSignalStateForTests();
+    setUsageSignalsEnabled(true);
+
+    const player = makeComponentPlayer({
+      id: 'telemetry-card-1',
+      name: 'René Vanden Borre',
+      wagePw: 18_500,
+    });
+
+    let canvasShouldFail = false;
+    const originalCreateElement = harness.document.createElement.bind(harness.document);
+    harness.document.createElement = ((tag: string, options?: ElementCreationOptions) => {
+      if (tag === 'canvas') {
+        if (canvasShouldFail) {
+          return {
+            width: 0,
+            height: 0,
+            getContext: () => null,
+            toDataURL: () => '',
+          } as unknown as HTMLCanvasElement;
+        }
+        const ctx = new Proxy(
+          {},
+          {
+            get(_t, prop: string) {
+              if (prop === 'createLinearGradient') {
+                return () => ({ addColorStop: () => undefined });
+              }
+              return () => undefined;
+            },
+            set() {
+              return true;
+            },
+          },
+        );
+        return {
+          width: 0,
+          height: 0,
+          getContext: () => ctx,
+          toDataURL: () => 'data:image/png;base64,test',
+        } as unknown as HTMLCanvasElement;
+      }
+      const el = originalCreateElement(tag, options);
+      if (tag === 'a') {
+        (el as HTMLAnchorElement).click = () => {};
+      }
+      return el;
+    }) as typeof harness.document.createElement;
+
+    try {
+      await initTelemetry(
+        { posthogKey: 'phc_player_card_export_test', sentryDsn: 'https://key@sentry.io/42' },
+        {
+          loadPostHog: async () => ({
+            init: () => {},
+            capture: (event, properties) => {
+              capturedEvents.push({ event, properties });
+            },
+          }),
+          loadSentry: async () => ({
+            init: () => {},
+            captureException: (error, context) => {
+              capturedExceptions.push({ error, context });
+            },
+          }),
+        },
+      );
+
+      renderWithProviders(
+        <PlayerDetailModal
+          player={player}
+          squadPlayers={[player]}
+          shortlists={[]}
+          isManagedClubPlayer
+          onClose={() => {}}
+          onAddRecruitment={() => {}}
+          onAddToShortlist={() => {}}
+        />,
+      );
+
+      const exportBtn = screen.getAllByRole('button', { name: /Export PNG/i })[0]!;
+
+      // 1. Success emits report_exported
+      fireEvent.click(exportBtn);
+      await waitFor(() => {
+        assert.equal(capturedEvents.length, 1);
+      });
+      assert.equal(capturedEvents[0].event, 'report_exported');
+      assert.equal(capturedEvents[0].properties?.report_kind, 'player_card');
+      assert.equal(capturedEvents[0].properties?.format, 'png');
+
+      // 2. Render failure emits report_export_failed + Sentry exception
+      canvasShouldFail = true;
+      fireEvent.click(exportBtn);
+      await waitFor(() => {
+        assert.equal(capturedEvents.length, 2);
+      });
+      assert.equal(capturedEvents[1].event, 'report_export_failed');
+      assert.equal(capturedEvents[1].properties?.report_kind, 'player_card');
+      assert.equal(capturedEvents[1].properties?.format, 'png');
+      assert.equal(capturedEvents[1].properties?.stage, 'render');
+      assert.equal(capturedExceptions.length, 1);
+
+      // 3. Zero PII in events or Sentry context
+      assert.doesNotMatch(
+        JSON.stringify({ capturedEvents, capturedExceptions }),
+        /René Vanden Borre|Vanden Borre/i,
+      );
+
+      // 4. Opt-out suppresses both PostHog and Sentry
+      setUsageSignalsEnabled(false);
+      fireEvent.click(exportBtn);
+      await new Promise((r) => setTimeout(r, 20));
+      assert.equal(capturedEvents.length, 2);
+      assert.equal(capturedExceptions.length, 1);
+    } finally {
+      harness.document.createElement = originalCreateElement;
+      resetTelemetryStateForTests();
+      resetUsageSignalStateForTests();
+    }
+  });
 });

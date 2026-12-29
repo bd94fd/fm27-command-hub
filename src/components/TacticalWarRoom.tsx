@@ -7,7 +7,7 @@ import React, {
   useRef,
   useState,
 } from 'react';
-import { useSubtabTelemetry } from '../hooks/useSubtabTelemetry';
+import { getTacticsMountRequestKey, useSubtabTelemetry } from '../hooks/useSubtabTelemetry';
 import { captureEvent } from '../utils/telemetry';
 import { createRetryableLazy } from '../utils/lazyModuleCache';
 import { LazyBoundary } from './LazyBoundary';
@@ -388,6 +388,7 @@ const TacticalWarRoomInner: React.FC<TacticalWarRoomProps> = ({
     workspace: 'tactics',
     activeSubtab: subTab,
     emitOnMount: initialSubTab !== 'pitch',
+    mountRequestKey: subTab !== 'pitch' ? getTacticsMountRequestKey(subTab) : null,
   });
   const { activeRoleWeights } = useRoleWeightProfiles();
   const handleSubTabChange = useCallback(

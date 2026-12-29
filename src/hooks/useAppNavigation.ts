@@ -5,6 +5,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  advanceTacticsMountRequestId,
   defaultPanelForTab,
   hasExplicitNavigationTarget,
   isValidPanel,
@@ -333,6 +334,9 @@ export function useAppNavigation(
         setHubPanelState(
           resolveHubPanelForDiagnostics(panel as HubPanel, developerDiagnosticsEnabled),
         );
+      if (tab === 'tactics' && panel && panel !== 'pitch') {
+        advanceTacticsMountRequestId();
+      }
       if (tab === 'tactics' && panel) setTacticsSubTabState(panel as TacticsPanel);
       if (tab === 'recruitment' || tab === 'squad' || tab === 'matches' || tab === 'staff') {
         syncSubPanel(tab, panel);
@@ -404,8 +408,12 @@ export function useAppNavigation(
         mobileHome: false,
       };
       if (tab === 'setpieces') {
+        advanceTacticsMountRequestId();
         setTacticsSubTabState('setpieces');
       } else if (tab === 'tactics') {
+        if (nextTacticsPanel !== 'pitch') {
+          advanceTacticsMountRequestId();
+        }
         setTacticsSubTabState(nextTacticsPanel);
       }
       setMobileHomeOpen(false);

@@ -3096,7 +3096,7 @@
         {
           "slug": "fm27-report-export-lifecycle",
           "name": "Report exports: Exported vs failed",
-          "description": "Tracks report_exported and report_export_failed totals.",
+          "description": "Tracks report_exported and report_export_failed totals across Share Report and inline player_card, squad, and shortlist exports.",
           "tags": [
             "fm27-managed",
             "fm27-tile:fm27-report-export-lifecycle"
@@ -3134,6 +3134,61 @@
               ],
               "trendsFilter": {
                 "display": "ActionsBar",
+                "showLegend": true
+              }
+            }
+          }
+        },
+        {
+          "slug": "fm27-report-exports-by-kind",
+          "name": "Report exports: Exported vs failed by report kind",
+          "description": "Breaks down report_exported and report_export_failed by report_kind (including player_card, squad, shortlist, tactics, and chronicle).",
+          "tags": [
+            "fm27-managed",
+            "fm27-tile:fm27-report-exports-by-kind"
+          ],
+          "query": {
+            "kind": "InsightVizNode",
+            "source": {
+              "kind": "TrendsQuery",
+              "dateRange": {
+                "date_from": "-30d"
+              },
+              "interval": "day",
+              "filterTestAccounts": false,
+              "properties": [
+                {
+                  "key": "distinct_id",
+                  "value": "fm27-command-hub-server",
+                  "operator": "is_not",
+                  "type": "event"
+                }
+              ],
+              "series": [
+                {
+                  "kind": "EventsNode",
+                  "event": "report_exported",
+                  "name": "Report exported",
+                  "math": "total"
+                },
+                {
+                  "kind": "EventsNode",
+                  "event": "report_export_failed",
+                  "name": "Report export failed",
+                  "math": "total"
+                }
+              ],
+              "breakdownFilter": {
+                "breakdown_type": "event",
+                "breakdowns": [
+                  {
+                    "property": "report_kind",
+                    "type": "event"
+                  }
+                ]
+              },
+              "trendsFilter": {
+                "display": "ActionsBarValue",
                 "showLegend": true
               }
             }
@@ -4296,6 +4351,104 @@
               ],
               "trendsFilter": {
                 "display": "ActionsBar",
+                "showLegend": true
+              }
+            }
+          }
+        },
+        {
+          "slug": "fm27-onboarding-help-interactions-by-action",
+          "name": "Onboarding: Self-help & import option interactions by action",
+          "description": "Breaks down onboarding_help_interacted by action across save-location guide, squad-view guide, starter CSV download, import options, decode target, server fallback, and Fast Sync.",
+          "tags": [
+            "fm27-managed",
+            "fm27-tile:fm27-onboarding-help-interactions-by-action"
+          ],
+          "query": {
+            "kind": "InsightVizNode",
+            "source": {
+              "kind": "TrendsQuery",
+              "dateRange": {
+                "date_from": "-30d"
+              },
+              "interval": "day",
+              "filterTestAccounts": false,
+              "properties": [
+                {
+                  "key": "distinct_id",
+                  "value": "fm27-command-hub-server",
+                  "operator": "is_not",
+                  "type": "event"
+                }
+              ],
+              "series": [
+                {
+                  "kind": "EventsNode",
+                  "event": "onboarding_help_interacted",
+                  "name": "Onboarding help interacted",
+                  "math": "total"
+                }
+              ],
+              "breakdownFilter": {
+                "breakdown_type": "event",
+                "breakdowns": [
+                  {
+                    "property": "action",
+                    "type": "event"
+                  }
+                ]
+              },
+              "trendsFilter": {
+                "display": "ActionsBarValue",
+                "showLegend": true
+              }
+            }
+          }
+        },
+        {
+          "slug": "fm27-upload-friction-events-by-action",
+          "name": "Upload friction: Stall tips, pauses, resumes, and local fallbacks by action",
+          "description": "Breaks down upload_friction_event by action (stall_tip_shown, paused, resumed, local_fallback_clicked).",
+          "tags": [
+            "fm27-managed",
+            "fm27-tile:fm27-upload-friction-events-by-action"
+          ],
+          "query": {
+            "kind": "InsightVizNode",
+            "source": {
+              "kind": "TrendsQuery",
+              "dateRange": {
+                "date_from": "-30d"
+              },
+              "interval": "day",
+              "filterTestAccounts": false,
+              "properties": [
+                {
+                  "key": "distinct_id",
+                  "value": "fm27-command-hub-server",
+                  "operator": "is_not",
+                  "type": "event"
+                }
+              ],
+              "series": [
+                {
+                  "kind": "EventsNode",
+                  "event": "upload_friction_event",
+                  "name": "Upload friction event",
+                  "math": "total"
+                }
+              ],
+              "breakdownFilter": {
+                "breakdown_type": "event",
+                "breakdowns": [
+                  {
+                    "property": "action",
+                    "type": "event"
+                  }
+                ]
+              },
+              "trendsFilter": {
+                "display": "ActionsBarValue",
                 "showLegend": true
               }
             }

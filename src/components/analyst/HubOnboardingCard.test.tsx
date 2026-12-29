@@ -7,6 +7,7 @@ import assert from 'node:assert/strict';
 import { afterEach, beforeEach, describe, test } from 'node:test';
 import React, { createRef } from 'react';
 import {
+  act,
   createComponentTestHarness,
   fireEvent,
   render,
@@ -163,5 +164,173 @@ describe('HubOnboardingCard interactive component tests', () => {
     assert.ok(warning.textContent?.includes("Server decoder isn't available right now"));
     fireEvent.click(screen.getByRole('button', { name: 'Switch to On this device' }));
     assert.deepEqual(decodeTargets, ['local']);
+  });
+
+  test('emits onboarding_help_interacted for all 7 controls and ignores automatic offline expansion and no-op decode clicks', async () => {
+    const { initTelemetry, resetTelemetryStateForTests } = await import('../../utils/telemetry');
+    const { resetUsageSignalStateForTests, setUsageSignalsEnabled } =
+      await import('../../utils/usageSignals');
+
+    const captured: Array<{ event: string; properties?: Record<string, unknown> }> = [];
+    resetTelemetryStateForTests();
+    resetUsageSignalStateForTests();
+    setUsageSignalsEnabled(true);
+
+    try {
+      await initTelemetry(
+        { posthogKey: 'phc_onboarding_help_test' },
+        {
+          loadPostHog: async () => ({
+            init: () => {},
+            capture: (event, properties) => {
+              captured.push({ event, properties });
+            },
+          }),
+        },
+      );
+
+      const { container, rerender } = render(
+        <HubOnboardingCard
+          mobileHubView="chat"
+          welcomeFileInputRef={createRef<HTMLInputElement>()}
+          onWelcomeImportClick={() => {}}
+          onFilesSelected={() => {}}
+          decodeTarget="local"
+          onChangeDecodeTarget={() => {}}
+          localDecodeLabel="On this device"
+          isDeviceOnline
+          serverDecodeAvailable
+          fastSync={false}
+          onToggleFastSync={() => {}}
+          onboardingSurface="hub_onboarding_card"
+          viewportClass="desktop"
+        />,
+      );
+
+      const helpEvents = () => captured.filter((c) => c.event === 'onboarding_help_interacted');
+
+      // 1. Open "Where is my save file?" guide
+      const allDetails = Array.from(container.querySelectorAll('details'));
+      const saveLocationDetails = allDetails[0];
+      assert.ok(saveLocationDetails);
+      saveLocationDetails.open = true;
+
+      // 2. Open "How to export a squad view" guide
+      const squadGuideDetails = container.querySelector(
+        '#squad-view-export-guide',
+      ) as HTMLDetailsElement;
+      assert.ok(squadGuideDetails);
+      squadGuideDetails.open = true;
+
+      // 3. Click Download Starter CSV Template
+      const starterLink = screen.getByRole('link', { name: /Download Starter CSV Template/i });
+      starterLink.addEventListener('click', (e) => e.preventDefault());
+      fireEvent.click(starterLink);
+
+      // 4. Manually open Import & privacy options
+      const optionsDetails = allDetails[2];
+      assert.ok(optionsDetails);
+      act(() => {
+        optionsDetails.open = true;
+      });
+
+      // 5a. Clicking already-active decode target ('local') emits NO decode_target_changed
+      fireEvent.click(screen.getByRole('button', { name: 'On this device' }));
+
+      // 5b. Clicking inactive decode target ('server') emits decode_target_changed
+      fireEvent.click(screen.getByRole('button', { name: 'Server decoder' }));
+
+      // 6. Toggle Fast Sync
+      fireEvent.click(screen.getByLabelText(/Fast Sync/i));
+
+      // 7. Re-render as offline + server: automatic options expansion must NOT emit import_options_opened
+      act(() => {
+        optionsDetails.open = false;
+      });
+      rerender(
+        <HubOnboardingCard
+          mobileHubView="chat"
+          welcomeFileInputRef={createRef<HTMLInputElement>()}
+          onWelcomeImportClick={() => {}}
+          onFilesSelected={() => {}}
+          decodeTarget="server"
+          onChangeDecodeTarget={() => {}}
+          localDecodeLabel="On this device"
+          isDeviceOnline={false}
+          serverDecodeAvailable={null}
+          fastSync={false}
+          onToggleFastSync={() => {}}
+          onboardingSurface="hub_onboarding_card"
+          viewportClass="desktop"
+        />,
+      );
+
+      // Click server-warning fallback CTA
+      fireEvent.click(screen.getByRole('button', { name: 'Switch to On this device' }));
+
+      assert.deepEqual(
+        helpEvents().map((e) => ({
+          action: e.properties?.action,
+          surface: e.properties?.surface,
+          viewport_class: e.properties?.viewport_class,
+          decode_target: e.properties?.decode_target,
+          enabled: e.properties?.enabled,
+        })),
+        [
+          {
+            action: 'save_location_guide',
+            surface: 'hub_onboarding_card',
+            viewport_class: 'desktop',
+            decode_target: undefined,
+            enabled: undefined,
+          },
+          {
+            action: 'squad_view_guide',
+            surface: 'hub_onboarding_card',
+            viewport_class: 'desktop',
+            decode_target: undefined,
+            enabled: undefined,
+          },
+          {
+            action: 'starter_csv_download',
+            surface: 'hub_onboarding_card',
+            viewport_class: 'desktop',
+            decode_target: undefined,
+            enabled: undefined,
+          },
+          {
+            action: 'import_options_opened',
+            surface: 'hub_onboarding_card',
+            viewport_class: 'desktop',
+            decode_target: 'local',
+            enabled: undefined,
+          },
+          {
+            action: 'decode_target_changed',
+            surface: 'hub_onboarding_card',
+            viewport_class: 'desktop',
+            decode_target: 'server',
+            enabled: undefined,
+          },
+          {
+            action: 'fast_sync_toggled',
+            surface: 'hub_onboarding_card',
+            viewport_class: 'desktop',
+            decode_target: undefined,
+            enabled: true,
+          },
+          {
+            action: 'server_warning_fallback',
+            surface: 'hub_onboarding_card',
+            viewport_class: 'desktop',
+            decode_target: 'local',
+            enabled: undefined,
+          },
+        ],
+      );
+    } finally {
+      resetTelemetryStateForTests();
+      resetUsageSignalStateForTests();
+    }
   });
 });

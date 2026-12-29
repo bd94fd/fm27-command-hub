@@ -1355,4 +1355,35 @@ describe('PostHog dashboard sync CLI & idempotency (R494)', () => {
     assert.ok(storageTile?.description?.includes('club_dna_weights'));
     assert.ok(storageTile?.description?.includes('mentoring_plan'));
   });
+
+  test('covers report exports by kind, onboarding help interactions, and upload friction tiles on fm27-activation-retention', () => {
+    const spec = loadDashboardSpec(DEFAULT_POSTHOG_SPEC_PATH, REPO_ROOT) as DashboardSpec;
+    const result = validateDashboardSpecAgainstCatalog(spec, ANALYTICS_EVENT_CATALOG);
+    assert.equal(result.valid, true, `Spec validation errors:\n${result.errors.join('\n')}`);
+
+    const primary = spec.dashboards.find((d) => d.slug === 'fm27-activation-retention');
+    assert.ok(primary);
+
+    const exportByKindTile = primary.tiles.find((t) => t.slug === 'fm27-report-exports-by-kind');
+    assert.ok(exportByKindTile, 'Expected fm27-report-exports-by-kind tile');
+    const exportRefs = extractTileQueryReferences(exportByKindTile.query);
+    assert.deepEqual(exportRefs.events, ['report_exported', 'report_export_failed']);
+    assert.ok(exportRefs.breakdowns.includes('report_kind'));
+
+    const onboardingHelpTile = primary.tiles.find(
+      (t) => t.slug === 'fm27-onboarding-help-interactions-by-action',
+    );
+    assert.ok(onboardingHelpTile, 'Expected fm27-onboarding-help-interactions-by-action tile');
+    const onboardingRefs = extractTileQueryReferences(onboardingHelpTile.query);
+    assert.deepEqual(onboardingRefs.events, ['onboarding_help_interacted']);
+    assert.ok(onboardingRefs.breakdowns.includes('action'));
+
+    const uploadFrictionTile = primary.tiles.find(
+      (t) => t.slug === 'fm27-upload-friction-events-by-action',
+    );
+    assert.ok(uploadFrictionTile, 'Expected fm27-upload-friction-events-by-action tile');
+    const uploadRefs = extractTileQueryReferences(uploadFrictionTile.query);
+    assert.deepEqual(uploadRefs.events, ['upload_friction_event']);
+    assert.ok(uploadRefs.breakdowns.includes('action'));
+  });
 });

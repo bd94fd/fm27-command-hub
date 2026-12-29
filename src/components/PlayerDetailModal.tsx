@@ -19,6 +19,7 @@ import { OverviewTab } from './player-detail/OverviewTab';
 import { formatFootLabel, normalizeAttrKey, readOptionalAttr } from '../utils/playerDetailFormat';
 import { PlayerQuickActionBar } from './PlayerModalMobileStrip';
 import { feedback } from '../utils/feedbackBus';
+import { runTrackedReportExport } from '../utils/telemetry';
 import { PlayerRecord, ShortlistRecord } from '../types/fm27';
 import {
   ClubGovernanceState,
@@ -432,8 +433,19 @@ export const PlayerDetailModal: React.FC<PlayerDetailModalProps> = ({
   };
 
   const handleExportPlayerCardPng = () => {
-    void import('../utils/playerCardExport')
-      .then(({ buildPlayerCardModel, exportPlayerCardPng }) => {
+    void runTrackedReportExport(
+      {
+        reportKind: 'player_card',
+        format: 'png',
+        scope: 'player_detail.card_export',
+        failureStage: 'render',
+        prepareStage: 'prepare',
+        message: 'Player card PNG export failed',
+        prepareMessage: 'Player card PNG export module load failed',
+      },
+      async () => {
+        const { buildPlayerCardModel, exportPlayerCardPng } =
+          await import('../utils/playerCardExport');
         const model = buildPlayerCardModel({
           player,
           analysis,
@@ -444,17 +456,17 @@ export const PlayerDetailModal: React.FC<PlayerDetailModalProps> = ({
           currencySymbol,
           isDemoMode,
         });
-        if (!exportPlayerCardPng(model)) {
-          feedback.error(`Could not export player card PNG for ${player.name}.`);
-          return;
-        }
-        setExportFeedback('PNG Exported');
-        feedback.success(`Exported player card PNG for ${player.name}.`);
-        setTimeout(() => setExportFeedback(null), 2200);
-      })
-      .catch(() => {
+        return exportPlayerCardPng(model);
+      },
+    ).then((outcome) => {
+      if (!outcome.ok) {
         feedback.error(`Could not export player card PNG for ${player.name}.`);
-      });
+        return;
+      }
+      setExportFeedback('PNG Exported');
+      feedback.success(`Exported player card PNG for ${player.name}.`);
+      setTimeout(() => setExportFeedback(null), 2200);
+    });
   };
 
   const dual = evaluateDualPhaseRoles(player, 1, activeRoleWeights);

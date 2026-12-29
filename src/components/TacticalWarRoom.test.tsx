@@ -417,6 +417,96 @@ describe('TacticalWarRoom interactive component tests', () => {
     }
   });
 
+  test('deduplicates TacticalWarRoom non-default sub-tab mount telemetry across remounts until Tactics request ID advances', async () => {
+    const { initTelemetry, resetTelemetryStateForTests } = await import('../utils/telemetry');
+    const { resetUsageSignalStateForTests } = await import('../utils/usageSignals');
+    const { advanceTacticsMountRequestId } = await import('../hooks/useSubtabTelemetry');
+
+    const captured: Array<{ event: string; properties?: Record<string, unknown> }> = [];
+    resetTelemetryStateForTests();
+    resetUsageSignalStateForTests();
+
+    try {
+      await initTelemetry(
+        { posthogKey: 'phc_tactics_mount_dedup_test' },
+        {
+          loadPostHog: async () => ({
+            init: () => {},
+            capture: (event, properties) => {
+              captured.push({ event, properties });
+            },
+          }),
+        },
+      );
+
+      // 1. First mount on 'prep' emits once
+      const firstPrep = render(
+        <TacticalWarRoom
+          players={makeComponentSquad()}
+          saveDate="14/03/2027"
+          nextFixture="vs Lommel SK (H)"
+          clubName="KVV Zelzate"
+          initialSubTab="prep"
+        />,
+      );
+      assert.equal(captured.length, 1);
+      assert.equal(captured[0].properties?.subtab, 'prep');
+      firstPrep.unmount();
+
+      // 2. Remount on 'prep' (e.g. snapshotResetNonce change) without advancing request ID emits zero duplicates
+      const remountedPrep = render(
+        <TacticalWarRoom
+          players={makeComponentSquad()}
+          saveDate="14/03/2027"
+          nextFixture="vs Lommel SK (H)"
+          clubName="KVV Zelzate"
+          initialSubTab="prep"
+        />,
+      );
+      assert.equal(captured.length, 1);
+      remountedPrep.unmount();
+
+      // 3. Advancing Tactics request ID (explicit navigation) allows one new emission
+      advanceTacticsMountRequestId();
+      const explicitPrep = render(
+        <TacticalWarRoom
+          players={makeComponentSquad()}
+          saveDate="14/03/2027"
+          nextFixture="vs Lommel SK (H)"
+          clubName="KVV Zelzate"
+          initialSubTab="prep"
+        />,
+      );
+      assert.equal(captured.length, 2);
+      assert.equal(captured[1].properties?.subtab, 'prep');
+
+      // 4. Manual click to 'setpieces' emits once and records the current key, so a subsequent remount emits zero duplicates
+      const setPiecesTab = explicitPrep.container.querySelector(
+        '[role="tab"][id$="-setpieces"]',
+      ) as HTMLButtonElement | null;
+      assert.ok(setPiecesTab, 'Expected Set Pieces tab button');
+      fireEvent.click(setPiecesTab);
+      assert.equal(captured.length, 3);
+      assert.equal(captured[2].properties?.subtab, 'setpieces');
+      explicitPrep.unmount();
+
+      const remountedSetPieces = render(
+        <TacticalWarRoom
+          players={makeComponentSquad()}
+          saveDate="14/03/2027"
+          nextFixture="vs Lommel SK (H)"
+          clubName="KVV Zelzate"
+          initialSubTab="setpieces"
+        />,
+      );
+      assert.equal(captured.length, 3);
+      remountedSetPieces.unmount();
+    } finally {
+      resetTelemetryStateForTests();
+      resetUsageSignalStateForTests();
+    }
+  });
+
   test('R824: conditionally mounts pitch panel, skips solveBestXi on setpieces, and isolates companion interactions from TacticalWarRoom', async () => {
     const squad = makeComponentSquad();
     let warRoomRenderCount = 0;

@@ -2574,4 +2574,89 @@ describe('ShortlistView interactive DOM tests (R410)', () => {
     assert.equal(savedQuotes[0].notes, 'Latest agent quote note');
     assert.equal(savedQuotes[0].dismissReason, 'too_expensive');
   });
+
+  test('emits report_exported and report_export_failed for active and selected shortlist CSV exports with zero PII and opt-out compliance', async () => {
+    const { initTelemetry, resetTelemetryStateForTests } = await import('../../utils/telemetry');
+    const { resetUsageSignalStateForTests, setUsageSignalsEnabled } =
+      await import('../../utils/usageSignals');
+
+    const capturedEvents: Array<{ event: string; properties?: Record<string, unknown> }> = [];
+    const capturedExceptions: Array<{ error: unknown; context?: unknown }> = [];
+    resetTelemetryStateForTests();
+    resetUsageSignalStateForTests();
+    setUsageSignalsEnabled(true);
+
+    try {
+      await initTelemetry(
+        { posthogKey: 'phc_shortlist_export_test', sentryDsn: 'https://key@sentry.io/42' },
+        {
+          loadPostHog: async () => ({
+            init: () => {},
+            capture: (event, properties) => {
+              capturedEvents.push({ event, properties });
+            },
+          }),
+          loadSentry: async () => ({
+            init: () => {},
+            captureException: (error, context) => {
+              capturedExceptions.push({ error, context });
+            },
+          }),
+        },
+      );
+
+      const fx = buildFixtures();
+      render(
+        <CompareTrayProvider>
+          <ShortlistView
+            shortlistAudit={fx.audit}
+            trackedTargets={[]}
+            customShortlists={[fx.customShortlist]}
+            squadPlayers={[fx.squadPlayer]}
+            clubName="KVV Zelzate"
+            handleAskAnalystCompareShortlist={() => {}}
+            handleOpenTargetCard={() => {}}
+            setCompareTarget={() => {}}
+            handleToggleTrack={() => {}}
+            handleToggleCompareTray={() => {}}
+            compareTrayTargets={[]}
+          />
+        </CompareTrayProvider>,
+      );
+
+      // 1. Active CSV export success
+      fireEvent.click(screen.getByRole('button', { name: 'Export CSV' }));
+      assert.equal(capturedEvents.length, 1);
+      assert.equal(capturedEvents[0].event, 'report_exported');
+      assert.equal(capturedEvents[0].properties?.report_kind, 'shortlist');
+      assert.equal(capturedEvents[0].properties?.format, 'csv');
+
+      // 2. Selected CSV export download failure
+      fireEvent.click(screen.getByLabelText(`Select ${fx.strikerAdvice.target.name}`));
+      harness.downloads.setShouldFail(true);
+      fireEvent.click(screen.getByRole('button', { name: 'Export Selected CSV' }));
+      assert.equal(capturedEvents.length, 2);
+      assert.equal(capturedEvents[1].event, 'report_export_failed');
+      assert.equal(capturedEvents[1].properties?.report_kind, 'shortlist');
+      assert.equal(capturedEvents[1].properties?.format, 'csv');
+      assert.equal(capturedEvents[1].properties?.stage, 'download');
+      assert.equal(capturedExceptions.length, 1);
+
+      // 3. Zero PII in emitted events or Sentry context
+      assert.doesNotMatch(
+        JSON.stringify({ capturedEvents, capturedExceptions }),
+        /Callum Vance|Matteo Rossi|Noah Lindholm|KVV Zelzate/i,
+      );
+
+      // 4. Opt-out suppresses telemetry
+      setUsageSignalsEnabled(false);
+      harness.downloads.setShouldFail(false);
+      fireEvent.click(screen.getByRole('button', { name: 'Export CSV' }));
+      assert.equal(capturedEvents.length, 2);
+      assert.equal(capturedExceptions.length, 1);
+    } finally {
+      resetTelemetryStateForTests();
+      resetUsageSignalStateForTests();
+    }
+  });
 });

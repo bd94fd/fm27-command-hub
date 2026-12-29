@@ -169,8 +169,16 @@ test('compressImageFile rejects when FileReader fails', async (t) => {
   t.after(env.cleanup);
 
   setupImageCompressionMocks(env, { readerShouldError: true });
-  const file = new env.window.File(['bad'], 'broken.png', { type: 'image/png' });
-  await assert.rejects(() => compressImageFile(file), /Failed to read broken\.png/);
+  const file = new env.window.File(['bad'], 'KVV Zelzate broken.png', { type: 'image/png' });
+  await assert.rejects(
+    () => compressImageFile(file),
+    (err: unknown) => {
+      assert.ok(err instanceof Error);
+      assert.equal(err.message, 'Failed to read image file');
+      assert.doesNotMatch(err.message, /KVV Zelzate|broken\.png/i);
+      return true;
+    },
+  );
 });
 
 test('compressImageFile falls back to raw base64 on missing 2D context, draw exception, and Image decode error', async (t) => {

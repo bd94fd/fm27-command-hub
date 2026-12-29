@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   AlertCircle,
   ChevronDown,
@@ -20,6 +20,7 @@ import type { FmSaveProgressStage } from '../services/fmSaveReader';
 import { isMobileUserAgent } from '../utils/decodeTarget';
 import { PLAYER_COPY, resolveSaveImportStageCopy } from '../utils/playerCopyCatalog';
 import { formatBytesMb, formatEtaSeconds, formatTransferSpeed } from '../utils/uploadMetrics';
+import { captureEvent } from '../utils/telemetry';
 import { ActionButton } from './ui/PrimaryButton';
 import { StatusBadge } from './ui/StatusBadge';
 
@@ -33,6 +34,17 @@ interface FmUploadProgressCardProps {
   onResume?: () => void;
   onDecodeOnPhone?: () => void;
   onCancel: () => void;
+}
+
+function bucketUploadProgressPct(
+  progressPct?: number,
+): '0_24' | '25_49' | '50_74' | '75_99' | 'unknown' {
+  if (typeof progressPct !== 'number' || !Number.isFinite(progressPct)) return 'unknown';
+  const clamped = Math.max(0, Math.min(100, Math.round(progressPct)));
+  if (clamped < 25) return '0_24';
+  if (clamped < 50) return '25_49';
+  if (clamped < 75) return '50_74';
+  return '75_99';
 }
 
 const DecodeElapsedTimer: React.FC<{ paused: boolean; controlledElapsedSec?: number }> = React.memo(
@@ -63,7 +75,7 @@ const FmUploadProgressCardInner: React.FC<FmUploadProgressCardProps> = ({
   clubCoreReady,
   wakeLockActive,
   isMobileDevice,
-  onPause,
+  onPause: onPauseProp,
   onResume,
   onDecodeOnPhone,
   onCancel,
@@ -81,6 +93,22 @@ const FmUploadProgressCardInner: React.FC<FmUploadProgressCardProps> = ({
   const clampedPct = hasKnownPct
     ? Math.max(0, Math.min(100, Math.round(stage.progressPct!)))
     : null;
+  const deviceClass = isMobile ? 'mobile' : 'desktop';
+  const progressBucket = bucketUploadProgressPct(stage.progressPct);
+  const prevStallTipVisibleRef = useRef(false);
+
+  useEffect(() => {
+    const isVisible = Boolean(stage.stallTipVisible);
+    if (isVisible && !prevStallTipVisibleRef.current) {
+      captureEvent('upload_friction_event', {
+        action: 'stall_tip_shown',
+        device_class: deviceClass,
+        ...(stage.transport ? { transport: stage.transport } : {}),
+        progress_bucket: progressBucket,
+      });
+    }
+    prevStallTipVisibleRef.current = isVisible;
+  }, [deviceClass, progressBucket, stage.stallTipVisible, stage.transport]);
 
   const hasBytes =
     typeof stage.totalBytes === 'number' &&
@@ -88,6 +116,19 @@ const FmUploadProgressCardInner: React.FC<FmUploadProgressCardProps> = ({
     typeof stage.bytesUploaded === 'number';
   const speedLabel = formatTransferSpeed(stage.speedBytesPerSec);
   const etaLabel = formatEtaSeconds(stage.etaSec);
+
+  const onPause = onPauseProp
+    ? () => {
+        captureEvent('upload_friction_event', {
+          action: 'paused',
+          device_class: deviceClass,
+          ...(stage.transport ? { transport: stage.transport } : {}),
+          pause_reason: 'manual',
+          progress_bucket: progressBucket,
+        });
+        onPauseProp();
+      }
+    : undefined;
 
   const showPauseControl = Boolean(stage.canPause && (onPause || onResume));
   const showFallbackControl = Boolean(stage.canFallbackToLocal && onDecodeOnPhone);
@@ -243,7 +284,20 @@ const FmUploadProgressCardInner: React.FC<FmUploadProgressCardProps> = ({
       <div className="flex flex-wrap items-center gap-2 pt-0.5">
         {showPauseControl &&
           (isPaused ? (
-            <ActionButton variant="warning" size="sm" onClick={onResume}>
+            <ActionButton
+              variant="warning"
+              size="sm"
+              onClick={() => {
+                captureEvent('upload_friction_event', {
+                  action: 'resumed',
+                  device_class: deviceClass,
+                  ...(stage.transport ? { transport: stage.transport } : {}),
+                  ...(stage.pauseReason ? { pause_reason: stage.pauseReason } : {}),
+                  progress_bucket: progressBucket,
+                });
+                onResume?.();
+              }}
+            >
               <Play className="w-3.5 h-3.5" />
               <span>Resume Upload</span>
             </ActionButton>
@@ -261,7 +315,16 @@ const FmUploadProgressCardInner: React.FC<FmUploadProgressCardProps> = ({
         {showFallbackControl && (
           <button
             type="button"
-            onClick={onDecodeOnPhone}
+            onClick={() => {
+              captureEvent('upload_friction_event', {
+                action: 'local_fallback_clicked',
+                device_class: deviceClass,
+                ...(stage.transport ? { transport: stage.transport } : {}),
+                ...(stage.pauseReason ? { pause_reason: stage.pauseReason } : {}),
+                progress_bucket: progressBucket,
+              });
+              onDecodeOnPhone?.();
+            }}
             className="inline-flex items-center justify-center gap-1.5 min-h-[44px] desktop-shell:min-h-[36px] px-3 py-2 text-xs font-semibold text-sky-200 bg-sky-500/15 hover:bg-sky-500/25 border border-sky-500/40 rounded-lg transition cursor-pointer"
           >
             <Smartphone className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />

@@ -251,4 +251,182 @@ describe('R591 FmUploadProgressCard behavioral DOM suite', () => {
       assert.ok(tokens.includes('rounded-lg'));
     }
   });
+
+  test('emits deduplicated stall_tip_shown and upload_friction_event for Pause, Resume Upload, and local-decode fallback', async () => {
+    const { initTelemetry, resetTelemetryStateForTests } = await import('../utils/telemetry');
+    const { resetUsageSignalStateForTests, setUsageSignalsEnabled } =
+      await import('../utils/usageSignals');
+
+    const captured: Array<{ event: string; properties?: Record<string, unknown> }> = [];
+    resetTelemetryStateForTests();
+    resetUsageSignalStateForTests();
+    setUsageSignalsEnabled(true);
+
+    let pauseCalls = 0;
+    let resumeCalls = 0;
+    let fallbackCalls = 0;
+
+    try {
+      await initTelemetry(
+        { posthogKey: 'phc_upload_friction_test' },
+        {
+          loadPostHog: async () => ({
+            init: () => {},
+            capture: (event, properties) => {
+              captured.push({ event, properties });
+            },
+          }),
+        },
+      );
+
+      const { rerender } = render(
+        <FmUploadProgressCard
+          stage={makeStage({ stallTipVisible: false, progressPct: 20, transport: 'server_upload' })}
+          elapsedSec={5}
+          clubCoreReady={false}
+          wakeLockActive={false}
+          isMobileDevice={true}
+          onPause={() => {
+            pauseCalls += 1;
+          }}
+          onResume={() => {
+            resumeCalls += 1;
+          }}
+          onDecodeOnPhone={() => {
+            fallbackCalls += 1;
+          }}
+          onCancel={() => {}}
+        />,
+      );
+
+      assert.equal(captured.length, 0);
+
+      // Transition stallTipVisible false -> true emits once
+      rerender(
+        <FmUploadProgressCard
+          stage={makeStage({ stallTipVisible: true, progressPct: 30, transport: 'server_upload' })}
+          elapsedSec={10}
+          clubCoreReady={false}
+          wakeLockActive={false}
+          isMobileDevice={true}
+          onPause={() => {
+            pauseCalls += 1;
+          }}
+          onResume={() => {
+            resumeCalls += 1;
+          }}
+          onDecodeOnPhone={() => {
+            fallbackCalls += 1;
+          }}
+          onCancel={() => {}}
+        />,
+      );
+
+      // Subsequent progress ticks while stallTipVisible remains true must NOT re-emit
+      rerender(
+        <FmUploadProgressCard
+          stage={makeStage({ stallTipVisible: true, progressPct: 45, transport: 'server_upload' })}
+          elapsedSec={12}
+          clubCoreReady={false}
+          wakeLockActive={false}
+          isMobileDevice={true}
+          onPause={() => {
+            pauseCalls += 1;
+          }}
+          onResume={() => {
+            resumeCalls += 1;
+          }}
+          onDecodeOnPhone={() => {
+            fallbackCalls += 1;
+          }}
+          onCancel={() => {}}
+        />,
+      );
+
+      // Click Pause
+      fireEvent.click(screen.getByRole('button', { name: /^Pause$/i }));
+      assert.equal(pauseCalls, 1);
+
+      // Switch to paused state and click Resume Upload
+      rerender(
+        <FmUploadProgressCard
+          stage={makeStage({
+            stallTipVisible: true,
+            paused: true,
+            pauseReason: 'offline',
+            progressPct: 60,
+            transport: 'server_upload',
+          })}
+          elapsedSec={15}
+          clubCoreReady={false}
+          wakeLockActive={false}
+          isMobileDevice={true}
+          onPause={() => {
+            pauseCalls += 1;
+          }}
+          onResume={() => {
+            resumeCalls += 1;
+          }}
+          onDecodeOnPhone={() => {
+            fallbackCalls += 1;
+          }}
+          onCancel={() => {}}
+        />,
+      );
+      fireEvent.click(screen.getByRole('button', { name: /Resume Upload/i }));
+      assert.equal(resumeCalls, 1);
+
+      // Click local-decode fallback
+      fireEvent.click(screen.getByRole('button', { name: /Decode on phone instead/i }));
+      assert.equal(fallbackCalls, 1);
+
+      assert.deepEqual(
+        captured.map((c) => ({
+          event: c.event,
+          action: c.properties?.action,
+          device_class: c.properties?.device_class,
+          transport: c.properties?.transport,
+          pause_reason: c.properties?.pause_reason,
+          progress_bucket: c.properties?.progress_bucket,
+        })),
+        [
+          {
+            event: 'upload_friction_event',
+            action: 'stall_tip_shown',
+            device_class: 'mobile',
+            transport: 'server_upload',
+            pause_reason: undefined,
+            progress_bucket: '25_49',
+          },
+          {
+            event: 'upload_friction_event',
+            action: 'paused',
+            device_class: 'mobile',
+            transport: 'server_upload',
+            pause_reason: 'manual',
+            progress_bucket: '25_49',
+          },
+          {
+            event: 'upload_friction_event',
+            action: 'resumed',
+            device_class: 'mobile',
+            transport: 'server_upload',
+            pause_reason: 'offline',
+            progress_bucket: '50_74',
+          },
+          {
+            event: 'upload_friction_event',
+            action: 'local_fallback_clicked',
+            device_class: 'mobile',
+            transport: 'server_upload',
+            pause_reason: 'offline',
+            progress_bucket: '50_74',
+          },
+        ],
+      );
+    } finally {
+      resetTelemetryStateForTests();
+      resetUsageSignalStateForTests();
+    }
+  });
 });
