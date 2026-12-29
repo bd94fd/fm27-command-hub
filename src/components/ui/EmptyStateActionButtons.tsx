@@ -5,7 +5,7 @@
 
 import React from 'react';
 import { ChevronRight, Sparkles, Upload } from 'lucide-react';
-import { EMPTY_STATE_ACTION } from '../../utils/emptyStateCopy';
+import { EMPTY_STATE_ACTION } from '../../utils/sectionLabels';
 import { PrimaryButton } from './PrimaryButton';
 
 export interface EmptyStateActionButtonsProps {

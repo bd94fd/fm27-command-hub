@@ -255,7 +255,7 @@ for arg in sys.argv[1:]:
             'assets/DemoModeBanner-*.js',
             'assets/speed-insights-*.js',
             'assets/*-latin-ext-*.woff2',
-            'assets/!(index-*|react-*|CommandHubApp-*|hub-shared-core-*|hub-shared-storage-*|hub-boot-schemas-*|lucide-boot-icons-*|share-core-primitives-*).js',
+            'assets/!(index-*|react-*|CommandHubApp-*|hub-shared-core-*|hub-shared-storage-*|hub-boot-schemas-*|lucide-boot-icons-*|share-core-primitives-*|rolldown-runtime-*).js',
           ],
           ignoreURLParametersMatching: [/^v$/],
           navigateFallback: '/index.html',
@@ -584,7 +584,7 @@ for arg in sys.argv[1:]:
                 minSize: 0,
                 name(moduleId) {
                   if (
-                    /[\\/]src[\\/]utils[\\/](?:mentoringOptimizer|mentoringMapAndMarket|captaincyAudit|trainingPlanner)\.ts$/.test(
+                    /[\\/]src[\\/]utils[\\/](?:mentoringOptimizer|mentoringMapAndMarket|mentoringAnalystLoader|captaincyAudit|trainingPlanner)\.ts$/.test(
                       moduleId,
                     )
                   ) {
@@ -598,7 +598,11 @@ for arg in sys.argv[1:]:
                 includeDependenciesRecursively: false,
                 minSize: 0,
                 name(moduleId) {
-                  if (/[\\/]src[\\/]data[\\/]fm27KnowledgeBase\.ts$/.test(moduleId)) {
+                  if (
+                    /[\\/]src[\\/](?:data[\\/]fm27KnowledgeBase|utils[\\/]knowledgeGrounding)\.ts$/.test(
+                      moduleId,
+                    )
+                  ) {
                     return 'shared-lazy-knowledge-base';
                   }
                   return null;
@@ -745,15 +749,29 @@ for arg in sys.argv[1:]:
                 },
               },
               {
-                debugName: 'shared-lazy-tactics-data',
+                debugName: 'shared-lazy-tactics-binary',
                 includeDependenciesRecursively: false,
                 name(moduleId) {
                   if (
-                    /[\\/]src[\\/]utils[\\/](?:bestXiSolver|fm27NativeBinaryDecoder|fm27BinaryDictionary|fm27TacticRoleInference|clubGovernanceAndTactics|pitchTacticHelpers|mobilePitchLayout|restDefenseEngine)\.ts$/.test(
+                    /[\\/]src[\\/]utils[\\/](?:clubGovernanceAndTactics|fm27TacticRoleInference|fm27BinaryDictionary|fm27NativeBinaryDecoder)\.ts$/.test(
                       moduleId,
                     )
                   ) {
-                    return 'shared-lazy-tactics-data';
+                    return 'shared-lazy-tactics-binary';
+                  }
+                  return null;
+                },
+              },
+              {
+                debugName: 'shared-lazy-tactics-solver',
+                includeDependenciesRecursively: false,
+                name(moduleId) {
+                  if (
+                    /[\\/]src[\\/]utils[\\/](?:bestXiSolver|restDefenseEngine|pitchTacticHelpers)\.ts$/.test(
+                      moduleId,
+                    )
+                  ) {
+                    return 'shared-lazy-tactics-solver';
                   }
                   return null;
                 },
@@ -878,7 +896,7 @@ for arg in sys.argv[1:]:
                 minSize: 0,
                 name(moduleId) {
                   if (
-                    /[\\/]src[\\/](?:components[\\/](?:MobileSheetFrame|StatusBanner|ToggleButton)\.tsx|components[\\/]ui[\\/](?:ArmedConfirmButton|FilterResultsStatus|PartialSaveNotice|SlideOverDrawerShell)\.tsx|hooks[\\/](?:useArmedConfirm|useInlineFocusHandoff|usePopoverDialog|useRowSelection|useViewportScrollOffset)\.ts|utils[\\/](?:listboxKeyboard|viewportScrollOffsets|mobileMoreCopy)\.ts)$/.test(
+                    /[\\/]src[\\/](?:components[\\/](?:InlineAiErrorBanner|MobileSheetFrame|StatusBanner|ToggleButton)\.tsx|components[\\/]ui[\\/](?:ArmedConfirmButton|EmptyStateActionButtons|FilterResultsStatus|PartialSaveNotice|SlideOverDrawerShell)\.tsx|components[\\/]form[\\/]FormField\.tsx|components[\\/]shell[\\/]InlineMetricStrip\.tsx|components[\\/]charts[\\/]ResponsiveChartFrame\.tsx|hooks[\\/](?:useArmedConfirm|useInlineFocusHandoff|usePopoverDialog|useRowSelection|useViewportScrollOffset)\.ts|utils[\\/](?:listboxKeyboard|viewportScrollOffsets|mobileMoreCopy)\.ts)$/.test(
                       moduleId,
                     )
                   ) {
@@ -948,7 +966,7 @@ for arg in sys.argv[1:]:
                 includeDependenciesRecursively: false,
                 name(moduleId) {
                   if (
-                    /[\\/]src[\\/](?:components[\\/](?:AnchoredListboxPicker|EmptyStatePanel|MetricInfoPopover|ChartRankedListToggle|CompactListToolbar|KpiTile|DataTable|InlineAiErrorBanner)\.tsx|components[\\/]ui[\\/](?:EmptyStateActionButtons|FilteredEmptyState)\.tsx|components[\\/]recruitment[\\/]FilteredEmptyState\.tsx|components[\\/]squad[\\/]SquadStatsNotice\.tsx|components[\\/]form[\\/]FormField\.tsx|components[\\/]shell[\\/](?:WorkspaceViewShell|InlineMetricStrip)\.tsx|components[\\/]mobile[\\/](?:MobileSubTabBar|MobileSummaryBar|MobileViewLensPicker)\.tsx|components[\\/]charts[\\/](?:chartScaleHelpers\.ts|ChartPointInspector\.tsx|ResponsiveChartFrame\.tsx)|design[\\/]chartTokens\.ts|hooks[\\/](?:useAnchoredPopover|useDeveloperDiagnostics|useRelegatedClubRaids|useSubtabTelemetry)\.ts|utils[\\/](?:mobileChartHelpers|emptyStateCopy|listWindow|playerCopyCatalog)\.ts)$/.test(
+                    /[\\/]src[\\/](?:components[\\/](?:AnchoredListboxPicker|EmptyStatePanel|MetricInfoPopover|ChartRankedListToggle|CompactListToolbar|KpiTile|DataTable)\.tsx|components[\\/]ui[\\/]FilteredEmptyState\.tsx|components[\\/]recruitment[\\/]FilteredEmptyState\.tsx|components[\\/]squad[\\/]SquadStatsNotice\.tsx|components[\\/]shell[\\/]WorkspaceViewShell\.tsx|components[\\/]mobile[\\/](?:MobileSubTabBar|MobileSummaryBar|MobileViewLensPicker)\.tsx|components[\\/]charts[\\/](?:chartScaleHelpers\.ts|ChartPointInspector\.tsx)|design[\\/]chartTokens\.ts|hooks[\\/](?:useAnchoredPopover|useDeveloperDiagnostics|useRelegatedClubRaids|useSubtabTelemetry)\.ts|utils[\\/](?:mobileChartHelpers|emptyStateCopy|listWindow|playerCopyCatalog)\.ts)$/.test(
                       moduleId,
                     )
                   ) {
@@ -1168,7 +1186,7 @@ for arg in sys.argv[1:]:
                 minSize: 0,
                 name(moduleId) {
                   if (
-                    /[\\/]src[\\/]utils[\\/](?:shortlistAnalystContext|knowledgeGrounding|analystRecruitmentHelpers)\.ts$/.test(
+                    /[\\/]src[\\/]utils[\\/](?:shortlistAnalystContext|analystRecruitmentHelpers)\.ts$/.test(
                       moduleId,
                     )
                   ) {
@@ -1182,7 +1200,7 @@ for arg in sys.argv[1:]:
                 includeDependenciesRecursively: false,
                 name(moduleId) {
                   if (
-                    /[\\/]src[\\/]utils[\\/](?:analystPayload|analystResponse|tacticalAnalystContext|fmfShortlistExporter)\.ts$/.test(
+                    /[\\/]src[\\/]utils[\\/](?:analystPayloadCore|analystResponse|tacticalAnalystContextAsync|fmfShortlistExporter)\.ts$/.test(
                       moduleId,
                     )
                   ) {

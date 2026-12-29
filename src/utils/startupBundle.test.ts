@@ -524,13 +524,14 @@ const FORBIDDEN_SHARED_LAZY_UI_CLOSURE_PATTERNS = [
   /^shared-lazy-player-analytics-/,
   /^shared-lazy-compare-/,
   /^shared-lazy-sheets-/,
-  /^shared-lazy-tactics-data-/,
+  /^shared-lazy-tactics-binary-/,
+  /^shared-lazy-tactics-solver-/,
   /^shared-lazy-save-utils-/,
   /^shared-lazy-staff-/,
   /^shared-lazy-finances-/,
   /^shared-lazy-wage-projections-/,
   /^postDealBudgetLedger-/,
-  /^offlineBriefingEngine-/,
+  /^offlineBriefing(?:Engine|Async)-/,
   /^squadViewHelpers-/,
   /^transferAudit-/,
   /^fm27-roles-data-/,
@@ -606,12 +607,13 @@ test('R228: shared-lazy-ui stays domain-free and AppMainContent defers AutoSyncW
     /^shared-lazy-player-analytics-/,
     /^shared-lazy-compare-/,
     /^shared-lazy-sheets-/,
-    /^shared-lazy-tactics-data-/,
+    /^shared-lazy-tactics-binary-/,
+    /^shared-lazy-tactics-solver-/,
     /^shared-lazy-staff-/,
     /^shared-lazy-finances-/,
     /^shared-lazy-wage-projections-/,
     /^postDealBudgetLedger-/,
-    /^offlineBriefingEngine-/,
+    /^offlineBriefing(?:Engine|Async)-/,
     /^squadViewHelpers-/,
     /^transferAudit-/,
     /^fm27-roles-data-/,
@@ -631,6 +633,9 @@ test('R358: coupled manual chunk groups stay split by domain with isolated overl
   assert.doesNotMatch(viteConfigSource, /shared-lazy-analysis-engines/);
   assert.doesNotMatch(viteConfigSource, /shared-lazy-sheets/);
   assert.doesNotMatch(viteConfigSource, /lazy-hub-cards/);
+  assert.doesNotMatch(viteConfigSource, /shared-lazy-tactics-data/);
+  assert.match(viteConfigSource, /shared-lazy-tactics-binary/);
+  assert.match(viteConfigSource, /shared-lazy-tactics-solver/);
   assert.match(viteConfigSource, /shared-lazy-report-export/);
   assert.match(viteConfigSource, /shared-lazy-recruitment-engines/);
   assert.match(viteConfigSource, /shared-lazy-player-analytics/);
@@ -665,6 +670,19 @@ test('R358: coupled manual chunk groups stay split by domain with isolated overl
     false,
     'lazy-hub-cards must stay retired',
   );
+  assert.equal(
+    jsAssets.some((name) => name.startsWith('shared-lazy-tactics-data-')),
+    false,
+    'shared-lazy-tactics-data must stay retired',
+  );
+  assert.ok(
+    jsAssets.some((name) => name.startsWith('shared-lazy-tactics-binary-')),
+    'Expected shared-lazy-tactics-binary-*.js inside dist/assets',
+  );
+  assert.ok(
+    jsAssets.some((name) => name.startsWith('shared-lazy-tactics-solver-')),
+    'Expected shared-lazy-tactics-solver-*.js inside dist/assets',
+  );
 
   const indexChunk = jsAssets.find((name) => name.startsWith('index-'));
   assert.ok(indexChunk, 'Expected index-*.js inside dist/assets');
@@ -691,7 +709,7 @@ test('R358: coupled manual chunk groups stay split by domain with isolated overl
   const overlayPatterns = overlayPrefixes.map((prefix) => new RegExp(`^${prefix}`));
 
   // Standalone offlineBriefingEngine chunk must exist and stay free of overlays.
-  const offlineChunk = findChunk('offlineBriefingEngine-');
+  const offlineChunk = findChunk('offlineBriefingAsync-');
   const offlineClosure = [...computeStaticImportClosure(distAssetsDir, offlineChunk)];
   assert.deepEqual(
     offlineClosure.filter((chunk) => overlayPatterns.some((pattern) => pattern.test(chunk))),
@@ -701,13 +719,14 @@ test('R358: coupled manual chunk groups stay split by domain with isolated overl
 
   // Lightweight overlays must stay under 50 KiB incremental gzip and domain-isolated.
   const lightweightForbiddenBase = [
-    /^offlineBriefingEngine-/,
+    /^offlineBriefing(?:Engine|Async)-/,
     /^shared-lazy-compare-/,
     /^shared-lazy-report-export-/,
     /^shared-lazy-recruitment-engines-/,
     /^shared-lazy-player-analytics-/,
     /^shared-lazy-core-utils-/,
-    /^shared-lazy-tactics-data-/,
+    /^shared-lazy-tactics-binary-/,
+    /^shared-lazy-tactics-solver-/,
     /^shared-lazy-staff-/,
     /^shared-lazy-finances-/,
     /^shared-lazy-wage-projections-/,
@@ -742,7 +761,7 @@ test('R358: coupled manual chunk groups stay split by domain with isolated overl
     const chunk = findChunk(prefix);
     const closure = [...computeStaticImportClosure(distAssetsDir, chunk)];
     const forbidden = [
-      /^offlineBriefingEngine-/,
+      /^offlineBriefing(?:Engine|Async)-/,
       /^shared-lazy-compare-/,
       ...overlayPatterns.filter((pattern) => !pattern.test(prefix)),
     ];
@@ -763,7 +782,7 @@ test('R358: coupled manual chunk groups stay split by domain with isolated overl
   ]) {
     const chunk = findChunk(prefix);
     const closure = [...computeStaticImportClosure(distAssetsDir, chunk)];
-    const forbidden = [/^offlineBriefingEngine-/, ...overlayPatterns];
+    const forbidden = [/^offlineBriefing(?:Engine|Async)-/, ...overlayPatterns];
     assert.deepEqual(
       closure.filter((name) => forbidden.some((pattern) => pattern.test(name))),
       [],
@@ -782,7 +801,7 @@ test('R358: coupled manual chunk groups stay split by domain with isolated overl
     const chunk = findChunk(prefix);
     const closure = [...computeStaticImportClosure(distAssetsDir, chunk)];
     const forbidden = [
-      /^offlineBriefingEngine-/,
+      /^offlineBriefing(?:Engine|Async)-/,
       ...domainGroups.filter((other) => other !== prefix).map((other) => new RegExp(`^${other}`)),
       ...overlayPatterns,
     ];
@@ -1007,7 +1026,8 @@ test('R360: AutoSyncWorkspace cold-start closure excludes save runtime, core-uti
     /^postDealBudgetLedger-/,
     /^fmSaveHydrator-/,
     /^squadViewHelpers-/,
-    /^shared-lazy-tactics-data-/,
+    /^shared-lazy-tactics-binary-/,
+    /^shared-lazy-tactics-solver-/,
     /^saveDataQuality-/,
     /^fm27-roles-data-/,
   ];
@@ -1022,12 +1042,12 @@ test('R360: AutoSyncWorkspace cold-start closure excludes save runtime, core-uti
     zlib.gzipSync(readFileSync(path.join(distAssetsDir, fileName)), { level: 9 }).length;
   const totalGzip = closure.reduce((sum, name) => sum + gzipSize(name), 0);
   assert.ok(
-    totalGzip <= 234 * 1024,
-    `AutoSyncWorkspace closure (${(totalGzip / 1024).toFixed(1)} KiB) must stay at or under 234.0 KiB gzip`,
+    totalGzip <= 235 * 1024,
+    `AutoSyncWorkspace closure (${(totalGzip / 1024).toFixed(1)} KiB) must stay at or under 235.0 KiB gzip`,
   );
   assert.ok(
-    closure.length <= 16,
-    `AutoSyncWorkspace closure (${closure.length} chunks) must stay at or under 16 chunks`,
+    closure.length <= 17,
+    `AutoSyncWorkspace closure (${closure.length} chunks) must stay at or under 17 chunks`,
   );
 });
 

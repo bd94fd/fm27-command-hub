@@ -6356,4 +6356,81 @@ describe('offlineBriefingEngine', () => {
       );
     }
   });
+
+  it('R913: buildOfflineTacticalBriefingAsync preserves exact sync parity across dynamically loaded intents and honors AbortSignal', async () => {
+    const { buildOfflineTacticalBriefingAsync } = await import('./offlineBriefingAsync.ts');
+    const squad = [
+      makePlayer({ id: 'r913-gk', name: 'Jan Keeper', position: 'GK' }),
+      makePlayer({ id: 'r913-dc', name: 'Bram Defender', position: 'D (C)' }),
+      makePlayer({ id: 'r913-dm', name: 'Lukas Anchor', position: 'DM' }),
+      makePlayer({ id: 'r913-st', name: 'Hugo Striker', position: 'ST' }),
+    ];
+    const baseInput = {
+      clubName: 'Cercle Brugge',
+      saveDate: '12/02/2027',
+      nextFixture: 'Genk (H)',
+      leagueStandingSub: '3rd',
+      wageSpend: '€48K/wk',
+      balance: '€6.2M',
+      players: squad,
+      matches: [],
+      staff: [
+        {
+          id: 'st-1',
+          name: 'Alex Coach',
+          role: 'Assistant Manager',
+          age: 42,
+          nation: 'BEL',
+          club: 'Cercle Brugge',
+          wage: '€2.5K/wk',
+          wagePw: 2500,
+          expires: '30/06/2028',
+          attributes: {
+            attacking: 15,
+            defending: 14,
+            fitness: 12,
+            goalkeepers: 6,
+            mental: 14,
+            tactical: 16,
+            technical: 15,
+            workingWithYoungsters: 13,
+            judgingAbility: 14,
+            judgingPotential: 14,
+            tacticalKnowledge: 15,
+            discipline: 13,
+            motivating: 15,
+            determination: 14,
+            physiotherapy: 4,
+            sportsScience: 5,
+            analysingData: 12,
+          },
+        },
+      ],
+      hydratedFmSave: null,
+      storage: null,
+    };
+
+    const queries = [
+      'Who should take our corners and free kicks?',
+      'Audit my backroom staff and coaching gaps',
+      'How does out of possession pressing work in FM27?',
+      'Show my best XI for the next match',
+    ];
+
+    for (const userQuery of queries) {
+      const syncRes = buildOfflineTacticalBriefing({ ...baseInput, userQuery });
+      const asyncRes = await buildOfflineTacticalBriefingAsync({ ...baseInput, userQuery });
+      assert.deepEqual(asyncRes, syncRes, `Expected exact async/sync parity for "${userQuery}"`);
+    }
+
+    const aborted = new AbortController();
+    aborted.abort();
+    assert.equal(
+      await buildOfflineTacticalBriefingAsync(
+        { ...baseInput, userQuery: queries[0] },
+        { signal: aborted.signal },
+      ),
+      null,
+    );
+  });
 });

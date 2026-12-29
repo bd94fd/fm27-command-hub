@@ -65,7 +65,7 @@ export function useSquadDeltaUpdates({
 
   const applyPlayerUpdates = useCallback(async (updates: PlayerAutoUpdate[]): Promise<string[]> => {
     if (!updates || updates.length === 0) return [];
-    const { applyAnalystPlayerUpdates } = await import('../utils/tacticalAnalystContext');
+    const { applyAnalystPlayerUpdates } = await import('../utils/tacticalAnalystContextAsync');
     const { players: current, setPlayers: update } = depsRef.current;
     const { updatedPlayers, matchedNames } = applyAnalystPlayerUpdates(current, updates);
     if (matchedNames.length > 0) {

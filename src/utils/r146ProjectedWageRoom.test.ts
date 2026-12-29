@@ -210,7 +210,7 @@ test('R146: HubFinancesPanel, RecruitmentHeader, and tacticalAnalystContext shar
   for (const rel of [
     'src/components/analyst/HubFinancesPanel.tsx',
     'src/components/recruitment/RecruitmentHeader.tsx',
-    'src/utils/tacticalAnalystContext.ts',
+    'src/utils/tacticalAnalystContextAsync.ts',
   ]) {
     const src = fs.readFileSync(path.join(process.cwd(), rel), 'utf8');
     assert.match(

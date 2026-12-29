@@ -613,15 +613,17 @@ export function useAnalystDispatch(options: AnalystDispatchOptions): AnalystDisp
       if (requestAbort?.signal.aborted) {
         return null;
       }
-      const [{ buildOfflineTacticalBriefingAsync, resolveOfflineBriefingIntent }, priorSnapshots] =
-        await Promise.all([
-          import('../utils/offlineBriefingEngine'),
-          loadPriorSnapshotsForDispatch(),
-        ]);
+      const [
+        { buildOfflineTacticalBriefingAsync, resolveOfflineBriefingIntentFast },
+        priorSnapshots,
+      ] = await Promise.all([
+        import('../utils/offlineBriefingAsync'),
+        loadPriorSnapshotsForDispatch(),
+      ]);
       if (requestAbort?.signal.aborted) {
         return null;
       }
-      const resolvedIntent = resolveOfflineBriefingIntent(
+      const resolvedIntent = resolveOfflineBriefingIntentFast(
         baseAnalystContext.userQuery,
         priorTurnsForHistory,
         null,
@@ -788,8 +790,8 @@ export function useAnalystDispatch(options: AnalystDispatchOptions): AnalystDisp
         { parseAnalystChatResponse },
         priorSnapshots,
       ] = await Promise.all([
-        import('../utils/tacticalAnalystContext'),
-        import('../utils/analystPayload'),
+        import('../utils/tacticalAnalystContextAsync'),
+        import('../utils/analystPayloadCore'),
         import('../utils/analystResponse'),
         loadPriorSnapshotsForDispatch(),
       ]);

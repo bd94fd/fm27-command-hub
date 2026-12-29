@@ -1791,7 +1791,9 @@ describe('SaveSnapshotDiffPanel interactive component tests', () => {
       // 1. Restore Luka Sucic (has wage/fee/notes -> strips dismissal, flips to unsure via saveAgentQuote)
       const rendersBeforeRestore = renderCount;
       fireEvent.click(screen.getByRole('button', { name: 'Restore Luka Sucic' }));
-      assert.equal(latestDossier!.agentQuotes['701']?.dismissReason, undefined);
+      await waitFor(() => {
+        assert.equal(latestDossier!.agentQuotes['701']?.dismissReason, undefined);
+      });
       assert.equal(latestDossier!.agentQuotes['701']?.interest, 'unsure');
       assert.ok(
         renderCount - rendersBeforeRestore <= 4,
@@ -1800,10 +1802,12 @@ describe('SaveSnapshotDiffPanel interactive component tests', () => {
 
       // 2. Keep Roony Bardghji hidden (advances dismissedSaveDate via saveAgentQuote)
       fireEvent.click(screen.getByRole('button', { name: 'Keep Roony Bardghji hidden' }));
-      assert.equal(
-        latestDossier!.agentQuotes['702']?.dismissedSaveDate,
-        newerWithBudget.inGameDate,
-      );
+      await waitFor(() => {
+        assert.equal(
+          latestDossier!.agentQuotes['702']?.dismissedSaveDate,
+          newerWithBudget.inGameDate,
+        );
+      });
 
       // 3. Subsequent Shortlist saveAgentQuote for a third target preserves both Save Journey actions
       act(() => {

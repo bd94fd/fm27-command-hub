@@ -7865,3 +7865,40 @@ test('appends bounded, CA/PA-scrubbed, delimiter-safe manager notes to recent_ma
   assert.ok(sixCtx.length <= MAX_LIVE_ANALYST_CONTEXT_CHARS);
   assert.equal(sixCtx.includes('[Context trimmed]'), false);
 });
+
+test('R913: buildLiveTacticalAnalystContextAsync matches sync output on cold cache across dynamic domain intents and honors AbortSignal', async () => {
+  const baseState = {
+    clubName: 'Arsenal FC',
+    managerName: 'Boss',
+    saveDate: '21/02/2027',
+    nextFixture: 'Chelsea (A)',
+    leagueStandingSub: '#1',
+    wageSpend: '£1.8M/wk',
+    balance: '£70M',
+    players: samplePlayers,
+    matches: [],
+    hydratedFmSave: null,
+    storage: null,
+  };
+
+  for (const userQuery of [
+    'Who is injured right now?',
+    'Build our mentoring groups and leadership plan',
+    'Give me our 3-tier squad depth audit',
+    'Show our season recap and club awards',
+  ]) {
+    const syncCtx = buildLiveTacticalAnalystContext({ ...baseState, userQuery });
+    const asyncCtx = await buildLiveTacticalAnalystContextAsync({ ...baseState, userQuery });
+    assert.equal(asyncCtx, syncCtx, `Expected exact async/sync parity for "${userQuery}"`);
+  }
+
+  const aborted = new AbortController();
+  aborted.abort();
+  assert.equal(
+    await buildLiveTacticalAnalystContextAsync(
+      { ...baseState, userQuery: 'Build our mentoring groups' },
+      { signal: aborted.signal },
+    ),
+    null,
+  );
+});

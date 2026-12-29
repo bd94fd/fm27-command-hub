@@ -1,4 +1,5 @@
 import type { PlayerRecord, SquadUnitLabel } from '../types/fm27';
+import { hasRecordedAppearances } from './attributeValidity';
 
 export interface SquadUnitPlayerLike {
   teamSlot?: number | null;
@@ -218,4 +219,18 @@ export function countSquadPool(
 export function describeSquadPool(counts: SquadPoolCounts): string {
   const base = `${counts.firstTeam} First Team · ${counts.fullPool} Full Pool`;
   return counts.youthReserves > 0 ? `${base} (${counts.youthReserves} Youth/Reserves)` : base;
+}
+
+/**
+ * The ONE "has played" predicate. The Squad table and the Analyst squad profile both use it,
+ * so a player with 0 recorded minutes can never look "played" in one place and blank in the other.
+ */
+export function hasPlayerMatchStats(player: PlayerRecord): boolean {
+  return (
+    (player.minutes || 0) > 0 ||
+    hasRecordedAppearances(player.apps) ||
+    (player.goals || 0) > 0 ||
+    (player.assists || 0) > 0 ||
+    (typeof player.rating === 'number' && player.rating > 0)
+  );
 }

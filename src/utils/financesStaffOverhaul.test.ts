@@ -83,7 +83,7 @@ test('Hub Finances panel is driven by clubFinances and staffRatings selectors', 
   assert.match(src, /separate from the player wage bill/);
 
   // The old claim that the finance-table wage figure includes all staff is false.
-  const analyst = readSrc('src/utils/tacticalAnalystContext.ts');
+  const analyst = readSrc('src/utils/tacticalAnalystContextAsync.ts');
   assert.doesNotMatch(analyst, /all players in every squad plus all staff/);
   assert.match(analyst, /Staff wages are separate and can exceed it/);
   const journeyReport = readSrc('src/utils/saveJourneyReport.ts');
