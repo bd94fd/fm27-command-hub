@@ -213,4 +213,36 @@ describe('R723 PitchInspectStrip interactions', () => {
     assert.ok(actionRow.className.includes('flex-wrap'));
     assert.ok(!actionRow.className.includes('shrink-0'));
   });
+
+  test('uses readable minimum basis on mobile identity container and wraps long player names so fit badge moves to row 2 at 200% zoom', () => {
+    render(
+      <PitchInspectStrip
+        slot={makeInspectSlot({
+          label: 'ST',
+          combinedFitPct: 79,
+          player: makeComponentPlayer({
+            id: 'st-1',
+            name: 'Kai Havertz',
+            position: 'ST (C)',
+          }),
+        })}
+        restNode={undefined}
+        hasCustomRoleWeights={true}
+      />,
+    );
+
+    const mobileNames = screen.getAllByText('Kai Havertz') as HTMLElement[];
+    const mobileName = mobileNames.find((el) => el.className.includes('break-words'));
+    assert.ok(mobileName, 'Expected mobile player name span to use break-words');
+    const nameTokens = mobileName.className.split(/\s+/);
+    assert.ok(nameTokens.includes('leading-snug'));
+    assert.equal(nameTokens.includes('truncate'), false);
+
+    const identityGroup = mobileName.parentElement;
+    assert.ok(identityGroup);
+    const idTokens = identityGroup.className.split(/\s+/);
+    assert.ok(idTokens.includes('min-w-[min(100%,11rem)]'));
+    assert.ok(idTokens.includes('flex-1'));
+    assert.equal(idTokens.includes('min-w-0'), false);
+  });
 });

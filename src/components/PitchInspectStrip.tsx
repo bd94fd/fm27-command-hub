@@ -97,13 +97,13 @@ export const PitchInspectStrip: React.NamedExoticComponent<PitchInspectStripProp
         {/* Compact Mobile Summary Bar (< lg) */}
         <div className="flex lg:hidden flex-col gap-2">
           <div className="flex flex-wrap items-center justify-between gap-1.5 min-w-0">
-            <div className="flex items-center gap-1.5 min-w-0 flex-1">
+            <div className="flex items-center gap-1.5 min-w-[min(100%,11rem)] flex-1">
               <StatusBadge tone="positive" className="font-mono shrink-0">
                 {slot.label}
               </StatusBadge>
               <span
                 title={player ? player.name : 'Unassigned Slot'}
-                className="text-xs font-bold text-white truncate"
+                className="text-xs font-bold text-white break-words leading-snug"
               >
                 {player ? player.name : 'Unassigned Slot'}
               </span>

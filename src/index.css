@@ -258,6 +258,10 @@
   line-height: 0.8125rem;
 }
 
+@utility pitch-chip-px {
+  padding-inline: 2px;
+}
+
 /*
  * Legacy compact tokens kept only for non-heading, non-body dense badges.
  * New and migrated UI should use the semantic `type-*` roles above.

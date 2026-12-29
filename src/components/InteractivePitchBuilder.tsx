@@ -546,6 +546,18 @@ export const PitchCanvasLayer: React.NamedExoticComponent<PitchCanvasLayerProps>
     const [isNarrowMobilePitch, setIsNarrowMobilePitch] = useState<boolean>(() =>
       typeof window !== 'undefined' ? window.innerWidth < 360 : false,
     );
+    const [rootFontPx, setRootFontPx] = useState<number>(() => {
+      if (
+        typeof window !== 'undefined' &&
+        typeof window.getComputedStyle === 'function' &&
+        typeof document !== 'undefined' &&
+        document.documentElement
+      ) {
+        const parsed = parseFloat(window.getComputedStyle(document.documentElement).fontSize);
+        if (Number.isFinite(parsed) && parsed > 0) return parsed;
+      }
+      return 16;
+    });
     const [pitchCanvasSize, setPitchCanvasSize] = useState<{
       width: number;
       height: number;
@@ -586,9 +598,24 @@ export const PitchCanvasLayer: React.NamedExoticComponent<PitchCanvasLayerProps>
     }, []);
 
     useEffect(() => {
+      const readRootFontSize = () => {
+        if (
+          typeof window !== 'undefined' &&
+          typeof window.getComputedStyle === 'function' &&
+          typeof document !== 'undefined' &&
+          document.documentElement
+        ) {
+          const parsed = parseFloat(window.getComputedStyle(document.documentElement).fontSize);
+          if (Number.isFinite(parsed) && parsed > 0) {
+            setRootFontPx((prev) => (prev === parsed ? prev : parsed));
+          }
+        }
+      };
       const handleResize = () => {
         cachedRectRef.current = null;
+        readRootFontSize();
       };
+      readRootFontSize();
       if (typeof window !== 'undefined') {
         window.addEventListener('resize', handleResize);
       }
@@ -776,6 +803,7 @@ export const PitchCanvasLayer: React.NamedExoticComponent<PitchCanvasLayerProps>
     );
 
     const mobileNodeWidthPx = isNarrowMobilePitch ? 60 : 66;
+    const isZoomedCompactPitch = isCompactPitch && rootFontPx >= 24;
 
     const mobilePitchCoords = useMemo(() => {
       if (!isCompactPitch) return null;
@@ -795,24 +823,20 @@ export const PitchCanvasLayer: React.NamedExoticComponent<PitchCanvasLayerProps>
               : (adj?.restY ?? slot.y);
         return { slotId: slot.slotId, x, y };
       });
-      const parsedRootFontPx =
-        typeof window !== 'undefined' &&
-        typeof window.getComputedStyle === 'function' &&
-        typeof document !== 'undefined' &&
-        document.documentElement
-          ? parseFloat(window.getComputedStyle(document.documentElement).fontSize)
-          : 16;
-      const rootFontScale =
-        Number.isFinite(parsedRootFontPx) && parsedRootFontPx > 0 ? parsedRootFontPx / 16 : 1;
+      const rootFontScale = Number.isFinite(rootFontPx) && rootFontPx > 0 ? rootFontPx / 16 : 1;
+      const baseNodeHeightPx = isZoomedCompactPitch ? 70 : 56;
+      const fallbackPitchHeightPx = Math.round((isZoomedCompactPitch ? 672 : 470) * rootFontScale);
       return resolveMobilePitchCoordinates(rawCoords, {
         pitchWidthPx: pitchCanvasSize?.width ?? (isNarrowMobilePitch ? 270 : 340),
-        pitchHeightPx: pitchCanvasSize?.height ?? Math.round(470 * rootFontScale),
+        pitchHeightPx: pitchCanvasSize?.height ?? fallbackPitchHeightPx,
         nodeWidthPx: mobileNodeWidthPx,
-        nodeHeightPx: Math.round(56 * rootFontScale),
+        nodeHeightPx: Math.round(baseNodeHeightPx * rootFontScale),
         minGapPx: 4,
       });
     }, [
       isCompactPitch,
+      isZoomedCompactPitch,
+      rootFontPx,
       activeSlots,
       phaseCoordsMap,
       pitchPhaseMode,
@@ -979,9 +1003,9 @@ export const PitchCanvasLayer: React.NamedExoticComponent<PitchCanvasLayerProps>
             }
             applyBallClientPoint(event.clientX, event.clientY, true);
           }}
-          className={`relative overflow-hidden border border-emerald-700/40 bg-linear-to-b from-emerald-950 via-emerald-900 to-emerald-950 min-h-[30rem] select-none ${
-            ballSimEnabled && ballSimScene ? 'rounded-t-xl' : 'rounded-xl'
-          }`}
+          className={`relative overflow-hidden border border-emerald-700/40 bg-linear-to-b from-emerald-950 via-emerald-900 to-emerald-950 ${
+            isZoomedCompactPitch ? 'min-h-[42rem]' : 'min-h-[30rem]'
+          } select-none ${ballSimEnabled && ballSimScene ? 'rounded-t-xl' : 'rounded-xl'}`}
         >
           {/* Floating Touch Drag-and-Swap Status Pill (zero layout shift during drag) */}
           {pointerDragPreview && (
@@ -1458,7 +1482,7 @@ export const PitchCanvasLayer: React.NamedExoticComponent<PitchCanvasLayerProps>
                   onSelectSlot(slot.slotId);
                 }}
                 style={{ left: `${displayX}%`, top: `${displayY}%` }}
-                className={`absolute -translate-x-1/2 -translate-y-1/2 px-0.5 sm:px-2 py-1 sm:py-1.5 rounded-lg text-center transition-[transform,background-color,border-color,box-shadow] duration-300 ${
+                className={`absolute -translate-x-1/2 -translate-y-1/2 pitch-chip-px sm:px-2 py-1 sm:py-1.5 rounded-lg text-center transition-[transform,background-color,border-color,box-shadow] duration-300 ${
                   effectiveLineupMode !== 'bteam' ? 'touch-none' : ''
                 } ${
                   isNarrowMobilePitch ? 'w-[60px]' : 'w-[68px]'
@@ -1474,19 +1498,46 @@ export const PitchCanvasLayer: React.NamedExoticComponent<PitchCanvasLayerProps>
                           : 'bg-slate-900/95 text-slate-100 border-emerald-400/40 hover:border-emerald-300 z-10'
                 }`}
               >
-                <div className="type-pitch-chip sm:text-2xs font-bold leading-tight whitespace-nowrap truncate flex items-center justify-center gap-1">
-                  {isSlotCustomWeighted && (
-                    <span
-                      aria-hidden="true"
-                      title="Custom role weights active"
-                      data-testid={`custom-weight-dot-${slot.slotId}`}
-                      className="inline-block h-1.5 w-1.5 rounded-full bg-amber-400 shrink-0"
-                    />
+                <div
+                  className={`type-pitch-chip sm:text-2xs font-bold leading-tight flex items-center justify-center ${
+                    isZoomedCompactPitch
+                      ? 'flex-col min-w-0 max-w-full'
+                      : 'whitespace-nowrap truncate gap-1'
+                  }`}
+                >
+                  {isZoomedCompactPitch ? (
+                    <>
+                      <span className="inline-flex items-center justify-center gap-0.5 min-w-0 max-w-full">
+                        {isSlotCustomWeighted && (
+                          <span
+                            aria-hidden="true"
+                            title="Custom role weights active"
+                            data-testid={`custom-weight-dot-${slot.slotId}`}
+                            className="inline-block h-1.5 w-1.5 rounded-full bg-amber-400 shrink-0"
+                          />
+                        )}
+                        <span className="min-w-0 max-w-full truncate">{slot.label}</span>
+                      </span>
+                      <span className="min-w-0 max-w-full truncate">
+                        {slot.player ? `${slot.combinedFitPct}%` : '--'}
+                      </span>
+                    </>
+                  ) : (
+                    <>
+                      {isSlotCustomWeighted && (
+                        <span
+                          aria-hidden="true"
+                          title="Custom role weights active"
+                          data-testid={`custom-weight-dot-${slot.slotId}`}
+                          className="inline-block h-1.5 w-1.5 rounded-full bg-amber-400 shrink-0"
+                        />
+                      )}
+                      <span>
+                        {slot.label}
+                        {slot.player ? ` ${slot.combinedFitPct}%` : ' --'}
+                      </span>
+                    </>
                   )}
-                  <span>
-                    {slot.label}
-                    {slot.player ? ` ${slot.combinedFitPct}%` : ' --'}
-                  </span>
                 </div>
                 <div
                   title={slot.player ? slot.player.name : 'Empty'}
@@ -1497,7 +1548,7 @@ export const PitchCanvasLayer: React.NamedExoticComponent<PitchCanvasLayerProps>
                 <div className="sm:hidden flex justify-center">
                   <span
                     aria-hidden="true"
-                    className={`inline-block rounded-md px-1 py-px type-pitch-chip font-bold leading-tight truncate max-w-full ${lensBadgeToneClass(
+                    className={`inline-block rounded-md pitch-chip-px py-px type-pitch-chip font-bold leading-tight truncate max-w-full ${lensBadgeToneClass(
                       lensBadge.tone,
                       isSelected,
                     )}`}

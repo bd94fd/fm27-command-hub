@@ -2673,4 +2673,94 @@ describe('R851 WindowTransferPlannerPanel cross-tab sync and session resets', ()
       resetTelemetryStateForTests();
     }
   });
+
+  test('bounds Suggested Sales exit chips, wraps relief text, and enforces 44px mobile target on exit inspect buttons', () => {
+    const storage = createMemoryStorage();
+    const { audit, shortlistByBucketCode, moveOnItems } = makePlannerFixtures();
+
+    const view = render(
+      <WorkspaceSessionProvider
+        isDemoMode={true}
+        clubKey="club:mobile-exit-chips"
+        sessionResetNonce={0}
+        storage={storage}
+      >
+        <CurrencyProvider currencySymbol="£">
+          <WindowTransferPlannerPanel
+            audit={audit}
+            shortlistByBucketCode={shortlistByBucketCode}
+            moveOnItems={moveOnItems}
+            defaultExpanded={true}
+            onSelectPlayer={() => {}}
+          />
+        </CurrencyProvider>
+      </WorkspaceSessionProvider>,
+    );
+
+    const suggestedExitsCard = view.getByTestId('window-plan-suggested-exits');
+    assert.ok(suggestedExitsCard.className.split(/\s+/).includes('min-w-0'));
+
+    const salesGroup = within(suggestedExitsCard).getByRole('group', {
+      name: /Suggested player sales/i,
+    });
+    assert.ok(salesGroup.className.split(/\s+/).includes('min-w-0'));
+
+    const exitChip = view.getByTestId('window-plan-exit-chip-r851-exit-1');
+    const chipTokens = exitChip.className.split(/\s+/);
+    assert.ok(chipTokens.includes('max-w-full'));
+    assert.ok(chipTokens.includes('min-w-0'));
+
+    const inspectBtn = view.getByTestId('window-plan-exit-inspect-r851-exit-1');
+    const inspectTokens = inspectBtn.className.split(/\s+/);
+    assert.ok(inspectTokens.includes('min-w-[44px]'));
+    assert.ok(inspectTokens.includes('desktop-shell:min-w-0'));
+    assert.ok(inspectTokens.includes('justify-center'));
+    assert.ok(inspectTokens.includes('max-w-full'));
+    assert.ok(inspectTokens.includes('break-words'));
+
+    const exitToggle = view.getByTestId('window-plan-exit-toggle-r851-exit-1');
+    const toggleTokens = exitToggle.className.split(/\s+/);
+    assert.ok(toggleTokens.includes('max-w-full'));
+    assert.ok(toggleTokens.includes('min-w-0'));
+    assert.ok(toggleTokens.includes('flex-wrap'));
+    assert.ok(toggleTokens.includes('text-left'));
+
+    const reliefSpan = Array.from(exitToggle.querySelectorAll('span')).find(
+      (el) => !el.className.includes('sr-only'),
+    );
+    assert.ok(reliefSpan);
+    const reliefTokens = reliefSpan.className.split(/\s+/);
+    assert.ok(reliefTokens.includes('min-w-0'));
+    assert.ok(reliefTokens.includes('break-words'));
+    assert.ok(reliefTokens.includes('[overflow-wrap:anywhere]'));
+
+    // Also verify fallback non-interactive player name span when onSelectPlayer is omitted
+    view.rerender(
+      <WorkspaceSessionProvider
+        isDemoMode={true}
+        clubKey="club:mobile-exit-chips"
+        sessionResetNonce={0}
+        storage={storage}
+      >
+        <CurrencyProvider currencySymbol="£">
+          <WindowTransferPlannerPanel
+            audit={audit}
+            shortlistByBucketCode={shortlistByBucketCode}
+            moveOnItems={moveOnItems}
+            defaultExpanded={true}
+          />
+        </CurrencyProvider>
+      </WorkspaceSessionProvider>,
+    );
+
+    const fallbackName = within(view.getByTestId('window-plan-exit-chip-r851-exit-1')).getByText(
+      'Surplus Midfielder',
+    );
+    const fallbackTokens = fallbackName.className.split(/\s+/);
+    assert.ok(fallbackTokens.includes('max-w-full'));
+    assert.ok(fallbackTokens.includes('min-w-0'));
+    assert.ok(fallbackTokens.includes('break-words'));
+
+    view.unmount();
+  });
 });

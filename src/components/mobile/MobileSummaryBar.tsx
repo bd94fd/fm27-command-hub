@@ -55,12 +55,15 @@ export function MobileSummaryBar({
       onClick={onToggle}
       aria-expanded={expanded}
       aria-label={ariaLabel}
-      className={`${HIDE_AT_CLASSES[hideAt]} w-full min-h-[44px] rounded-xl border px-3 py-1.5 flex items-center justify-between gap-2 text-left text-xs font-semibold transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${TONE_CLASSES[tone]} ${className}`.trim()}
+      className={`${HIDE_AT_CLASSES[hideAt]} w-full min-h-[44px] rounded-xl border px-3 py-1.5 flex flex-wrap items-center justify-between gap-x-2 gap-y-1 text-left text-xs font-semibold transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${TONE_CLASSES[tone]} ${className}`.trim()}
     >
-      <span title={summaryTitle} className="flex items-center gap-1.5 min-w-0 truncate">
+      <span
+        title={summaryTitle}
+        className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 min-w-0 flex-1"
+      >
         {summaryContent}
       </span>
-      <span className="inline-flex items-center gap-1 text-micro font-mono shrink-0 text-emerald-300">
+      <span className="ml-auto inline-flex items-center gap-1 text-micro font-mono shrink-0 text-emerald-300">
         {expanded ? 'Hide' : 'Summary'}
         {expanded ? (
           <ChevronUp aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />

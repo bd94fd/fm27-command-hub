@@ -713,7 +713,7 @@ export const WindowTransferPlannerPanel: React.FC<WindowTransferPlannerPanelProp
               {plan.suggestedExits.length > 0 && (
                 <div
                   data-testid="window-plan-suggested-exits"
-                  className="rounded-lg border border-slate-800 surface-recessed p-3 space-y-2"
+                  className="rounded-lg border border-slate-800 surface-recessed p-3 space-y-2 min-w-0"
                 >
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className="text-xs font-semibold text-slate-200 tabular-nums">
@@ -732,7 +732,7 @@ export const WindowTransferPlannerPanel: React.FC<WindowTransferPlannerPanelProp
                   <div
                     role="group"
                     aria-label="Suggested player sales to include in transfer budget"
-                    className="flex flex-wrap gap-2"
+                    className="flex flex-wrap gap-2 min-w-0"
                   >
                     {plan.suggestedExits.map((exit) => {
                       const feeText =
@@ -748,7 +748,7 @@ export const WindowTransferPlannerPanel: React.FC<WindowTransferPlannerPanelProp
                         <div
                           key={exit.playerId}
                           data-testid={`window-plan-exit-chip-${exit.playerId}`}
-                          className={`flex flex-wrap items-center gap-2 rounded-lg border px-2 py-1 transition-colors ${
+                          className={`flex flex-wrap items-center gap-2 max-w-full min-w-0 rounded-lg border px-2 py-1 transition-colors ${
                             exit.included
                               ? 'border-emerald-500/40 bg-emerald-500/15'
                               : 'border-slate-700 bg-slate-900/70'
@@ -759,12 +759,12 @@ export const WindowTransferPlannerPanel: React.FC<WindowTransferPlannerPanelProp
                               type="button"
                               onClick={() => onSelectPlayer(exit.player)}
                               data-testid={`window-plan-exit-inspect-${exit.playerId}`}
-                              className="min-h-[44px] desktop-shell:min-h-[32px] inline-flex items-center text-xs font-semibold text-slate-100 hover:underline underline-offset-2 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 rounded-md px-1"
+                              className="min-h-[44px] min-w-[44px] desktop-shell:min-h-[32px] desktop-shell:min-w-0 max-w-full inline-flex items-center justify-center text-left break-words text-xs font-semibold text-slate-100 hover:underline underline-offset-2 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 rounded-md px-1"
                             >
                               {exit.player.name}
                             </button>
                           ) : (
-                            <span className="text-xs font-semibold text-slate-100 px-1">
+                            <span className="max-w-full min-w-0 break-words text-xs font-semibold text-slate-100 px-1">
                               {exit.player.name}
                             </span>
                           )}
@@ -772,7 +772,7 @@ export const WindowTransferPlannerPanel: React.FC<WindowTransferPlannerPanelProp
                             pressed={exit.included}
                             onClick={() => handleToggleExit(exit.playerId)}
                             data-testid={`window-plan-exit-toggle-${exit.playerId}`}
-                            className={`min-h-[44px] desktop-shell:min-h-[32px] inline-flex items-center gap-1 rounded-md border px-2 py-1 font-mono text-xs font-semibold tabular-nums transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 ${
+                            className={`min-h-[44px] desktop-shell:min-h-[32px] max-w-full min-w-0 inline-flex flex-wrap items-center gap-1 rounded-md border px-2 py-1 font-mono text-xs font-semibold tabular-nums text-left transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 ${
                               exit.included
                                 ? 'border-emerald-500/50 bg-emerald-500/20 text-emerald-200'
                                 : 'border-slate-700 bg-slate-800 hover:bg-slate-700 text-slate-300'
@@ -784,7 +784,9 @@ export const WindowTransferPlannerPanel: React.FC<WindowTransferPlannerPanelProp
                               <Plus aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
                             )}
                             <span className="sr-only">Include {exit.player.name} sale </span>
-                            <span>{reliefText}</span>
+                            <span className="min-w-0 break-words [overflow-wrap:anywhere]">
+                              {reliefText}
+                            </span>
                           </ToggleButton>
                         </div>
                       );

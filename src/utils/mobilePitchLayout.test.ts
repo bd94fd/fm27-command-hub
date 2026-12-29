@@ -207,6 +207,101 @@ describe('resolveMobilePitchCoordinates', () => {
       }
     }
   });
+
+  it('produces zero bounding-box overlaps or clipping at 200% text zoom (nodeHeightPx 140, pitchHeightPx 1344) across all formations and phases', () => {
+    const formations: FormationPresetKey[] = [
+      '4-3-3 DM Wide',
+      '4-2-3-1 DM AM Wide',
+      '4-4-2',
+      '3-4-2-1',
+    ];
+    const phases = ['ip', 'oop', 'rest-defense'] as const;
+    const zoomedConfigs = [
+      { pitchWidthPx: 270, pitchHeightPx: 1344, nodeWidthPx: 60, nodeHeightPx: 140, minGapPx: 4 },
+      { pitchWidthPx: 340, pitchHeightPx: 1344, nodeWidthPx: 66, nodeHeightPx: 140, minGapPx: 4 },
+    ];
+
+    for (const shape of formations) {
+      const slots: SolvedSlot[] = FORMATION_PRESETS[shape].map((tpl) => ({
+        slotId: tpl.slotId,
+        label: tpl.label,
+        positionGroup: tpl.positionGroup,
+        flank: tpl.flank,
+        x: tpl.x,
+        y: tpl.y,
+        ipRole: tpl.defaultIpRole,
+        oopRole: tpl.defaultOopRole,
+        player: null,
+        ipFitPct: 80,
+        oopFitPct: 78,
+        combinedFitPct: 79,
+        isNaturalPosition: true,
+        warnings: [],
+      }));
+      const matrix = analyzeRestDefenseMatrix(slots, shape);
+      const restMap = new Map(matrix.nodes.map((n) => [n.slotId, n]));
+
+      for (const phase of phases) {
+        const rawCoords = slots.map((slot) => {
+          const restNode = restMap.get(slot.slotId);
+          const x =
+            phase === 'ip'
+              ? (restNode?.ipX ?? slot.x)
+              : phase === 'oop'
+                ? (restNode?.oopX ?? slot.x)
+                : (restNode?.restX ?? slot.x);
+          const y =
+            phase === 'ip'
+              ? (restNode?.ipY ?? slot.y)
+              : phase === 'oop'
+                ? (restNode?.oopY ?? slot.y)
+                : (restNode?.restY ?? slot.y);
+          return { slotId: slot.slotId, x, y };
+        });
+
+        for (const cfg of zoomedConfigs) {
+          const resolved = resolveMobilePitchCoordinates(rawCoords, cfg);
+          const boxes = rawCoords.map((c) => {
+            const pt = resolved.get(c.slotId)!;
+            const cx = (pt.x / 100) * cfg.pitchWidthPx;
+            const cy = (pt.y / 100) * cfg.pitchHeightPx;
+            return {
+              slotId: c.slotId,
+              left: cx - cfg.nodeWidthPx / 2,
+              right: cx + cfg.nodeWidthPx / 2,
+              top: cy - cfg.nodeHeightPx / 2,
+              bottom: cy + cfg.nodeHeightPx / 2,
+            };
+          });
+
+          for (const box of boxes) {
+            assert.ok(
+              box.left >= 0 && box.right <= cfg.pitchWidthPx,
+              `200% zoom ${shape} (${phase}, ${cfg.pitchWidthPx}px): ${box.slotId} clips horizontally`,
+            );
+            assert.ok(
+              box.top >= 0 && box.bottom <= cfg.pitchHeightPx,
+              `200% zoom ${shape} (${phase}, ${cfg.pitchWidthPx}px): ${box.slotId} clips vertically`,
+            );
+          }
+
+          for (let i = 0; i < boxes.length; i += 1) {
+            for (let j = i + 1; j < boxes.length; j += 1) {
+              const a = boxes[i];
+              const b = boxes[j];
+              const overlapsX = a.left < b.right && b.left < a.right;
+              const overlapsY = a.top < b.bottom && b.top < a.bottom;
+              assert.equal(
+                overlapsX && overlapsY,
+                false,
+                `200% zoom ${shape} (${phase}, ${cfg.pitchWidthPx}px): ${a.slotId} overlaps ${b.slotId}`,
+              );
+            }
+          }
+        }
+      }
+    }
+  });
 });
 
 describe('formatMobileSurname', () => {
