@@ -2,6 +2,13 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
+import { flushMicrotasks, yieldToEventLoop } from '../testUtils/asyncSync.ts';
+
+async function flushAsync(): Promise<void> {
+  await flushMicrotasks(12);
+  await yieldToEventLoop();
+  await flushMicrotasks(12);
+}
 import {
   CROSS_TAB_CHANNEL_NAME,
   CROSS_TAB_IDB_BEACON_KEYS,
@@ -513,7 +520,7 @@ test('R272: two-tab overwrite protection blocks stale pagehide and hidden visibi
     // Mount Tab B (loads rev 1)
     harness.renderHook({ ...handlers, snapshot: currentSnapshot });
     harness.renderHook({ ...handlers, snapshot: currentSnapshot });
-    await new Promise((r) => setTimeout(r, 25));
+    await flushAsync();
 
     // Tab B makes a local edit (debounced timer pending)
     currentSnapshot = makeSnapshot({ activeShape: '4-4-2' });
@@ -534,7 +541,7 @@ test('R272: two-tab overwrite protection blocks stale pagehide and hidden visibi
     env.mockDocument.visibilityState = 'hidden';
     env.dispatchDocEvent('visibilitychange', {});
     env.dispatchWinEvent('pagehide', {});
-    await new Promise((r) => setTimeout(r, 25));
+    await flushAsync();
 
     assert.equal(env.getCounts().localWriteCount, 0, 'hidden Tab B must not overwrite Tab A');
     assert.equal(env.getCounts().idbPutCount, 0, 'hidden Tab B must not overwrite IndexedDB');
@@ -569,7 +576,7 @@ test('R272: clean idle tab rehydrates external updates without echo writeback an
 
     harness.renderHook({ ...handlers, snapshot: currentSnapshot });
     harness.renderHook({ ...handlers, snapshot: currentSnapshot });
-    await new Promise((r) => setTimeout(r, 25));
+    await flushAsync();
 
     // Same-tab BroadcastChannel message is ignored
     env.bcHub.broadcastFromPeer({
@@ -578,7 +585,7 @@ test('R272: clean idle tab rehydrates external updates without echo writeback an
       sourceTabId: getCrossTabId(),
       syncedAt: new Date().toISOString(),
     });
-    await new Promise((r) => setTimeout(r, 15));
+    await flushAsync();
     assert.equal(externalSyncs.length, 0, 'same-tab message must be ignored');
 
     // Tab A writes revision 2 into storage + IDB and broadcasts with a different sourceTabId
@@ -599,7 +606,7 @@ test('R272: clean idle tab rehydrates external updates without echo writeback an
       sourceTabId: 'tab-remote-a',
       syncedAt: tabASnapshot.lastSyncedAt,
     });
-    await new Promise((r) => setTimeout(r, 25));
+    await flushAsync();
 
     assert.equal(externalSyncs.length, 1);
     assert.equal(currentSnapshot.activeShape, '3-4-2-1');
@@ -641,7 +648,7 @@ test('R272: dirty tab conflict recovery supports Load Latest and Keep Local with
 
     let api = harness.renderHook({ ...handlers, snapshot: currentSnapshot });
     api = harness.renderHook({ ...handlers, snapshot: currentSnapshot });
-    await new Promise((r) => setTimeout(r, 25));
+    await flushAsync();
 
     // Tab B starts an unsaved local edit
     currentSnapshot = makeSnapshot({ activeShape: '4-4-2' });
@@ -924,7 +931,7 @@ test('R272: BroadcastChannel-disabled fallback uses native window storage events
 
     harness.renderHook({ ...handlers, snapshot: currentSnapshot });
     harness.renderHook({ ...handlers, snapshot: currentSnapshot });
-    await new Promise((r) => setTimeout(r, 25));
+    await flushAsync();
 
     // Another tab writes revision 2 into localStorage + IDB and browser fires `storage` event
     const remoteState: FmHubPersistedState = {
@@ -944,7 +951,7 @@ test('R272: BroadcastChannel-disabled fallback uses native window storage events
       key: FM27_STORAGE_KEY,
       newValue: serialized,
     });
-    await new Promise((r) => setTimeout(r, 25));
+    await flushAsync();
 
     assert.equal(
       externalSyncs.length,
@@ -1021,7 +1028,7 @@ test('R423: clearPersistedFmState emits explicit clear action and resets clean s
     // Mount clean sibling Tab A at revision 1
     harness.renderHook({ ...handlers, snapshot: currentSnapshot });
     harness.renderHook({ ...handlers, snapshot: currentSnapshot });
-    await new Promise((r) => setTimeout(r, 25));
+    await flushAsync();
 
     // Verify clearPersistedFmState wipes storage and emits explicit action: 'clear'
     env.bcHub.postedMessages.length = 0;
@@ -1052,7 +1059,7 @@ test('R423: clearPersistedFmState emits explicit clear action and resets clean s
       syncedAt: new Date().toISOString(),
       action: 'clear',
     });
-    await new Promise((r) => setTimeout(r, 25));
+    await flushAsync();
 
     assert.equal(externalClearCalls, 1, 'clean sibling tab must invoke onExternalClear once');
     assert.equal(currentSnapshot.players.length, 0);
@@ -1074,7 +1081,7 @@ test('R423: clearPersistedFmState emits explicit clear action and resets clean s
     harness.renderHook({ ...handlers, snapshot: currentSnapshot });
     assert.equal(env.scheduledTimers.size, 1);
     for (const cb of [...env.scheduledTimers.values()]) cb();
-    await new Promise((r) => setTimeout(r, 25));
+    await flushAsync();
     assert.equal(conflicts.filter(Boolean).length, 0);
     assert.equal(readStoredCampaignRevision().revision, 1);
   } finally {
@@ -1115,13 +1122,13 @@ test('R423: empty window storage events emit explicit clear action when Broadcas
 
     harness.renderHook({ ...handlers, snapshot: currentSnapshot });
     harness.renderHook({ ...handlers, snapshot: currentSnapshot });
-    await new Promise((r) => setTimeout(r, 25));
+    await flushAsync();
 
     // Another tab removes the campaign key -> browser fires storage event with newValue: null
     env.localMap.clear();
     env.idbStore.clear();
     env.dispatchWinEvent('storage', { key: FM27_STORAGE_KEY, newValue: null });
-    await new Promise((r) => setTimeout(r, 25));
+    await flushAsync();
 
     assert.equal(observedMessages.at(-1)?.action, 'clear');
     assert.equal(observedMessages.at(-1)?.revision, 0);
@@ -1173,7 +1180,7 @@ test('R423: dirty sibling tab pauses on external clear, supports Load Latest on 
 
     let api = harness.renderHook({ ...handlers, snapshot: currentSnapshot });
     api = harness.renderHook({ ...handlers, snapshot: currentSnapshot });
-    await new Promise((r) => setTimeout(r, 25));
+    await flushAsync();
 
     // Dirty local edit schedules debounce timer
     currentSnapshot = makeSnapshot({ activeShape: '4-4-2' });
@@ -1318,7 +1325,7 @@ test('R423: missed-broadcast save with expectedRevision > 0 is rejected on empty
 
     harness.renderHook({ ...handlers, snapshot: currentSnapshot });
     harness.renderHook({ ...handlers, snapshot: currentSnapshot });
-    await new Promise((r) => setTimeout(r, 25));
+    await flushAsync();
 
     // Another tab wipes storage without delivering broadcast to Tab A
     env.localMap.clear();
@@ -1329,7 +1336,7 @@ test('R423: missed-broadcast save with expectedRevision > 0 is rejected on empty
     currentSnapshot = makeSnapshot({ activeShape: '3-4-2-1' });
     harness.renderHook({ ...handlers, snapshot: currentSnapshot });
     for (const cb of [...env.scheduledTimers.values()]) cb();
-    await new Promise((r) => setTimeout(r, 25));
+    await flushAsync();
 
     assert.equal(
       env.getCounts().localWriteCount,
@@ -1367,7 +1374,7 @@ test('R423: Demo Mode stays isolated from cross-tab clear broadcasts', async () 
     };
 
     harness.renderHook({ ...handlers, snapshot: demoSnapshot });
-    await new Promise((r) => setTimeout(r, 25));
+    await flushAsync();
 
     env.bcHub.broadcastFromPeer({
       storeId: 'campaign',
@@ -1376,7 +1383,7 @@ test('R423: Demo Mode stays isolated from cross-tab clear broadcasts', async () 
       syncedAt: new Date().toISOString(),
       action: 'clear',
     });
-    await new Promise((r) => setTimeout(r, 25));
+    await flushAsync();
 
     assert.equal(externalClearCalls, 0, 'Demo Mode must ignore cross-tab clear events');
     assert.equal(conflictCalls, 0, 'Demo Mode must not raise conflicts on cross-tab clear');
@@ -1442,7 +1449,7 @@ test('R427: failed backup restore emits zero forward BroadcastChannel messages a
     };
     harness.renderHook({ ...handlers, snapshot: peerSnapshot });
     harness.renderHook({ ...handlers, snapshot: peerSnapshot });
-    await new Promise((r) => setTimeout(r, 25));
+    await flushAsync();
 
     // Clear posted messages and intercept companion store write to fail mid-restore
     env.bcHub.postedMessages.length = 0;
@@ -1532,7 +1539,7 @@ test('R427: failed backup restore emits zero forward BroadcastChannel messages a
       sourceTabId: 'tab-restorer',
       syncedAt: midFlightBeta.lastSyncedAt,
     });
-    await new Promise((r) => setTimeout(r, 25));
+    await flushAsync();
     assert.equal(peerSnapshot.nextFixture, 'vs Beta Rejected');
 
     // Now restore storage to rolled-back Alpha and deliver the rollback messages immediately (<100ms)
@@ -1541,7 +1548,7 @@ test('R427: failed backup restore emits zero forward BroadcastChannel messages a
     for (const msg of posted) {
       env.bcHub.broadcastFromPeer({ ...msg, sourceTabId: 'tab-restorer' });
     }
-    await new Promise((r) => setTimeout(r, 25));
+    await flushAsync();
 
     assert.equal(
       peerSnapshot.nextFixture,
@@ -1744,7 +1751,7 @@ test('R483: forceKeepLocal rewrites IndexedDB hydratedFmSave after external clea
     };
 
     let api = harness.renderHook({ ...handlers, snapshot: currentSnapshot });
-    await new Promise((r) => setTimeout(r, 25));
+    await flushAsync();
     api = harness.renderHook({ ...handlers, snapshot: currentSnapshot });
 
     // Tab A makes a local edit keeping the same hydratedFmSave object reference
@@ -1872,7 +1879,7 @@ test('R487: clean sibling tab applies rev+1 and rev+2 saves after rollback while
       },
     };
     harness.renderHook({ ...handlers, snapshot: peerSnapshot });
-    await new Promise((r) => setTimeout(r, 25));
+    await flushAsync();
     assert.equal(peerSnapshot.nextFixture, 'vs Alpha R1');
 
     // Peer briefly observes mid-flight Beta at rev 2, then Tab A rolls back to rev 1
@@ -1894,7 +1901,7 @@ test('R487: clean sibling tab applies rev+1 and rev+2 saves after rollback while
       sourceTabId: 'tab-restorer',
       syncedAt: midFlightBeta.lastSyncedAt,
     });
-    await new Promise((r) => setTimeout(r, 25));
+    await flushAsync();
     assert.equal(peerSnapshot.nextFixture, 'vs Beta MidFlight');
 
     // Roll storage back to rev 1 and broadcast explicit rollback action at rev 1
@@ -1908,7 +1915,7 @@ test('R487: clean sibling tab applies rev+1 and rev+2 saves after rollback while
       syncedAt: '2026-12-18T10:01:00.000Z',
       action: 'rollback',
     });
-    await new Promise((r) => setTimeout(r, 25));
+    await flushAsync();
     assert.equal(peerSnapshot.nextFixture, 'vs Alpha R1');
 
     // Next save at previousCoreRevision + 1 (rev 2) must apply immediately
@@ -1935,7 +1942,7 @@ test('R487: clean sibling tab applies rev+1 and rev+2 saves after rollback while
       sourceTabId: 'tab-restorer',
       syncedAt: saveRev2.lastSyncedAt,
     });
-    await new Promise((r) => setTimeout(r, 25));
+    await flushAsync();
     assert.equal(peerSnapshot.nextFixture, 'vs Alpha R2');
 
     // Next save at previousCoreRevision + 2 (rev 3) must also apply immediately
@@ -1962,7 +1969,7 @@ test('R487: clean sibling tab applies rev+1 and rev+2 saves after rollback while
       sourceTabId: 'tab-restorer',
       syncedAt: saveRev3.lastSyncedAt,
     });
-    await new Promise((r) => setTimeout(r, 25));
+    await flushAsync();
     assert.equal(peerSnapshot.nextFixture, 'vs Alpha R3');
 
     // Commit the restored R3 snapshot so pendingRestoreSkipRef clears (as React does on onRestore),
@@ -1977,7 +1984,7 @@ test('R487: clean sibling tab applies rev+1 and rev+2 saves after rollback while
       syncedAt: '2026-12-18T10:04:00.000Z',
       action: 'rollback',
     });
-    await new Promise((r) => setTimeout(r, 25));
+    await flushAsync();
     assert.equal(
       peerSnapshot.nextFixture,
       'vs Local Unsaved Edit',

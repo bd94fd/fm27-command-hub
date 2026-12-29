@@ -1,8 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { createDeferred, flushMicrotasks, type Deferred } from '../testUtils/asyncSync.ts';
 import { decodeFmSaveViaServer } from './fmSaveReader.ts';
-
-const delay = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 class TrackingBlob extends Blob {
   activeReads = 0;
@@ -15,7 +14,7 @@ class TrackingBlob extends Blob {
       arrayBuffer: async () => {
         this.activeReads += 1;
         this.maxActiveReads = Math.max(this.maxActiveReads, this.activeReads);
-        await delay(5);
+        await flushMicrotasks(2);
         try {
           return await real.arrayBuffer();
         } finally {
@@ -36,6 +35,7 @@ test('mobile upload uses 4 parallel chunk writes but only one file read at a tim
   const file = new TrackingBlob([new Uint8Array(80)]);
   let activeUploads = 0;
   let maxActiveUploads = 0;
+  const pendingChunkGates: Array<Deferred<void>> = [];
 
   const mockFetch = (async (input: RequestInfo | URL, _init?: RequestInit) => {
     const url = String(input);
@@ -51,7 +51,14 @@ test('mobile upload uses 4 parallel chunk writes but only one file read at a tim
     if (url.endsWith('/api/fm27/decode-save/chunk')) {
       activeUploads += 1;
       maxActiveUploads = Math.max(maxActiveUploads, activeUploads);
-      await delay(20);
+      const gate = createDeferred<void>();
+      pendingChunkGates.push(gate);
+      if (pendingChunkGates.length >= 4) {
+        for (const pending of pendingChunkGates.splice(0, pendingChunkGates.length)) {
+          pending.resolve();
+        }
+      }
+      await gate.promise;
       activeUploads -= 1;
       return new Response('{}', { status: 200 });
     }

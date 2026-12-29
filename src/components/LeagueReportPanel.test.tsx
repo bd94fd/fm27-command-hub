@@ -1801,7 +1801,6 @@ describe('R374 LeagueReportPanel & ClubBaselineStrip integration', () => {
   });
 
   test('R825: switching to Projections never flashes league-projections-fallback and rapid tab-switching cancels cleanly', async () => {
-    const { act } = await import('react');
     const clubNames = [
       'Arsenal',
       'Liverpool',
@@ -1896,12 +1895,11 @@ describe('R374 LeagueReportPanel & ClubBaselineStrip integration', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Projections' }));
     assert.equal(screen.queryByTestId('league-projections-fallback'), null);
 
-    // Wait briefly for async 4,000-iteration refinement to settle inside act(...)
-    await act(async () => {
-      await new Promise((resolve) => setTimeout(resolve, 120));
+    // Wait deterministically for async 4,000-iteration refinement to settle
+    await waitFor(() => {
+      assert.ok(screen.getByTestId('league-projections-table'));
+      assert.equal(screen.queryByTestId('league-projections-fallback'), null);
     });
-    assert.ok(screen.getByTestId('league-projections-table'));
-    assert.equal(screen.queryByTestId('league-projections-fallback'), null);
   });
 
   test('R843: separates title/subtitle block from view-mode strip, removes truncate on Bargain Markets subtitle, and exposes title tooltips', () => {

@@ -32,7 +32,7 @@ Troubleshooting and local bypass:
 
 Run `npm run verify:gate` on the Node version pinned in `.nvmrc` (Node 26, matching `package.json` `engines.node`) before pushing. All five Node.js dependency-installing workflows (`ci.yml`, `release.yml`, `weekly-upstream-check.yml`, `analyst-eval.yml`, and `smoke-e2e.yml`) provision Node 26 and `node_modules` through the shared local composite action `.github/actions/setup-node-deps/action.yml`, which pins `actions/setup-node` (without `cache: 'npm'`) and `actions/cache` keyed on `node-modules-${{ runner.os }}-${{ hashFiles('.nvmrc', 'package-lock.json') }}`, running `npm ci` only on cache misses. In CI (`.github/workflows/ci.yml`), `verify` runs `npm run verify:gate` (which includes `build:server`, `licenses:check`, and `smoke:analyst-eval`) alongside `npm run audit:security` and `npm run check:fmsave`, while a parallel `build-browser-bundle` job + 4-way `browser-suite` matrix (`fail-fast: false`, without Python/`fmsave`) builds `dist/` and `dist-server/server.mjs` (`npm run build && npm run build:server`) and runs `npm run e2e:seeded`, `npm run a11y:audit -- --seed=builtin`, `npm run ui:audit -- --seed=builtin`, and `npm run device:matrix` concurrently against the bundled production server (`node dist-server/server.mjs`) on port `12000`, aggregated by the `browser-audits` job (`needs: [browser-suite]`, `if: always()`). In releases (`.github/workflows/release.yml`), `build-and-verify` invokes `npm run audit:security` and offline `npm run verify:gate` (which already includes `build:server`, `licenses:check`, and `smoke:analyst-eval`) in parallel with `build-browser-bundle` and a 4-way `browser-audits` matrix (`e2e-seeded`, `a11y-audit`, `ui-audit`, `device-matrix`, booting `node dist-server/server.mjs` via `scripts/with-prod-server.mjs`). Workflows install `fmsave==0.26.1` from `requirements-fmsave.txt` with `actions/setup-python@v7` pip caching keyed on `requirements-fmsave.txt`, `.github/workflows/auto-merge.yml` cleans `refs/pull/<number>/merge` Actions caches inline after automated merges, and `.github/workflows/cache-cleanup.yml` handles manual PR closes (`pull_request` `closed`) and daily stale-PR sweeps (`17 3 * * *`).
 
-`npm run verify:gate` runs all 17 non-browser checks in order:
+`npm run verify:gate` runs all 18 non-browser checks in order:
 
 ```sh
 python -m py_compile public/*.py scripts/*.py   # 1. Python syntax check (with PYTHONPYCACHEPREFIX=/tmp/fm27-pycache)
@@ -40,21 +40,22 @@ python scripts/run-python-tests.py              # 2. Python unit tests + line co
 npm run lint                                    # 3. TypeScript and oxlint
 npm run format:check                            # 4. Prettier on src, scripts, server, workflows, configs, and wired skill scripts
 npm run check:typography                        # 5. Static AST typography audit
-npm run check:formatting                        # 6. UI and utils formatting contract check
-npm run check:peer-deps                         # 7. No --legacy-peer-deps contract check
-npm run check:fmsave:sync                       # 8. Offline fmsave / FM27 release sync check
-npm run check:app-map                           # 9. Static app-map drift check
-npm run test:coverage:quiet                     # 10. Unit tests and tiered coverage floors
-npm run build                                   # 11. Production frontend bundle (dist/)
-npm run build:server                            # 12. Production server bundle (dist-server/server.mjs)
-npm run verify:bundle                           # 13. Strict post-build dist/ integrity (REQUIRE_DIST_BUNDLE_CHECKS=1)
-npm run budget:check                            # 14. Bundle, first-load weight and memory budgets
-npm run verify:precache                         # 15. Service worker precache verification
-npm run licenses:check                          # 16. Production licence allow list (offline)
-npm run smoke:analyst-eval                      # 17. Offline AI Analyst eval smoke check
+npm run check:test-determinism                  # 6. Static test determinism ratchet
+npm run check:formatting                        # 7. UI and utils formatting contract check
+npm run check:peer-deps                         # 8. No --legacy-peer-deps contract check
+npm run check:fmsave:sync                       # 9. Offline fmsave / FM27 release sync check
+npm run check:app-map                           # 10. Static app-map drift check
+npm run test:coverage:quiet                     # 11. Unit tests and tiered coverage floors
+npm run build                                   # 12. Production frontend bundle (dist/)
+npm run build:server                            # 13. Production server bundle (dist-server/server.mjs)
+npm run verify:bundle                           # 14. Strict post-build dist/ integrity (REQUIRE_DIST_BUNDLE_CHECKS=1)
+npm run budget:check                            # 15. Bundle, first-load weight and memory budgets
+npm run verify:precache                         # 16. Service worker precache verification
+npm run licenses:check                          # 17. Production licence allow list (offline)
+npm run smoke:analyst-eval                      # 18. Offline AI Analyst eval smoke check
 ```
 
-For full local PR CI parity (all 17 offline checks plus the 4 deterministic PR browser checks — `e2e:seeded`, `a11y:audit -- --seed=builtin`, `ui:audit -- --seed=builtin`, and `device:matrix` against `node dist-server/server.mjs`, ignoring any local `.fm` save — alongside wheel-dependent Python tests), run:
+For full local PR CI parity (all 18 offline checks plus the 4 deterministic PR browser checks — `e2e:seeded`, `a11y:audit -- --seed=builtin`, `ui:audit -- --seed=builtin`, and `device:matrix` against `node dist-server/server.mjs`, ignoring any local `.fm` save — alongside wheel-dependent Python tests), run:
 
 ```sh
 npm run verify:gate -- --browser=ci

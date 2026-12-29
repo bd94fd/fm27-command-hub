@@ -351,9 +351,9 @@ test('R513: evaluateTieredCoverage enforces per-file line floors, detects ratche
         makeFile('src/utils/strong.ts', 99, 95, 99),
         makeFile('src/utils/unlistedLow.ts', 55, 85, 95),
         makeFile('server.ts', 98, 93, 95),
-        makeFile('src/components/LegacyOk.tsx', 56, 75, 75),
-        makeFile('src/components/LegacyRegressed.tsx', 48, 75, 75),
-        makeFile('src/components/Improved.tsx', 82, 80, 80),
+        makeFile('src/components/LegacyOk.tsx', 56, 80, 85),
+        makeFile('src/components/LegacyRegressed.tsx', 48, 80, 85),
+        makeFile('src/components/Improved.tsx', 82, 80, 85),
         makeFile('src/components/StrongA.tsx', 99, 95, 95),
         makeFile('src/components/StrongB.tsx', 99, 95, 95),
         makeFile('src/components/StrongC.tsx', 99, 95, 95),
@@ -460,15 +460,15 @@ test('R592: loadPerFileBaseline supports per-metric objects alongside legacy num
           totalFunctionCount: 0,
           coveredFunctionCount: 0,
         },
-        // Unlisted Core TS branch failure (< 75%)
+        // Unlisted Core TS branch failure (< 80%)
         makeFile('src/utils/lowBranch.ts', 98, 60, 95),
         // Baselined Core TS function regression (< baseline 74%)
         makeFile('src/utils/regressedFn.ts', 98, 90, 70),
-        // Baselined Server branch tracked ok (>= baseline 80%, < floor 85%, within 2-point drift margin)
+        // Baselined Server branch tracked ok (>= baseline 80%, < floor 88%, within 2-point drift margin)
         makeFile('server/tracked.ts', 98, 81, 95),
         makeFile('server.ts', 99, 98, 98),
-        // Baselined React UI branch now stale (>= floor 65%)
-        makeFile('src/components/ImprovedBranch.tsx', 95, 70, 85),
+        // Baselined React UI branch now stale (>= floor 75%)
+        makeFile('src/components/ImprovedBranch.tsx', 95, 78, 85),
         makeFile('src/components/Strong.tsx', 99, 95, 95),
         // Worker unlisted function failure (< 95%)
         makeFile('public/fm-save-worker.js', 99, 95, 92),
@@ -525,7 +525,7 @@ test('R592: loadPerFileBaseline supports per-metric objects alongside legacy num
   const output = formatTieredCoverageOutput(evaluation, { quiet: true });
   assert.match(
     output,
-    /Unlisted file below Core TS per-file branch floor \(75%\): src\/utils\/lowBranch\.ts/,
+    /Unlisted file below Core TS per-file branch floor \(80%\): src\/utils\/lowBranch\.ts/,
   );
   assert.match(
     output,
@@ -537,19 +537,19 @@ test('R592: loadPerFileBaseline supports per-metric objects alongside legacy num
   );
   assert.match(
     output,
-    /Stale per-file baseline entry now meets React UI branch floor \(65%\): src\/components\/ImprovedBranch\.tsx/,
+    /Stale per-file baseline entry now meets React UI branch floor \(75%\): src\/components\/ImprovedBranch\.tsx/,
   );
 
   const markdown = formatCoverageStepSummaryMarkdown(evaluation);
-  assert.match(markdown, /`src\/utils\/lowBranch\.ts`: 60\.00% branches \(Core TS floor 75%\)/);
+  assert.match(markdown, /`src\/utils\/lowBranch\.ts`: 60\.00% branches \(Core TS floor 80%\)/);
   assert.match(markdown, /`public\/fm-save-worker\.js`: 92\.00% functions \(Worker floor 95%\)/);
   assert.match(
     markdown,
-    /`src\/utils\/regressedFn\.ts`: 70\.00% functions \(baseline 74\.00%, Core TS floor 80%\)/,
+    /`src\/utils\/regressedFn\.ts`: 70\.00% functions \(baseline 74\.00%, Core TS floor 85%\)/,
   );
   assert.match(
     markdown,
-    /`src\/components\/ImprovedBranch\.tsx` \(70\.00% branches >= 65% floor\)/,
+    /`src\/components\/ImprovedBranch\.tsx` \(78\.00% branches >= 75% floor\)/,
   );
 });
 
@@ -647,9 +647,9 @@ test('R316/R415/R513/R592 unloaded and per-file ratchet manifests are valid, sor
       },
     ]),
   );
-  assert.deepEqual(perFileById.get('core'), { lines: 80, branches: 75, functions: 80 });
-  assert.deepEqual(perFileById.get('server'), { lines: 85, branches: 85, functions: 80 });
-  assert.deepEqual(perFileById.get('react'), { lines: 70, branches: 65, functions: 70 });
+  assert.deepEqual(perFileById.get('core'), { lines: 85, branches: 80, functions: 85 });
+  assert.deepEqual(perFileById.get('server'), { lines: 90, branches: 88, functions: 85 });
+  assert.deepEqual(perFileById.get('react'), { lines: 80, branches: 75, functions: 80 });
   assert.deepEqual(perFileById.get('worker'), { lines: 95, branches: 90, functions: 95 });
 });
 
@@ -758,7 +758,7 @@ test('R724: evaluateTieredCoverage flags drifted per-file baselines at >= 2 inte
     percent: 62.7,
     baseline: 60,
     recommendedBaseline: 62,
-    floor: 65,
+    floor: 75,
   });
 
   const cliOutput = formatTieredCoverageOutput(driftedEval, { quiet: true });
@@ -769,7 +769,7 @@ test('R724: evaluateTieredCoverage flags drifted per-file baselines at >= 2 inte
   const mdOutput = formatCoverageStepSummaryMarkdown(driftedEval);
   assert.match(
     mdOutput,
-    /`src\/components\/DriftedWidget\.tsx` \(62\.70% branches \(baseline 60% -> 62%, React UI floor 65%\) — run `node scripts\/run-tests\.mjs --coverage --update-baseline`\)/,
+    /`src\/components\/DriftedWidget\.tsx` \(62\.70% branches \(baseline 60% -> 62%, React UI floor 75%\) — run `node scripts\/run-tests\.mjs --coverage --update-baseline`\)/,
   );
 
   // Custom perFileDriftMargin override (margin 3 allows delta 2)

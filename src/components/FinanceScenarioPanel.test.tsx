@@ -108,7 +108,7 @@ describe('R723 FinanceScenarioPanel interactions', () => {
     assert.equal(screen.queryByRole('button', { name: /Reset/i }), null);
   });
 
-  test('R905: emits finance_scenario_projected on blur and debounce without per-keystroke spam or raw currency amounts, and emits finance_scenario_reset', async () => {
+  test('R905: emits finance_scenario_projected on blur and debounce without per-keystroke spam or raw currency amounts, and emits finance_scenario_reset', async (t) => {
     const captured: Array<{ event: string; properties?: Record<string, unknown> }> = [];
     resetTelemetryStateForTests();
     await initTelemetry(
@@ -168,14 +168,16 @@ describe('R723 FinanceScenarioPanel interactions', () => {
       });
 
       // Second change committed via 600ms debounce (pushing runway critical)
+      t.mock.timers.enable({ apis: ['setTimeout'] });
       fireEvent.change(feeOutInput, { target: { value: '450000' } });
       assert.equal(
         captured.filter((entry) => entry.event === 'finance_scenario_projected').length,
         1,
       );
-      await act(async () => {
-        await new Promise((resolve) => setTimeout(resolve, 680));
+      act(() => {
+        t.mock.timers.tick(680);
       });
+      t.mock.timers.reset();
       const afterDebounce = captured.filter(
         (entry) => entry.event === 'finance_scenario_projected',
       );
@@ -207,6 +209,7 @@ describe('R723 FinanceScenarioPanel interactions', () => {
 
       unmount();
     } finally {
+      t.mock.timers.reset();
       resetTelemetryStateForTests();
     }
   });

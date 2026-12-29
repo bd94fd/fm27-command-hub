@@ -16,6 +16,7 @@ import {
   sweepOrphanedTempUploads,
 } from './routes/fmDecodeRoutes.ts';
 import { PERFORMANCE_BUDGETS } from '../src/utils/performanceBudget.ts';
+import { createDeferred, waitForCondition, yieldToEventLoop } from '../src/testUtils/asyncSync.ts';
 
 function toMb(bytes: number): number {
   return Number((bytes / (1024 * 1024)).toFixed(2));
@@ -104,7 +105,7 @@ async function waitForJobTerminal(baseUrl: string, jobId: string) {
     if (body.status === 'done' || body.status === 'error') {
       return { httpStatus: res.status, body, checkpointSeen, checkpointStage };
     }
-    await new Promise((r) => setTimeout(r, 25));
+    await yieldToEventLoop();
   }
   throw new Error(`Timed out waiting for decode job ${jobId}`);
 }
@@ -323,7 +324,12 @@ describe('Phase 4 server decode stress, idempotent chunking & 512 MB RAM safety'
       );
 
       // Deterministic cleanup verification: input .fm and output .json must be gone
-      await new Promise((r) => setTimeout(r, 30));
+      await waitForCondition(
+        () =>
+          !fs.existsSync(path.resolve(os.tmpdir(), `fm27-save-${uploadId}.fm`)) &&
+          !fs.existsSync(path.resolve(os.tmpdir(), `fm27-out-${jobId}.json`)),
+        { message: 'Expected input .fm and output .json temp files to be unlinked' },
+      );
       assert.equal(fs.existsSync(path.resolve(os.tmpdir(), `fm27-save-${uploadId}.fm`)), false);
       assert.equal(fs.existsSync(path.resolve(os.tmpdir(), `fm27-out-${jobId}.json`)), false);
 
@@ -423,7 +429,10 @@ describe('Phase 4 server decode stress, idempotent chunking & 512 MB RAM safety'
       assert.equal(blocks?.length, 12_000);
 
       // Output temp file must be deleted cleanly after streaming finishes
-      await new Promise((r) => setTimeout(r, 40));
+      await waitForCondition(
+        () => !fs.existsSync(path.resolve(os.tmpdir(), `fm27-out-${jobId}.json`)),
+        { message: 'Expected output temp file to be deleted after streaming finishes' },
+      );
       assert.equal(fs.existsSync(path.resolve(os.tmpdir(), `fm27-out-${jobId}.json`)), false);
 
       const elapsedMs = Math.round(performance.now() - t0);
@@ -588,12 +597,15 @@ describe('Phase 4 server decode stress, idempotent chunking & 512 MB RAM safety'
       // Periodic 10 ms timer measuring max event-loop lag during checkpoint ingestion & streaming
       let maxEventLoopLagMs = 0;
       let lastTick = performance.now();
+      let nextLagTick = createDeferred();
       const lagTimer = setInterval(() => {
         const now = performance.now();
         const lag = Math.max(0, now - lastTick - 10);
         if (lag > maxEventLoopLagMs) maxEventLoopLagMs = lag;
         lastTick = now;
         tracker.sample();
+        nextLagTick.resolve();
+        nextLagTick = createDeferred();
       }, 10);
 
       let checkpointRawBuf: Buffer | null = null;
@@ -633,7 +645,11 @@ describe('Phase 4 server decode stress, idempotent chunking & 512 MB RAM safety'
               break;
             }
           }
-          await new Promise((r) => setTimeout(r, 20));
+          if (checkpointDeliveryCount === 0) {
+            await nextLagTick.promise;
+          } else {
+            await yieldToEventLoop();
+          }
         }
       } finally {
         clearInterval(lagTimer);
@@ -667,8 +683,16 @@ describe('Phase 4 server decode stress, idempotent chunking & 512 MB RAM safety'
       );
 
       // All temp checkpoint and output files must be unlinked after delivery
-      await new Promise((r) => setTimeout(r, 40));
       const tmpDir = path.resolve(os.tmpdir());
+      await waitForCondition(
+        () =>
+          !fs.existsSync(path.resolve(tmpDir, `fm27-cp-${jobId}.json`)) &&
+          !fs.existsSync(path.resolve(tmpDir, `fm27-cp-${jobId}.json.tmp`)) &&
+          !fs.existsSync(path.resolve(tmpDir, `fm27-cp-${jobId}-stage_2_club_core.json`)) &&
+          !fs.existsSync(path.resolve(tmpDir, `fm27-cp-${jobId}-stage_2_club_core.json.tmp`)) &&
+          !fs.existsSync(path.resolve(tmpDir, `fm27-out-${jobId}.json`)),
+        { message: 'Expected all temp checkpoint and output files to be unlinked after delivery' },
+      );
       assert.equal(fs.existsSync(path.resolve(tmpDir, `fm27-cp-${jobId}.json`)), false);
       assert.equal(fs.existsSync(path.resolve(tmpDir, `fm27-cp-${jobId}.json.tmp`)), false);
       assert.equal(
@@ -765,7 +789,7 @@ describe('Phase 4 server decode stress, idempotent chunking & 512 MB RAM safety'
         if (fs.existsSync(stage2File) && !fs.existsSync(stage1File) && !fs.existsSync(stage3File)) {
           break;
         }
-        await new Promise((r) => setTimeout(r, 20));
+        await yieldToEventLoop();
       }
       assert.equal(
         fs.existsSync(stage1File),
@@ -783,7 +807,12 @@ describe('Phase 4 server decode stress, idempotent chunking & 512 MB RAM safety'
       assert.equal(terminal.checkpointSeen, true);
       assert.equal(terminal.checkpointStage, 'stage_2_new');
 
-      await new Promise((r) => setTimeout(r, 40));
+      await waitForCondition(
+        () =>
+          !fs.existsSync(stage2File) &&
+          !fs.existsSync(path.resolve(tmpDir, `fm27-out-${jobId}.json`)),
+        { message: 'Expected stage2 and output temp files to be unlinked' },
+      );
       assert.equal(fs.existsSync(stage2File), false);
       assert.equal(fs.existsSync(path.resolve(tmpDir, `fm27-out-${jobId}.json`)), false);
     } finally {
@@ -866,13 +895,15 @@ describe('Phase 4 server decode stress, idempotent chunking & 512 MB RAM safety'
           req.on('error', () => resolve());
         });
         if (!abortedCheckpoint) {
-          await new Promise((r) => setTimeout(r, 20));
+          await yieldToEventLoop();
         }
       }
       assert.equal(abortedCheckpoint, true, 'must trigger and abort checkpoint stream mid-flight');
 
-      await new Promise((r) => setTimeout(r, 60));
       const cpFile = path.resolve(os.tmpdir(), `fm27-cp-${jobId}-stage_2_club_core.json`);
+      await waitForCondition(() => !fs.existsSync(cpFile), {
+        message: 'aborted checkpoint stream must unlink temp file',
+      });
       assert.equal(fs.existsSync(cpFile), false, 'aborted checkpoint stream must unlink temp file');
 
       const terminal = await waitForJobTerminal(abortSrv.baseUrl, jobId);
@@ -978,7 +1009,7 @@ describe('Phase 4 server decode stress, idempotent chunking & 512 MB RAM safety'
             break;
           }
         }
-        await new Promise((r) => setTimeout(r, 25));
+        await yieldToEventLoop();
       }
       assert.ok(
         grandchildPid > 0,
@@ -997,7 +1028,7 @@ describe('Phase 4 server decode stress, idempotent chunking & 512 MB RAM safety'
       while (Date.now() < reapDeadline) {
         try {
           process.kill(grandchildPid, 0);
-          await new Promise((r) => setTimeout(r, 25));
+          await yieldToEventLoop();
         } catch (err: unknown) {
           const code = (err as NodeJS.ErrnoException | null)?.code;
           if (code === 'ESRCH') {

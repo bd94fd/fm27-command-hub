@@ -1,10 +1,12 @@
 import { describe, it, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import express from 'express';
+import { createDeferred, waitForCondition } from '../src/testUtils/asyncSync.ts';
 import { createApp } from '../server.ts';
 import { loadServerConfig } from './config.ts';
 import { setServerSentryRuntime } from './errorReporting.ts';
@@ -1461,10 +1463,7 @@ printf '{"py":"3.13.1","fm":"0.18.5"}\\n'
     assert.match(redactedText, /route=\/api\/fm27\/decode-save\/init/);
 
     const runDecodeJob = async (opts: { pythonBin?: string; scriptBody: string }) => {
-      const stubPath = path.join(
-        os.tmpdir(),
-        `fm27-test-stub-${Date.now()}-${Math.random().toString(16).slice(2)}.py`,
-      );
+      const stubPath = path.join(os.tmpdir(), `fm27-test-stub-${randomUUID()}.py`);
       await fs.promises.writeFile(stubPath, opts.scriptBody, 'utf8');
       const decodeApp = express();
       decodeApp.use(
@@ -1509,16 +1508,20 @@ printf '{"py":"3.13.1","fm":"0.18.5"}\\n'
         assert.equal(finishRes.status, 200);
         const { jobId } = (await finishRes.json()) as { jobId: string };
 
-        const deadline = Date.now() + 15_000;
-        while (Date.now() < deadline) {
-          const pollRes = await fetch(`${decodeSrv.baseUrl}/api/fm27/decode-save/job/${jobId}`);
-          const body = (await pollRes.json()) as { status?: string; error?: string };
-          if (body.status === 'error' || body.status === 'done') {
-            return body;
-          }
-          await new Promise((r) => setTimeout(r, 25));
-        }
-        throw new Error('Timed out polling decode job');
+        let terminalBody: { status?: string; error?: string } | null = null;
+        await waitForCondition(
+          async () => {
+            const pollRes = await fetch(`${decodeSrv.baseUrl}/api/fm27/decode-save/job/${jobId}`);
+            const body = (await pollRes.json()) as { status?: string; error?: string };
+            if (body.status === 'error' || body.status === 'done') {
+              terminalBody = body;
+              return true;
+            }
+            return false;
+          },
+          { timeoutMs: 15_000, message: 'Timed out polling decode job' },
+        );
+        return terminalBody!;
       } finally {
         await decodeSrv.close();
         await cleanupAllPendingUploadsAndJobs();
@@ -1771,20 +1774,25 @@ printf '{"py":"3.13.1","fm":"0.18.5"}\\n'
   it('coalesces concurrent detectServerPythonFmsave probes into a single execution', async () => {
     resetPythonProbeStateForTests();
     let execCalls = 0;
+    const firstProbeGate = createDeferred<void>();
     const mockExec = async () => {
       execCalls += 1;
-      await new Promise((resolve) => setTimeout(resolve, 25));
+      if (execCalls === 1) {
+        await firstProbeGate.promise;
+      }
       return { stdout: JSON.stringify({ py: '3.13.2', fm: '0.18.5' }) };
     };
 
     try {
-      const concurrent = await Promise.all([
+      const concurrentPromise = Promise.all([
         detectServerPythonFmsave(false, mockExec),
         detectServerPythonFmsave(false, mockExec),
         detectServerPythonFmsave(false, mockExec),
         detectServerPythonFmsave(false, mockExec),
         detectServerPythonFmsave(false, mockExec),
       ]);
+      firstProbeGate.resolve();
+      const concurrent = await concurrentPromise;
 
       assert.equal(execCalls, 1, 'Concurrent cold-start probes should coalesce into one execution');
       for (const runtime of concurrent) {
@@ -1807,6 +1815,7 @@ printf '{"py":"3.13.1","fm":"0.18.5"}\\n'
       resetPythonProbeStateForTests();
       let failProbeRuns = 0;
       const seenBins = new Set<string>();
+      const failProbeGate = createDeferred<void>();
       const failingExec = async (bin: string) => {
         if (!seenBins.has(bin)) {
           seenBins.add(bin);
@@ -1814,15 +1823,17 @@ printf '{"py":"3.13.1","fm":"0.18.5"}\\n'
         } else {
           failProbeRuns += 1;
         }
-        await new Promise((resolve) => setTimeout(resolve, 15));
+        await failProbeGate.promise;
         throw new Error('python not found');
       };
 
-      const failedResults = await Promise.all([
+      const failedPromise = Promise.all([
         detectServerPythonFmsave(false, failingExec),
         detectServerPythonFmsave(false, failingExec),
         detectServerPythonFmsave(false, failingExec),
       ]);
+      failProbeGate.resolve();
+      const failedResults = await failedPromise;
       assert.equal(failProbeRuns, 1);
       for (const runtime of failedResults) {
         assert.equal(runtime.available, false);
@@ -1964,14 +1975,15 @@ printf '{"py":"3.13.1","fm":"0.18.5"}\\n'
           hasPath?: boolean;
         };
       } = {};
-      const deadline = Date.now() + 15_000;
-      while (Date.now() < deadline) {
-        const pollRes = await fetch(`${decodeSrv.baseUrl}/api/fm27/decode-save/job/${jobId}`);
-        assert.equal(pollRes.status, 200);
-        terminal = (await pollRes.json()) as typeof terminal;
-        if (terminal.status === 'done' || terminal.status === 'error') break;
-        await new Promise((r) => setTimeout(r, 25));
-      }
+      await waitForCondition(
+        async () => {
+          const pollRes = await fetch(`${decodeSrv.baseUrl}/api/fm27/decode-save/job/${jobId}`);
+          assert.equal(pollRes.status, 200);
+          terminal = (await pollRes.json()) as typeof terminal;
+          return terminal.status === 'done' || terminal.status === 'error';
+        },
+        { timeoutMs: 15_000, message: 'Timed out polling subprocess env decode job' },
+      );
 
       assert.equal(terminal.status, 'done');
       assert.equal(terminal.payload?.hasGemini, false);
@@ -2043,14 +2055,15 @@ printf '{"py":"3.13.1","fm":"0.18.5"}\\n'
       const { jobId } = (await finishRes.json()) as { jobId: string };
 
       let terminal: { status?: string; payload?: { argv?: string[] } } = {};
-      const deadline = Date.now() + 15_000;
-      while (Date.now() < deadline) {
-        const pollRes = await fetch(`${decodeSrv.baseUrl}/api/fm27/decode-save/job/${jobId}`);
-        assert.equal(pollRes.status, 200);
-        terminal = (await pollRes.json()) as typeof terminal;
-        if (terminal.status === 'done' || terminal.status === 'error') break;
-        await new Promise((r) => setTimeout(r, 25));
-      }
+      await waitForCondition(
+        async () => {
+          const pollRes = await fetch(`${decodeSrv.baseUrl}/api/fm27/decode-save/job/${jobId}`);
+          assert.equal(pollRes.status, 200);
+          terminal = (await pollRes.json()) as typeof terminal;
+          return terminal.status === 'done' || terminal.status === 'error';
+        },
+        { timeoutMs: 15_000, message: 'Timed out polling layoutBase decode job' },
+      );
 
       assert.equal(terminal.status, 'done');
       const argv = terminal.payload?.argv ?? [];
@@ -5397,18 +5410,18 @@ printf '{"py":"3.13.1","fm":"0.18.5"}\\n'
         }).catch(() => {});
 
         // Wait until generateContent receives the request
-        for (let i = 0; i < 50 && !observedUpstreamSignal; i += 1) {
-          await new Promise((r) => setTimeout(r, 10));
-        }
+        await waitForCondition(() => Boolean(observedUpstreamSignal), {
+          message: `Expected upstream AbortSignal for ${route}`,
+        });
         const capturedSignal = observedUpstreamSignal as AbortSignal | undefined;
         assert.ok(capturedSignal, `Expected upstream AbortSignal for ${route}`);
         assert.equal(capturedSignal.aborted, false);
         abortCtrl.abort();
         await fetchPromise;
 
-        for (let i = 0; i < 50 && !capturedSignal.aborted; i += 1) {
-          await new Promise((r) => setTimeout(r, 10));
-        }
+        await waitForCondition(() => capturedSignal.aborted, {
+          message: `Expected upstream AbortSignal to abort on client disconnect for ${route}`,
+        });
         assert.equal(
           capturedSignal.aborted,
           true,
