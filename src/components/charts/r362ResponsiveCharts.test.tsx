@@ -240,6 +240,37 @@ test('R362: RollingXgTrendChart renders 1:1 SVG dimensions and 12px type-meta ax
   assert.match(html, /type-meta font-mono tabular-nums/);
 });
 
+test('RollingXgTrendChart wraps rolling average readout and right-aligns Previous/Next buttons without shrink-0 overflow', () => {
+  const matches = Array.from({ length: 6 }, (_, i) =>
+    makeMatch({
+      id: `m-wrap-${i + 1}`,
+      eventNumber: i + 1,
+      date: `2026-10-${String(10 + i * 3).padStart(2, '0')}`,
+      opponent: 'Wolverhampton Wanderers',
+      xGFor: 1.88,
+      xGAgainst: 1.19,
+    }),
+  );
+  const html = renderToStaticMarkup(React.createElement(RollingXgTrendChart, { matches }));
+
+  // Live region preserves aria-live/aria-atomic and uses responsive min-width to wrap nav buttons cleanly on narrow viewports
+  assert.match(
+    html,
+    /<div aria-live="polite" aria-atomic="true" class="[^"]*min-w-\[min\(100%,12rem\)\][^"]*flex-1"/,
+  );
+  // Rolling average readout omits shrink-0 and caps width so 200% text scale wraps inside the card
+  const avgDivMatch = html.match(/<div class="([^"]*)">\d+-gm avg:/);
+  assert.ok(avgDivMatch, 'Expected rolling average readout container');
+  assert.match(avgDivMatch[1], /\bmin-w-0\b/);
+  assert.match(avgDivMatch[1], /\bmax-w-full\b/);
+  assert.doesNotMatch(avgDivMatch[1], /\bshrink-0\b/);
+  // Previous/Next button group is right-aligned with ml-auto and preserves 44x44px mobile touch targets
+  assert.match(
+    html,
+    /<div class="flex items-center gap-1 ml-auto shrink-0"><button type="button" aria-label="Previous match"[^>]*min-h-\[44px\] min-w-\[44px\][^>]*>[\s\S]*?<button type="button" aria-label="Next match"[^>]*min-h-\[44px\] min-w-\[44px\]/,
+  );
+});
+
 test('R362: Radial charts render 1:1 viewBox, 12px type-meta labels, and AA fill-slate-400 on unrated slices', () => {
   const player = makePlayer();
   const squad = [

@@ -2406,6 +2406,87 @@ describe('MatchLogArchive R882 Saved Record Tables bar & debrief managerNote', (
     await harness.flushMicrotasks(5);
   });
 
+  test('stacks Save Current View form and saved table cards vertically on mobile with wrapping action rows and 44px touch targets', async () => {
+    const matches = buildSampleMatches();
+    render(
+      <MatchLogArchive
+        matches={matches}
+        clubName="Arsenal"
+        saveDate="01/10/2026"
+        importCoverage="full_save"
+      />,
+    );
+
+    // 1. Save Current View create form stacks input and right-aligned wrapping Save/Cancel row
+    fireEvent.click(screen.getByRole('button', { name: /Save Current View/i }));
+    const createForm = harness.document.querySelector(
+      'form[data-purpose="save-record-table-form"]',
+    );
+    assert.ok(createForm, 'Expected save-record-table-form');
+    const nameInput = screen.getByLabelText('Saved record table name');
+    const createRow = nameInput.parentElement;
+    assert.ok(createRow, 'Expected create form layout row');
+    assert.match(createRow.className, /\bflex-col\b/);
+    assert.match(createRow.className, /\bsm:flex-row\b/);
+    assert.match(nameInput.className, /\bw-full\b/);
+    assert.match(nameInput.className, /\bsm:flex-1\b/);
+    assert.match(nameInput.className, /\bmin-w-0\b/);
+
+    const createCancelBtn = screen.getByRole('button', { name: 'Cancel' });
+    const createActionsRow = createCancelBtn.parentElement;
+    assert.ok(createActionsRow, 'Expected create form actions row');
+    assert.match(createActionsRow.className, /\bflex-wrap\b/);
+    assert.match(createActionsRow.className, /\bjustify-end\b/);
+    assert.match(createActionsRow.className, /\bsm:shrink-0\b/);
+    assert.match(createActionsRow.className, /\bmin-w-0\b/);
+    assert.doesNotMatch(createActionsRow.className, /(?<![a-z]:)shrink-0/);
+
+    // Save a table with a long title to inspect saved card and inline rename layout
+    fireEvent.change(nameInput, {
+      target: { value: 'All Competitive Away 4-3-3 DM Wide High Press' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+
+    const card = harness.document.querySelector(
+      '[data-purpose="saved-record-table-card"]',
+    ) as HTMLElement | null;
+    assert.ok(card, 'Expected saved-record-table-card');
+    const tableBtn = screen.getByRole('button', {
+      name: /^All Competitive Away 4-3-3 DM Wide High Press/i,
+    });
+    assert.match(tableBtn.className, /\bw-full\b/);
+    assert.match(tableBtn.className, /\bsm:flex-1\b/);
+    assert.match(tableBtn.className, /\bmin-w-0\b/);
+
+    const cardRow = tableBtn.parentElement;
+    assert.ok(cardRow, 'Expected saved table card row');
+    assert.match(cardRow.className, /\bflex-col\b/);
+    assert.match(cardRow.className, /\bsm:flex-row\b/);
+
+    const titleEl = within(tableBtn).getByText('All Competitive Away 4-3-3 DM Wide High Press');
+    assert.match(titleEl.className, /\bbreak-words\b/);
+    assert.match(titleEl.className, /\bsm:truncate\b/);
+
+    const renameBtn = screen.getByRole('button', {
+      name: 'Rename All Competitive Away 4-3-3 DM Wide High Press',
+    });
+    const iconGroup = renameBtn.parentElement;
+    assert.ok(iconGroup, 'Expected Rename/Delete icon group');
+    assert.match(iconGroup.className, /\bself-end\b/);
+    assert.match(iconGroup.className, /\bsm:self-auto\b/);
+    assert.match(renameBtn.className, /\bmin-h-\[44px\]/);
+    assert.match(renameBtn.className, /\bmin-w-\[44px\]/);
+
+    // 2. Inline rename form action row wraps safely inside narrow cards
+    fireEvent.click(renameBtn);
+    const renameCancelBtn = screen.getByRole('button', { name: 'Cancel' });
+    const renameActionsRow = renameCancelBtn.parentElement;
+    assert.ok(renameActionsRow, 'Expected rename form actions row');
+    assert.match(renameActionsRow.className, /\bflex-wrap\b/);
+    assert.match(renameActionsRow.className, /\bmin-w-0\b/);
+    await harness.flushMicrotasks(5);
+  });
+
   test('shows accessible role="alert" validation on blank saved table rename and clears it on typing', async () => {
     const matches = buildSampleMatches();
     render(

@@ -233,7 +233,7 @@ export const SavedMatchTablesBar: React.FC<SavedMatchTablesBarProps> = ({
               data-purpose="save-record-table-form"
               className="rounded-lg border border-emerald-500/50 surface-elevated p-3 space-y-2"
             >
-              <div className="flex flex-wrap sm:flex-nowrap items-center gap-2">
+              <div className="flex flex-col sm:flex-row sm:items-center gap-2">
                 <label className="sr-only" htmlFor={`${panelId}-name-input`}>
                   Saved record table name
                 </label>
@@ -254,9 +254,9 @@ export const SavedMatchTablesBar: React.FC<SavedMatchTablesBarProps> = ({
                     }
                   }}
                   placeholder="e.g. Home League 4-3-3"
-                  className="flex-1 min-w-0 min-h-[44px] desktop-shell:min-h-[36px] rounded-md border border-slate-700 surface-recessed px-3 py-1 text-xs text-white focus:outline-none focus:ring-1 focus:ring-emerald-500 focus:border-emerald-500"
+                  className="w-full sm:flex-1 min-w-0 min-h-[44px] desktop-shell:min-h-[36px] rounded-md border border-slate-700 surface-recessed px-3 py-1 text-xs text-white focus:outline-none focus:ring-1 focus:ring-emerald-500 focus:border-emerald-500"
                 />
-                <div className="flex items-center gap-2 shrink-0">
+                <div className="flex flex-wrap items-center justify-end gap-2 sm:shrink-0 min-w-0">
                   <PrimaryButton type="submit" size="sm">
                     Save
                   </PrimaryButton>
@@ -337,7 +337,7 @@ export const SavedMatchTablesBar: React.FC<SavedMatchTablesBarProps> = ({
                             {renameError}
                           </p>
                         )}
-                        <div className="flex items-center justify-end gap-2">
+                        <div className="flex flex-wrap items-center justify-end gap-2 min-w-0">
                           <PrimaryButton type="submit" size="sm">
                             Save
                           </PrimaryButton>
@@ -352,16 +352,16 @@ export const SavedMatchTablesBar: React.FC<SavedMatchTablesBarProps> = ({
                       </form>
                     ) : (
                       <div className="space-y-2">
-                        <div className="flex items-start justify-between gap-2">
+                        <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-2">
                           <button
                             type="button"
                             aria-pressed={isActive}
                             onClick={() => onApplyTable(table)}
-                            className="flex-1 min-w-0 text-left space-y-1 rounded-md cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+                            className="w-full sm:flex-1 min-w-0 text-left space-y-1 rounded-md cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
                           >
                             <div
                               title={table.name}
-                              className="text-sm font-semibold text-white truncate"
+                              className="text-sm font-semibold text-white break-words sm:truncate"
                             >
                               {table.name}
                             </div>
@@ -385,7 +385,7 @@ export const SavedMatchTablesBar: React.FC<SavedMatchTablesBarProps> = ({
                           </button>
 
                           {!isConfirmingDelete && (
-                            <div className="flex items-center gap-1 shrink-0">
+                            <div className="flex items-center gap-1 self-end sm:self-auto shrink-0">
                               <button
                                 ref={registerTarget(`rename-${table.id}`)}
                                 type="button"

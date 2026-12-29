@@ -626,11 +626,13 @@ const MatchLogCardInner: React.FC<MatchLogCardProps> = ({
           <form
             onSubmit={handleSaveQuickNote}
             data-purpose="inline-manager-note-form"
-            className="rounded-lg border border-emerald-500/60 surface-recessed px-3 py-2 flex flex-wrap sm:flex-nowrap items-center justify-between gap-2"
+            className="rounded-lg border border-emerald-500/60 surface-recessed px-3 py-2 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2"
           >
-            <div className="flex items-center gap-2 flex-1 min-w-0">
-              <Pencil className="w-3.5 h-3.5 text-emerald-400 shrink-0" aria-hidden="true" />
-              <span className="type-label text-slate-400 shrink-0">Manager Note:</span>
+            <div className="flex flex-col sm:flex-row sm:items-center gap-2 w-full sm:flex-1 min-w-0">
+              <div className="flex items-center gap-2 shrink-0">
+                <Pencil className="w-3.5 h-3.5 text-emerald-400 shrink-0" aria-hidden="true" />
+                <span className="type-label text-slate-400 shrink-0">Manager Note:</span>
+              </div>
               <input
                 ref={quickNoteInputRef}
                 type="text"
@@ -645,10 +647,10 @@ const MatchLogCardInner: React.FC<MatchLogCardProps> = ({
                   }
                 }}
                 placeholder="One-line tactical takeaway (max 160 chars)..."
-                className="flex-1 min-w-0 min-h-[44px] desktop-shell:min-h-[32px] rounded-md border border-slate-700 surface-elevated px-3 py-1 text-xs text-white focus:outline-none focus:ring-1 focus:ring-emerald-500 focus:border-emerald-500"
+                className="w-full sm:flex-1 min-w-0 min-h-[44px] desktop-shell:min-h-[32px] rounded-md border border-slate-700 surface-elevated px-3 py-1 text-xs text-white focus:outline-none focus:ring-1 focus:ring-emerald-500 focus:border-emerald-500"
               />
             </div>
-            <div className="flex items-center gap-2 shrink-0">
+            <div className="flex flex-wrap items-center justify-end gap-2 sm:shrink-0 min-w-0">
               <span className="font-mono type-meta tabular-nums text-slate-400">
                 {quickNoteDraft.length}/{MANAGER_NOTE_MAX_LENGTH}
               </span>
@@ -667,17 +669,22 @@ const MatchLogCardInner: React.FC<MatchLogCardProps> = ({
         ) : (
           <div
             data-purpose="manager-note-strip"
-            className="rounded-lg border surface-recessed px-3 py-2 flex items-center justify-between gap-3"
+            className="rounded-lg border surface-recessed px-3 py-2 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 sm:gap-3"
           >
-            <div className="flex items-center gap-2 min-w-0">
-              <Pencil className="w-3.5 h-3.5 text-slate-400 shrink-0" aria-hidden="true" />
-              <span className="type-label text-slate-400 shrink-0">Manager Note:</span>
+            <div className="flex flex-col sm:flex-row sm:items-center gap-1 sm:gap-2 min-w-0 w-full sm:flex-1">
+              <div className="flex items-center gap-2 shrink-0">
+                <Pencil className="w-3.5 h-3.5 text-slate-400 shrink-0" aria-hidden="true" />
+                <span className="type-label text-slate-400 shrink-0">Manager Note:</span>
+              </div>
               {m.managerNote ? (
-                <span title={m.managerNote} className="text-xs text-slate-200 truncate">
+                <span
+                  title={m.managerNote}
+                  className="text-xs text-slate-200 min-w-0 break-words sm:truncate"
+                >
                   {m.managerNote}
                 </span>
               ) : (
-                <span className="text-xs text-slate-400 truncate">
+                <span className="text-xs text-slate-400 min-w-0 break-words sm:truncate">
                   Add a one-line match takeaway...
                 </span>
               )}
@@ -687,7 +694,7 @@ const MatchLogCardInner: React.FC<MatchLogCardProps> = ({
                 ref={editNoteButtonRef}
                 type="button"
                 onClick={handleOpenQuickNote}
-                className="min-h-[44px] desktop-shell:min-h-[32px] px-2 py-1 rounded-lg text-xs font-semibold text-emerald-300 hover:underline shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+                className="min-h-[44px] desktop-shell:min-h-[32px] px-2 py-1 rounded-lg text-xs font-semibold text-emerald-300 hover:underline self-end sm:self-auto shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
               >
                 {m.managerNote ? 'Edit Note' : 'Add Note'}
               </button>
@@ -705,8 +712,8 @@ const MatchLogCardInner: React.FC<MatchLogCardProps> = ({
         >
           <div className="text-xs font-semibold text-slate-200">Edit Match Details</div>
 
-          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
-            <label className="block space-y-1">
+          <div className="grid grid-cols-1 sm:grid-cols-3 lg:grid-cols-5 gap-3">
+            <label className="block space-y-1 min-w-0">
               <span className="block type-meta font-medium text-slate-400">Opponent</span>
               <input
                 type="text"
@@ -716,7 +723,7 @@ const MatchLogCardInner: React.FC<MatchLogCardProps> = ({
               />
             </label>
 
-            <label className="block space-y-1">
+            <label className="block space-y-1 min-w-0">
               <span className="block type-meta font-medium text-slate-400">Score</span>
               <input
                 type="text"
@@ -727,7 +734,7 @@ const MatchLogCardInner: React.FC<MatchLogCardProps> = ({
               />
             </label>
 
-            <label className="block space-y-1">
+            <label className="block space-y-1 min-w-0">
               <span className="block type-meta font-medium text-slate-400">Venue</span>
               <select
                 value={draft.venue}
@@ -741,7 +748,7 @@ const MatchLogCardInner: React.FC<MatchLogCardProps> = ({
               </select>
             </label>
 
-            <label className="block space-y-1">
+            <label className="block space-y-1 min-w-0">
               <span className="block type-meta font-medium text-slate-400">Result</span>
               <select
                 value={draft.result}
@@ -759,7 +766,7 @@ const MatchLogCardInner: React.FC<MatchLogCardProps> = ({
               </select>
             </label>
 
-            <label className="block space-y-1 col-span-2 sm:col-span-1">
+            <label className="block space-y-1 min-w-0 col-span-1">
               <span className="block type-meta font-medium text-slate-400">Formation</span>
               <input
                 type="text"
@@ -776,7 +783,7 @@ const MatchLogCardInner: React.FC<MatchLogCardProps> = ({
               </datalist>
             </label>
 
-            <label className="block space-y-1">
+            <label className="block space-y-1 min-w-0">
               <span className="block type-meta font-medium text-slate-400">xG For</span>
               <input
                 type="number"
@@ -789,7 +796,7 @@ const MatchLogCardInner: React.FC<MatchLogCardProps> = ({
               />
             </label>
 
-            <label className="block space-y-1">
+            <label className="block space-y-1 min-w-0">
               <span className="block type-meta font-medium text-slate-400">xG Against</span>
               <input
                 type="number"
@@ -802,7 +809,7 @@ const MatchLogCardInner: React.FC<MatchLogCardProps> = ({
               />
             </label>
 
-            <label className="block space-y-1">
+            <label className="block space-y-1 min-w-0">
               <span className="block type-meta font-medium text-slate-400">Possession %</span>
               <input
                 type="number"
@@ -816,7 +823,7 @@ const MatchLogCardInner: React.FC<MatchLogCardProps> = ({
               />
             </label>
 
-            <label className="block space-y-1">
+            <label className="block space-y-1 min-w-0">
               <span className="block type-meta font-medium text-slate-400">Pass Acc. %</span>
               <input
                 type="number"
@@ -830,7 +837,7 @@ const MatchLogCardInner: React.FC<MatchLogCardProps> = ({
               />
             </label>
 
-            <label className="block space-y-1">
+            <label className="block space-y-1 min-w-0">
               <span className="block type-meta font-medium text-slate-400">Shots For</span>
               <input
                 type="text"
@@ -841,7 +848,7 @@ const MatchLogCardInner: React.FC<MatchLogCardProps> = ({
               />
             </label>
 
-            <label className="block space-y-1">
+            <label className="block space-y-1 min-w-0">
               <span className="block type-meta font-medium text-slate-400">Shots Against</span>
               <input
                 type="text"
@@ -852,7 +859,7 @@ const MatchLogCardInner: React.FC<MatchLogCardProps> = ({
               />
             </label>
 
-            <label className="block space-y-1 col-span-2 sm:col-span-3 lg:col-span-5">
+            <label className="block space-y-1 min-w-0 col-span-1 sm:col-span-3 lg:col-span-5">
               <span className="flex items-center justify-between gap-2 type-meta font-medium text-slate-400">
                 <span>Manager Note</span>
                 <span className="font-mono tabular-nums">
