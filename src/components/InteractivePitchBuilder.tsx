@@ -134,20 +134,26 @@ import { PitchBenchRail } from './PitchBenchRail';
 import { PresetTeamInstructionsEditor } from './pitch/PresetTeamInstructionsEditor';
 import { PreMatchDiagnosticsPanel } from './pitch/PreMatchDiagnosticsPanel';
 
-const PitchPositionCoverSheet = createRetryableLazy(() =>
-  import('./pitch/PitchPositionCoverSheet').then((m) => ({
-    default: m.PitchPositionCoverSheet,
-  })),
+const PitchPositionCoverSheet = createRetryableLazy(
+  () =>
+    import('./pitch/PitchPositionCoverSheet').then((m) => ({
+      default: m.PitchPositionCoverSheet,
+    })),
+  'InteractivePitchBuilder:PitchPositionCoverSheet',
 );
-const FormationFitRetrainingDrawer = createRetryableLazy(() =>
-  import('./pitch/FormationFitRetrainingDrawer').then((m) => ({
-    default: m.FormationFitRetrainingDrawer,
-  })),
+const FormationFitRetrainingDrawer = createRetryableLazy(
+  () =>
+    import('./pitch/FormationFitRetrainingDrawer').then((m) => ({
+      default: m.FormationFitRetrainingDrawer,
+    })),
+  'InteractivePitchBuilder:FormationFitRetrainingDrawer',
 );
-const RoleWeightEditorDrawer = createRetryableLazy(() =>
-  import('./pitch/RoleWeightEditorDrawer').then((m) => ({
-    default: m.RoleWeightEditorDrawer,
-  })),
+const RoleWeightEditorDrawer = createRetryableLazy(
+  () =>
+    import('./pitch/RoleWeightEditorDrawer').then((m) => ({
+      default: m.RoleWeightEditorDrawer,
+    })),
+  'InteractivePitchBuilder:RoleWeightEditorDrawer',
 );
 import {
   DEFAULT_PRESET_MENTALITY,

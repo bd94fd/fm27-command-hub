@@ -14,10 +14,12 @@ import type { RecruitmentTarget } from '../../types/fmSave';
 import type { PersistedCustomSlot } from '../../services/fmStorage';
 import type { SelectTabHandler } from '../../utils/navigationUrl';
 
-const LeagueReportPanel = createRetryableLazy(() =>
-  import('../LeagueReportPanel').then((m) => ({
-    default: m.LeagueReportPanel,
-  })),
+const LeagueReportPanel = createRetryableLazy(
+  () =>
+    import('../LeagueReportPanel').then((m) => ({
+      default: m.LeagueReportPanel,
+    })),
+  'HubJourneySubTab:LeagueReportPanel',
 );
 const SaveSnapshotDiffPanel = createRetryableLazy(
   () =>

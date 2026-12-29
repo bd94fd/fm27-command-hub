@@ -40,8 +40,14 @@ import { AppErrorBoundary } from '../AppErrorBoundary';
 import { DisclosureButton } from '../DisclosureButton';
 import { SectionHeading } from '../ui/SectionHeading';
 
-const DemoModeBanner = createRetryableLazy(() => import('./DemoModeBanner'));
-const DesktopPrivacyDiagnostics = createRetryableLazy(() => import('./DesktopPrivacyDiagnostics'));
+const DemoModeBanner = createRetryableLazy(
+  () => import('./DemoModeBanner'),
+  'AppHeader:DemoModeBanner',
+);
+const DesktopPrivacyDiagnostics = createRetryableLazy(
+  () => import('./DesktopPrivacyDiagnostics'),
+  'AppHeader:DesktopPrivacyDiagnostics',
+);
 const popoverDialogLoader = createLazyModuleLoader(
   () => import('../../hooks/usePopoverDialog'),
   'AppHeader:usePopoverDialog',

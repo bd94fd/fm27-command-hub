@@ -9,10 +9,12 @@ import { useCompareTrayTargets } from '../../context/CompareTrayContext';
 import { LazyBoundary } from '../LazyBoundary';
 import type { SelectionCompareDockProps } from './SelectionCompareDock';
 
-const SelectionCompareDock = createRetryableLazy(() =>
-  import('./SelectionCompareDock').then((m) => ({
-    default: m.SelectionCompareDock,
-  })),
+const SelectionCompareDock = createRetryableLazy(
+  () =>
+    import('./SelectionCompareDock').then((m) => ({
+      default: m.SelectionCompareDock,
+    })),
+  'LazySelectionCompareDock:SelectionCompareDock',
 );
 
 /**

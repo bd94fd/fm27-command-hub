@@ -31,8 +31,9 @@ import { SectionHeading } from '../ui/SectionHeading';
 import type { SemanticTone } from '../../design/statusTokens';
 import type { AnalystPromptSourceValue } from '../../utils/telemetry';
 
-const QuickCompareSheet = createRetryableLazy(() =>
-  import('../mobile/QuickCompareSheet').then((m) => ({ default: m.QuickCompareSheet })),
+const QuickCompareSheet = createRetryableLazy(
+  () => import('../mobile/QuickCompareSheet').then((m) => ({ default: m.QuickCompareSheet })),
+  'PitchPositionCoverSheet:QuickCompareSheet',
 );
 
 const EMPTY_SHORTLIST_CANDIDATES: ShortlistCoverCandidate[] = [];

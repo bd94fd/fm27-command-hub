@@ -68,29 +68,38 @@ import {
 import { InteractivePitchBuilder } from './InteractivePitchBuilder';
 import { WorkspaceHeaderRow, WorkspaceViewShell } from './shell/WorkspaceViewShell';
 
-const LastMatchTacticBlueprintCard = createRetryableLazy(() =>
-  import('./LastMatchTacticBlueprintCard').then((m) => ({
-    default: m.LastMatchTacticBlueprintCard,
-  })),
+const LastMatchTacticBlueprintCard = createRetryableLazy(
+  () =>
+    import('./LastMatchTacticBlueprintCard').then((m) => ({
+      default: m.LastMatchTacticBlueprintCard,
+    })),
+  'TacticalWarRoom:LastMatchTacticBlueprintCard',
 );
 
-const MatchPrepCard = createRetryableLazy(() =>
-  import('./MatchPrepCard').then((m) => ({ default: m.MatchPrepCard })),
+const MatchPrepCard = createRetryableLazy(
+  () => import('./MatchPrepCard').then((m) => ({ default: m.MatchPrepCard })),
+  'TacticalWarRoom:MatchPrepCard',
 );
-const MatchdayCompanionView = createRetryableLazy(() =>
-  import('./MatchdayCompanionView').then((m) => ({
-    default: m.MatchdayCompanionView,
-  })),
+const MatchdayCompanionView = createRetryableLazy(
+  () =>
+    import('./MatchdayCompanionView').then((m) => ({
+      default: m.MatchdayCompanionView,
+    })),
+  'TacticalWarRoom:MatchdayCompanionView',
 );
-const PlayVsInstructionsCard = createRetryableLazy(() =>
-  import('./PlayVsInstructionsCard').then((m) => ({
-    default: m.PlayVsInstructionsCard,
-  })),
+const PlayVsInstructionsCard = createRetryableLazy(
+  () =>
+    import('./PlayVsInstructionsCard').then((m) => ({
+      default: m.PlayVsInstructionsCard,
+    })),
+  'TacticalWarRoom:PlayVsInstructionsCard',
 );
-const SetPiecesAndTraining = createRetryableLazy(() =>
-  import('./SetPiecesAndTraining').then((m) => ({
-    default: m.SetPiecesAndTraining,
-  })),
+const SetPiecesAndTraining = createRetryableLazy(
+  () =>
+    import('./SetPiecesAndTraining').then((m) => ({
+      default: m.SetPiecesAndTraining,
+    })),
+  'TacticalWarRoom:SetPiecesAndTraining',
 );
 
 export type TacticsSubTab = 'pitch' | 'prep' | 'setpieces';

@@ -75,12 +75,14 @@ const RivalSquadDrawer = createRetryableLazy(
   'RivalSquadDrawer',
 );
 
-const LeaguePlayerLeadersView = createRetryableLazy(() =>
-  import('./LeaguePlayerLeadersView').then((m) => ({ default: m.LeaguePlayerLeadersView })),
+const LeaguePlayerLeadersView = createRetryableLazy(
+  () => import('./LeaguePlayerLeadersView').then((m) => ({ default: m.LeaguePlayerLeadersView })),
+  'LeagueReportPanel:LeaguePlayerLeadersView',
 );
 
-const PlayerLeadersSummaryCard = createRetryableLazy(() =>
-  import('./LeaguePlayerLeadersView').then((m) => ({ default: m.PlayerLeadersSummaryCard })),
+const PlayerLeadersSummaryCard = createRetryableLazy(
+  () => import('./LeaguePlayerLeadersView').then((m) => ({ default: m.PlayerLeadersSummaryCard })),
+  'LeagueReportPanel:PlayerLeadersSummaryCard',
 );
 
 const LeagueMatchEvidenceTray = createRetryableLazy(

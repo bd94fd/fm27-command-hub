@@ -19,6 +19,7 @@ import { activateAndAssertFocusPreserved } from '../test/focusPreservation';
 import { CurrencyProvider } from '../context/CurrencyContext';
 import { KnowledgeBasePanel } from './KnowledgeBasePanel';
 import { LazyBoundary } from './LazyBoundary';
+import { injectLazyModuleFault, resetLazyModuleFaults } from '../utils/lazyModuleCache';
 
 function renderKnowledgeBase(props: Partial<React.ComponentProps<typeof KnowledgeBasePanel>> = {}) {
   return render(
@@ -430,6 +431,80 @@ describe('KnowledgeBasePanel collapsible filter disclosure & active summary (R32
       assert.equal(resetCalls, 1);
       assert.ok(screen.getByText('Recovered tab'));
     } finally {
+      console.error = origError;
+    }
+  });
+
+  test('injectLazyModuleFault on KnowledgeBaseRolesTab and KnowledgeBasePlaybookTab isolates chunk failure, resets to Mechanics on Reload View, and recovers on retry', async () => {
+    const origError = console.error;
+    console.error = () => {};
+
+    const tabCases = [
+      {
+        key: 'KnowledgeBasePanel:KnowledgeBaseRolesTab',
+        tabName: /Roles/i,
+        scopeLabel: 'Role Catalogue',
+        recoveredText: /In Possession/i,
+      },
+      {
+        key: 'KnowledgeBasePanel:KnowledgeBasePlaybookTab',
+        tabName: 'Playbook',
+        scopeLabel: 'Personal Playbook',
+        recoveredText: /Personal Playbook — Manager Rules & Preferences/i,
+      },
+    ] as const;
+
+    try {
+      for (const tabCase of tabCases) {
+        const disposeFault = injectLazyModuleFault({
+          kind: 'component',
+          key: tabCase.key,
+          error: new Error(`Simulated chunk failure for ${tabCase.key}`),
+          times: Infinity,
+        });
+
+        const view = renderKnowledgeBase();
+        const targetTab = screen.getByRole('tab', { name: tabCase.tabName });
+        fireEvent.click(targetTab);
+
+        // Inline LazyBoundary catches the rejected chunk while keeping the Knowledge Base header/tabs interactive
+        await waitFor(
+          () => {
+            const alert = harness.document.querySelector('[role="alert"]');
+            assert.ok(alert, `Expected LazyBoundary alert for ${tabCase.key}`);
+            assert.ok(
+              (alert.textContent ?? '').includes(
+                `${tabCase.scopeLabel} encountered an unexpected data issue`,
+              ),
+            );
+          },
+          { timeout: 4000 },
+        );
+
+        // Clicking Reload View resets the boundary and returns cleanly to Mechanics via onResetTab
+        disposeFault();
+        fireEvent.click(screen.getByRole('button', { name: 'Reload View' }));
+        await waitFor(() => {
+          assert.equal(
+            screen.getByRole('tab', { name: /Mechanics/i }).getAttribute('aria-selected'),
+            'true',
+          );
+          assert.equal(harness.document.querySelector('[role="alert"]') === null, true);
+        });
+
+        // Re-selecting the tab retries the evicted lazy wrapper and loads the real chunk cleanly
+        fireEvent.click(screen.getByRole('tab', { name: tabCase.tabName }));
+        await waitFor(
+          () => {
+            assert.ok(screen.getAllByText(tabCase.recoveredText).length > 0);
+          },
+          { timeout: 4000 },
+        );
+
+        view.unmount();
+      }
+    } finally {
+      resetLazyModuleFaults();
       console.error = origError;
     }
   });

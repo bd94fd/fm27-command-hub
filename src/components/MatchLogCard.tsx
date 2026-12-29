@@ -55,10 +55,12 @@ function emitManagerNoteUpdated(
   });
 }
 
-const MatchLogDebriefPanel = createRetryableLazy(() =>
-  import('./MatchLogDebriefPanel').then((m) => ({
-    default: m.MatchLogDebriefPanel,
-  })),
+const MatchLogDebriefPanel = createRetryableLazy(
+  () =>
+    import('./MatchLogDebriefPanel').then((m) => ({
+      default: m.MatchLogDebriefPanel,
+    })),
+  'MatchLogCard:MatchLogDebriefPanel',
 );
 
 interface MatchLogCardProps {

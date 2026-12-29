@@ -79,26 +79,33 @@ export { mergeRecruitmentTargets };
 
 const EMPTY_ARRAY: never[] = Object.freeze([]) as unknown as never[];
 
-const MobileClubHome = createRetryableLazy(() =>
-  import('./MobileClubHome').then((m) => ({ default: m.MobileClubHome })),
+const MobileClubHome = createRetryableLazy(
+  () => import('./MobileClubHome').then((m) => ({ default: m.MobileClubHome })),
+  'AppMainContent:MobileClubHome',
 );
-const AutoSyncWorkspace = createRetryableLazy(() =>
-  import('../AutoSyncWorkspace').then((m) => ({ default: m.AutoSyncWorkspace })),
+const AutoSyncWorkspace = createRetryableLazy(
+  () => import('../AutoSyncWorkspace').then((m) => ({ default: m.AutoSyncWorkspace })),
+  'AppMainContent:AutoSyncWorkspace',
 );
-const TacticalWarRoom = createRetryableLazy(() =>
-  import('../TacticalWarRoom').then((m) => ({ default: m.TacticalWarRoom })),
+const TacticalWarRoom = createRetryableLazy(
+  () => import('../TacticalWarRoom').then((m) => ({ default: m.TacticalWarRoom })),
+  'AppMainContent:TacticalWarRoom',
 );
-const SquadAnalyticsTable = createRetryableLazy(() =>
-  import('../SquadAnalyticsTable').then((m) => ({ default: m.SquadAnalyticsTable })),
+const SquadAnalyticsTable = createRetryableLazy(
+  () => import('../SquadAnalyticsTable').then((m) => ({ default: m.SquadAnalyticsTable })),
+  'AppMainContent:SquadAnalyticsTable',
 );
-const RecruitmentWorkspace = createRetryableLazy(() =>
-  import('../RecruitmentWorkspace').then((m) => ({ default: m.RecruitmentWorkspace })),
+const RecruitmentWorkspace = createRetryableLazy(
+  () => import('../RecruitmentWorkspace').then((m) => ({ default: m.RecruitmentWorkspace })),
+  'AppMainContent:RecruitmentWorkspace',
 );
-const StaffDirectory = createRetryableLazy(() =>
-  import('../StaffDirectory').then((m) => ({ default: m.StaffDirectory })),
+const StaffDirectory = createRetryableLazy(
+  () => import('../StaffDirectory').then((m) => ({ default: m.StaffDirectory })),
+  'AppMainContent:StaffDirectory',
 );
-const MatchLogArchive = createRetryableLazy(() =>
-  import('../MatchLogArchive').then((m) => ({ default: m.MatchLogArchive })),
+const MatchLogArchive = createRetryableLazy(
+  () => import('../MatchLogArchive').then((m) => ({ default: m.MatchLogArchive })),
+  'AppMainContent:MatchLogArchive',
 );
 
 import type { SwipeDirection } from '../../utils/mobileSwipeNav';

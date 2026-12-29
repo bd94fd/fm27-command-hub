@@ -89,7 +89,10 @@ export function createLazyBackupControllerBridge({
   captureException: captureExceptionFn = captureException,
   captureEvent: captureEventFn = captureEvent,
 }: LazyBackupControllerBridgeDeps) {
-  const controllerLoader = createLazyModuleLoader(loadController);
+  const controllerLoader = createLazyModuleLoader(
+    loadController,
+    'useBackupTransfer:backupTransferRuntime',
+  );
   const ensureController = (): Promise<LazyBackupController> => controllerLoader.load();
 
   const reportLoadFailure = (
