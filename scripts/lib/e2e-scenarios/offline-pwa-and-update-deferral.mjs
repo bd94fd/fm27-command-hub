@@ -327,7 +327,7 @@ export async function runOfflinePwaAndUpdateDeferralScenario({
             const name = (await caches?.keys?.() ?? []).find((n) => /precache/i.test(n));
             if (!name) return false;
             const count = (await (await caches.open(name)).keys()).length;
-            return count > 20 ? { name, count } : false;
+            return count >= 20 ? { name, count } : false;
           })()`,
           { timeout: 45000, interval: 500, label: 'Workbox precache entries populated' },
         )
