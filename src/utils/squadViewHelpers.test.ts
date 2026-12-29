@@ -41,6 +41,7 @@ function makePlayer(
     number: overrides.number ?? 10,
     name: overrides.name || 'Test Player',
     position: overrides.position || 'MC',
+    positionRatings: overrides.positionRatings,
     apps: overrides.apps ?? '0',
     minutes: overrides.minutes ?? 0,
     rating: overrides.rating ?? null,
@@ -995,4 +996,173 @@ test('R737: resolveSquadUnitFromPlayer and resolveSquadUnit respect loan directi
     }),
     'U19',
   );
+});
+
+test('buildEnrichedSquadRows excludes expired/invalid suspensions from otherCompBan and computeSquadSummary ignores non-finite ages', () => {
+  const zeroBan = makePlayer({
+    id: 'ban-zero',
+    name: 'Served Ban',
+    age: 25,
+    activeSuspensions: [
+      {
+        playerUid: 10,
+        playerName: 'Served Ban',
+        competitionName: 'Premier League',
+        scope: 'league',
+        matchesRemaining: 0,
+        reason: 'Red card',
+      },
+    ],
+  });
+  const negativeBan = makePlayer({
+    id: 'ban-neg',
+    name: 'Negative Ban',
+    age: Number.POSITIVE_INFINITY,
+    activeSuspensions: [
+      {
+        playerUid: 11,
+        playerName: 'Negative Ban',
+        competitionName: 'Premier League',
+        scope: 'league',
+        matchesRemaining: -1,
+        reason: 'Red card',
+      },
+    ],
+  });
+  const nanBan = makePlayer({
+    id: 'ban-nan',
+    name: 'NaN Ban',
+    age: Number.NaN,
+    activeSuspensions: [
+      {
+        playerUid: 12,
+        playerName: 'NaN Ban',
+        competitionName: 'FA Cup',
+        scope: 'cup',
+        matchesRemaining: Number.NaN,
+        reason: 'Accumulated yellows',
+      },
+    ],
+  });
+  const servedLeaguePlusActiveCup = makePlayer({
+    id: 'ban-mixed',
+    name: 'Mixed Bans',
+    age: 25,
+    activeSuspensions: [
+      {
+        playerUid: 13,
+        playerName: 'Mixed Bans',
+        competitionName: 'Premier League',
+        scope: 'league',
+        matchesRemaining: 0,
+        reason: 'Served ban',
+      },
+      {
+        playerUid: 13,
+        playerName: 'Mixed Bans',
+        competitionName: 'FA Cup',
+        scope: 'cup',
+        matchesRemaining: 2,
+        reason: 'Violent conduct',
+      },
+    ],
+  });
+  const undefinedMatchesBan = makePlayer({
+    id: 'ban-undef',
+    name: 'Undefined Matches Ban',
+    age: 25,
+    activeSuspensions: [
+      {
+        playerUid: 14,
+        playerName: 'Undefined Matches Ban',
+        competitionName: 'FA Cup',
+        scope: 'cup',
+        matchesRemaining: undefined as unknown as number,
+        reason: 'Pending count',
+      },
+    ],
+  });
+
+  const rows = buildEnrichedSquadRows(
+    [zeroBan, negativeBan, nanBan, servedLeaguePlusActiveCup, undefinedMatchesBan],
+    undefined,
+    'Premier League',
+  );
+
+  const byId = new Map(rows.map((r) => [r.player.id, r]));
+  assert.equal(byId.get('ban-zero')?.isBanned, false);
+  assert.equal(byId.get('ban-zero')?.hasOtherCompBan, false);
+  assert.equal(byId.get('ban-zero')?.activeBanMatches, 0);
+
+  assert.equal(byId.get('ban-neg')?.isBanned, false);
+  assert.equal(byId.get('ban-neg')?.hasOtherCompBan, false);
+
+  assert.equal(byId.get('ban-nan')?.isBanned, false);
+  assert.equal(byId.get('ban-nan')?.hasOtherCompBan, false);
+
+  assert.equal(byId.get('ban-mixed')?.isBanned, false);
+  assert.equal(byId.get('ban-mixed')?.hasOtherCompBan, true);
+  assert.equal(byId.get('ban-mixed')?.otherCompBanLabel, 'Cup Ban Only');
+  assert.equal(byId.get('ban-mixed')?.activeBanMatches, 2);
+
+  assert.equal(byId.get('ban-undef')?.isBanned, false);
+  assert.equal(byId.get('ban-undef')?.hasOtherCompBan, true);
+  assert.equal(byId.get('ban-undef')?.otherCompBanLabel, 'Cup Ban Only');
+
+  const mixedAgeSummary = computeSquadSummary([byId.get('ban-zero')!, byId.get('ban-neg')!]);
+  assert.equal(mixedAgeSummary.avgAge, 25);
+
+  const allInvalidAgeSummary = computeSquadSummary([byId.get('ban-neg')!, byId.get('ban-nan')!]);
+  assert.equal(allInvalidAgeSummary.avgAge, null);
+});
+
+test('buildEnrichedSquadRows aligns isGoalkeeper, posGroup, and posOrder with canonical isGoalkeeperPlayer', () => {
+  const keeperWithStaleOutfieldText = makePlayer({
+    id: 'gk-stale-dc',
+    name: 'Stale DC Keeper',
+    position: 'D (C)',
+    positionRatings: { GK: 20, DC: 1 },
+  });
+  const outfieldWithStaleGkText = makePlayer({
+    id: 'outfield-stale-gk',
+    name: 'Stale GK Outfielder',
+    position: 'GK',
+    positionRatings: { GK: 1, DC: 20 },
+  });
+  const keeperWithAllOneSentinel = makePlayer({
+    id: 'gk-all-one',
+    name: 'All-One Keeper',
+    position: 'GK',
+    positionRatings: { GK: 1, DC: 1, ST: 1 },
+  });
+  const defenderWithoutRatings = makePlayer({
+    id: 'def-no-ratings',
+    name: 'No Ratings Defender',
+    position: 'D (C)',
+    positionRatings: undefined,
+  });
+
+  const rows = buildEnrichedSquadRows([
+    keeperWithStaleOutfieldText,
+    outfieldWithStaleGkText,
+    keeperWithAllOneSentinel,
+    defenderWithoutRatings,
+  ]);
+  const byId = new Map(rows.map((r) => [r.player.id, r]));
+
+  assert.equal(byId.get('gk-stale-dc')?.isGoalkeeper, true);
+  assert.equal(byId.get('gk-stale-dc')?.posGroup, 'GK');
+  assert.equal(byId.get('gk-stale-dc')?.posOrder, 0);
+
+  assert.equal(byId.get('outfield-stale-gk')?.isGoalkeeper, false);
+  assert.notEqual(byId.get('outfield-stale-gk')?.posGroup, 'GK');
+  assert.notEqual(byId.get('outfield-stale-gk')?.posOrder, 0);
+
+  assert.equal(byId.get('gk-all-one')?.isGoalkeeper, true);
+  assert.equal(byId.get('gk-all-one')?.posGroup, 'GK');
+  assert.equal(byId.get('gk-all-one')?.posOrder, 0);
+
+  assert.equal(byId.get('def-no-ratings')?.isGoalkeeper, false);
+  assert.equal(byId.get('def-no-ratings')?.posGroup, 'DEF');
+  assert.equal(byId.get('def-no-ratings')?.posOrder, 2);
 });

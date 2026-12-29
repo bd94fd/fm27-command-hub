@@ -20,6 +20,15 @@ export function classifyCompetitionKind(
 }
 
 /**
+ * Returns true when a suspension record still has matches remaining to serve.
+ * Rejects non-finite and <= 0 values while preserving undefined match counts.
+ */
+export function hasActiveMatchesRemaining(ban: { matchesRemaining?: number }): boolean {
+  if (ban.matchesRemaining === undefined) return true;
+  return Number.isFinite(ban.matchesRemaining) && ban.matchesRemaining > 0;
+}
+
+/**
  * Returns true if a disciplinary ban applies to the given next fixture competition.
  * When nextCompetitionName is omitted/unknown, preserves conservative exclusion for tests.
  */
@@ -27,10 +36,7 @@ export function isSuspensionActiveForCompetition(
   ban: ActiveSuspensionRecord,
   nextCompetitionName?: string | null,
 ): boolean {
-  if (
-    ban.matchesRemaining !== undefined &&
-    (!Number.isFinite(ban.matchesRemaining) || ban.matchesRemaining <= 0)
-  ) {
+  if (!hasActiveMatchesRemaining(ban)) {
     return false;
   }
   const scope = (ban.scope || 'league').toLowerCase();

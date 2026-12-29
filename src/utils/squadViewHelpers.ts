@@ -18,10 +18,11 @@ import { emitStorageQuotaWarning } from './feedbackBus';
 import { publishCrossTabUpdate } from '../services/crossTabSync';
 import { isPlaceholderValue } from './displayValue';
 import { canRenewPlayerContract, resolveClubWeeklyWageShare } from './loanSemantics';
+import { isGoalkeeperPlayer } from './goalkeeperHelpers';
 import { classifyPositionGroup } from './positionGroup';
 import { isFiniteNumber as isValidFiniteNumber } from './valueGuards';
 
-import { isSuspensionActiveForCompetition } from './suspensionHelpers';
+import { hasActiveMatchesRemaining, isSuspensionActiveForCompetition } from './suspensionHelpers';
 import {
   ClubDnaPillarWeights,
   DEFAULT_CLUB_DNA_WEIGHTS,
@@ -623,7 +624,15 @@ export function buildEnrichedSquadRows(
 ): EnrichedSquadRow[] {
   const weights = dnaWeights || loadPersistedClubDnaWeights() || DEFAULT_CLUB_DNA_WEIGHTS;
   return players.map((player) => {
-    const posGroup = classifyPositionGroup(player.position);
+    const isGoalkeeper = isGoalkeeperPlayer(player);
+    const rawPosGroup = classifyPositionGroup(player.position);
+    const posGroup: Exclude<PositionGroupFilter, 'ALL'> = isGoalkeeper
+      ? 'GK'
+      : rawPosGroup === 'GK'
+        ? 'MID'
+        : rawPosGroup;
+    const rawPosOrder = getSquadPositionOrder(player.position);
+    const posOrder = isGoalkeeper ? 0 : rawPosOrder === 0 ? 5 : rawPosOrder;
     const durability = evaluateDurability(player);
     const physical = evaluatePhysicalVerdict(player);
     const dna = evaluatePlayerClubDna(
@@ -634,7 +643,9 @@ export function buildEnrichedSquadRows(
     );
     const contract = evaluateContractStanding(player, saveDate);
     const development = evaluateDevelopmentAdvice(player, null);
-    const bans = Array.isArray(player.activeSuspensions) ? player.activeSuspensions : [];
+    const bans = (Array.isArray(player.activeSuspensions) ? player.activeSuspensions : []).filter(
+      hasActiveMatchesRemaining,
+    );
     const activeNextBan =
       bans.find((b) => isSuspensionActiveForCompetition(b, nextCompetitionName)) || null;
     const otherCompBan = !activeNextBan && bans.length > 0 ? bans[0] : null;
@@ -649,8 +660,8 @@ export function buildEnrichedSquadRows(
       player,
       shirtNumber: getRealShirtNumber(player),
       posGroup,
-      posOrder: getSquadPositionOrder(player.position),
-      isGoalkeeper: posGroup === 'GK',
+      posOrder,
+      isGoalkeeper,
       durability,
       durabilityRank: DURABILITY_RANK[durability.tier],
       physical,
@@ -1063,7 +1074,7 @@ export function computeSquadSummary(rows: EnrichedSquadRow[]): SquadSummaryStats
   let expiringSoonCount = 0;
 
   for (const r of rows) {
-    if (typeof r.player.age === 'number' && r.player.age > 0) {
+    if (typeof r.player.age === 'number' && Number.isFinite(r.player.age) && r.player.age > 0) {
       ageSum += r.player.age;
       ageCount += 1;
     }

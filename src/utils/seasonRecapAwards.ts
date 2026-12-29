@@ -32,6 +32,7 @@ import {
 } from './matchScopeHelpers';
 import { isAgeAtMost, readValidAge } from './ageValidity';
 import { isActiveClubPlayer, resolveClubWeeklyWageShare } from './loanSemantics';
+import { classifyPositionGroup } from './positionGroup';
 import {
   compareBestXiFormations,
   selectBestXiLineup,
@@ -183,18 +184,7 @@ export interface SeasonRecapReport {
 }
 
 export function classifySeasonPositionGroup(rawPosition: string): SeasonPositionGroup {
-  const pos = (rawPosition || '').toUpperCase().trim();
-  if (!pos) return 'MID';
-  if (/\bGK\b/.test(pos)) return 'GK';
-  if (/\b(ST|STC|CF)\b/.test(pos)) return 'FWD';
-  if (/\b(DC|CB|DR|DL|RB|LB|WB|WBR|WBL|D)\b/.test(pos) && !/\b(DM|AM|M|MC|CM|ST)\b/.test(pos)) {
-    return 'DEF';
-  }
-  const primary = pos.split(/[,;/]+/)[0]?.trim() ?? pos;
-  if (/^GK\b/.test(primary)) return 'GK';
-  if (/^(ST|CF|F)\b/.test(primary)) return 'FWD';
-  if (/^(D|DC|CB|DR|DL|RB|LB|WB)\b/.test(primary)) return 'DEF';
-  return 'MID';
+  return classifyPositionGroup(rawPosition);
 }
 
 interface VisibleGradeMetrics {

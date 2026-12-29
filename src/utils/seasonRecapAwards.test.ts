@@ -490,6 +490,13 @@ test('R767: deterministic 0-100 S-F grading, edge cases (low mins, missing ratin
   assert.equal(classifySeasonPositionGroup('DM, M (C)'), 'MID');
   assert.equal(classifySeasonPositionGroup('ST (C)'), 'FWD');
   assert.equal(classifySeasonPositionGroup(''), 'MID');
+  assert.equal(classifySeasonPositionGroup('DC, ST (C)'), 'DEF');
+  assert.equal(classifySeasonPositionGroup('WBR, M (R)'), 'DEF');
+  assert.equal(classifySeasonPositionGroup('WBL, M (L)'), 'DEF');
+  assert.equal(classifySeasonPositionGroup('ST (C), D (C)'), 'FWD');
+  assert.equal(classifySeasonPositionGroup('D/WB (R), M (R)'), 'DEF');
+  assert.equal(classifySeasonPositionGroup('DC; ST (C)'), 'DEF');
+  assert.equal(classifySeasonPositionGroup('--'), 'MID');
 
   const squad: PlayerRecord[] = [
     mkPlayer({

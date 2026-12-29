@@ -59,3 +59,46 @@ test('shared parser prevents AMC->MC substring collision and scores WB/M flank s
   assert.ok(getPositionScore(rows({ position: 'D/WB (RL)' }), 'DR') >= 18);
   assert.equal(getPositionScore(rows({ position: 'D/WB (L)' }), 'DR'), 1);
 });
+
+test('all-1 sentinel maps and non-finite ratings fall back to player.position while keeping explicit zero', () => {
+  const allOneStriker = rows({
+    position: 'ST (C)',
+    positionRatings: { GK: 1, DC: 1, MC: 1, ST: 1 },
+  });
+  assert.equal(getPositionScore(allOneStriker, 'ST'), 18);
+  assert.equal(getPositionScore(allOneStriker, 'GK'), 1);
+  assert.equal(getPositionScore(allOneStriker, 'DC'), 1);
+
+  const allOneWithNaN = rows({
+    position: 'D (C)',
+    positionRatings: { ST: 1, DC: Number.NaN },
+  });
+  assert.equal(getPositionScore(allOneWithNaN, 'DC'), 19);
+  assert.equal(getPositionScore(allOneWithNaN, 'ST'), 1);
+
+  const nonFiniteOnly = rows({
+    position: 'GK',
+    positionRatings: {
+      GK: Number.NaN,
+      ST: Number.POSITIVE_INFINITY,
+      DC: Number.NEGATIVE_INFINITY,
+    },
+  });
+  assert.equal(getPositionScore(nonFiniteOnly, 'GK'), 19);
+  assert.equal(getPositionScore(nonFiniteOnly, 'ST'), 1);
+  assert.equal(getPositionScore(nonFiniteOnly, 'DC'), 1);
+
+  const mixedPopulatedAndNonFinite = rows({
+    position: 'ST (C)',
+    positionRatings: { DC: 17, ST: Number.NaN, STC: Number.POSITIVE_INFINITY },
+  });
+  assert.equal(getPositionScore(mixedPopulatedAndNonFinite, 'DC'), 17);
+  assert.equal(getPositionScore(mixedPopulatedAndNonFinite, 'ST'), 18);
+
+  const explicitZeroAndOne = rows({
+    position: 'ST (C)',
+    positionRatings: { ST: 0, DC: 1 },
+  });
+  assert.equal(getPositionScore(explicitZeroAndOne, 'ST'), 0);
+  assert.equal(getPositionScore(explicitZeroAndOne, 'DC'), 1);
+});
