@@ -518,7 +518,7 @@ test('R440: recruitment actions emit safe telemetry for cases, shortlists, targe
   }
 });
 
-test('R723: useRecruitmentState hook wrappers cover case/shortlist/target actions, undo callbacks, modal tracking, and trackPlayer', () => {
+test('R723: useRecruitmentState hook wrappers cover case/shortlist/target actions, undo callbacks, modal tracking, and trackPlayer', async () => {
   const harness = createComponentTestHarness();
   __resetFeedbackBusForTests();
   const received: FeedbackMessage[] = [];
@@ -644,6 +644,7 @@ test('R723: useRecruitmentState hook wrappers cover case/shortlist/target action
       notes: 'Key target',
     } as unknown as Parameters<typeof actions.toggleTrackPlayerFromModal>[0];
     actions.toggleTrackPlayerFromModal(samplePlayer);
+    await new Promise((resolve) => setTimeout(resolve, 0));
     assert.equal(tracked.length, 1);
     view.rerender(React.createElement(WrapperHarness, { withStorage: false }));
 

@@ -212,7 +212,15 @@ test('R354: computeShortlistRoleFitMaps accepts narrowed role filters, skips squ
       makeTarget({
         uid: 702,
         name: 'Marco Rossi',
-        attributes: { passing: 9, vision: 9, decisions: 9, firstTouch: 9, stamina: 9 },
+        attributes: {
+          passing: 9,
+          vision: 9,
+          decisions: 9,
+          firstTouch: 9,
+          stamina: 9,
+          positioning: 9,
+          workRate: 9,
+        },
       }),
     ],
     squadPlayers: [squadPlayer],

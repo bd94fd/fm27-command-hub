@@ -269,7 +269,7 @@ describe('headToHeadComparison (R117)', () => {
     assert.equal(model.left.age, null);
     assert.equal(model.left.wagePw, null);
     assert.equal(model.left.wageLabel, '--');
-    assert.equal(model.right.wagePw, 750);
+    assert.equal(model.right.wagePw, 1200);
     assert.ok(model.left.bestIpFit !== null && model.right.bestIpFit !== null);
     assert.ok(model.left.bestIpFit < model.right.bestIpFit);
   });

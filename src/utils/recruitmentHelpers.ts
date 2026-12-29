@@ -13,6 +13,7 @@ import { resolvePositionRatingsWithPrimaryFallback } from './fmPositionParser';
 import { isActiveClubPlayer, resolveClubWeeklyWageShare } from './loanSemantics';
 import { classifyPositionGroup } from './positionGroup';
 import { DEFAULT_CURRENCY_SYMBOL, type CurrencySymbol } from './formatting';
+import { resolveTargetExpectedWagePw } from './targetWagePrecedence';
 import { readValidMarketValue } from './valuationGuards';
 
 export type ScoutPositionGroup = 'ALL' | 'GK' | 'DEF' | 'MID' | 'FWD';
@@ -24,7 +25,7 @@ export interface TargetAttributeChip {
 
 export interface TargetRoleFit {
   roleName: string;
-  fitPct: number;
+  fitPct: number | null;
 }
 
 export type ExactPositionSlot =
@@ -218,7 +219,7 @@ export function buildCompareTargetFromSquadPlayer(
 
 export function buildScoutTargetPlayerRecord(target: RecruitmentTarget): PlayerRecord {
   const a = target.attributes || {};
-  const attr = (key: keyof RecruitmentTarget['attributes'], fallback = 10): number => {
+  const attr = (key: keyof RecruitmentTarget['attributes'], fallback = 0): number => {
     const val = a[key];
     return typeof val === 'number' && Number.isFinite(val) && val > 0 ? val : fallback;
   };
@@ -271,7 +272,7 @@ export function buildScoutTargetPlayerRecord(target: RecruitmentTarget): PlayerR
     contractExpiryMonths: resolvedExpiryMonths ?? 0,
     contractDetails: target.contractDetails ?? undefined,
     nation: formatNation(target.nationality),
-    wagePw: target.currentWagePw ?? target.demandedWageEur ?? 0,
+    wagePw: resolveTargetExpectedWagePw(target) ?? 0,
     marketValue: target.transferValue ?? null,
     marketValueState: target.transferValueState,
     marketValueCapped: target.transferValueState === 'capped',
@@ -280,53 +281,53 @@ export function buildScoutTargetPlayerRecord(target: RecruitmentTarget): PlayerR
     traits: Array.isArray(target.traits) ? [...target.traits] : [],
     scoutBadges: Array.isArray(target.scoutBadges) ? [...target.scoutBadges] : [],
     attributes: {
-      pace: attr('pace', attr('keyPace', 10)),
-      acceleration: attr('acceleration', attr('pace', attr('keyPace', 10))),
-      stamina: attr('stamina', attr('keyStamina', 10)),
-      strength: attr('strength', 10),
-      agility: attr('agility', 10),
-      balance: attr('balance', 10),
-      jumpingReach: attr('jumpingReach', 10),
-      naturalFitness: attr('naturalFitness', 11),
-      determination: attr('determination', 10),
-      passing: attr('passing', 10),
-      finishing: attr('finishing', 10),
-      tackling: attr('tackling', 10),
-      marking: attr('marking', attr('tackling', 10)),
-      firstTouch: attr('firstTouch', 10),
-      technique: attr('technique', 10),
-      dribbling: attr('dribbling', 10),
-      crossing: attr('crossing', 10),
-      heading: attr('heading', 10),
-      longShots: attr('longShots', 10),
-      decisions: attr('decisions', attr('keyDecision', 10)),
-      vision: attr('vision', attr('keyVision', 10)),
-      workRate: attr('workRate', 10),
-      offTheBall: attr('offTheBall', 10),
-      positioning: attr('positioning', 10),
-      anticipation: attr('anticipation', 10),
-      composure: attr('composure', 10),
-      concentration: attr('concentration', 10),
-      teamwork: attr('teamwork', 10),
-      flair: attr('flair', 10),
-      bravery: attr('bravery', 10),
-      aggression: attr('aggression', 10),
-      leadership: attr('leadership', 10),
-      reflexes: attr('reflexes', 10),
-      handling: attr('handling', 10),
-      aerialReach: attr('aerialReach', attr('jumpingReach', 10)),
-      commandOfArea: attr('commandOfArea', 10),
-      communication: attr('communication', 10),
-      oneOnOnes: attr('oneOnOnes', 10),
-      kicking: attr('kicking', 10),
-      throwing: attr('throwing', 10),
-      rushingOut: attr('rushingOut', 10),
-      punching: attr('punching', 10),
-      eccentricity: attr('eccentricity', 10),
-      corners: attr('corners', 8),
-      freeKicks: attr('freeKicks', 8),
-      penalties: attr('penalties', 8),
-      longThrows: attr('longThrows', 8),
+      pace: attr('pace', attr('keyPace', 0)),
+      acceleration: attr('acceleration', 0),
+      stamina: attr('stamina', attr('keyStamina', 0)),
+      strength: attr('strength', 0),
+      agility: attr('agility', 0),
+      balance: attr('balance', 0),
+      jumpingReach: attr('jumpingReach', 0),
+      naturalFitness: attr('naturalFitness', 0),
+      determination: attr('determination', 0),
+      passing: attr('passing', 0),
+      finishing: attr('finishing', 0),
+      tackling: attr('tackling', 0),
+      marking: attr('marking', 0),
+      firstTouch: attr('firstTouch', 0),
+      technique: attr('technique', 0),
+      dribbling: attr('dribbling', 0),
+      crossing: attr('crossing', 0),
+      heading: attr('heading', 0),
+      longShots: attr('longShots', 0),
+      decisions: attr('decisions', attr('keyDecision', 0)),
+      vision: attr('vision', attr('keyVision', 0)),
+      workRate: attr('workRate', 0),
+      offTheBall: attr('offTheBall', 0),
+      positioning: attr('positioning', 0),
+      anticipation: attr('anticipation', 0),
+      composure: attr('composure', 0),
+      concentration: attr('concentration', 0),
+      teamwork: attr('teamwork', 0),
+      flair: attr('flair', 0),
+      bravery: attr('bravery', 0),
+      aggression: attr('aggression', 0),
+      leadership: attr('leadership', 0),
+      reflexes: attr('reflexes', 0),
+      handling: attr('handling', 0),
+      aerialReach: attr('aerialReach', 0),
+      commandOfArea: attr('commandOfArea', 0),
+      communication: attr('communication', 0),
+      oneOnOnes: attr('oneOnOnes', 0),
+      kicking: attr('kicking', 0),
+      throwing: attr('throwing', 0),
+      rushingOut: attr('rushingOut', 0),
+      punching: attr('punching', 0),
+      eccentricity: attr('eccentricity', 0),
+      corners: attr('corners', 0),
+      freeKicks: attr('freeKicks', 0),
+      penalties: attr('penalties', 0),
+      longThrows: attr('longThrows', 0),
     },
     ipRole: '',
     oopRole: '',
@@ -362,7 +363,7 @@ export function computeTargetBestRoleFit(target: RecruitmentTarget): TargetRoleF
 
   return {
     roleName: bestRole,
-    fitPct: bestScore > 0 ? bestScore : 50,
+    fitPct: bestScore >= 0 ? bestScore : null,
   };
 }
 
@@ -767,7 +768,7 @@ export interface TargetVsStarterComparison {
   starterArchetype: PlaybookArchetypeMatch;
   radarAxes: CompareAttributeDelta[];
   ageDelta: number | null; // target.age - starter.age (negative = younger); null when either age is unknown
-  wageDelta: number; // target.demandedWageEur - starter.wagePw (negative = cheaper)
+  wageDelta: number | null; // target expected wage - starter.wagePw (negative = cheaper); null when target wage is unknown
 }
 
 export interface TargetVsStarterComparisonPrecomputed {
@@ -870,6 +871,7 @@ export function buildTargetVsStarterComparison(
   const validTargetAge = readValidAge(target.age);
   const validStarterAge = readValidAge(starter.age);
   const starterClubWage = resolveClubWeeklyWageShare(starter) ?? 0;
+  const targetExpectedWage = resolveTargetExpectedWagePw(target);
 
   return {
     target,
@@ -883,7 +885,7 @@ export function buildTargetVsStarterComparison(
     radarAxes,
     ageDelta:
       validTargetAge !== null && validStarterAge !== null ? validTargetAge - validStarterAge : null,
-    wageDelta: (target.demandedWageEur || 0) - starterClubWage,
+    wageDelta: targetExpectedWage !== null ? targetExpectedWage - starterClubWage : null,
   };
 }
 
@@ -914,10 +916,9 @@ export function formatTargetContractSummary(
     };
   }
   const months = resolveTargetContractExpiryMonths(target);
+  const expectedWage = resolveTargetExpectedWagePw(target);
   const wageLabel =
-    target.demandedWageEur > 0
-      ? `${currencySymbol}${target.demandedWageEur.toLocaleString()}/wk`
-      : null;
+    expectedWage !== null ? `${currencySymbol}${expectedWage.toLocaleString()}/wk` : null;
   return {
     primaryLabel: months !== null ? `Expiring <= ${months}m` : 'Contract Unknown',
     wageLabel,

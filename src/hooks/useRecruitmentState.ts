@@ -11,7 +11,6 @@ import { useCallback } from 'react';
 import { feedback } from '../utils/feedbackBus';
 import { captureEvent } from '../utils/telemetry';
 import { saveTrackedScoutTargets, toggleTrackedScoutTarget } from '../services/fmStorage';
-import { buildScoutTargetFromPlayer } from '../utils/scoutTargetFromPlayer';
 import {
   addPlayersToShortlist as addPlayersToList,
   appendRecruitmentCase,
@@ -383,7 +382,12 @@ export function useRecruitmentState(options: UseRecruitmentStateOptions): Recrui
       hydratedFmSave?.recruitmentTargets ??
       hydratedFmSave?.decodedPayload?.recruitmentTargets ??
       [];
-    toggleTrackTarget(buildScoutTargetFromPlayer(player, scoutPool));
+    const saveDate =
+      hydratedFmSave?.decodedPayload?.meta?.gameDateIso ??
+      hydratedFmSave?.decodedPayload?.meta?.gameDateDmy;
+    void import('../utils/scoutTargetFromPlayer').then(({ buildScoutTargetFromPlayer }) => {
+      toggleTrackTarget(buildScoutTargetFromPlayer(player, scoutPool, saveDate));
+    });
   };
 
   const trackPlayer = (player: PlayerRecord) => {

@@ -211,7 +211,7 @@ describe('R723 PitchPositionCoverSheet interactions', () => {
       />,
     );
     assert.equal(screen.queryByRole('button', { name: /Swap into ST/i }), null);
-    assert.ok(screen.getByText(/\+\d+% vs Starter/));
+    assert.ok(screen.getAllByText(/\+\d+% vs Starter/).length >= 1);
     assert.ok(screen.getAllByText(/Free Agent/).length >= 1);
 
     // 2. readOnly=false exposes Swap buttons and triggers onSwapIntoSlot + onClose

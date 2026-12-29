@@ -210,7 +210,7 @@ test('buildMultiPlayerComparison mixes squad players and targets without changin
   assert.equal(dataset.players[1].id, 'target-7');
 });
 
-test('normalizePlayerForComparison prefers positive currentWagePw, falls back to demandedWageEur, and returns 0 when missing or invalid', () => {
+test('normalizePlayerForComparison prefers positive demandedWageEur, falls back to currentWagePw, and returns 0 when missing or invalid', () => {
   const baseTarget: RecruitmentTarget = {
     uid: 201,
     name: 'Wage Scout',
@@ -223,7 +223,11 @@ test('normalizePlayerForComparison prefers positive currentWagePw, falls back to
     attributes: {},
   };
 
-  assert.equal(normalizePlayerForComparison({ ...baseTarget, currentWagePw: 650 }).wagePw, 650);
+  assert.equal(normalizePlayerForComparison({ ...baseTarget, currentWagePw: 650 }).wagePw, 900);
+  assert.equal(
+    normalizePlayerForComparison({ ...baseTarget, demandedWageEur: 0, currentWagePw: 650 }).wagePw,
+    650,
+  );
   assert.equal(normalizePlayerForComparison({ ...baseTarget, currentWagePw: 0 }).wagePw, 900);
   assert.equal(normalizePlayerForComparison({ ...baseTarget, currentWagePw: -100 }).wagePw, 900);
   assert.equal(

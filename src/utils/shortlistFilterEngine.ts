@@ -10,7 +10,7 @@
 import type { PlayerRecord } from '../types/fm27';
 import type { ContractDetails, RecruitmentTarget } from '../types/fmSave';
 import { isScoutTargetTracked } from '../services/fmStorage';
-import { readStrictTargetAttribute } from './attributeValidity';
+import { readStrictTargetAttribute, readValidAttribute } from './attributeValidity';
 import { computeTouchlineAttributeFit } from './dualPhaseRoleEngine';
 import type { RoleWeightOverridesMap } from './roleAttributeFit';
 import {
@@ -374,20 +374,23 @@ function matchesNationalityFilter(
 
 /**
  * Reads an attribute value from a shortlisted target without inventing defaults.
- * Imported scouting views omit missing attributes cleanly (returning null) instead
- * of falling back to syntheticPlayer's padded defaults.
+ * Missing or invalid attributes return null across every shortlist origin.
  */
 export function readShortlistTargetAttribute(
   item: ShortlistTargetAdvice,
   key: PlayerAttributeFilterKey,
 ): number | null {
   const attrKey = key.startsWith('attr_') ? key.slice(5) : key;
-  const direct = readStrictTargetAttribute(item.target.attributes, attrKey);
-  if (direct !== null) return direct;
-  if (item.target.shortlistOrigin === 'scouting_view_import') {
-    return null;
+  return readStrictTargetAttribute(item.target.attributes, attrKey);
+}
+
+function hasAnyValidTargetAttribute(target: RecruitmentTarget): boolean {
+  const attrs = target.attributes;
+  if (!attrs) return false;
+  for (const value of Object.values(attrs)) {
+    if (readValidAttribute(value) !== null) return true;
   }
-  return readStrictTargetAttribute(item.syntheticPlayer?.attributes, attrKey);
+  return false;
 }
 
 export function countActiveShortlistAdvancedFilters(filters?: ShortlistAdvancedFilters): number {
@@ -441,6 +444,7 @@ export function computeShortlistRoleFitMaps(
   }
 
   for (const item of items) {
+    if (!hasAnyValidTargetAttribute(item.target)) continue;
     const key = getShortlistItemFitKey(item);
     const attrs = item.syntheticPlayer.attributes;
     if (ipRoleDef) {
@@ -474,6 +478,9 @@ function getTargetRoleFit(
   phase: 'in' | 'out',
   fitMap?: ReadonlyMap<string, number>,
 ): number | null {
+  if (!hasAnyValidTargetAttribute(item.target)) {
+    return null;
+  }
   const key = getShortlistItemFitKey(item);
   if (fitMap && fitMap.has(key)) {
     return fitMap.get(key) ?? null;

@@ -393,6 +393,79 @@ test('R305: shortlistFilterEngine filters ranges, IP/OOP roles, attributes, cust
   // scouting_view_import must never fall back to syntheticPlayer attributes
   assert.equal(readShortlistTargetAttribute(strictItem, 'attr_finishing'), null);
 
+  // R906: unscouted blank targets across every shortlist origin never pass attribute or role-fit filters
+  const blankOrigins = [
+    'in_game_shortlist',
+    'manual_tracked',
+    'save_market_scan',
+    undefined,
+  ] as const;
+  for (const origin of blankOrigins) {
+    const blankTarget = makeTarget({
+      uid: 90620 + blankOrigins.indexOf(origin),
+      name: `Blank ${origin ?? 'default'}`,
+      primaryPosition: 'M (C)',
+      shortlistOrigin: origin,
+      attributes: {},
+    });
+    const blankSummary = buildAdviceItems([blankTarget]);
+    const blankItem = blankSummary.items[0]!;
+    assert.equal(readShortlistTargetAttribute(blankItem, 'attr_pace'), null);
+    assert.equal(readShortlistTargetAttribute(blankItem, 'attr_corners'), null);
+    assert.equal(readShortlistTargetAttribute(blankItem, 'attr_naturalFitness'), null);
+
+    const blankFitMaps = computeShortlistRoleFitMaps([blankItem], [], {
+      roleMatchMode: 'fit',
+      ipRole: 'Box-to-Box Midfielder',
+      oopRole: 'Central Midfielder',
+    });
+    assert.equal(blankFitMaps.ipRoleFitByKey.size, 0);
+    assert.equal(blankFitMaps.oopRoleFitByKey.size, 0);
+
+    const baseBlankFilters: ShortlistAdvancedFilters = {
+      ranges: {
+        age: { min: null, max: null },
+        wage: { min: null, max: null },
+        fee: { min: null, max: null },
+        expiryMonths: { min: null, max: null },
+      },
+      ipRole: 'ALL',
+      oopRole: 'ALL',
+      roleMatchMode: 'fit',
+      roleFitMinPct: 40,
+      attributeRules: [],
+    };
+    assert.equal(
+      matchesShortlistAdvancedFilters(blankItem, {
+        ...baseBlankFilters,
+        attributeRules: [{ id: 'r-pace', key: 'attr_pace', min: 10, max: null }],
+      }),
+      false,
+    );
+    assert.equal(
+      matchesShortlistAdvancedFilters(blankItem, {
+        ...baseBlankFilters,
+        attributeRules: [{ id: 'r-corners', key: 'attr_corners', min: null, max: 8 }],
+      }),
+      false,
+    );
+    assert.equal(
+      matchesShortlistAdvancedFilters(blankItem, {
+        ...baseBlankFilters,
+        attributeRules: [{ id: 'r-nf', key: 'attr_naturalFitness', min: 11, max: null }],
+      }),
+      false,
+    );
+    assert.equal(
+      matchesShortlistAdvancedFilters(
+        blankItem,
+        { ...baseBlankFilters, ipRole: 'Box-to-Box Midfielder' },
+        blankFitMaps,
+      ),
+      false,
+    );
+  }
+
   const filters: ShortlistAdvancedFilters = {
     ranges: {
       age: { min: 18, max: 23 },

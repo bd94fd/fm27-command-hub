@@ -257,7 +257,7 @@ test('Issue 2: Position-aware Scouted card attributes, Best FM27 Role Fit %, and
 
   const stFit = computeTargetBestRoleFit(striker);
   assert.ok(stFit.roleName.length > 0);
-  assert.ok(stFit.fitPct >= 40 && stFit.fitPct <= 99);
+  assert.ok(stFit.fitPct !== null && stFit.fitPct >= 40 && stFit.fitPct <= 99);
 
   // Free agent must show Unattached · Free Transfer and NEVER Wage £0/wk
   const freeContract = formatTargetContractSummary(striker);

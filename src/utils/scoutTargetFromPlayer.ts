@@ -3,6 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
+import { parseContractDate, resolvePlayerContractMonthsLeft } from './contractExpiryHelper';
 import { formatNation } from './displayValue';
 import { normalizePlayerNameKey, normalizePlayerUid } from './playerIdentity';
 import type { PlayerRecord } from '../types/fm27';
@@ -16,6 +17,7 @@ import type { RecruitmentTarget } from '../types/fmSave';
 export function buildScoutTargetFromPlayer(
   player: PlayerRecord,
   scoutPool: readonly RecruitmentTarget[],
+  saveDate?: string | null,
 ): RecruitmentTarget {
   const playerUid = normalizePlayerUid(player.uid);
   const playerNameKey = normalizePlayerNameKey(player.name);
@@ -31,12 +33,19 @@ export function buildScoutTargetFromPlayer(
   const normalizedExpires = (player.expires || '').trim().toLowerCase();
   const isFreeAgent =
     normalizedExpires.includes('free') || normalizedExpires.includes('unattached');
-  const contractExpiryMonths =
+  let contractExpiryMonths = -1;
+  if (
     typeof player.contractExpiryMonths === 'number' &&
     Number.isFinite(player.contractExpiryMonths) &&
     player.contractExpiryMonths >= 0
-      ? player.contractExpiryMonths
-      : 0;
+  ) {
+    contractExpiryMonths = player.contractExpiryMonths;
+  } else if (parseContractDate(saveDate) !== null && parseContractDate(player.expires) !== null) {
+    const derivedMonths = resolvePlayerContractMonthsLeft(player, saveDate);
+    if (typeof derivedMonths === 'number' && Number.isFinite(derivedMonths) && derivedMonths >= 0) {
+      contractExpiryMonths = derivedMonths;
+    }
+  }
 
   return {
     uid: playerUid ?? 0,

@@ -565,7 +565,7 @@ test('evaluateScoutTargetCard calls a stronger target an upgrade over the curren
   assert.equal(summary.contractSummary, 'Expiring <= 12m · Wage £400/wk');
   assert.equal(summary.cost3YrLabel, '£62K / 3y');
   assert.equal(summary.archetypeLabel, 'Goal Threat');
-  assert.ok(summary.bestRoleFitPct > 0);
+  assert.ok(summary.bestRoleFitPct !== null && summary.bestRoleFitPct > 0);
 });
 
 test('evaluateScoutTargetCard passes on a weak target when the position is already stocked', () => {
@@ -1167,4 +1167,55 @@ test('R683: computeMedianSeniorSquadWage and evaluateSquadPlayerCard guard £0-s
     !sentinelCard.primaryRisk.includes('Contract expires in 0m'),
     `Undecoded contract must not emit 0m expiry risk, got: ${sentinelCard.primaryRisk}`,
   );
+});
+
+test('R906: evaluateScoutTargetCard renders Wage TBD for unknown wages, uses currentWagePw when demanded is 0, and unrated states for blank unscouted targets', () => {
+  const starter = makePlayer({
+    id: 'mc-starter',
+    uid: 90610,
+    name: 'Senior Starter',
+    position: 'MC',
+    age: 26,
+    wagePw: 50_000,
+    ability: 3.5,
+    attributes: makeFlatAttrs(14),
+  });
+
+  // Unknown wage + blank unscouted attributes
+  const blankUnknownWage = makeScoutTarget({
+    uid: 90611,
+    name: 'Unscouted Unknown Wage',
+    primaryPosition: 'MC',
+    age: 23,
+    demandedWageEur: 0,
+    currentWagePw: null,
+    attributes: {},
+  });
+  const blankCard = evaluateScoutTargetCard(blankUnknownWage, [starter], { currencySymbol: '£' });
+  assert.equal(blankCard.cost3YrLabel, 'Wage TBD');
+  assert.ok(blankCard.promiseTag?.includes('Wage TBD'));
+  assert.ok(!blankCard.promiseTag?.includes('cheaper'));
+  assert.equal(blankCard.dnaFitPct, null);
+  assert.equal(blankCard.bestRoleFitPct, null);
+  assert.ok(blankCard.pizzaSlices.every((s) => s.value === null && s.percentile === null));
+  assert.ok(!blankCard.topStrength.includes('10/20'));
+  assert.ok(!blankCard.topStrength.includes('50%'));
+  assert.ok(blankCard.tacticalFitNote.includes('Role fit unrated'));
+
+  // currentWagePw-only target vs £50,000/wk starter
+  const currentWageOnly = makeScoutTarget({
+    uid: 90612,
+    name: 'Known Current Wage',
+    primaryPosition: 'MC',
+    age: 24,
+    demandedWageEur: 0,
+    currentWagePw: 80_000,
+    attributes: makeFlatAttrs(14),
+  });
+  const currentWageCard = evaluateScoutTargetCard(currentWageOnly, [starter], {
+    currencySymbol: '£',
+  });
+  assert.equal(currentWageCard.cost3YrLabel, '£12.48M / 3y');
+  assert.ok(currentWageCard.promiseTag?.includes('+£30000/wk'));
+  assert.ok(currentWageCard.contractSummary.includes('£80,000/wk'));
 });

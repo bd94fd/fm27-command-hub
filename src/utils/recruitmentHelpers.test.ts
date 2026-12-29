@@ -16,6 +16,8 @@ import {
   getPositionRelevantAttributes,
   partitionContractClausesAndBonuses,
 } from './recruitmentHelpers';
+import { resolveComparisonWagePw } from './comparisonPlayerNormalizer';
+import { resolveTargetExpectedWagePw } from './targetWagePrecedence';
 
 function makePlayer(overrides: Partial<PlayerRecord>): PlayerRecord {
   return {
@@ -900,4 +902,107 @@ test('R860: classifyExactPositionSlot maps shorthand wide labels with word-bound
   // Word-boundary safety: substrings inside non-position tokens do not trigger wide matches
   assert.equal(classifyExactPositionSlot('CALM'), 'MC');
   assert.equal(classifyExactPositionSlot('ORB'), 'MC');
+});
+
+test('R906: target wage helpers follow canonical resolveTargetExpectedWagePw and return null wageDelta when unknown', () => {
+  const starter = makePlayer({
+    id: 'st-50k',
+    name: 'Senior Starter',
+    position: 'MC',
+    wagePw: 50_000,
+  });
+  const baseTarget: RecruitmentTarget = {
+    uid: 90601,
+    name: 'Wage Fixture Midfielder',
+    age: 24,
+    nationality: 'ENG',
+    primaryPosition: 'MC',
+    isFreeAgent: false,
+    contractExpiryMonths: 18,
+    demandedWageEur: 0,
+    currentWagePw: null,
+    attributes: { passing: 14, stamina: 14 },
+  };
+
+  // Unknown wage fixture
+  assert.equal(resolveTargetExpectedWagePw(baseTarget), null);
+  assert.equal(resolveComparisonWagePw(baseTarget), null);
+  assert.equal(buildScoutTargetPlayerRecord(baseTarget).wagePw, 0);
+  assert.equal(buildTargetVsStarterComparison(baseTarget, starter).wageDelta, null);
+  assert.equal(formatTargetContractSummary(baseTarget, '£').wageLabel, null);
+
+  // currentWagePw-only fixture
+  const currentOnly: RecruitmentTarget = {
+    ...baseTarget,
+    demandedWageEur: 0,
+    currentWagePw: 80_000,
+  };
+  assert.equal(resolveTargetExpectedWagePw(currentOnly), 80_000);
+  assert.equal(resolveComparisonWagePw(currentOnly), 80_000);
+  assert.equal(buildScoutTargetPlayerRecord(currentOnly).wagePw, 80_000);
+  assert.equal(buildTargetVsStarterComparison(currentOnly, starter).wageDelta, 30_000);
+  assert.equal(formatTargetContractSummary(currentOnly, '£').wageLabel, '£80,000/wk');
+
+  // Dual-wage fixture: demandedWageEur takes precedence over currentWagePw
+  const dualWage: RecruitmentTarget = {
+    ...baseTarget,
+    demandedWageEur: 60_000,
+    currentWagePw: 90_000,
+  };
+  assert.equal(resolveTargetExpectedWagePw(dualWage), 60_000);
+  assert.equal(resolveComparisonWagePw(dualWage), 60_000);
+  assert.equal(buildScoutTargetPlayerRecord(dualWage).wagePw, 60_000);
+  assert.equal(buildTargetVsStarterComparison(dualWage, starter).wageDelta, 10_000);
+  assert.equal(formatTargetContractSummary(dualWage, '£').wageLabel, '£60,000/wk');
+  // PlayerRecord keeps input.wagePw in resolveComparisonWagePw
+  assert.equal(resolveComparisonWagePw(starter), 50_000);
+});
+
+test('R906: buildScoutTargetPlayerRecord emits 0 sentinels without cross-attribute copies and computeTargetBestRoleFit returns null fitPct for blank targets', () => {
+  const blankTarget: RecruitmentTarget = {
+    uid: 90602,
+    name: 'Unscouted Midfielder',
+    age: 22,
+    nationality: 'BEL',
+    primaryPosition: 'MC',
+    isFreeAgent: false,
+    contractExpiryMonths: 12,
+    demandedWageEur: 0,
+    attributes: {},
+  };
+
+  const blankRecord = buildScoutTargetPlayerRecord(blankTarget);
+  for (const [key, value] of Object.entries(blankRecord.attributes)) {
+    assert.equal(value, 0, `expected blank target attribute ${key} to be 0, got ${value}`);
+  }
+  assert.equal(computeTargetBestRoleFit(blankTarget).fitPct, null);
+
+  // Valid key* fallbacks are preserved, while cross-attribute copies are never invented
+  const partialTarget: RecruitmentTarget = {
+    ...blankTarget,
+    uid: 90603,
+    name: 'Partial Scout',
+    attributes: {
+      keyPace: 16,
+      keyStamina: 15,
+      keyDecision: 14,
+      keyVision: 13,
+      tackling: 17,
+      jumpingReach: 18,
+    },
+  };
+  const partialRecord = buildScoutTargetPlayerRecord(partialTarget);
+  assert.equal(partialRecord.attributes.pace, 16);
+  assert.equal(partialRecord.attributes.stamina, 15);
+  assert.equal(partialRecord.attributes.decisions, 14);
+  assert.equal(partialRecord.attributes.vision, 13);
+  assert.equal(partialRecord.attributes.tackling, 17);
+  assert.equal(partialRecord.attributes.jumpingReach, 18);
+  assert.equal(partialRecord.attributes.acceleration, 0);
+  assert.equal(partialRecord.attributes.marking, 0);
+  assert.equal(partialRecord.attributes.aerialReach, 0);
+  assert.equal(partialRecord.attributes.naturalFitness, 0);
+  assert.equal(partialRecord.attributes.corners, 0);
+  const partialFit = computeTargetBestRoleFit(partialTarget);
+  assert.ok(partialFit.fitPct !== null && partialFit.fitPct > 0);
 });
