@@ -128,7 +128,7 @@ export const RollingXgTrendChart: React.FC<RollingXgTrendChartProps> = ({
   const badge = DIRECTION_BADGE[model.direction];
 
   return (
-    <div className="rounded-xl border border-slate-800 bg-slate-900 p-3.5 sm:p-4 space-y-3">
+    <div className="rounded-xl border border-slate-800 bg-slate-900 p-4 space-y-3">
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">
@@ -159,7 +159,7 @@ export const RollingXgTrendChart: React.FC<RollingXgTrendChartProps> = ({
       </div>
 
       {!model.hasEnoughData ? (
-        <div className="rounded-xl border border-dashed border-slate-700 bg-slate-950 px-4 py-6 text-center space-y-1">
+        <div className="rounded-xl border border-dashed border-slate-700 surface-recessed px-4 py-6 text-center space-y-1">
           <div className="heading-card text-slate-200">
             {scopeLabel
               ? `Waiting for more xG data in ${scopeLabel}`
@@ -169,7 +169,7 @@ export const RollingXgTrendChart: React.FC<RollingXgTrendChartProps> = ({
         </div>
       ) : (
         <>
-          <div className="rounded-lg border border-slate-800 bg-slate-950/60 px-3 py-2 type-body text-slate-200">
+          <div className="rounded-lg border border-slate-800 surface-recessed px-3 py-2 type-body text-slate-200">
             {model.verdict}
           </div>
 
@@ -346,7 +346,7 @@ export const RollingXgTrendChart: React.FC<RollingXgTrendChartProps> = ({
           </ResponsiveChartFrame>
 
           {activePoint && (
-            <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-800 bg-slate-950/60 px-3 py-2 text-xs">
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-800 surface-recessed px-3 py-2 text-xs">
               <div
                 aria-live="polite"
                 aria-atomic="true"

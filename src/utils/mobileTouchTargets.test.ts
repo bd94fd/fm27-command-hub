@@ -589,7 +589,7 @@ test('R680: Recruitment, Staff, Analytics charts, and SharedTacticsPitchView enf
   // SharedTacticsPitchView phase tablist wraps cleanly on 320px viewports with 44px mobile / 36px desktop-shell tabs
   assert.match(
     sharedTacticsSource,
-    /className="flex flex-wrap max-w-full gap-1 p-1 rounded-lg bg-slate-950 border border-slate-800 self-start sm:self-auto"/,
+    /className="flex flex-wrap max-w-full gap-1 p-1 rounded-lg surface-recessed border border-slate-800 self-start sm:self-auto"/,
   );
   assert.match(sharedTacticsSource, /min-h-\[44px\] desktop-shell:min-h-\[36px\]/);
 });

@@ -13,6 +13,7 @@ import type { PlaybookGuardrailAlert } from '../InteractivePitchBuilder';
 import { ScrollableTableRegion } from '../ScrollableTableRegion';
 import { SectionHeading } from '../ui/SectionHeading';
 import { StatusBadge } from '../ui/StatusBadge';
+import type { SemanticTone } from '../../design/statusTokens';
 
 export interface PreMatchDiagnosticsPanelProps {
   synergyReport: TacticalSynergyReport;
@@ -20,14 +21,14 @@ export interface PreMatchDiagnosticsPanelProps {
   avgFitPct: number;
 }
 
-function verdictPillClass(verdict: ChannelMetricVerdict): string {
+function verdictTone(verdict: ChannelMetricVerdict): SemanticTone {
   if (verdict === 'Healthy') {
-    return 'bg-emerald-500/15 border-emerald-500/40 text-emerald-300';
+    return 'positive';
   }
   if (verdict === 'Watch') {
-    return 'bg-amber-500/15 border-amber-500/40 text-amber-300';
+    return 'warning';
   }
-  return 'bg-rose-500/15 border-rose-500/45 text-rose-300';
+  return 'critical';
 }
 
 export const PreMatchDiagnosticsPanel: React.NamedExoticComponent<PreMatchDiagnosticsPanelProps> =
@@ -42,7 +43,7 @@ export const PreMatchDiagnosticsPanel: React.NamedExoticComponent<PreMatchDiagno
     const channelPartnershipsHeadingId = useId();
 
     return (
-      <div className="p-4 rounded-xl bg-slate-950 border border-slate-800 space-y-4">
+      <div className="p-4 rounded-xl surface-recessed border border-slate-800 space-y-4">
         {/* Header */}
         <div className="flex items-start justify-between gap-2 pb-3 border-b border-slate-800/80">
           <div className="min-w-0">
@@ -113,25 +114,19 @@ export const PreMatchDiagnosticsPanel: React.NamedExoticComponent<PreMatchDiagno
                       )}
                     </td>
                     <td className="py-2 px-2 align-top">
-                      <span
-                        className={`inline-block px-2 py-0.5 rounded-md border type-meta font-semibold ${verdictPillClass(row.penetration)}`}
-                      >
+                      <StatusBadge tone={verdictTone(row.penetration)} size="sm" wrap={false}>
                         {row.penetration}
-                      </span>
+                      </StatusBadge>
                     </td>
                     <td className="py-2 px-2 align-top">
-                      <span
-                        className={`inline-block px-2 py-0.5 rounded-md border type-meta font-semibold ${verdictPillClass(row.solidity)}`}
-                      >
+                      <StatusBadge tone={verdictTone(row.solidity)} size="sm" wrap={false}>
                         {row.solidity}
-                      </span>
+                      </StatusBadge>
                     </td>
                     <td className="py-2 px-2 align-top">
-                      <span
-                        className={`inline-block px-2 py-0.5 rounded-md border type-meta font-semibold ${verdictPillClass(row.support)}`}
-                      >
+                      <StatusBadge tone={verdictTone(row.support)} size="sm" wrap={false}>
                         {row.support}
-                      </span>
+                      </StatusBadge>
                     </td>
                   </tr>
                 ))}
@@ -153,7 +148,7 @@ export const PreMatchDiagnosticsPanel: React.NamedExoticComponent<PreMatchDiagno
             role="region"
             aria-label="Playbook guardrail and pre-match diagnostic warnings"
             tabIndex={0}
-            className="space-y-2.5 max-h-72 overflow-y-auto pr-1"
+            className="space-y-3 max-h-72 overflow-y-auto pr-1"
           >
             {synergyReport.alerts.map((alert) => {
               const isContradiction = alert.kind === 'contradiction';

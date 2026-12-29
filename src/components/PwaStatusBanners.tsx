@@ -132,7 +132,7 @@ export const PwaStatusBanners: React.FC<PwaStatusBannersProps> = ({
   return (
     <>
       {hasTopBanner && (
-        <div className="max-w-[1400px] w-full mx-auto px-3 sm:px-6 pt-2.5 space-y-2">
+        <div className="max-w-[1400px] w-full mx-auto px-3 sm:px-6 pt-3 space-y-2">
           {/* Partial Checkpoint Recovery Preview Bar */}
           {recoveryPreview && (
             <AmberWarningBanner
@@ -268,7 +268,7 @@ export const PwaStatusBanners: React.FC<PwaStatusBannersProps> = ({
             <div
               role="status"
               aria-live="polite"
-              className="rounded-xl border border-amber-500/40 bg-amber-950/60 px-3.5 py-2.5 flex items-start gap-2.5 text-xs text-amber-100"
+              className="rounded-xl border border-amber-500/40 bg-amber-950/60 px-4 py-3 flex items-start gap-3 text-xs text-amber-100"
             >
               <WifiOff className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
               <p className="leading-snug">
@@ -286,8 +286,8 @@ export const PwaStatusBanners: React.FC<PwaStatusBannersProps> = ({
           {showUpdateBanner && (
             <StatusBanner
               severity="status"
-              className="rounded-xl border border-emerald-500/40 bg-emerald-950/60 px-3.5 py-2.5 flex items-center justify-between gap-3 text-xs text-emerald-100"
-              bodyClassName="flex items-center gap-2.5 min-w-0"
+              className="rounded-xl border border-emerald-500/40 bg-emerald-950/60 px-4 py-3 flex items-center justify-between gap-3 text-xs text-emerald-100"
+              bodyClassName="flex items-center gap-3 min-w-0"
               actionsClassName="flex items-center gap-1.5 shrink-0"
               icon={<RefreshCw className="w-4 h-4 text-emerald-400 shrink-0" />}
               message={

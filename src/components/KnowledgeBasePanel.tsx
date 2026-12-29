@@ -558,11 +558,10 @@ export const KnowledgeBasePanel: React.FC<KnowledgeBasePanelProps> = ({
                     <Filter aria-hidden="true" className="h-4 w-4 shrink-0" />
                     <span>Filters</span>
                     {activeFilterCount > 0 && (
-                      <span
-                        aria-hidden="true"
-                        className="inline-flex h-5 min-w-5 items-center justify-center rounded-md border border-emerald-500/40 bg-emerald-500/20 px-1.5 type-meta font-semibold text-emerald-300"
-                      >
-                        {activeFilterCount}
+                      <span aria-hidden="true">
+                        <StatusBadge tone="positive" wrap={false} className="tabular-nums">
+                          {activeFilterCount}
+                        </StatusBadge>
                       </span>
                     )}
                   </button>

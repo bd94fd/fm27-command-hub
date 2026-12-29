@@ -10,6 +10,7 @@ import { formatDisplayDate } from '../utils/formatting';
 import { DestructiveConfirmModalShell } from './DestructiveConfirmModalShell';
 import { SectionHeading } from './ui/SectionHeading';
 import { PrimaryButton } from './ui/PrimaryButton';
+import { StatusBadge } from './ui/StatusBadge';
 
 export interface BackupRestoreConfirmModalProps {
   pending: PendingBackupRestore;
@@ -63,15 +64,9 @@ function ComparisonCard({
         >
           {label}
         </span>
-        <span
-          className={
-            isIncoming
-              ? 'rounded-md bg-sky-500/15 px-2 py-0.5 text-xs font-medium text-sky-300'
-              : 'rounded-md bg-slate-800 px-2 py-0.5 text-xs font-medium text-slate-300'
-          }
-        >
+        <StatusBadge tone={isIncoming ? 'info' : 'neutral'} size="sm" wrap={false}>
           {badge}
-        </span>
+        </StatusBadge>
       </div>
 
       <div className="mt-2.5">
@@ -271,7 +266,7 @@ export const BackupRestoreConfirmModal: React.FC<BackupRestoreConfirmModalProps>
       {isDifferentClub && (
         <div
           data-testid="cross-club-warning"
-          className="flex items-start gap-2.5 rounded-lg border border-amber-500/40 bg-amber-500/15 px-3 py-2 text-xs text-amber-200"
+          className="flex items-start gap-3 rounded-lg border border-amber-500/40 bg-amber-500/15 px-3 py-2 text-xs text-amber-200"
         >
           <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-300" aria-hidden="true" />
           <span className="leading-relaxed">
@@ -284,7 +279,7 @@ export const BackupRestoreConfirmModal: React.FC<BackupRestoreConfirmModalProps>
       {isLegacyBackup && (
         <div
           data-testid="legacy-backup-notice"
-          className="flex items-start gap-2.5 rounded-lg border border-sky-500/30 bg-sky-500/10 px-3 py-2 text-xs text-sky-200"
+          className="flex items-start gap-3 rounded-lg border border-sky-500/30 bg-sky-500/10 px-3 py-2 text-xs text-sky-200"
         >
           <Info className="mt-0.5 h-4 w-4 shrink-0 text-sky-400" aria-hidden="true" />
           <span className="leading-relaxed">
@@ -296,7 +291,7 @@ export const BackupRestoreConfirmModal: React.FC<BackupRestoreConfirmModalProps>
 
       <div
         role="alert"
-        className="flex items-start gap-2.5 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-300"
+        className="flex items-start gap-3 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-300"
       >
         <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-400" aria-hidden="true" />
         <span className="leading-relaxed">

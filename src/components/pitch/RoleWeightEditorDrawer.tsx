@@ -1102,17 +1102,15 @@ export const RoleWeightEditorDrawer: React.FC<RoleWeightEditorDrawerProps> = ({
                     >
                       {label}
                     </label>
-                    <span
-                      className={`rounded-md px-2 py-px type-meta font-mono ${
-                        tierLabel === 'Key'
-                          ? 'bg-emerald-500/15 text-emerald-300'
-                          : tierLabel === 'Pref'
-                            ? 'bg-sky-500/15 text-sky-300'
-                            : 'bg-slate-800 text-slate-400'
-                      }`}
+                    <StatusBadge
+                      tone={
+                        tierLabel === 'Key' ? 'positive' : tierLabel === 'Pref' ? 'info' : 'neutral'
+                      }
+                      wrap={false}
+                      className="font-mono font-normal"
                     >
                       {tierLabel} ({defVal.toFixed(1)})
-                    </span>
+                    </StatusBadge>
                   </div>
 
                   <span
