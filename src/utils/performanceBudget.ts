@@ -43,8 +43,9 @@ export const PERFORMANCE_BUDGETS = {
     // R907: +~1.3 KB gzip from progressive pagination controls in HireTargetsPanel, JobMarketPanel, and LeaguePlayerLeadersView plus lifted leaderboard memoization in LeagueReportPanel (`totalJsGzipBytes` `1,235,989 B` vs `1,235,000 B`; totalDist, initial/shell/largest-async/font/precache, and all route/tab/overlay closures unchanged).
     // R911: +~0.5 KB gzip from forwarding live board objectives into Journey Report payloads, normalizing non-positive league positions, prioritizing merged export squads in analyst dispatch, and adding currencySymbol to analyst snapshot cache keys (`totalJsGzipBytes` `1,240,182 B` vs `1,240,000 B`; totalDist, initial/shell/largest-async/font/precache, and all route/tab/overlay closures unchanged).
     // R906: +~0.6 KB gzip from shared buildSaveChronicleExportPayload helper, ShareReportModal multi-club scope toggle, SaveChroniclePanel dirty-draft auto-flush + beforeunload guard, and past-spell chapter date anchoring (`totalJsGzipBytes` `1,243,609 B` vs `1,243,000 B`; totalDist, initial/shell/largest-async/font/precache, and all route/tab/overlay closures unchanged).
+    // R913: Split shared-lazy-tactics-data into binary/solver chunks (TacticalWarRoom -20.0 KiB, save-runtime -9.8 KiB), moved 5 UI primitives into shared-lazy-ui-primitives and decoupled snapshot diff schemas (KnowledgeBasePanel -20.4 KiB, SaveSnapshotDiffPanel -31.9 KiB), and split offlineBriefingAsync (-25.7 KiB) & tacticalAnalystContextAsync (-75.3 KiB, 29 -> 17 chunks) into dynamic domain loaders; +~6.7 KiB aggregate gzip dictionary/preload overhead across split chunks (`totalJsGzipBytes` `1,249,866 B` vs `1,246,000 B`; precache 20/30 unchanged).
     totalDistBytes: 5_280_000,
-    totalJsGzipBytes: 1_246_000,
+    totalJsGzipBytes: 1_255_000,
     entryJsGzipBytes: 142_000,
     initialCssGzipBytes: 27_500,
     initialShellGzipBytes: 180_000,

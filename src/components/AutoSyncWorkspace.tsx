@@ -968,7 +968,7 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
     }
     let cancelled = false;
     const runValidation = () => {
-      void import('../utils/analystPayload')
+      void import('../utils/analystPayloadCore')
         .then(({ validateStructuralPreFlightAnalystState }) => {
           if (cancelled) return;
           const validation = validateStructuralPreFlightAnalystState({

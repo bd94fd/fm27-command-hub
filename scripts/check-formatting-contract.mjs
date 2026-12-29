@@ -41,6 +41,7 @@ const PERIOD_SUFFIX_DEFINITION_ALLOWLIST = new Set([
   'src/utils/reportExport.ts',
   'src/utils/shortlistBidRealism.ts',
   'src/utils/tacticalAnalystContext.ts',
+  'src/utils/tacticalAnalystContextAsync.ts',
   'src/utils/transferPlan.ts',
 ]);
 
@@ -48,6 +49,7 @@ const RAW_DATE_UTIL_ALLOWLIST = new Set([
   'src/utils/dateFormat.ts',
   // Pre-normalized exports, AI prompt builders, and diagnostics:
   'src/utils/analystPayload.ts',
+  'src/utils/analystPayloadCore.ts',
   'src/utils/chronicleExport.ts',
   'src/utils/fmSaveUiHelpers.ts',
   'src/utils/hydrateAnalystContext.ts',
@@ -59,6 +61,7 @@ const RAW_DATE_UTIL_ALLOWLIST = new Set([
   'src/utils/seasonRecapAwards.ts',
   'src/utils/shareSummary.ts',
   'src/utils/tacticalAnalystContext.ts',
+  'src/utils/tacticalAnalystContextAsync.ts',
 ]);
 
 const ONE_DECIMAL_XG_ALLOWLIST = new Set([

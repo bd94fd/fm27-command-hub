@@ -7,7 +7,7 @@ import React, { useEffect, useState } from 'react';
 import { AlertCircle, ChevronDown, ChevronRight, X } from 'lucide-react';
 import { StatusBanner } from './StatusBanner';
 import { ActionButton } from './ui/PrimaryButton';
-import { PLAYER_COPY } from '../utils/playerCopyCatalog';
+import { TECHNICAL_DETAILS_LABEL } from '../utils/sectionLabels';
 
 export interface InlineAiErrorBannerProps {
   /** Plain-language error text shown inside the alert banner. */
@@ -74,7 +74,7 @@ export const InlineAiErrorBanner: React.FC<InlineAiErrorBannerProps> = ({
                 onClick={() => setShowTechnicalDetails((prev) => !prev)}
                 className="min-h-[44px] desktop-shell:min-h-[36px] compact-shell:min-h-[44px] inline-flex items-center gap-1 type-meta font-medium text-rose-300 hover:text-rose-100 transition-colors cursor-pointer w-fit"
               >
-                <span>{PLAYER_COPY.saveImport.technicalDetailsLabel}</span>
+                <span>{TECHNICAL_DETAILS_LABEL}</span>
                 {showTechnicalDetails ? (
                   <ChevronDown className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                 ) : (

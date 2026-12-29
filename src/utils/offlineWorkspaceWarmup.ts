@@ -119,7 +119,7 @@ export function getCoreOfflineWorkspaceLoaders(): readonly ChunkLoader[] {
     () => import('../components/RecruitmentWorkspace'),
     () => import('../components/MatchLogArchive'),
     () => import('../components/StaffDirectory'),
-    () => import('./offlineBriefingEngine'),
+    () => import('./offlineBriefingAsync').then((m) => m.buildOfflineTacticalBriefingAsync),
     () => import('../components/PlayerDetailModal'),
     () => import('../components/StaffDetailModal'),
   ];

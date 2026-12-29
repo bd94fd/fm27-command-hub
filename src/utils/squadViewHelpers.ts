@@ -1,12 +1,12 @@
 import { PlayerRecord, SquadUnitLabel } from '../types/fm27';
 import {
   buildDynamicSquadUnitOptions,
+  hasPlayerMatchStats,
   isFirstTeamPlayer,
   isLoanedOutSquadPlayer,
   resolveSquadUnitFromPlayer,
   type DynamicSquadUnitOption,
 } from './squadPoolSummary';
-import { hasRecordedAppearances } from './attributeValidity';
 import {
   isMemoryStorage,
   resolveBrowserStorage,
@@ -547,21 +547,12 @@ export function cleanPlayerNote(notes?: string): string | null {
   return trimmed;
 }
 
-/**
- * The ONE "has played" predicate. The Squad table and the Analyst squad profile both use it,
- * so a player with 0 recorded minutes can never look "played" in one place and blank in the other.
- */
-export function hasPlayerMatchStats(player: PlayerRecord): boolean {
-  return (
-    (player.minutes || 0) > 0 ||
-    hasRecordedAppearances(player.apps) ||
-    (player.goals || 0) > 0 ||
-    (player.assists || 0) > 0 ||
-    (typeof player.rating === 'number' && player.rating > 0)
-  );
-}
-
-export { countSquadPool, describeSquadPool, type SquadPoolCounts } from './squadPoolSummary';
+export {
+  countSquadPool,
+  describeSquadPool,
+  hasPlayerMatchStats,
+  type SquadPoolCounts,
+} from './squadPoolSummary';
 
 export function isSquadMissingMatchStats(players: PlayerRecord[]): boolean {
   return players.length > 0 && players.every((p) => !hasPlayerMatchStats(p));

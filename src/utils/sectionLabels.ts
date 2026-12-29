@@ -9,6 +9,8 @@ import { defaultPanelForTab } from './navigationUrl';
 
 export const FM_IMPORT_ACCEPT = '.fm,.json,image/*,.csv,.html,.htm,.rtf,.txt';
 
+export const TECHNICAL_DETAILS_LABEL = 'Technical details';
+
 export type ImportCoverage = 'none' | 'squad_view' | 'full_save';
 
 export function resolveImportCoverage(options: {
@@ -36,6 +38,9 @@ export const CANONICAL_LABELS = {
   diagnostics: 'Diagnostics',
   knowledgeBase: 'FM27 KB',
 } as const;
+
+/** The one action offered by an empty state. It opens the Hub, where the file is chosen. */
+export const EMPTY_STATE_ACTION = `Open ${CANONICAL_LABELS.hub} to import`;
 
 export const TAB_LABELS: Record<string, string> = {
   sync: CANONICAL_LABELS.hub,

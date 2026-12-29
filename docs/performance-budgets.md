@@ -14,7 +14,7 @@ so the result does not depend on the browser's compression settings.
 | Measurement                         |    Budget |                                                                                                         Build on 28 Nov 2026 |
 | ----------------------------------- | --------: | ---------------------------------------------------------------------------------------------------------------------------: |
 | Total `dist/` size                  |   5.04 MB |                                                                                   2.58 MB (3.04 MB at R230; 3.81 MB at R494) |
-| App JavaScript, all chunks, gzip    |   1.19 MB | 484.9 KiB (539.0 KiB at R116; 562.5 KiB at R131; 584.8 KiB at R140; 605.3 KiB at R187; 653.9 KiB at R230; 853.8 KiB at R494) |
+| App JavaScript, all chunks, gzip    |   1.20 MB | 484.9 KiB (539.0 KiB at R116; 562.5 KiB at R131; 584.8 KiB at R140; 605.3 KiB at R187; 653.9 KiB at R230; 853.8 KiB at R494) |
 | Initial JavaScript, gzip            | 138.7 KiB |                                        120.9 KiB (130.8 KiB at R131; 131.8 KiB at R140; 129.9 KiB at R230; 72.2 KiB at R494) |
 | Initial CSS, gzip                   |  26.9 KiB |                                                                                23.5 KiB (23.4 KiB at R230; 24.3 KiB at R494) |
 | Initial shell transfer, gzip        | 175.8 KiB |                                                                              145.1 KiB (154.2 KiB at R230; 97.2 KiB at R494) |
@@ -101,6 +101,8 @@ so the result does not depend on the browser's compression settings.
 > **29 Dec 2026 (R911 — Journey Report board objectives, league position normalization & analyst dispatch):** Raised `totalJsGzipBytes` (`1_240_000 → 1_243_000 B`) for forwarding live board objectives into Journey Report payloads, normalizing non-positive league positions, prioritizing merged export squads in analyst dispatch, and adding `currencySymbol` to analyst snapshot cache keys (`1,240,182 B` vs `1,240,000 B`; `totalDistBytes`, initial/shell/largest-async/font/precache, and all route/tab/overlay closures unchanged).
 >
 > **29 Dec 2026 (R906 — Save Chronicle export payload, multi-club scope toggle & dirty-draft auto-flush):** Raised `totalJsGzipBytes` (`1_243_000 → 1_246_000 B`) for the shared `buildSaveChronicleExportPayload` helper, `ShareReportModal` multi-club scope toggle, `SaveChroniclePanel` dirty-draft auto-flush + `beforeunload` guard, and past-spell chapter date anchoring (`1,243,609 B` vs `1,243,000 B`; `totalDistBytes`, initial/shell/largest-async/font/precache, and all route/tab/overlay closures unchanged).
+>
+> **29 Dec 2026 (R913 — Lazy chunk splitting for tactics, UI primitives, and analyst domain loaders):** Raised `totalJsGzipBytes` (`1_246_000 → 1_255_000 B`, `1.20 MB`) for aggregate gzip dictionary and dynamic-import preload-map overhead across newly split chunks (`1,249,866 B` actual, `precacheEntries` `20/30` unchanged) while cutting per-route incremental transfers across `TacticalWarRoom` (`-20.0 KiB`), `shared-lazy-save-runtime` (`-9.8 KiB`), `KnowledgeBasePanel` (`-20.4 KiB`), `SaveSnapshotDiffPanel` (`-31.9 KiB`), `offlineBriefingAsync` (`-25.7 KiB`), and `shared-lazy-analyst-context` (`-75.3 KiB`, `29 → 17` static chunks).
 
 The "initial shell transfer" is the gzip size of `index.html` plus every script
 and stylesheet that `index.html` references. It is a transfer-weight proxy for

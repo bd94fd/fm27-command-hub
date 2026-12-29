@@ -246,7 +246,7 @@ test('R283: prompt builders, routes, schemas, and tactical context derive dynami
     'server/prompts.ts',
     'server/routes/fm27Routes.ts',
     'server/schemas.ts',
-    'src/utils/tacticalAnalystContext.ts',
+    'src/utils/tacticalAnalystContextAsync.ts',
   ];
   for (const relPath of guardedModules) {
     const src = readFileSync(path.join(process.cwd(), relPath), 'utf8');

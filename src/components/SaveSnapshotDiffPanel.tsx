@@ -1,4 +1,3 @@
-import { normalizeAnalystCitations } from '../utils/analystCitations';
 import { feedback } from '../utils/feedbackBus';
 import { hubAuthFetch } from '../utils/hubAuth';
 import { createRetryableLazy } from '../utils/lazyModuleCache';
@@ -47,7 +46,11 @@ import { subscribeCrossTabStore } from '../services/crossTabSync';
 import { useWorkspaceSession } from '../context/WorkspaceSessionContext';
 import { useWorkspaceRecruitmentDossier } from '../context/RecruitmentDossierContext';
 import { formatAge } from '../utils/displayValue';
-import { formatDisplayDate } from '../utils/dateFormat';
+import {
+  doesDateRangeSpanYears,
+  formatDisplayDate,
+  formatShortChartDate,
+} from '../utils/dateFormat';
 import {
   MISSING_VALUE,
   formatClubMoney,
@@ -71,10 +74,6 @@ import {
   readShortlistAgentQuotes,
   subscribeShortlistAgentQuotesUpdates,
 } from '../utils/shortlistAgentQuotesSchema';
-import {
-  keepDismissedAgentQuoteHidden,
-  restoreDismissedAgentQuote,
-} from '../utils/shortlistAgentQuotesDismissal';
 import { parseFmDate } from '../utils/fmDate';
 import { useCancellableAiRequest } from '../hooks/useCancellableAiRequest';
 import { useInlineConfirm } from '../hooks/useInlineConfirm';
@@ -82,9 +81,7 @@ import { deriveFootballSeasonLabel } from '../utils/matchScopeHelpers';
 import { selectJourneyPair } from '../utils/saveJourneyTimeline';
 import { InlineMetricStrip } from './shell/InlineMetricStrip';
 import { StatusBadge } from './ui/StatusBadge';
-import { mergeAnalystCitations } from '../utils/analystCitations';
 import { ResponsiveChartFrame } from './charts/ResponsiveChartFrame';
-import { doesDateRangeSpanYears, formatShortChartDate } from './charts/chartScaleHelpers';
 
 const SaveSnapshotAiBriefingBody = createRetryableLazy(() =>
   import('./SaveSnapshotAiBriefingBody').then((m) => ({
@@ -134,6 +131,7 @@ function normalizeJourneyBriefing(
   resolved: AiJourneyBriefingResult,
   currencySymbol: string,
   mergeAccuracyWarnings: typeof import('../utils/fm27AccuracyCheck').mergeFm27AccuracyWarnings,
+  mergeCitations: typeof import('../utils/analystCitations').mergeAnalystCitations,
 ): AiJourneyBriefingResult {
   const prose = [
     resolved.headline,
@@ -147,7 +145,7 @@ function normalizeJourneyBriefing(
   ]
     .filter(Boolean)
     .join('\n');
-  const normalizedCitations = mergeAnalystCitations(resolved.sourceCitations, prose);
+  const normalizedCitations = mergeCitations(resolved.sourceCitations, prose);
   const normalizedAccuracyWarnings = mergeAccuracyWarnings(resolved.accuracyWarnings, prose, {
     expectedCurrencySymbol: currencySymbol,
   });
@@ -342,7 +340,9 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
   }, []);
 
   const handleRestoreReopenedTarget = useCallback(
-    (item: DismissedTargetRecheckItem) => {
+    async (item: DismissedTargetRecheckItem) => {
+      const { restoreDismissedAgentQuote } = await import('../utils/shortlistAgentQuotesDismissal');
+      if (!isMountedRef.current) return;
       const { action, updatedQuote } = restoreDismissedAgentQuote(agentQuotes, item.uid);
       if (action === 'noop') return;
       if (action === 'removed') clearAgentQuote(item.uid, item.name);
@@ -353,7 +353,10 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
   );
 
   const handleKeepReopenedTargetHidden = useCallback(
-    (item: DismissedTargetRecheckItem) => {
+    async (item: DismissedTargetRecheckItem) => {
+      const { keepDismissedAgentQuoteHidden } =
+        await import('../utils/shortlistAgentQuotesDismissal');
+      if (!isMountedRef.current) return;
       const { updatedQuote } = keepDismissedAgentQuoteHidden(agentQuotes, {
         uid: item.uid,
         dismissReason: item.dismissReason,
@@ -520,15 +523,20 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
           }),
         });
         if (!isCurrent()) return;
-        const [{ parseJourneyBriefingResponse }, { mergeFm27AccuracyWarnings }, parsed] =
-          await Promise.all([
-            import('../utils/analystResponse'),
-            import('../utils/fm27AccuracyCheck'),
-            parseJsonApiResponse<Record<string, unknown>>(
-              res,
-              'Live AI Journey Briefing could not complete this request.',
-            ),
-          ]);
+        const [
+          { parseJourneyBriefingResponse },
+          { mergeFm27AccuracyWarnings },
+          { mergeAnalystCitations },
+          parsed,
+        ] = await Promise.all([
+          import('../utils/analystResponse'),
+          import('../utils/fm27AccuracyCheck'),
+          import('../utils/analystCitations'),
+          parseJsonApiResponse<Record<string, unknown>>(
+            res,
+            'Live AI Journey Briefing could not complete this request.',
+          ),
+        ]);
         const resolved = parseJourneyBriefingResponse(parsed);
         if (!resolved) {
           const serverError =
@@ -541,6 +549,7 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
           resolved,
           currencySymbol,
           mergeFm27AccuracyWarnings,
+          mergeAnalystCitations,
         );
         const withTime: AiJourneyBriefingResult = {
           ...normalized,
@@ -610,16 +619,25 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
       .then(async (cached) => {
         if (!active) return;
         if (cached) {
-          const [{ parseJourneyBriefingResponse }, { mergeFm27AccuracyWarnings }] =
-            await Promise.all([
-              import('../utils/analystResponse'),
-              import('../utils/fm27AccuracyCheck'),
-            ]);
+          const [
+            { parseJourneyBriefingResponse },
+            { mergeFm27AccuracyWarnings },
+            { mergeAnalystCitations },
+          ] = await Promise.all([
+            import('../utils/analystResponse'),
+            import('../utils/fm27AccuracyCheck'),
+            import('../utils/analystCitations'),
+          ]);
           const validCached = parseJourneyBriefingResponse(cached);
           if (!active) return;
           if (validCached) {
             setAiBriefing(
-              normalizeJourneyBriefing(validCached, currencySymbol, mergeFm27AccuracyWarnings),
+              normalizeJourneyBriefing(
+                validCached,
+                currencySymbol,
+                mergeFm27AccuracyWarnings,
+                mergeAnalystCitations,
+              ),
             );
             return;
           }
@@ -1537,10 +1555,7 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
                           />
                         }
                       >
-                        <SaveSnapshotAiBriefingBody
-                          aiBriefing={aiBriefing}
-                          briefingCitations={normalizeAnalystCitations(aiBriefing.sourceCitations)}
-                        />
+                        <SaveSnapshotAiBriefingBody aiBriefing={aiBriefing} />
                       </LazyBoundary>
                     </div>
                   )}

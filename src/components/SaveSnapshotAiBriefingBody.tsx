@@ -6,18 +6,21 @@
 import React from 'react';
 import { BookOpen } from 'lucide-react';
 import type { AiJourneyBriefingResult } from '../services/saveCache';
+import { normalizeAnalystCitations } from '../utils/analystCitations';
 import { normalizeImmediateClickText } from '../utils/analystPreflightHelpers';
 import { AnalystInlineMarkdown } from './analyst/AnalystInlineMarkdown';
 
 interface SaveSnapshotAiBriefingBodyProps {
   aiBriefing: AiJourneyBriefingResult;
-  briefingCitations: string[];
+  briefingCitations?: string[];
 }
 
 export const SaveSnapshotAiBriefingBody: React.FC<SaveSnapshotAiBriefingBodyProps> = ({
   aiBriefing,
   briefingCitations,
 }) => {
+  const resolvedCitations =
+    briefingCitations ?? normalizeAnalystCitations(aiBriefing.sourceCitations);
   return (
     <>
       <div>
@@ -78,13 +81,13 @@ export const SaveSnapshotAiBriefingBody: React.FC<SaveSnapshotAiBriefingBodyProp
         </div>
       )}
 
-      {briefingCitations.length > 0 && (
+      {resolvedCitations.length > 0 && (
         <div className="pt-2 border-t border-slate-800 flex flex-wrap items-center gap-1.5">
           <span className="inline-flex items-center gap-1 type-label text-slate-400">
             <BookOpen className="h-3.5 w-3.5 shrink-0 text-emerald-400" aria-hidden="true" />
             Grounded in
           </span>
-          {briefingCitations.map((citation) => (
+          {resolvedCitations.map((citation) => (
             <span
               key={citation}
               className="rounded-md border border-slate-700 bg-slate-900 px-2 py-0.5 type-meta text-slate-300"

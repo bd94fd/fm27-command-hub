@@ -383,7 +383,7 @@ test('Hub, Squad, Staff and Analyst call the same count and staff selectors', ()
     /computeStaffKpiSummary\(staff, saveDate, currencySymbol\)/,
   );
 
-  const analyst = read('utils/tacticalAnalystContext.ts');
+  const analyst = read('utils/tacticalAnalystContextAsync.ts');
   assert.match(analyst, /countSquadPool\(players\)/);
   assert.match(analyst, /computeWeeklyStaffPayroll\(effectiveStaff\)/);
   assert.match(analyst, /getStaffHeadlineDisplay\(st\)/);
