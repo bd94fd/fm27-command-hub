@@ -676,4 +676,137 @@ describe('AppOverlays lazy overlays and callbacks', () => {
       await harness.flushMicrotasks(10);
     });
   });
+
+  test('runs shortlist audit for recruitment overlays, skips it for non-recruitment overlays, and honors explicit overrides', async () => {
+    const { CurrencyProvider } = await import('../../context/CurrencyContext');
+    const { WorkspaceSessionProvider } = await import('../../context/WorkspaceSessionContext');
+    const { createMemoryStorage } = await import('../../utils/browserStorage');
+    const demoStorage = createMemoryStorage();
+    const target = {
+      uid: 9901,
+      name: 'Mateo Silva',
+      age: 22,
+      nationality: 'Belgium',
+      primaryPosition: 'ST',
+      currentClub: 'KRC Genk',
+      isFreeAgent: false,
+      contractExpiryMonths: 18,
+      demandedWageEur: 4500,
+      attributes: {
+        pace: 15,
+        acceleration: 15,
+        finishing: 14,
+        offTheBall: 14,
+        composure: 13,
+        decisions: 13,
+        stamina: 14,
+        workRate: 14,
+        jumpingReach: 12,
+        heading: 12,
+        firstTouch: 13,
+        dribbling: 13,
+        passing: 12,
+        technique: 13,
+      },
+    };
+
+    const baseProps = makeBaseOverlayProps({
+      similarCandidates: [target],
+    });
+
+    // 1. Non-recruitment overlay (CommandPaletteModal) must not trigger shortlist audit
+    const { rerender } = render(
+      <WorkspaceSessionProvider
+        isDemoMode
+        clubKey="club:kvv-zelzate"
+        sessionResetNonce={0}
+        storage={demoStorage}
+      >
+        <CurrencyProvider currencySymbol="€">
+          <AppOverlays {...baseProps} showCommandPalette />
+        </CurrencyProvider>
+      </WorkspaceSessionProvider>,
+    );
+
+    await waitFor(() => {
+      assert.ok(screen.getByRole('dialog', { name: 'Quick-Jump Command Palette' }));
+    });
+    assert.equal(
+      screen.queryByRole('dialog', { name: 'Shortlist player profile for Mateo Silva' }),
+      null,
+    );
+
+    // 2. Recruitment overlay without overrides computes shortlist audit inside AppOverlays
+    rerender(
+      <WorkspaceSessionProvider
+        isDemoMode
+        clubKey="club:kvv-zelzate"
+        sessionResetNonce={0}
+        storage={demoStorage}
+      >
+        <CurrencyProvider currencySymbol="€">
+          <AppOverlays
+            {...baseProps}
+            showCommandPalette={false}
+            selectedShortlistTarget={target}
+            onCloseShortlistTarget={() => {}}
+          />
+        </CurrencyProvider>
+      </WorkspaceSessionProvider>,
+    );
+
+    await waitFor(
+      () => {
+        assert.ok(screen.getByRole('dialog', { name: 'Shortlist player profile for Mateo Silva' }));
+        assert.ok(screen.getByText(/Verdict|Shortlist Fit|Transfer Verdict|Scout/i));
+      },
+      { timeout: 4000 },
+    );
+
+    // 3. Explicit shortlistAdviceByUid override is honored directly without overwriting
+    const [{ evaluateInGameShortlist }, { buildSquadTransferAudit }] = await Promise.all([
+      import('../../utils/shortlistAdviceEngine'),
+      import('../../utils/transferAudit'),
+    ]);
+    const audit = buildSquadTransferAudit(baseProps.players, baseProps.saveDate, undefined, null);
+    const baselineAudit = evaluateInGameShortlist({
+      shortlistTargets: [target],
+      squadPlayers: baseProps.players,
+      audit,
+    });
+    const baselineAdvice = baselineAudit.items[0];
+    assert.ok(baselineAdvice, 'Expected baseline advice item for override test');
+    const explicitAdvice = {
+      ...baselineAdvice,
+      howFitsNow: 'Explicit override rationale for unit verification',
+    };
+    const overrideMap = new Map([[target.uid, explicitAdvice]]);
+
+    rerender(
+      <WorkspaceSessionProvider
+        isDemoMode
+        clubKey="club:kvv-zelzate"
+        sessionResetNonce={0}
+        storage={demoStorage}
+      >
+        <CurrencyProvider currencySymbol="€">
+          <AppOverlays
+            {...baseProps}
+            showCommandPalette={false}
+            selectedShortlistTarget={target}
+            shortlistAdviceByUid={overrideMap}
+            onCloseShortlistTarget={() => {}}
+          />
+        </CurrencyProvider>
+      </WorkspaceSessionProvider>,
+    );
+
+    await waitFor(() => {
+      assert.ok(screen.getByText(/Explicit override rationale for unit verification/));
+    });
+
+    await act(async () => {
+      await harness.flushMicrotasks(10);
+    });
+  });
 });

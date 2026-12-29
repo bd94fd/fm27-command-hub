@@ -1613,3 +1613,140 @@ test('R789: KnowledgeBasePanel tabs, TransferDecisionsView queues, and Journey p
     );
   }
 });
+
+function expandRegexPathBranches(pattern: string): string[] {
+  const splitTopLevel = (expr: string): string[] => {
+    const parts: string[] = [];
+    let depth = 0;
+    let start = 0;
+    for (let i = 0; i < expr.length; i += 1) {
+      const ch = expr[i];
+      if (ch === '\\') {
+        i += 1;
+        continue;
+      }
+      if (ch === '(') depth += 1;
+      else if (ch === ')') depth -= 1;
+      else if (ch === '|' && depth === 0) {
+        parts.push(expr.slice(start, i));
+        start = i + 1;
+      }
+    }
+    parts.push(expr.slice(start));
+    return parts;
+  };
+
+  const expand = (expr: string): string[] => {
+    const openIdx = expr.indexOf('(?:');
+    if (openIdx === -1) return [expr];
+    let depth = 0;
+    let closeIdx = -1;
+    for (let i = openIdx; i < expr.length; i += 1) {
+      const ch = expr[i];
+      if (ch === '\\') {
+        i += 1;
+        continue;
+      }
+      if (ch === '(') depth += 1;
+      else if (ch === ')') {
+        depth -= 1;
+        if (depth === 0) {
+          closeIdx = i;
+          break;
+        }
+      }
+    }
+    if (closeIdx === -1) return [expr];
+    const prefix = expr.slice(0, openIdx);
+    const inner = expr.slice(openIdx + 3, closeIdx);
+    const suffix = expr.slice(closeIdx + 1);
+    const branches = splitTopLevel(inner);
+    const results: string[] = [];
+    for (const branch of branches) {
+      for (const expandedBranch of expand(branch)) {
+        for (const expandedSuffix of expand(suffix)) {
+          results.push(prefix + expandedBranch + expandedSuffix);
+        }
+      }
+    }
+    return results;
+  };
+
+  return expand(pattern.replace(/\[\\\\\/\]/g, '/').replace(/\\\./g, '.'));
+}
+
+test('vite.config.ts manual chunk paths exist on disk and docs/performance-budgets.md matches performanceBudget.ts', async () => {
+  const repoRoot = process.cwd();
+  const viteSrc = readFileSync(path.join(repoRoot, 'vite.config.ts'), 'utf8');
+  const docsSrc = readFileSync(path.join(repoRoot, 'docs', 'performance-budgets.md'), 'utf8');
+  const { PERFORMANCE_BUDGETS } = await import('./performanceBudget.ts');
+
+  assert.doesNotMatch(
+    viteSrc,
+    /sampleClubFixture-\*\.js/,
+    'vite.config.ts must not retain obsolete assets/sampleClubFixture-*.js globIgnore',
+  );
+
+  const groupsMatch = viteSrc.match(/groups:\s*\[([\s\S]*?)\n\s*\],\s*\n\s*\},\s*\n\s*\},/);
+  assert.ok(groupsMatch, 'Expected codeSplitting.groups block in vite.config.ts');
+
+  const srcRegexMatches = [...groupsMatch[1].matchAll(/\/\[\\\\\/\]src\[\\\\\/\]([^\n]+?)\$\//g)];
+  assert.ok(
+    srcRegexMatches.length > 0,
+    'Expected explicit src/ manual chunk patterns in vite.config.ts',
+  );
+
+  const missingPaths: string[] = [];
+  for (const match of srcRegexMatches) {
+    const expanded = expandRegexPathBranches(match[1]);
+    for (const relPath of expanded) {
+      const fullPath = path.join(repoRoot, 'src', relPath);
+      if (!existsSync(fullPath)) {
+        missingPaths.push(`src/${relPath}`);
+      }
+    }
+  }
+  assert.deepEqual(
+    missingPaths,
+    [],
+    `vite.config.ts manual chunk rules reference nonexistent files: ${missingPaths.join(', ')}`,
+  );
+
+  const formatBudget = (value: number, unit: 'bytes' | 'count'): string => {
+    if (unit === 'count') return `${value}`;
+    if (value >= 1024 * 1024) return `${(value / (1024 * 1024)).toFixed(2)} MB`;
+    return `${(value / 1024).toFixed(1)} KiB`;
+  };
+
+  const expectedDocRows: ReadonlyArray<readonly [string, number, 'bytes' | 'count']> = [
+    ['Total `dist/` size', PERFORMANCE_BUDGETS.bundle.totalDistBytes, 'bytes'],
+    ['App JavaScript, all chunks, gzip', PERFORMANCE_BUDGETS.bundle.totalJsGzipBytes, 'bytes'],
+    ['Initial JavaScript, gzip', PERFORMANCE_BUDGETS.bundle.entryJsGzipBytes, 'bytes'],
+    ['Initial CSS, gzip', PERFORMANCE_BUDGETS.bundle.initialCssGzipBytes, 'bytes'],
+    ['Initial shell transfer, gzip', PERFORMANCE_BUDGETS.bundle.initialShellGzipBytes, 'bytes'],
+    [
+      'Largest lazy JavaScript chunk, gzip',
+      PERFORMANCE_BUDGETS.bundle.largestAsyncJsGzipBytes,
+      'bytes',
+    ],
+    ['Font files', PERFORMANCE_BUDGETS.bundle.fontBytes, 'bytes'],
+    ['Service-worker precache entries', PERFORMANCE_BUDGETS.bundle.precacheEntries, 'count'],
+  ];
+
+  const docRows = new Map<string, string>();
+  for (const line of docsSrc.split('\n')) {
+    const rowMatch = line.match(/^\|\s*([^|]+?)\s*\|\s*([^|]+?)\s*\|/);
+    if (rowMatch) {
+      docRows.set(rowMatch[1].trim(), rowMatch[2].trim());
+    }
+  }
+
+  for (const [label, limit, unit] of expectedDocRows) {
+    const expectedText = formatBudget(limit, unit);
+    assert.equal(
+      docRows.get(label),
+      expectedText,
+      `docs/performance-budgets.md row "${label}" must match performanceBudget.ts (${expectedText})`,
+    );
+  }
+});

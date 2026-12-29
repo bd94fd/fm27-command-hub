@@ -45,11 +45,8 @@ import type {
   TacticsPanel,
 } from './utils/navigationUrl';
 import { useOverlayState } from './hooks/useOverlayState';
-import { useOverlayShortlistAudit } from './hooks/useOverlayShortlistAudit';
-import { scopeOverlayCandidateTargets } from './utils/overlayShortlistScope';
 import { useRecruitmentDossierState } from './hooks/useRecruitmentDossierState';
 import { mergeRecruitmentTargets } from './components/shell/AppMainContent';
-import type { ShortlistTargetAdvice } from './utils/shortlistAdviceEngine';
 import { useAnalystHandoff } from './hooks/useAnalystHandoff';
 import { useCampaignSummaries } from './hooks/useCampaignSummaries';
 import { useLiveGovernance } from './hooks/useLiveGovernance';
@@ -234,7 +231,6 @@ const AppHeaderChrome = React.memo(function AppHeaderChrome({
 });
 
 const EMPTY_RECRUITMENT_TARGETS: RecruitmentTarget[] = [];
-const EMPTY_SHORTLIST_UPGRADES: ShortlistTargetAdvice[] = [];
 
 const USAGE_SECTION_BY_TAB: Record<ActiveTab, UsageSection> = {
   sync: 'hub',
@@ -1365,56 +1361,9 @@ export function CommandHubApp({
     sessionResetNonce: snapshotResetNonce,
   });
 
-  const scopedOverlayCandidateTargets = useMemo<RecruitmentTarget[]>(
-    () =>
-      scopeOverlayCandidateTargets({
-        candidateTargets: overlayCandidateTargets,
-        selectedPlayer,
-        findSimilarPlayer,
-        selectedShortlistTarget,
-        compareReplacement,
-      }),
-    [
-      overlayCandidateTargets,
-      selectedPlayer,
-      findSimilarPlayer,
-      selectedShortlistTarget,
-      compareReplacement,
-    ],
-  );
-
   const workspaceClubKey = useMemo(
     () => resolveClubKey(clubName, hydratedFmSave?.decodedPayload?.meta?.clubUid ?? null),
     [clubName, hydratedFmSave?.decodedPayload?.meta?.clubUid],
-  );
-
-  const overlayShortlistAudit = useOverlayShortlistAudit({
-    enabled: Boolean(
-      selectedPlayer || findSimilarPlayer || selectedShortlistTarget || compareReplacement,
-    ),
-    players,
-    candidateTargets: scopedOverlayCandidateTargets,
-    hydratedFmSave,
-    liveLastMatchTactic,
-    saveDate,
-    clubKey: workspaceClubKey,
-    currencySymbol,
-    storage: sessionStorage,
-    clubDnaWeights: recruitmentDossier.clubDnaWeights,
-    agentQuotes: recruitmentDossier.agentQuotes,
-  });
-
-  const overlayShortlistAdviceByUid = useMemo(
-    () => new Map(overlayShortlistAudit?.items.map((item) => [item.target.uid, item]) ?? []),
-    [overlayShortlistAudit],
-  );
-
-  const selectedPlayerShortlistUpgrades = useMemo(
-    () =>
-      selectedPlayer
-        ? (overlayShortlistAudit?.bySquadPlayerId[selectedPlayer.id] ?? EMPTY_SHORTLIST_UPGRADES)
-        : EMPTY_SHORTLIST_UPGRADES,
-    [selectedPlayer, overlayShortlistAudit],
   );
 
   const handleOpenShortlistTarget = useCallback(
@@ -1972,13 +1921,11 @@ export function CommandHubApp({
                     calibrationLabTab={calibrationLabTab}
                     selectedPlayer={selectedPlayer}
                     selectedStaff={selectedStaff}
-                    shortlistUpgrades={selectedPlayerShortlistUpgrades}
                     onOpenShortlistTarget={handleOpenShortlistTarget}
                     onFindSimilar={setFindSimilarPlayer}
                     findSimilarPlayer={findSimilarPlayer}
                     onCloseFindSimilar={handleCloseFindSimilar}
                     similarCandidates={overlayCandidateTargets}
-                    shortlistAdviceByUid={overlayShortlistAdviceByUid}
                     selectedShortlistTarget={selectedShortlistTarget}
                     onCloseShortlistTarget={handleCloseShortlistTarget}
                     compareReplacement={compareReplacement}

@@ -874,14 +874,21 @@ describe('R751 Optimization 3: Overlay target scoping and quoted target identity
     assert.equal(second[2], baseTargets[2]);
   });
 
-  test('useOverlayShortlistAudit removes liveGovernance and keeps lazy dynamic import boundary intact', () => {
+  test('useOverlayShortlistAudit lives in lazy AppOverlays without liveGovernance and keeps lazy dynamic import boundary intact', () => {
     const hookSource = fs.readFileSync(
       path.resolve(process.cwd(), 'src/hooks/useOverlayShortlistAudit.ts'),
       'utf8',
     );
     const appSource = fs.readFileSync(path.resolve(process.cwd(), 'src/CommandHubApp.tsx'), 'utf8');
+    const overlaysSource = fs.readFileSync(
+      path.resolve(process.cwd(), 'src/components/shell/AppOverlays.tsx'),
+      'utf8',
+    );
     assert.doesNotMatch(hookSource, /\bliveGovernance\b/);
-    assert.doesNotMatch(appSource, /useOverlayShortlistAudit\(\{[^}]*liveGovernance/);
+    assert.doesNotMatch(appSource, /from\s+['"]\.\/hooks\/useOverlayShortlistAudit['"]/);
+    assert.doesNotMatch(appSource, /from\s+['"]\.\/utils\/overlayShortlistScope['"]/);
+    assert.match(overlaysSource, /useOverlayShortlistAudit\(\{/);
+    assert.doesNotMatch(overlaysSource, /useOverlayShortlistAudit\(\{[^}]*liveGovernance/);
     assert.match(hookSource, /import\('\.\.\/utils\/shortlistAdviceEngine'\)/);
     assert.match(hookSource, /import\('\.\.\/utils\/transferAudit'\)/);
     assert.doesNotMatch(appSource, /from\s+['"]\.\/utils\/transferAudit['"]/);

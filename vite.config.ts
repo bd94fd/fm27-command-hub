@@ -253,9 +253,9 @@ for arg in sys.argv[1:]:
             'assets/Fm27BinaryCalibrationLab-*.js',
             'assets/CalibrationGovernanceTab-*.js',
             'assets/DemoModeBanner-*.js',
-            'assets/sampleClubFixture-*.js',
             'assets/speed-insights-*.js',
-            'assets/!(index-*|react-*|CommandHubApp-*|hub-shared-core-*|hub-shared-storage-*|hub-boot-schemas-*|lucide-boot-icons-*|share-core-primitives-*|share-table-tab-primitives-*|PwaStatusBanners-*|lucide-lazy-icons-*|shared-lazy-ui-primitives-*).js',
+            'assets/*-latin-ext-*.woff2',
+            'assets/!(index-*|react-*|CommandHubApp-*|hub-shared-core-*|hub-shared-storage-*|hub-boot-schemas-*|lucide-boot-icons-*|share-core-primitives-*).js',
           ],
           ignoreURLParametersMatching: [/^v$/],
           navigateFallback: '/index.html',
@@ -337,6 +337,21 @@ for arg in sys.argv[1:]:
                 expiration: {
                   maxEntries: 180,
                   maxAgeSeconds: 60 * 60 * 24 * 30,
+                  purgeOnQuotaError: true,
+                },
+              },
+            },
+            {
+              // Content-hashed variable font files (including deferred latin-ext
+              // subsets excluded from install precache) are immutable per build hash.
+              urlPattern: /\/assets\/[^/]+\.woff2$/i,
+              handler: 'CacheFirst',
+              options: {
+                cacheName: 'fm-fonts',
+                cacheableResponse: { statuses: [200] },
+                expiration: {
+                  maxEntries: 16,
+                  maxAgeSeconds: 60 * 60 * 24 * 365,
                   purgeOnQuotaError: true,
                 },
               },
@@ -763,7 +778,7 @@ for arg in sys.argv[1:]:
                 includeDependenciesRecursively: false,
                 name(moduleId) {
                   if (
-                    /[\\/]src[\\/](?:services[\\/]fmSaveReader\.ts|utils[\\/](?:fm27BuildMemory|fmFileImporter|fmSaveHydrator|hydratePlayerMerge|hydrateAvailability|hydrateMatchLog|hydrateFinances|hydrateExecutiveLabels|hydrateAnalystContext|fmSave)\.ts)$/.test(
+                    /[\\/]src[\\/](?:services[\\/]fmSaveReader\.ts|utils[\\/](?:fm27BuildMemory|fmFileImporter|fmSaveHydrator|hydratePlayerMerge|hydrateAvailability|hydrateMatchLog|hydrateFinances|hydrateExecutiveLabels|hydrateAnalystContext)\.ts)$/.test(
                       moduleId,
                     )
                   ) {
@@ -848,7 +863,7 @@ for arg in sys.argv[1:]:
                 minSize: 0,
                 name(moduleId) {
                   if (
-                    /[\\/]src[\\/](?:components[\\/]ScrollableTableRegion\.tsx|hooks[\\/]useRovingTablist\.ts)$/.test(
+                    /[\\/]src[\\/](?:components[\\/]ScrollableTableRegion\.tsx|hooks[\\/]useRovingTablist\.ts|utils[\\/]formationCoords\.ts)$/.test(
                       moduleId,
                     )
                   ) {
@@ -863,7 +878,7 @@ for arg in sys.argv[1:]:
                 minSize: 0,
                 name(moduleId) {
                   if (
-                    /[\\/]src[\\/](?:components[\\/](?:MobileSheetFrame|StatusBanner|ToggleButton)\.tsx|components[\\/]ui[\\/](?:ArmedConfirmButton|FilterResultsStatus|SlideOverDrawerShell)\.tsx|hooks[\\/](?:useArmedConfirm|useInlineFocusHandoff|usePopoverDialog|useRowSelection|useViewportScrollOffset)\.ts|utils[\\/](?:listboxKeyboard|viewportScrollOffsets|mobileMoreCopy)\.ts)$/.test(
+                    /[\\/]src[\\/](?:components[\\/](?:MobileSheetFrame|StatusBanner|ToggleButton)\.tsx|components[\\/]ui[\\/](?:ArmedConfirmButton|FilterResultsStatus|PartialSaveNotice|SlideOverDrawerShell)\.tsx|hooks[\\/](?:useArmedConfirm|useInlineFocusHandoff|usePopoverDialog|useRowSelection|useViewportScrollOffset)\.ts|utils[\\/](?:listboxKeyboard|viewportScrollOffsets|mobileMoreCopy)\.ts)$/.test(
                       moduleId,
                     )
                   ) {
@@ -878,7 +893,7 @@ for arg in sys.argv[1:]:
                 minSize: 0,
                 name(moduleId) {
                   if (
-                    /[\\/]src[\\/]utils[\\/](?:agreedDealsFilter|analystContextGuards|formationPresetKeys|contractExpiryHelper|staffContractHelpers|loanSemantics|positionGroup)\.ts$/.test(
+                    /[\\/]src[\\/]utils[\\/](?:agreedDealsFilter|analystContextGuards|fm27EngineMetrics|formationPresetKeys|contractExpiryHelper|staffContractHelpers|loanSemantics|positionGroup)\.ts$/.test(
                       moduleId,
                     )
                   ) {
@@ -893,7 +908,7 @@ for arg in sys.argv[1:]:
                 minSize: 0,
                 name(moduleId) {
                   if (
-                    /[\\/]src[\\/](?:types[\\/]fmSave\.ts|utils[\\/](?:caPaPrivacy|staffScoutingKnowledge|staffStandardRoles|squadWageSubtotal|playerShirtNumber|playerBadgeFormatters|nextMatchBriefing|metricExplainers|metaScoreMetadata|fm27AttributeRegistry|fm27TeamInstructionCatalog|squadCardColumns|squadPoolSummary|activeTransferOffersSummary|valuationGuards|targetWagePrecedence|suspensionHelpers|saveImportErrorCopy|saveValidationCopy)\.ts|components[\\/]squad[\\/]squadTableConfig\.ts)$/.test(
+                    /[\\/]src[\\/](?:types[\\/]fmSave\.ts|utils[\\/](?:caPaPrivacy|staffScoutingKnowledge|staffStandardRoles|squadWageSubtotal|playerShirtNumber|playerBadgeFormatters|nextMatchBriefing|metricExplainers|metaScoreMetadata|fm27AttributeRegistry|fm27TeamInstructionCatalog|saveJourneyTimeline|squadCardColumns|squadPoolSummary|activeTransferOffersSummary|valuationGuards|targetWagePrecedence|suspensionHelpers|saveImportErrorCopy|saveValidationCopy)\.ts|components[\\/]squad[\\/]squadTableConfig\.ts)$/.test(
                       moduleId,
                     )
                   ) {
@@ -1108,7 +1123,7 @@ for arg in sys.argv[1:]:
                 minSize: 0,
                 name(moduleId) {
                   if (
-                    /[\\/]src[\\/](?:components[\\/](?:recruitment[\\/](?:FindSimilarReplacementsDrawer|ReplacementCompareOverlay|SquadAdviceView|AgentQuoteEditorModal)\.tsx|ScoutTargetDetailModal\.tsx))$/.test(
+                    /[\\/]src[\\/](?:components[\\/](?:recruitment[\\/](?:FindSimilarReplacementsDrawer|ReplacementCompareOverlay|SquadAdviceView|AgentQuoteEditorModal)\.tsx|ScoutTargetDetailModal\.tsx)|utils[\\/]scoutTargetFromPlayer\.ts)$/.test(
                       moduleId,
                     )
                   ) {
@@ -1240,7 +1255,7 @@ for arg in sys.argv[1:]:
                 minSize: 0,
                 name(moduleId) {
                   if (
-                    /[\\/]src[\\/](?:components[\\/](?:LeagueReportPanel|LeagueTrajectoryChart)\.tsx|utils[\\/]divisionComparison\.ts)$/.test(
+                    /[\\/]src[\\/](?:components[\\/](?:LeagueReportPanel|LeagueTrajectoryChart)\.tsx|utils[\\/](?:divisionComparison|playerLeaderboard)\.ts)$/.test(
                       moduleId,
                     )
                   ) {
@@ -1277,7 +1292,7 @@ for arg in sys.argv[1:]:
                 minSize: 0,
                 name(moduleId) {
                   if (
-                    /[\\/]src[\\/]components[\\/](?:ManagerReportCardPanel|SeasonDataGraphicsPanel|SeasonPlayerSpotlightPanel)\.tsx$/.test(
+                    /[\\/]src[\\/](?:components[\\/](?:ManagerReportCardPanel|SeasonDataGraphicsPanel|SeasonPlayerSpotlightPanel)\.tsx|utils[\\/](?:managerReportCard|seasonDataGraphics)\.ts)$/.test(
                       moduleId,
                     )
                   ) {

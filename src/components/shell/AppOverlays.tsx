@@ -8,13 +8,17 @@
  * here reaches back into it.
  */
 
-import React, { useCallback } from 'react';
+import React, { useCallback, useMemo } from 'react';
 import type { ComponentProps } from 'react';
 import { createRetryableLazy } from '../../utils/lazyModuleCache';
 import { OverlayBoundary } from '../LazyBoundary';
 import type { ActiveTab } from '../../hooks/useAppNavigation';
 import type { HubPanel, SelectTabHandler } from '../../utils/navigationUrl';
+import { useCurrency } from '../../context/CurrencyContext';
 import { useWorkspaceRecruitmentDossier } from '../../context/RecruitmentDossierContext';
+import { useWorkspaceSession } from '../../context/WorkspaceSessionContext';
+import { useOverlayShortlistAudit } from '../../hooks/useOverlayShortlistAudit';
+import { scopeOverlayCandidateTargets } from '../../utils/overlayShortlistScope';
 import type { usePwaLifecycle } from '../../hooks/usePwaLifecycle';
 import { formatManualUpdateCheckToast } from '../../utils/pwaUpdateCheck';
 import type { HydratedSaveState } from '../../utils/fmSaveHydrator';
@@ -238,13 +242,13 @@ function AppOverlaysInner(props: AppOverlaysProps) {
     calibrationLabTab,
     selectedPlayer,
     selectedStaff,
-    shortlistUpgrades = EMPTY_SHORTLIST_UPGRADES,
+    shortlistUpgrades: shortlistUpgradesOverride,
     onOpenShortlistTarget,
     onFindSimilar,
     findSimilarPlayer = null,
     onCloseFindSimilar,
     similarCandidates = EMPTY_RECRUITMENT_TARGETS,
-    shortlistAdviceByUid,
+    shortlistAdviceByUid: shortlistAdviceByUidOverride,
     selectedShortlistTarget = null,
     onCloseShortlistTarget,
     compareReplacement = null,
@@ -364,6 +368,64 @@ function AppOverlaysInner(props: AppOverlaysProps) {
   );
 
   const { agentQuotes, clubDnaWeights } = useWorkspaceRecruitmentDossier();
+  const { clubKey, storage } = useWorkspaceSession();
+  const { currencySymbol } = useCurrency();
+
+  const shouldRunShortlistAudit =
+    (Boolean(selectedPlayer) && shortlistUpgradesOverride === undefined) ||
+    (Boolean(findSimilarPlayer || selectedShortlistTarget || compareReplacement) &&
+      shortlistAdviceByUidOverride === undefined);
+
+  const scopedCandidateTargets = useMemo<RecruitmentTarget[]>(
+    () =>
+      shouldRunShortlistAudit
+        ? scopeOverlayCandidateTargets({
+            candidateTargets: similarCandidates,
+            selectedPlayer,
+            findSimilarPlayer,
+            selectedShortlistTarget,
+            compareReplacement,
+          })
+        : EMPTY_RECRUITMENT_TARGETS,
+    [
+      shouldRunShortlistAudit,
+      similarCandidates,
+      selectedPlayer,
+      findSimilarPlayer,
+      selectedShortlistTarget,
+      compareReplacement,
+    ],
+  );
+
+  const overlayShortlistAudit = useOverlayShortlistAudit({
+    enabled: shouldRunShortlistAudit,
+    players,
+    candidateTargets: scopedCandidateTargets,
+    hydratedFmSave,
+    liveLastMatchTactic,
+    saveDate,
+    clubKey,
+    currencySymbol,
+    storage,
+    clubDnaWeights,
+    agentQuotes,
+  });
+
+  const computedShortlistAdviceByUid = useMemo(
+    () => new Map(overlayShortlistAudit?.items.map((item) => [item.target.uid, item]) ?? []),
+    [overlayShortlistAudit],
+  );
+
+  const shortlistAdviceByUid = shortlistAdviceByUidOverride ?? computedShortlistAdviceByUid;
+
+  const shortlistUpgrades = useMemo(
+    () =>
+      shortlistUpgradesOverride ??
+      (selectedPlayer
+        ? (overlayShortlistAudit?.bySquadPlayerId[selectedPlayer.id] ?? EMPTY_SHORTLIST_UPGRADES)
+        : EMPTY_SHORTLIST_UPGRADES),
+    [shortlistUpgradesOverride, selectedPlayer, overlayShortlistAudit],
+  );
   const handleAskAnalystFromShortlistTarget = useCallback(
     (prompt: string) => {
       onCloseShortlistTarget?.();

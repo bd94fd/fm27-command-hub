@@ -27,7 +27,7 @@ import {
 } from './roleAttributeFit';
 import { classifyPositionSlot } from './recruitmentHelpers';
 import { classifyPositionGroup } from './positionGroup';
-import { computeFm27EngineMetrics } from './fmSyncEngine';
+import { computeFm27EngineMetrics } from './fm27EngineMetrics';
 import {
   ClubDnaEvaluationResult,
   DEFAULT_CLUB_DNA_WEIGHTS,

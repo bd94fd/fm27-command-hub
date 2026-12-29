@@ -103,6 +103,7 @@ export function getOfflineShellWarmupLoaders(): readonly ChunkLoader[] {
     () => import('../components/AutoSyncWorkspace'),
     () => import('../components/shell/MobileClubHome'),
     () => import('../components/shell/AppOverlays'),
+    () => import('../components/PwaStatusBanners'),
     () => import('../components/shell/SaveLibraryDrawer'),
     () => import('../components/BackupRestoreConfirmModal'),
     () => import('../components/MobileMoreSheet'),

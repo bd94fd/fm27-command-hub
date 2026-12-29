@@ -201,30 +201,31 @@ test('R263/R484/R572: vite.config.ts keeps durable version-pinned Pyodide and wh
     'assets/Fm27BinaryCalibrationLab-*.js',
     'assets/CalibrationGovernanceTab-*.js',
     'assets/DemoModeBanner-*.js',
-    'assets/sampleClubFixture-*.js',
     'assets/speed-insights-*.js',
+    'assets/*-latin-ext-*.woff2',
   ]) {
     assert.ok(
       globIgnoresMatch[1].includes(excluded),
       `R823: globIgnores must exclude non-offline-critical asset ${excluded}`,
     );
   }
-  for (const allowlisted of [
+  assert.equal(
+    globIgnoresMatch[1].includes('assets/sampleClubFixture-*.js'),
+    false,
+    'globIgnores must omit obsolete assets/sampleClubFixture-*.js pattern',
+  );
+  for (const warmupOnly of [
     'PwaStatusBanners-*',
     'share-table-tab-primitives-*',
     'lucide-lazy-icons-*',
     'shared-lazy-ui-primitives-*',
+    'fmSaveImportRuntime-*',
+    'FmUploadProgressCard-*',
   ]) {
-    assert.ok(
-      globIgnoresMatch[1].includes(allowlisted),
-      `R908: globIgnores allowlist must include offline-critical chunk ${allowlisted}`,
-    );
-  }
-  for (const warmupOnly of ['fmSaveImportRuntime-*', 'FmUploadProgressCard-*']) {
     assert.equal(
       globIgnoresMatch[1].includes(warmupOnly),
       false,
-      `globIgnores install-time precache allowlist must omit incomplete entry chunk ${warmupOnly} (warmed via shell idle warmup)`,
+      `globIgnores install-time precache allowlist must omit deferred chunk ${warmupOnly} (served via runtime cache / shell idle warmup)`,
     );
   }
 
@@ -244,18 +245,6 @@ test('R263/R484/R572: vite.config.ts keeps durable version-pinned Pyodide and wh
       /url:["']assets\/react-[^"']+\.js["']/,
       'dist/sw.js must keep React core precached for offline boot',
     );
-    for (const requiredPattern of [
-      /url:["']assets\/PwaStatusBanners-[^"']+\.js["']/,
-      /url:["']assets\/share-table-tab-primitives-[^"']+\.js["']/,
-      /url:["']assets\/lucide-lazy-icons-[^"']+\.js["']/,
-      /url:["']assets\/shared-lazy-ui-primitives-[^"']+\.js["']/,
-    ]) {
-      assert.match(
-        swSrc,
-        requiredPattern,
-        `R908: dist/sw.js must precache offline-critical chunk matching ${requiredPattern}`,
-      );
-    }
     for (const omittedPattern of [
       /url:["']icons\/icon-[^"']+\.png["']/,
       /url:["']sample-club-fixture\.json["']/,
@@ -264,13 +253,18 @@ test('R263/R484/R572: vite.config.ts keeps durable version-pinned Pyodide and wh
       /url:["']assets\/DemoModeBanner-[^"']+\.js["']/,
       /url:["']assets\/sampleClubFixture-[^"']+\.js["']/,
       /url:["']assets\/speed-insights-[^"']+\.js["']/,
+      /url:["']assets\/PwaStatusBanners-[^"']+\.js["']/,
+      /url:["']assets\/share-table-tab-primitives-[^"']+\.js["']/,
+      /url:["']assets\/lucide-lazy-icons-[^"']+\.js["']/,
+      /url:["']assets\/shared-lazy-ui-primitives-[^"']+\.js["']/,
+      /url:["']assets\/[^"']*-latin-ext-[^"']+\.woff2["']/,
       /url:["']assets\/fmSaveImportRuntime-[^"']+\.js["']/,
       /url:["']assets\/FmUploadProgressCard-[^"']+\.js["']/,
     ]) {
       assert.doesNotMatch(
         swSrc,
         omittedPattern,
-        `R823: dist/sw.js must omit non-offline-critical asset matching ${omittedPattern}`,
+        `dist/sw.js must omit non-boot asset matching ${omittedPattern} from install precache`,
       );
     }
     assert.match(
@@ -282,6 +276,11 @@ test('R263/R484/R572: vite.config.ts keeps durable version-pinned Pyodide and wh
       swSrc,
       /cacheName:["']fm-app-chunks["']/,
       'R871: dist/sw.js must include CacheFirst runtime caching for lazy JS chunks under fm-app-chunks',
+    );
+    assert.match(
+      swSrc,
+      /cacheName:["']fm-fonts["']/,
+      'dist/sw.js must include CacheFirst runtime caching for /assets/*.woff2 under fm-fonts',
     );
     assert.doesNotMatch(
       swSrc,
