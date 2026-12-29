@@ -26,6 +26,7 @@ import type { DecodedFmSavePayload } from '../../utils/fmSaveHydrator';
 import { buildDynamicTrainingSchedule } from '../../utils/fmSyncEngine';
 import {
   buildWeeklyPlannerFromDynamicSchedule,
+  formatCompactPlannerDate,
   parseFm27TrainerSchedule,
   summarizeWeeklyTrainingLoad,
   type TrainingSlotCategory,
@@ -576,22 +577,25 @@ export const SquadTrainingView: React.FC<SquadTrainingViewProps> = ({
                     className="rounded-xl border border-slate-800 surface-recessed p-3 flex flex-col gap-2"
                   >
                     <div className="border-b border-slate-800 pb-2">
-                      <div className="flex items-center justify-between">
-                        <span className="text-xs font-bold text-white">{day.dayShort}</span>
+                      <div className="flex items-center justify-between gap-2 min-w-0">
+                        <span className="text-xs font-bold text-white shrink-0">
+                          {day.dayShort}
+                        </span>
                         {day.dateLabel && (
-                          <span className="font-mono type-meta text-slate-400">
-                            {day.dateLabel}
+                          <span
+                            className="min-w-0 truncate text-right font-mono type-meta text-slate-400"
+                            title={day.dateLabel}
+                          >
+                            {formatCompactPlannerDate(day.dateLabel)}
                           </span>
                         )}
                       </div>
-                      {day.fixtureContext && (
-                        <div
-                          className="type-meta text-emerald-400 truncate mt-0.5"
-                          title={day.fixtureContext}
-                        >
-                          {day.fixtureContext}
-                        </div>
-                      )}
+                      <div
+                        className="min-h-4 type-meta text-emerald-400 truncate mt-0.5"
+                        title={day.fixtureContext || undefined}
+                      >
+                        {day.fixtureContext ?? ''}
+                      </div>
                     </div>
 
                     <div className="space-y-1.5 flex-1">

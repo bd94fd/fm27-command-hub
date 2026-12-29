@@ -509,4 +509,69 @@ describe('SquadTrainingView error reporting (R565)', () => {
       resetLazyModuleFaults();
     }
   });
+
+  test('R911: desktop 7-column planner headers format compact dates, guard spacing/truncation, preserve full tooltips, and align fixture rows', () => {
+    const { container } = render(
+      <SquadTrainingView
+        players={[makeComponentPlayer({ id: 'p-1', name: 'Test Player', position: 'MC' })]}
+        saveDate="2026-11-15"
+        upcomingFixtures={[
+          {
+            dateIso: '2026-11-22',
+            dateDmy: null,
+            opponent: 'AFC Riverton',
+            venue: 'H',
+            competition: 'Premier League',
+          },
+          {
+            dateIso: '2026-11-25',
+            dateDmy: null,
+            opponent: 'FC Valen',
+            venue: 'A',
+            competition: 'Champions League',
+          },
+        ]}
+      />,
+    );
+
+    const desktopGrid = container.querySelector('.desktop-shell\\:grid-cols-7');
+    assert.ok(desktopGrid, 'Expected desktop 7-column planner grid');
+    const dayCards = Array.from(desktopGrid.children);
+    assert.equal(dayCards.length, 7);
+
+    let datedCount = 0;
+    for (const card of dayCards) {
+      const headerBlock = card.firstElementChild as HTMLElement | null;
+      assert.ok(headerBlock, 'Expected day header block');
+      const titleRow = headerBlock.children[0] as HTMLElement | null;
+      const contextRow = headerBlock.children[1] as HTMLElement | null;
+      assert.ok(titleRow && contextRow, 'Expected both title row and fixture context row');
+
+      assert.match(titleRow.className, /\bgap-2\b/);
+      assert.match(titleRow.className, /\bmin-w-0\b/);
+
+      const dayShortEl = titleRow.children[0] as HTMLElement;
+      assert.match(dayShortEl.className, /\bshrink-0\b/);
+
+      const dateEl = titleRow.children[1] as HTMLElement | undefined;
+      if (dateEl) {
+        datedCount += 1;
+        assert.match(dateEl.className, /\bmin-w-0\b/);
+        assert.match(dateEl.className, /\btruncate\b/);
+        assert.match(dateEl.textContent ?? '', /^\d{2} [A-Z][a-z]{2}$/);
+        const fullTitle = dateEl.getAttribute('title');
+        assert.ok(
+          fullTitle && fullTitle.length > 0,
+          'Expected full raw dateLabel in title tooltip',
+        );
+      }
+
+      assert.match(contextRow.className, /\bmin-h-4\b/);
+      assert.match(contextRow.className, /\btruncate\b/);
+    }
+    assert.ok(
+      datedCount >= 2,
+      'Expected at least two fixture-dated columns to render compact dates',
+    );
+  });
 });

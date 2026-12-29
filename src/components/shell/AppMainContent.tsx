@@ -780,7 +780,7 @@ function AppMainContentInner(props: AppMainContentProps) {
         isKeyboardOpen
           ? 'pb-3'
           : 'pb-[calc(1rem+max(var(--bottom-dock-offset,0px),env(safe-area-inset-bottom,0px)))]'
-      } desktop-shell:pb-8 space-y-3 sm:space-y-5 desktop-shell:space-y-3 ${swipeAnimClass}`}
+      } desktop-shell:pb-[calc(2rem+var(--bottom-dock-offset,0px))] space-y-3 sm:space-y-5 desktop-shell:space-y-3 ${swipeAnimClass}`}
     >
       {activeTab !== 'sync' && <BackgroundSyncPill onOpenSync={handleOpenSyncAnalyst} />}
 

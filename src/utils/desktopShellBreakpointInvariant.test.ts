@@ -229,7 +229,13 @@ test('R707: mobile shells reserve --bottom-dock-offset and bound PWA install ban
     mainSrc,
     /pb-\[calc\(1rem\+max\(var\(--bottom-dock-offset,0px\),env\(safe-area-inset-bottom,0px\)\)\)\]/,
   );
-  assert.match(mainSrc, /desktop-shell:pb-8/);
+  assert.match(mainSrc, /desktop-shell:pb-\[calc\(2rem\+var\(--bottom-dock-offset,0px\)\)\]/);
+
+  const appSrc = readSrc('src/CommandHubApp.tsx');
+  assert.match(
+    appSrc,
+    /<footer className="hidden desktop-shell:flex px-6 pt-4 pb-\[calc\(1rem\+var\(--bottom-dock-offset,0px\)\)\]/,
+  );
 
   const workspaceSrc = readSrc('src/components/AutoSyncWorkspace.tsx');
   assert.match(
