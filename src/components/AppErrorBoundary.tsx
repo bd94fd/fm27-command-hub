@@ -13,7 +13,7 @@ import {
   useRef,
 } from 'react';
 import { useModalDialog } from '../hooks/useModalDialog';
-import { isDemoSessionStorageActive } from '../utils/browserStorage';
+import { isDemoSessionStorageActive } from '../utils/demoSessionScope';
 import type { ErrorReport } from '../utils/errorReport';
 import { trapTabKey } from '../utils/focusTrap';
 import { createRetryableLazy } from '../utils/lazyModuleCache';

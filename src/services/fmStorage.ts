@@ -36,7 +36,7 @@ import {
 } from '../utils/browserStorage';
 import { createIndexedDbConnectionManager, isInvalidStateError } from './indexedDbConnection';
 import {
-  COMPANION_STORE_IDS,
+  COMPANION_STORE_KEYS,
   CORE_RESET_STORAGE_KEYS,
   CROSS_TAB_IDB_BEACON_STORAGE_KEYS,
   FM27_HYDRATED_SAVE_KEY,
@@ -74,26 +74,22 @@ export interface ClearCoreLocalStorageFallbackOptions {
   isDemoMode?: boolean;
 }
 
-function isStorageKeyList(
-  value: readonly string[] | ClearCoreLocalStorageFallbackOptions | undefined,
-): value is readonly string[] {
-  return Array.isArray(value);
-}
-
 /** Zero-import synchronous fallback sweep for offline reset / error-boundary recovery. */
 export function clearCoreLocalStorageFallback(
   keysOrOptions?: readonly string[] | ClearCoreLocalStorageFallbackOptions,
   options?: ClearCoreLocalStorageFallbackOptions,
 ): boolean {
-  const keys = isStorageKeyList(keysOrOptions) ? keysOrOptions : CORE_RESET_STORAGE_KEYS;
-  const resolvedOptions = isStorageKeyList(keysOrOptions) ? options : keysOrOptions;
+  const isList = Array.isArray(keysOrOptions);
+  const resolvedOptions = isList
+    ? options
+    : (keysOrOptions as ClearCoreLocalStorageFallbackOptions | undefined);
   if (resolvedOptions?.isDemoMode || isDemoSessionStorageActive()) {
     return true;
   }
   const storage = resolvePersistentBrowserStorage();
   if (!storage) return true;
   let allCleared = true;
-  for (const key of keys) {
+  for (const key of isList ? (keysOrOptions as readonly string[]) : CORE_RESET_STORAGE_KEYS) {
     try {
       storage.removeItem(key);
     } catch {
@@ -1579,7 +1575,11 @@ export async function clearPersistedFmState(): Promise<boolean> {
   } catch (err) {
     warnStorage('clear IndexedDB', err);
   }
-  for (const storeId of ['campaign', 'trackedTargets', ...COMPANION_STORE_IDS] as const) {
+  for (const storeId of [
+    'campaign',
+    'trackedTargets',
+    ...(Object.keys(COMPANION_STORE_KEYS) as CompanionStoreKeyId[]),
+  ] as const) {
     await notifyCrossTab(storeId, { revision: 0, action: 'clear' });
   }
   return localCleared && idbCleared;

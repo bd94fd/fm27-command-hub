@@ -70,9 +70,8 @@ export function useClearAllData({
         onResetNonce,
         showToast,
       });
-      inlineConfirm.complete(
-        ok ? 'All saved data cleared.' : 'Could not clear saved data. Please try again.',
-      );
+      const failMsg = 'Could not clear saved data. Please try again.';
+      inlineConfirm.complete(ok ? 'All saved data cleared.' : failMsg);
     } catch {
       if (isDemoMode || isDemoSessionStorageActive()) {
         return;
@@ -80,19 +79,15 @@ export function useClearAllData({
       pauseAutosave();
       cancelPendingRestore();
       const localCleared = clearCoreLocalStorageFallback({ isDemoMode: false });
-      let idbCleared = false;
-      try {
-        idbCleared = await clearPersistedFmStateFromIndexedDb();
-      } catch {
-        idbCleared = false;
-      }
+      const idbCleared = await clearPersistedFmStateFromIndexedDb().catch(() => false);
       if (localCleared && idbCleared) {
         onCleared();
         onResetNonce();
       }
       globalThis.setTimeout(resumeAutosave, 0);
-      showToast('Could not clear saved data. Please try again.', 'error');
-      inlineConfirm.complete('Could not clear saved data. Please try again.');
+      const failMsg = 'Could not clear saved data. Please try again.';
+      showToast(failMsg, 'error');
+      inlineConfirm.complete(failMsg);
     } finally {
       clearingRef.current = false;
       setIsClearing(false);

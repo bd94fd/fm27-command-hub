@@ -13,7 +13,6 @@
 
 export const FM27_STORAGE_KEY = 'fm27_command_hub_state_v1';
 export const FM27_STORAGE_META_KEY = 'fm27_command_hub_state_meta_v1';
-export const FM27_PREV_SNAPSHOT_KEY = 'fm27_command_hub_prev_snapshot_v1';
 export const FM27_HYDRATED_SAVE_KEY = 'fm27_command_hub_hydrated_save_v1';
 export const FM27_TRACKED_TARGETS_KEY = 'fm27_command_hub_tracked_targets_v1';
 
@@ -39,28 +38,14 @@ export const COMPANION_STORE_KEYS = {
 
 export type CompanionStoreKeyId = keyof typeof COMPANION_STORE_KEYS;
 
-export const COMPANION_STORE_IDS = Object.keys(
-  COMPANION_STORE_KEYS,
-) as readonly CompanionStoreKeyId[];
-
-export const COMPANION_STORE_STORAGE_KEYS = Object.values(
-  COMPANION_STORE_KEYS,
-) as readonly (typeof COMPANION_STORE_KEYS)[CompanionStoreKeyId][];
-
 export const FM27_IMPORTED_SCOUTING_TARGETS_KEY = COMPANION_STORE_KEYS.importedScoutingTargets;
 
-export const FM27_VIEW_PREFS_KEY = 'fm27_view_prefs_v1';
-export const FM27_RECENT_VIEWS_KEY = 'fm27_recent_views_v1';
-export const FM27_FIRST_TASKS_DISMISSED_KEY = 'fm27_first_tasks_dismissed_v1';
-export const FM27_DECODE_TARGET_KEY = 'fm27_decode_target_v1';
-export const FM27_BUILD_MEMORY_KEY = 'fm27-build-memory-v1';
-
 export const DEVICE_LOCAL_RESET_STORAGE_KEYS = [
-  FM27_VIEW_PREFS_KEY,
-  FM27_RECENT_VIEWS_KEY,
-  FM27_FIRST_TASKS_DISMISSED_KEY,
-  FM27_DECODE_TARGET_KEY,
-  FM27_BUILD_MEMORY_KEY,
+  'fm27_view_prefs_v1',
+  'fm27_recent_views_v1',
+  'fm27_first_tasks_dismissed_v1',
+  'fm27_decode_target_v1',
+  'fm27-build-memory-v1',
 ] as const;
 
 export const CROSS_TAB_IDB_BEACON_KEYS = {
@@ -72,18 +57,16 @@ export const CROSS_TAB_IDB_BEACON_KEYS = {
 export const CROSS_TAB_CAMPAIGN_ROLLBACK_BEACON_KEY = 'fm27_cross_tab_beacon_campaign_rollback_v1';
 
 export const CROSS_TAB_IDB_BEACON_STORAGE_KEYS = [
-  CROSS_TAB_IDB_BEACON_KEYS.snapshotHistory,
-  CROSS_TAB_IDB_BEACON_KEYS.chronicleChapters,
-  CROSS_TAB_IDB_BEACON_KEYS.saveLibrary,
+  ...Object.values(CROSS_TAB_IDB_BEACON_KEYS),
   CROSS_TAB_CAMPAIGN_ROLLBACK_BEACON_KEY,
 ] as const;
 
 export const CORE_RESET_STORAGE_KEYS = [
   FM27_STORAGE_KEY,
   FM27_STORAGE_META_KEY,
-  FM27_PREV_SNAPSHOT_KEY,
+  'fm27_command_hub_prev_snapshot_v1',
   FM27_TRACKED_TARGETS_KEY,
-  ...COMPANION_STORE_STORAGE_KEYS,
+  ...Object.values(COMPANION_STORE_KEYS),
   ...DEVICE_LOCAL_RESET_STORAGE_KEYS,
   ...CROSS_TAB_IDB_BEACON_STORAGE_KEYS,
 ] as const;

@@ -117,97 +117,37 @@ export interface CompanionStoreEntry {
   label: string;
 }
 
+const COMPANION_STORE_LABELS: Record<CompanionStoreId, string> = {
+  chatHistory: 'Analyst chat history',
+  personalPlaybook: 'Personal playbooks',
+  transferPlan: 'Transfer plan',
+  contractPlan: 'Contract decisions',
+  shortlistAgentQuotes: 'Shortlist agent quotes',
+  clubDnaWeights: 'Club DNA weights',
+  progressionArchive: 'Progression archive',
+  matchdayCompanion: 'Matchday companion',
+  shortlistFilterPresets: 'Shortlist filter presets',
+  importedScoutingTargets: 'Imported scouting targets',
+  mentoringPlan: 'Mentoring plans',
+  tacticRoleOverrides: 'Confirmed role locks',
+  squadCustomColumns: 'Squad table columns',
+  binaryDictionary: 'Binary calibration dictionary',
+  roleWeightProfiles: 'Role attribute weight profiles',
+  radarDismissals: 'Action Radar dismissals',
+  savedMatchTables: 'Saved match tables',
+};
+
 /**
- * Canonical registry of all ten user-authored localStorage companion stores
+ * Canonical registry of all 17 user-authored localStorage companion stores
  * bundled in v3 backups and atomically replaced on restore.
  */
-export const COMPANION_STORE_REGISTRY: readonly CompanionStoreEntry[] = [
-  {
-    id: 'chatHistory',
-    storageKey: COMPANION_STORE_KEYS.chatHistory,
-    label: 'Analyst chat history',
-  },
-  {
-    id: 'personalPlaybook',
-    storageKey: COMPANION_STORE_KEYS.personalPlaybook,
-    label: 'Personal playbooks',
-  },
-  {
-    id: 'transferPlan',
-    storageKey: COMPANION_STORE_KEYS.transferPlan,
-    label: 'Transfer plan',
-  },
-  {
-    id: 'contractPlan',
-    storageKey: COMPANION_STORE_KEYS.contractPlan,
-    label: 'Contract decisions',
-  },
-  {
-    id: 'shortlistAgentQuotes',
-    storageKey: COMPANION_STORE_KEYS.shortlistAgentQuotes,
-    label: 'Shortlist agent quotes',
-  },
-  {
-    id: 'clubDnaWeights',
-    storageKey: COMPANION_STORE_KEYS.clubDnaWeights,
-    label: 'Club DNA weights',
-  },
-  {
-    id: 'progressionArchive',
-    storageKey: COMPANION_STORE_KEYS.progressionArchive,
-    label: 'Progression archive',
-  },
-  {
-    id: 'matchdayCompanion',
-    storageKey: COMPANION_STORE_KEYS.matchdayCompanion,
-    label: 'Matchday companion',
-  },
-  {
-    id: 'shortlistFilterPresets',
-    storageKey: COMPANION_STORE_KEYS.shortlistFilterPresets,
-    label: 'Shortlist filter presets',
-  },
-  {
-    id: 'importedScoutingTargets',
-    storageKey: COMPANION_STORE_KEYS.importedScoutingTargets,
-    label: 'Imported scouting targets',
-  },
-  {
-    id: 'mentoringPlan',
-    storageKey: COMPANION_STORE_KEYS.mentoringPlan,
-    label: 'Mentoring plans',
-  },
-  {
-    id: 'tacticRoleOverrides',
-    storageKey: COMPANION_STORE_KEYS.tacticRoleOverrides,
-    label: 'Confirmed role locks',
-  },
-  {
-    id: 'squadCustomColumns',
-    storageKey: COMPANION_STORE_KEYS.squadCustomColumns,
-    label: 'Squad table columns',
-  },
-  {
-    id: 'binaryDictionary',
-    storageKey: COMPANION_STORE_KEYS.binaryDictionary,
-    label: 'Binary calibration dictionary',
-  },
-  {
-    id: 'roleWeightProfiles',
-    storageKey: COMPANION_STORE_KEYS.roleWeightProfiles,
-    label: 'Role attribute weight profiles',
-  },
-  {
-    id: 'radarDismissals',
-    storageKey: COMPANION_STORE_KEYS.radarDismissals,
-    label: 'Action Radar dismissals',
-  },
-  {
-    id: 'savedMatchTables',
-    storageKey: COMPANION_STORE_KEYS.savedMatchTables,
-    label: 'Saved match tables',
-  },
-] as const;
+export const COMPANION_STORE_REGISTRY: readonly CompanionStoreEntry[] = (
+  Object.keys(COMPANION_STORE_KEYS) as CompanionStoreId[]
+).map((id) => ({
+  id,
+  storageKey: COMPANION_STORE_KEYS[id],
+  label: COMPANION_STORE_LABELS[id],
+}));
 
 export interface CompanionStoresSummary {
   transferPlanMoves: number;
