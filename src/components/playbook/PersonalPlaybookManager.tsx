@@ -554,6 +554,7 @@ export const PersonalPlaybookManager: React.FC = () => {
               <input
                 id="playbook-name-input"
                 type="text"
+                required
                 maxLength={MAX_PLAYBOOK_NAME_LENGTH}
                 value={editingDraft.name}
                 onChange={(e) => setEditingDraft({ ...editingDraft, name: e.target.value })}
