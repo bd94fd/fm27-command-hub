@@ -14,7 +14,7 @@ export function compressImageFile(
 ): Promise<{ base64: string; mimeType: string; name: string }> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
-    reader.onerror = () => reject(new Error(`Failed to read ${file.name}`));
+    reader.onerror = () => reject(new Error('Failed to read image file'));
     reader.onload = () => {
       const dataUrl = reader.result as string;
       const img = new Image();

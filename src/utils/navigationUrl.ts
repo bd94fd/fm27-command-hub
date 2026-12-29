@@ -200,3 +200,18 @@ export function hasExplicitNavigationTarget(search: string): boolean {
   const rawAction = (params.get('action') || '').trim().toLowerCase();
   return Boolean(rawTab || rawPanel || rawAction === 'sync' || rawAction === 'open-fm');
 }
+
+let tacticsMountRequestId = 0;
+
+export function getTacticsMountRequestKey(subtab: string): string {
+  return `tactics:${tacticsMountRequestId}:${subtab}`;
+}
+
+export function advanceTacticsMountRequestId(): number {
+  tacticsMountRequestId += 1;
+  return tacticsMountRequestId;
+}
+
+export function resetTacticsMountRequestIdForTests(): void {
+  tacticsMountRequestId = 0;
+}

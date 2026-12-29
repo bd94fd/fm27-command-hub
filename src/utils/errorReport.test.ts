@@ -1096,4 +1096,42 @@ describe('error report redaction', () => {
     assert.match(redacted, /C:\\<user>\\<export-file>/);
     assert.match(redacted, /throw-in routine <export-file> and <export-file>/);
   });
+
+  it('redacts .json backup filenames and image filenames (.png, .jpg, .jpeg, .webp, .gif, .heic) across quoted, path-prefixed, bare, and uppercase forms', () => {
+    const raw = [
+      'backup restore failed for kvv-zelzate-backup-2026.json',
+      'quoted "KVV Zelzate Season 3 Backup.json" and \'Wrexham AFC Save Backup.JSON\'',
+      'paths /Users/alice/Downloads/My Club Backup.json and C:\\Users\\bob\\Arsenal Squad 2026.PNG',
+      'images squad_screenshot.png, tactics-board.jpg, scouting.jpeg, shortlist.webp, goal_clip.gif, mobile_capture.HEIC',
+      'quoted images "KVV Zelzate Match Report.png" and \'Wrexham Tactics Screen.jpeg\'',
+      'path images /Users/alice/Pictures/Club Finances Overview.webp and C:\\Users\\bob\\Desktop\\Player Profile.heic',
+    ].join('\n');
+
+    const redacted = redactSensitiveText(raw);
+
+    assert.doesNotMatch(
+      redacted,
+      /kvv-zelzate|KVV Zelzate|Wrexham AFC|Wrexham Tactics|My Club Backup|Arsenal Squad|squad_screenshot|tactics-board|scouting\.jpeg|shortlist\.webp|goal_clip|mobile_capture|Club Finances|Player Profile|\.(?:json|png|jpg|jpeg|webp|gif|heic)\b/i,
+    );
+    assert.match(redacted, /backup restore failed for <backup-file>/);
+    assert.match(redacted, /quoted "<backup-file>" and '<backup-file>'/);
+    assert.match(redacted, /\/<user>\/Downloads\/<backup-file>/);
+    assert.match(redacted, /C:\\<user>\\<image-file>/);
+    assert.match(
+      redacted,
+      /images <image-file>, <image-file>, <image-file>, <image-file>, <image-file>, <image-file>/,
+    );
+    assert.match(redacted, /quoted images "<image-file>" and '<image-file>'/);
+    assert.match(redacted, /\/<user>\/Pictures\/<image-file>/);
+    assert.match(redacted, /C:\\<user>\\Desktop\\<image-file>/);
+
+    // Ensure repeated punctuation near image/json extensions stays linear-time
+    const adversarial = `${'a.'.repeat(5000)}club_backup.json ${'b '.repeat(2000)}screenshot.png`;
+    const { result: adversarialRedacted } = measureWithGuardrail({
+      label: 'linear-time redaction for json and image filenames',
+      budgetMs: 2000,
+      run: () => redactSensitiveText(adversarial, 6000),
+    });
+    assert.ok(adversarialRedacted.length <= 6000);
+  });
 });

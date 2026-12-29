@@ -11,6 +11,14 @@ import {
   type WorkspaceSubtabWorkspaceValue,
 } from '../utils/telemetry';
 
+import {
+  advanceTacticsMountRequestId,
+  getTacticsMountRequestKey,
+  resetTacticsMountRequestIdForTests,
+} from '../utils/navigationUrl';
+
+export { advanceTacticsMountRequestId, getTacticsMountRequestKey };
+
 const UNTRACKED = Symbol('untracked');
 const MAX_EMITTED_MOUNT_KEYS = 256;
 const emittedMountRequestKeys = new Set<string>();
@@ -28,6 +36,7 @@ function recordEmittedMountRequestKey(key: string): void {
 
 export function resetSubtabTelemetryForTests(): void {
   emittedMountRequestKeys.clear();
+  resetTacticsMountRequestIdForTests();
 }
 
 registerTelemetryTestResetHook(resetSubtabTelemetryForTests);

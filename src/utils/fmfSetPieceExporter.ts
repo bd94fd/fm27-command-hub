@@ -1567,7 +1567,7 @@ function readArchiveChunk(
   entry: TocFileEntry,
 ): Uint8Array {
   if (entry.offset > bodyEnd - bodyStart || entry.storedSize > bodyEnd - bodyStart - entry.offset) {
-    throw new Error(`Invalid FMF v8 archive: entry "${entry.name}" chunk out of bounds`);
+    throw new Error('Invalid FMF v8 archive: entry chunk out of bounds');
   }
   const chunkStart = bodyStart + entry.offset;
   const chunkSlice = archive.subarray(chunkStart, chunkStart + entry.storedSize);
@@ -1577,7 +1577,7 @@ function readArchiveChunk(
   });
   if (entry.rawSize > 0 && decoded.byteLength !== entry.rawSize) {
     throw new Error(
-      `Invalid FMF v8 archive: entry "${entry.name}" raw size mismatch (${decoded.byteLength} !== ${entry.rawSize})`,
+      `Invalid FMF v8 archive: entry raw size mismatch (${decoded.byteLength} !== ${entry.rawSize})`,
     );
   }
   return decoded;

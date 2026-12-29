@@ -1873,3 +1873,56 @@ test('R740: classifyFmfImportError maps all parser, Zstandard, version, handler,
     );
   }
 });
+
+test('readArchiveChunk omits raw entry names on out-of-bounds and size-mismatch errors while preserving classification', () => {
+  const baseRoutine = buildDynamicSetPieceRoutines(SAMPLE_SQUAD).routines[0];
+  const secretName = 'KVV Zelzate Secret Corner';
+  const routine = { ...baseRoutine, name: secretName };
+  const validBytes = serializeSetPieceRoutineFmf(routine, 'KVV Zelzate').bytes;
+
+  // Locate the routine entry inside the raw-block TOC:
+  // [4B nameLen][name UTF-8][4B extLen][ext UTF-8][8B offset][8B storedSize][8B rawSize]
+  const haystack = Buffer.from(validBytes);
+  const nameBytes = Buffer.from(secretName, 'utf8');
+  const namePos = haystack.lastIndexOf(nameBytes);
+  assert.ok(namePos > 0, 'Expected to locate routine entry name in archive TOC');
+  const extLenPos = namePos + nameBytes.byteLength;
+  const extLen =
+    validBytes[extLenPos] |
+    (validBytes[extLenPos + 1] << 8) |
+    (validBytes[extLenPos + 2] << 16) |
+    (validBytes[extLenPos + 3] << 24);
+  const metaPos = extLenPos + 4 + extLen;
+
+  // 1. Corrupt offset so entry chunk is out of bounds
+  const outOfBoundsBytes = new Uint8Array(validBytes);
+  writeUint64LE(outOfBoundsBytes, metaPos, 999_999);
+  let outOfBoundsErr: unknown;
+  assert.throws(
+    () => parseFmfV8Archive(outOfBoundsBytes),
+    (err: unknown) => {
+      outOfBoundsErr = err;
+      assert.ok(err instanceof Error);
+      assert.match(err.message, /out of bounds/);
+      assert.doesNotMatch(err.message, /KVV Zelzate|Secret Corner/);
+      return true;
+    },
+  );
+  assert.equal(classifyFmfImportError(outOfBoundsErr), 'truncated_or_corrupt');
+
+  // 2. Corrupt rawSize so decoded length mismatches declared rawSize
+  const sizeMismatchBytes = new Uint8Array(validBytes);
+  writeUint64LE(sizeMismatchBytes, metaPos + 16, 123_456);
+  let sizeMismatchErr: unknown;
+  assert.throws(
+    () => parseFmfV8Archive(sizeMismatchBytes),
+    (err: unknown) => {
+      sizeMismatchErr = err;
+      assert.ok(err instanceof Error);
+      assert.match(err.message, /raw size mismatch/);
+      assert.doesNotMatch(err.message, /KVV Zelzate|Secret Corner/);
+      return true;
+    },
+  );
+  assert.equal(classifyFmfImportError(sizeMismatchErr), 'truncated_or_corrupt');
+});

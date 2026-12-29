@@ -13,7 +13,12 @@ import {
 } from '../test/domTestHarness';
 import { initTelemetry, resetTelemetryStateForTests } from '../utils/telemetry';
 import { resetUsageSignalStateForTests, setUsageSignalsEnabled } from '../utils/usageSignals';
-import { resetSubtabTelemetryForTests, useSubtabTelemetry } from './useSubtabTelemetry';
+import {
+  advanceTacticsMountRequestId,
+  getTacticsMountRequestKey,
+  resetSubtabTelemetryForTests,
+  useSubtabTelemetry,
+} from './useSubtabTelemetry';
 
 function WorkspaceHarness(props: {
   workspace: 'matches' | 'squad' | 'recruitment';
@@ -224,5 +229,21 @@ describe('useSubtabTelemetry', () => {
     );
     evictedRemount.unmount();
     assert.equal(emitted.length, 258);
+  });
+
+  test('tracks monotonic Tactics mount request keys and resets counter in resetSubtabTelemetryForTests', () => {
+    assert.equal(getTacticsMountRequestKey('prep'), 'tactics:0:prep');
+    assert.equal(getTacticsMountRequestKey('setpieces'), 'tactics:0:setpieces');
+
+    const nextId = advanceTacticsMountRequestId();
+    assert.equal(nextId, 1);
+    assert.equal(getTacticsMountRequestKey('prep'), 'tactics:1:prep');
+
+    const secondId = advanceTacticsMountRequestId();
+    assert.equal(secondId, 2);
+    assert.equal(getTacticsMountRequestKey('setpieces'), 'tactics:2:setpieces');
+
+    resetSubtabTelemetryForTests();
+    assert.equal(getTacticsMountRequestKey('prep'), 'tactics:0:prep');
   });
 });

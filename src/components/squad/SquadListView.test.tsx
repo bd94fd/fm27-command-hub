@@ -500,4 +500,108 @@ describe('SquadListView interactive flows', () => {
       'Toggling filtersOpen must not re-render memoized SquadCardsList',
     );
   });
+
+  test('emits report_exported and report_export_failed for squad CSV exports across download, prepare, and opt-out paths', async () => {
+    const { initTelemetry, resetTelemetryStateForTests } = await import('../../utils/telemetry');
+    const { resetUsageSignalStateForTests, setUsageSignalsEnabled } =
+      await import('../../utils/usageSignals');
+
+    const capturedEvents: Array<{ event: string; properties?: Record<string, unknown> }> = [];
+    const capturedExceptions: Array<{ error: unknown; context?: unknown }> = [];
+    resetTelemetryStateForTests();
+    resetUsageSignalStateForTests();
+    setUsageSignalsEnabled(true);
+
+    try {
+      await initTelemetry(
+        { posthogKey: 'phc_squad_export_test', sentryDsn: 'https://key@sentry.io/42' },
+        {
+          loadPostHog: async () => ({
+            init: () => {},
+            capture: (event, properties) => {
+              capturedEvents.push({ event, properties });
+            },
+          }),
+          loadSentry: async () => ({
+            init: () => {},
+            captureException: (error, context) => {
+              capturedExceptions.push({ error, context });
+            },
+          }),
+        },
+      );
+
+      const players = [
+        makePlayer('p1', 101, 'Sam Peeters'),
+        makePlayer('p2', 102, 'Lukas De Vries', 'D (C)'),
+      ];
+
+      const { rerender } = render(
+        <CurrencyProvider currencySymbol="£">
+          <CompareTrayProvider>
+            <SquadListView {...buildViewProps(players)} />
+          </CompareTrayProvider>
+        </CurrencyProvider>,
+      );
+
+      // 1. Success emits report_exported
+      fireEvent.click(screen.getByRole('button', { name: 'Export CSV (2 filtered squad rows)' }));
+      await waitFor(() => {
+        assert.equal(capturedEvents.length, 1);
+      });
+      assert.equal(capturedEvents[0].event, 'report_exported');
+      assert.equal(capturedEvents[0].properties?.report_kind, 'squad');
+      assert.equal(capturedEvents[0].properties?.format, 'csv');
+
+      // 2. Download failure emits report_export_failed (stage: download)
+      harness.downloads.setShouldFail(true);
+      fireEvent.click(screen.getByRole('button', { name: 'Export CSV (2 filtered squad rows)' }));
+      await waitFor(() => {
+        assert.equal(capturedEvents.length, 2);
+      });
+      assert.equal(capturedEvents[1].event, 'report_export_failed');
+      assert.equal(capturedEvents[1].properties?.report_kind, 'squad');
+      assert.equal(capturedEvents[1].properties?.format, 'csv');
+      assert.equal(capturedEvents[1].properties?.stage, 'download');
+      assert.equal(capturedExceptions.length, 1);
+
+      // 3. Thrown error emits report_export_failed (stage: prepare)
+      harness.downloads.setShouldFail(false);
+      const throwingClubName = {
+        toLowerCase() {
+          throw new Error('forced export failure');
+        },
+      } as unknown as string;
+      rerender(
+        <CurrencyProvider currencySymbol="£">
+          <CompareTrayProvider>
+            <SquadListView {...buildViewProps(players, { clubName: throwingClubName })} />
+          </CompareTrayProvider>
+        </CurrencyProvider>,
+      );
+      fireEvent.click(screen.getByRole('button', { name: 'Export CSV (2 filtered squad rows)' }));
+      await waitFor(() => {
+        assert.equal(capturedEvents.length, 3);
+      });
+      assert.equal(capturedEvents[2].event, 'report_export_failed');
+      assert.equal(capturedEvents[2].properties?.stage, 'prepare');
+      assert.equal(capturedExceptions.length, 2);
+
+      // 4. Zero PII in events or Sentry context
+      assert.doesNotMatch(
+        JSON.stringify({ capturedEvents, capturedExceptions }),
+        /Sam Peeters|Lukas De Vries|KVV Zelzate/i,
+      );
+
+      // 5. Opt-out suppresses telemetry
+      setUsageSignalsEnabled(false);
+      fireEvent.click(screen.getByRole('button', { name: 'Export CSV (2 filtered squad rows)' }));
+      await new Promise((r) => setTimeout(r, 20));
+      assert.equal(capturedEvents.length, 3);
+      assert.equal(capturedExceptions.length, 2);
+    } finally {
+      resetTelemetryStateForTests();
+      resetUsageSignalStateForTests();
+    }
+  });
 });

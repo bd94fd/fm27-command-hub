@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Check, ChevronDown, Download, Lock, Sparkles, Upload, Zap } from 'lucide-react';
 import {
   DECODE_HELP,
@@ -22,13 +22,17 @@ import {
   type OnboardingSurface,
   type ViewportClass,
 } from '../../utils/activationFunnel';
+import { captureEvent } from '../../utils/telemetry';
 import { VERIFIED_FM27_PATCH_LABEL } from '../../data/fm27PatchVersion';
 import { SectionHeading, type SectionHeadingLevel } from '../ui/SectionHeading';
 import { StatusBadge } from '../ui/StatusBadge';
 import { PrimaryButton } from '../ui/PrimaryButton';
 import { InlineAiErrorBanner } from '../InlineAiErrorBanner';
 
-export const SquadViewExportGuideBody: React.FC<{ inline?: boolean }> = ({ inline = false }) => (
+export const SquadViewExportGuideBody: React.FC<{
+  inline?: boolean;
+  onStarterCsvDownload?: () => void;
+}> = ({ inline = false, onStarterCsvDownload }) => (
   <div
     className={
       inline ? 'space-y-3 type-body text-slate-400' : 'space-y-3 px-4 pb-4 type-body text-slate-400'
@@ -44,6 +48,7 @@ export const SquadViewExportGuideBody: React.FC<{ inline?: boolean }> = ({ inlin
       <a
         href={STARTER_CSV_TEMPLATE_HREF}
         download={STARTER_CSV_TEMPLATE_FILENAME}
+        onClick={onStarterCsvDownload}
         className={`inline-flex min-h-[44px] items-center justify-center gap-2 rounded-lg border px-3 py-2 text-xs font-semibold transition focus-visible:outline-none focus-visible:ring-2 ${
           inline
             ? 'desktop-shell:min-h-[36px] border-slate-700 bg-slate-900 hover:bg-slate-800 hover:border-slate-500 text-slate-100 focus-visible:ring-emerald-500'
@@ -118,6 +123,7 @@ export const HubOnboardingCard: React.FC<HubOnboardingCardProps> = ({
     decodeTarget === 'server' && isDeviceOnline && serverDecodeAvailable === false;
   const needsServerWarning = needsOfflineWarning || needsServerUnavailableWarning;
   const [isOptionsOpen, setIsOptionsOpen] = useState<boolean>(() => needsOfflineWarning);
+  const wasOptionsOpenRef = useRef<boolean>(needsOfflineWarning);
 
   useEffect(() => {
     if (!isColdStartHydrated || isLoadingSampleClub || !isVisible || mobileHubView !== 'chat') {
@@ -140,6 +146,7 @@ export const HubOnboardingCard: React.FC<HubOnboardingCardProps> = ({
 
   useEffect(() => {
     if (needsOfflineWarning) {
+      wasOptionsOpenRef.current = true;
       setIsOptionsOpen(true);
     }
   }, [needsOfflineWarning]);
@@ -230,7 +237,18 @@ export const HubOnboardingCard: React.FC<HubOnboardingCardProps> = ({
         />
 
         <div className="space-y-2">
-          <details className="group text-left rounded-xl border border-slate-700 bg-slate-900/70">
+          <details
+            onToggle={(e) => {
+              if (e.currentTarget.open) {
+                captureEvent('onboarding_help_interacted', {
+                  action: 'save_location_guide',
+                  surface: onboardingSurface,
+                  viewport_class: viewportClass,
+                });
+              }
+            }}
+            className="group text-left rounded-xl border border-slate-700 bg-slate-900/70"
+          >
             <summary className="flex min-h-[44px] list-none cursor-pointer items-center justify-between gap-2 px-4 text-xs font-semibold text-slate-200 [&::-webkit-details-marker]:hidden">
               <span>Where is my save file?</span>
               <ChevronDown className="w-4 h-4 shrink-0 text-slate-400 transition-transform group-open:rotate-180" />
@@ -250,13 +268,30 @@ export const HubOnboardingCard: React.FC<HubOnboardingCardProps> = ({
 
           <details
             id="squad-view-export-guide"
+            onToggle={(e) => {
+              if (e.currentTarget.open) {
+                captureEvent('onboarding_help_interacted', {
+                  action: 'squad_view_guide',
+                  surface: onboardingSurface,
+                  viewport_class: viewportClass,
+                });
+              }
+            }}
             className="group text-left rounded-xl border border-slate-700 bg-slate-900/70"
           >
             <summary className="flex min-h-[44px] list-none cursor-pointer items-center justify-between gap-2 px-4 text-xs font-semibold text-slate-200 [&::-webkit-details-marker]:hidden">
               <span>How to export a squad view</span>
               <ChevronDown className="w-4 h-4 shrink-0 text-slate-400 transition-transform group-open:rotate-180" />
             </summary>
-            <SquadViewExportGuideBody />
+            <SquadViewExportGuideBody
+              onStarterCsvDownload={() => {
+                captureEvent('onboarding_help_interacted', {
+                  action: 'starter_csv_download',
+                  surface: onboardingSurface,
+                  viewport_class: viewportClass,
+                });
+              }}
+            />
           </details>
         </div>
 
@@ -288,7 +323,20 @@ export const HubOnboardingCard: React.FC<HubOnboardingCardProps> = ({
 
         <details
           open={isOptionsOpen}
-          onToggle={(e) => setIsOptionsOpen(e.currentTarget.open)}
+          onToggle={(e) => {
+            const nextOpen = e.currentTarget.open;
+            const wasOpen = wasOptionsOpenRef.current;
+            wasOptionsOpenRef.current = nextOpen;
+            setIsOptionsOpen(nextOpen);
+            if (nextOpen && !wasOpen) {
+              captureEvent('onboarding_help_interacted', {
+                action: 'import_options_opened',
+                surface: onboardingSurface,
+                viewport_class: viewportClass,
+                decode_target: decodeTarget,
+              });
+            }
+          }}
           className="group text-left rounded-xl border border-slate-700 bg-slate-900/70"
         >
           <summary className="flex min-h-[44px] list-none cursor-pointer items-center justify-between gap-2 px-4 text-xs font-semibold text-slate-200 [&::-webkit-details-marker]:hidden">
@@ -314,7 +362,17 @@ export const HubOnboardingCard: React.FC<HubOnboardingCardProps> = ({
                   key={target}
                   type="button"
                   aria-pressed={decodeTarget === target}
-                  onClick={() => onChangeDecodeTarget(target)}
+                  onClick={() => {
+                    if (target !== decodeTarget) {
+                      captureEvent('onboarding_help_interacted', {
+                        action: 'decode_target_changed',
+                        surface: onboardingSurface,
+                        viewport_class: viewportClass,
+                        decode_target: target,
+                      });
+                    }
+                    onChangeDecodeTarget(target);
+                  }}
                   className={`min-h-[44px] inline-flex items-center justify-center gap-1.5 px-2 text-xs font-semibold rounded-lg border transition cursor-pointer ${
                     decodeTarget === target
                       ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-300'
@@ -339,7 +397,18 @@ export const HubOnboardingCard: React.FC<HubOnboardingCardProps> = ({
                     ? "You're offline, so Server decoder can't be reached right now. Switch to on-device decoding to import your save immediately."
                     : "Server decoder isn't available right now. Switch to on-device decoding so your save can be read directly in your browser."}
                 </p>
-                <PrimaryButton size="sm" onClick={() => onChangeDecodeTarget('local')}>
+                <PrimaryButton
+                  size="sm"
+                  onClick={() => {
+                    captureEvent('onboarding_help_interacted', {
+                      action: 'server_warning_fallback',
+                      surface: onboardingSurface,
+                      viewport_class: viewportClass,
+                      decode_target: 'local',
+                    });
+                    onChangeDecodeTarget('local');
+                  }}
+                >
                   Switch to {localDecodeLabel}
                 </PrimaryButton>
               </div>
@@ -357,7 +426,15 @@ export const HubOnboardingCard: React.FC<HubOnboardingCardProps> = ({
                 id="fm-fast-sync-welcome-toggle"
                 type="checkbox"
                 checked={fastSync}
-                onChange={(e) => onToggleFastSync(e.target.checked)}
+                onChange={(e) => {
+                  captureEvent('onboarding_help_interacted', {
+                    action: 'fast_sync_toggled',
+                    surface: onboardingSurface,
+                    viewport_class: viewportClass,
+                    enabled: e.target.checked,
+                  });
+                  onToggleFastSync(e.target.checked);
+                }}
                 className="mt-0.5 accent-amber-500 w-4 h-4 cursor-pointer"
               />
               <span className="min-w-0">

@@ -103,7 +103,21 @@ type ReportKindValue =
   | 'tactics'
   | 'shortlist'
   | 'season_recap'
-  | 'save_chronicle';
+  | 'save_chronicle'
+  | 'player_card';
+type OnboardingHelpActionValue =
+  | 'save_location_guide'
+  | 'squad_view_guide'
+  | 'starter_csv_download'
+  | 'import_options_opened'
+  | 'decode_target_changed'
+  | 'server_warning_fallback'
+  | 'fast_sync_toggled';
+type UploadFrictionActionValue =
+  'stall_tip_shown' | 'paused' | 'resumed' | 'local_fallback_clicked';
+type UploadFrictionTransportValue = 'server_upload' | 'server_decode' | 'browser_worker';
+type UploadPauseReasonValue = 'manual' | 'offline';
+type UploadProgressBucketValue = '0_24' | '25_49' | '50_74' | '75_99' | 'unknown';
 type ReportFormatValue = 'html' | 'markdown' | 'csv' | 'png' | 'print';
 type ShareLinkMethodValue = 'shared' | 'copied';
 type ShareLinkModeValue = 'club' | 'tactics' | 'shortlist';
@@ -418,7 +432,7 @@ TS:parse_error|file_read_error
 D2:managed_squad|recruitment_shortlist
 PO:accepted|dismissed|unavailable
 M:MANUAL|FM_SAVE|BASELINE|CHAT
-N:squad|staff|matches|finances|contracts|tactics|shortlist|season_recap|save_chronicle
+N:squad|staff|matches|finances|contracts|tactics|shortlist|season_recap|save_chronicle|player_card
 X:html|markdown|csv|png|print
 H:shared|copied
 J:initial|retry|fast_fallback
@@ -532,7 +546,12 @@ FSS:Critical|Warning|Healthy
 MSTA:saved|applied|renamed|deleted
 MNTA:saved|cleared
 MNTS:quick_note|edit_form
-MNTL:empty|short|medium|long`;
+MNTL:empty|short|medium|long
+OHA:save_location_guide|squad_view_guide|starter_csv_download|import_options_opened|decode_target_changed|server_warning_fallback|fast_sync_toggled
+UFA:stall_tip_shown|paused|resumed|local_fallback_clicked
+UFT:server_upload|server_decode|browser_worker
+UFP:manual|offline
+UFB:0_24|25_49|50_74|75_99|unknown`;
 
 const RULE_ENUMS: Record<string, readonly string[]> = {
   S: USAGE_SECTIONS,
@@ -733,7 +752,9 @@ mentoring_plan_reset:had_saved_plan=b,group_count=i
 mentoring_plan_copied:succeeded=b,group_count=i
 mentoring_plan_analyst_handoff:group_count=i,has_custom_plan=b
 mentoring_plan_edited:action=MPE,group_count=i
-training_audit_filtered:control=TAC,unit=TAU,flagged_only=b,has_search=b,result_count=i`;
+training_audit_filtered:control=TAC,unit=TAU,flagged_only=b,has_search=b,result_count=i
+onboarding_help_interacted:action=OHA,surface=O,viewport_class=V,decode_target=L,enabled=b
+upload_friction_event:action=UFA,device_class=V,transport=UFT,pause_reason=UFP,progress_bucket=UFB`;
 
 export type AnalyticsEventProperties = {
   section_viewed: { section: UsageSection; app_version?: string };
@@ -1330,6 +1351,20 @@ export type AnalyticsEventProperties = {
     surface: LeaguePlayerLeadersDrilldownSurfaceValue;
     source: LeaguePlayerLeadersDrilldownSourceValue;
     metric: LeaguePlayerLeadersMetricValue;
+  };
+  onboarding_help_interacted: {
+    action: OnboardingHelpActionValue;
+    surface: OnboardingSurfaceValue;
+    viewport_class: ViewportClassValue;
+    decode_target?: DecodeTargetValue;
+    enabled?: boolean;
+  };
+  upload_friction_event: {
+    action: UploadFrictionActionValue;
+    device_class: ViewportClassValue;
+    transport?: UploadFrictionTransportValue;
+    pause_reason?: UploadPauseReasonValue;
+    progress_bucket?: UploadProgressBucketValue;
   };
 };
 

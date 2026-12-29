@@ -247,6 +247,30 @@ export function redactSensitiveText(input: string, maxLength = 4000): string {
       '<export-file>',
     );
 
+  text = text
+    .replace(/"[^\s"/\\:;,\n\r]{1,80}(?: [^\s"/\\:;,\n\r]{1,40}){1,12}\.json"/gi, '"<backup-file>"')
+    .replace(/'[^\s'/\\:;,\n\r]{1,80}(?: [^\s'/\\:;,\n\r]{1,40}){1,12}\.json'/gi, "'<backup-file>'")
+    .replace(
+      /([/\\])[^\s"'/\\:;,\n\r]{1,80}(?: [^\s"'/\\:;,\n\r]{1,40}){1,12}\.json\b/gi,
+      '$1<backup-file>',
+    )
+    .replace(/\b[\w.'()-]{1,120}\.json\b/gi, '<backup-file>');
+
+  text = text
+    .replace(
+      /"[^\s"/\\:;,\n\r]{1,80}(?: [^\s"/\\:;,\n\r]{1,40}){1,12}\.(?:png|jpg|jpeg|webp|gif|heic)"/gi,
+      '"<image-file>"',
+    )
+    .replace(
+      /'[^\s'/\\:;,\n\r]{1,80}(?: [^\s'/\\:;,\n\r]{1,40}){1,12}\.(?:png|jpg|jpeg|webp|gif|heic)'/gi,
+      "'<image-file>'",
+    )
+    .replace(
+      /([/\\])[^\s"'/\\:;,\n\r]{1,80}(?: [^\s"'/\\:;,\n\r]{1,40}){1,12}\.(?:png|jpg|jpeg|webp|gif|heic)\b/gi,
+      '$1<image-file>',
+    )
+    .replace(/\b[\w.'()-]{1,120}\.(?:png|jpg|jpeg|webp|gif|heic)\b/gi, '<image-file>');
+
   text = text.replace(
     /\b(player|staff|person|manager|target|club|team)\s+["'][^"'\n]{2,80}["']/gi,
     '$1 "<redacted>"',

@@ -60,7 +60,7 @@ import {
 import { CompactListToolbar } from '../CompactListToolbar';
 import { DisclosureButton } from '../DisclosureButton';
 import { SlideOverDrawerShell } from '../ui/SlideOverDrawerShell';
-import { captureEvent } from '../../utils/telemetry';
+import { captureEvent, runTrackedReportExport } from '../../utils/telemetry';
 import { useOptionalCompareTrayTargets } from '../../context/CompareTrayContext';
 
 const RATIONALE_FALLBACK_CLAMP_CHARS = 115;
@@ -2666,19 +2666,33 @@ const ShortlistViewInner: React.FC<ShortlistViewProps> = ({
           )
       : filteredItems.map(adviceToCsvRow);
     if (rows.length === 0) return;
-    const csv = buildShortlistCsv(rows);
-    const csvPrefix = isReleaseClausesView
-      ? 'fm27-release-clauses'
-      : isSurplusPoolView
-        ? 'fm27-surplus-pool'
-        : isExpiringMarketView
-          ? 'fm27-expiring-market'
-          : 'fm27-shortlist';
-    const filename = buildSluggedCsvFileName(
-      csvPrefix,
-      activeCustomShortlist ? activeCustomShortlist.name : clubName,
+    const outcome = runTrackedReportExport(
+      {
+        reportKind: 'shortlist',
+        format: 'csv',
+        scope: 'shortlist.csv_export',
+        failureStage: 'download',
+        prepareStage: 'prepare',
+        message: 'Active shortlist CSV download failed',
+        prepareMessage: 'Active shortlist CSV export preparation failed',
+      },
+      () => {
+        const csv = buildShortlistCsv(rows);
+        const csvPrefix = isReleaseClausesView
+          ? 'fm27-release-clauses'
+          : isSurplusPoolView
+            ? 'fm27-surplus-pool'
+            : isExpiringMarketView
+              ? 'fm27-expiring-market'
+              : 'fm27-shortlist';
+        const filename = buildSluggedCsvFileName(
+          csvPrefix,
+          activeCustomShortlist ? activeCustomShortlist.name : clubName,
+        );
+        return downloadTextFile(filename, csv);
+      },
     );
-    if (downloadTextFile(filename, csv)) {
+    if (outcome.ok) {
       feedback.success(
         `Exported ${rows.length} ${rows.length === 1 ? 'target' : 'targets'} to CSV`,
       );
@@ -2698,19 +2712,33 @@ const ShortlistViewInner: React.FC<ShortlistViewProps> = ({
           )
       : selectedInGameItems.map(adviceToCsvRow);
     if (rows.length === 0) return;
-    const csv = buildShortlistCsv(rows);
-    const csvPrefix = isReleaseClausesView
-      ? 'fm27-release-clauses-selected'
-      : isSurplusPoolView
-        ? 'fm27-surplus-pool-selected'
-        : isExpiringMarketView
-          ? 'fm27-expiring-market-selected'
-          : 'fm27-shortlist-selected';
-    const filename = buildSluggedCsvFileName(
-      csvPrefix,
-      activeCustomShortlist ? activeCustomShortlist.name : clubName,
+    const outcome = runTrackedReportExport(
+      {
+        reportKind: 'shortlist',
+        format: 'csv',
+        scope: 'shortlist.csv_export',
+        failureStage: 'download',
+        prepareStage: 'prepare',
+        message: 'Selected shortlist CSV download failed',
+        prepareMessage: 'Selected shortlist CSV export preparation failed',
+      },
+      () => {
+        const csv = buildShortlistCsv(rows);
+        const csvPrefix = isReleaseClausesView
+          ? 'fm27-release-clauses-selected'
+          : isSurplusPoolView
+            ? 'fm27-surplus-pool-selected'
+            : isExpiringMarketView
+              ? 'fm27-expiring-market-selected'
+              : 'fm27-shortlist-selected';
+        const filename = buildSluggedCsvFileName(
+          csvPrefix,
+          activeCustomShortlist ? activeCustomShortlist.name : clubName,
+        );
+        return downloadTextFile(filename, csv);
+      },
     );
-    if (downloadTextFile(filename, csv)) {
+    if (outcome.ok) {
       feedback.success(
         `Exported ${rows.length} selected ${rows.length === 1 ? 'target' : 'targets'} to CSV`,
       );
