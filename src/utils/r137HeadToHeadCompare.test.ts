@@ -7,6 +7,7 @@ import type { RecruitmentTarget } from '../types/fmSave';
 import {
   buildCompactEdgeChips,
   computeAttributeHighlight,
+  computeMultiAttributeLeader,
   extractPositionGroups,
   groupPlayersForComparePicker,
   sharesPositionGroup,
@@ -157,6 +158,36 @@ test('R137: computeAttributeHighlight flags meaningful >= 2 gaps only', () => {
   assert.equal(computeAttributeHighlight(12, 15), 'right');
   assert.equal(computeAttributeHighlight(14, 13), 'even');
   assert.equal(computeAttributeHighlight(0, 14), 'even');
+});
+
+test('computeMultiAttributeLeader highlights only clear >= 2 leaders across 2-3 players', () => {
+  // Two-player parity
+  assert.equal(computeMultiAttributeLeader([15, 13]), 0);
+  assert.equal(computeMultiAttributeLeader([12, 15]), 1);
+  assert.equal(computeMultiAttributeLeader([14, 13]), null);
+  assert.equal(computeMultiAttributeLeader([0, 14]), null);
+
+  // Three-player clear leaders (including Player C winning)
+  assert.equal(computeMultiAttributeLeader([17, 14, 12]), 0);
+  assert.equal(computeMultiAttributeLeader([12, 17, 15]), 1);
+  assert.equal(computeMultiAttributeLeader([12, 14, 17]), 2);
+
+  // Ties at the top or 1-point runner-up gaps return null
+  assert.equal(computeMultiAttributeLeader([16, 16, 12]), null);
+  assert.equal(computeMultiAttributeLeader([12, 16, 16]), null);
+  assert.equal(computeMultiAttributeLeader([16, 15, 10]), null);
+  assert.equal(computeMultiAttributeLeader([11, 15, 16]), null);
+
+  // Missing (0) values are ignored when at least 2 known values remain
+  assert.equal(computeMultiAttributeLeader([0, 15, 12]), 1);
+  assert.equal(computeMultiAttributeLeader([15, 0, 12]), 0);
+  assert.equal(computeMultiAttributeLeader([12, 0, 15]), 2);
+  assert.equal(computeMultiAttributeLeader([0, 14, 13]), null);
+
+  // Fewer than 2 known values returns null
+  assert.equal(computeMultiAttributeLeader([0, 0, 18]), null);
+  assert.equal(computeMultiAttributeLeader([18, 0, 0]), null);
+  assert.equal(computeMultiAttributeLeader([0, 0, 0]), null);
 });
 
 test('R137: SquadCompareView renders sticky VS header (zero duplicate boxes) and 3-tab switcher', () => {

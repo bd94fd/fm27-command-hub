@@ -1335,4 +1335,53 @@ describe('R371: SetPiecesAndTraining 10-category hub and FMF v8 export', () => {
       assert.equal(screen.queryByRole('alert'), null);
     });
   });
+
+  test('shows inline alert on empty Variant Name, status notice on blur restore, and clears notice on edit or routine switch', () => {
+    render(<SetPiecesAndTraining players={SAMPLE_SQUAD} clubName="AFC Ajax" />);
+
+    const nameInput = screen.getByLabelText(/Variant Name/i) as HTMLInputElement;
+    const initialName = nameInput.value;
+    assert.ok(initialName.trim().length > 0);
+    assert.equal(nameInput.getAttribute('aria-invalid'), null);
+    assert.equal(screen.queryByRole('alert'), null);
+
+    // 1. Clearing Variant Name shows aria-invalid, aria-describedby, and inline role="alert"
+    fireEvent.change(nameInput, { target: { value: '   ' } });
+    assert.equal(nameInput.getAttribute('aria-invalid'), 'true');
+    assert.equal(nameInput.getAttribute('aria-describedby'), 'set-piece-variant-name-error');
+    const alertEl = screen.getByRole('alert');
+    assert.match(alertEl.textContent ?? '', /Enter a variant name/i);
+
+    // 2. Blurring restores activeRoutineName and displays an inline role="status" notice
+    fireEvent.blur(nameInput);
+    assert.equal(nameInput.value, initialName);
+    assert.equal(nameInput.getAttribute('aria-invalid'), null);
+    assert.equal(screen.queryByRole('alert'), null);
+    assert.equal(nameInput.getAttribute('aria-describedby'), 'set-piece-variant-name-status');
+    const statusEl = document.getElementById('set-piece-variant-name-status');
+    assert.ok(statusEl);
+    assert.equal(statusEl.getAttribute('role'), 'status');
+    assert.ok(
+      (statusEl.textContent ?? '').includes(`restored "${initialName}"`),
+      `Expected revert notice to mention restored "${initialName}", got: ${statusEl.textContent}`,
+    );
+
+    // 3. Typing a valid edit clears the revert notice immediately
+    fireEvent.change(nameInput, { target: { value: 'Far Post Overload' } });
+    assert.equal(document.getElementById('set-piece-variant-name-status'), null);
+    assert.equal(nameInput.getAttribute('aria-describedby'), null);
+
+    // 4. Triggering blur restore again and switching variants clears the revert notice
+    fireEvent.change(nameInput, { target: { value: '' } });
+    fireEvent.blur(nameInput);
+    assert.ok(document.getElementById('set-piece-variant-name-status'));
+
+    const variantGroup = screen.getByRole('group', { name: /Routine variants/i });
+    const variantButtons = Array.from(
+      variantGroup.querySelectorAll('button'),
+    ) as HTMLButtonElement[];
+    assert.ok(variantButtons.length >= 2);
+    fireEvent.click(variantButtons[1]);
+    assert.equal(document.getElementById('set-piece-variant-name-status'), null);
+  });
 });

@@ -20,6 +20,11 @@ import { emitFeedback, emitStorageQuotaWarning } from '../../utils/feedbackBus';
 import { captureEvent, reportStorageWriteFailure } from '../../utils/telemetry';
 import {
   BUILT_IN_PLAYBOOK_TEMPLATES,
+  MAX_PLAYBOOK_NAME_LENGTH,
+  MAX_PLAYBOOK_NON_NEGOTIABLE_LENGTH,
+  MAX_PLAYBOOK_NON_NEGOTIABLES,
+  MAX_PLAYBOOK_SHAPE_LENGTH,
+  MAX_PLAYBOOK_TEXTAREA_LENGTH,
   PERSONAL_PLAYBOOK_STORAGE_KEY,
   cloneTemplateToCustomPlaybook,
   createBlankCustomPlaybook,
@@ -72,6 +77,7 @@ export const PersonalPlaybookManager: React.FC = () => {
     null,
   );
   const [nonNegotiablesText, setNonNegotiablesText] = useState<string>('');
+  const [hasAttemptedSave, setHasAttemptedSave] = useState(false);
   const pendingDiscardActionRef = useRef<PendingPlaybookDiscardAction | null>(null);
   const deleteConfirm = useInlineConfirm<string>({
     armedMessage:
@@ -140,6 +146,7 @@ export const PersonalPlaybookManager: React.FC = () => {
       setEditingDraft(null);
       setInitialDraftSnapshot(null);
       setNonNegotiablesText('');
+      setHasAttemptedSave(false);
       pendingDiscardActionRef.current = null;
       cancelDeleteConfirm({ restoreFocus: false, silent: true });
       cancelDiscardConfirm({ restoreFocus: false, silent: true });
@@ -179,13 +186,38 @@ export const PersonalPlaybookManager: React.FC = () => {
     setEditingDraft(null);
     setInitialDraftSnapshot(null);
     setNonNegotiablesText('');
+    setHasAttemptedSave(false);
   };
 
   const openDraftEditor = (draft: PersonalPlaybook, nextNonNegotiablesText: string) => {
     setEditingDraft(draft);
     setNonNegotiablesText(nextNonNegotiablesText);
     setInitialDraftSnapshot(createPlaybookDraftSnapshot(draft, nextNonNegotiablesText));
+    setHasAttemptedSave(false);
   };
+
+  const nonEmptyRuleLines = useMemo(
+    () =>
+      nonNegotiablesText
+        .split('\n')
+        .map((line) => line.trim())
+        .filter(Boolean),
+    [nonNegotiablesText],
+  );
+  const overRuleCount = nonEmptyRuleLines.length > MAX_PLAYBOOK_NON_NEGOTIABLES;
+  const tooLongRuleIndex = nonEmptyRuleLines.findIndex(
+    (line) => line.length > MAX_PLAYBOOK_NON_NEGOTIABLE_LENGTH,
+  );
+  const trimmedDraftName = editingDraft?.name.trim() ?? '';
+  const nameError =
+    hasAttemptedSave && trimmedDraftName.length === 0
+      ? 'Enter a playbook name before saving.'
+      : null;
+  const rulesError = overRuleCount
+    ? `Keep at most ${MAX_PLAYBOOK_NON_NEGOTIABLES} non-empty rules (currently ${nonEmptyRuleLines.length}).`
+    : tooLongRuleIndex >= 0
+      ? `Rule ${tooLongRuleIndex + 1} exceeds the ${MAX_PLAYBOOK_NON_NEGOTIABLE_LENGTH}-character limit.`
+      : null;
 
   const executeActivate = (id: string) => {
     deleteConfirm.cancel({ restoreFocus: false, silent: true });
@@ -307,16 +339,15 @@ export const PersonalPlaybookManager: React.FC = () => {
   const handleSaveDraft = (e: React.SubmitEvent<HTMLFormElement>) => {
     e.preventDefault();
     if (!editingDraft) return;
-    const cleanedName = editingDraft.name.trim() || 'My Custom Playbook';
-    const nonNegotiables = nonNegotiablesText
-      .split('\n')
-      .map((line) => line.trim())
-      .filter(Boolean)
-      .slice(0, 8);
+    setHasAttemptedSave(true);
+    if (trimmedDraftName.length === 0 || overRuleCount || tooLongRuleIndex >= 0) {
+      return;
+    }
+    const nonNegotiables = nonEmptyRuleLines;
 
     const saved: PersonalPlaybook = {
       ...editingDraft,
-      name: cleanedName,
+      name: trimmedDraftName,
       subtitle: editingDraft.subtitle.trim() || 'Personal tactical philosophy and club objectives.',
       source: 'custom',
       nonNegotiables,
@@ -343,6 +374,10 @@ export const PersonalPlaybookManager: React.FC = () => {
         is_update: exists,
         rule_count: nonNegotiables.length,
         custom_count: nextCustom.length,
+      });
+      emitFeedback({
+        text: `Playbook "${saved.name}" saved and activated.`,
+        tone: 'success',
       });
     }
     closeEditor();
@@ -504,6 +539,7 @@ export const PersonalPlaybookManager: React.FC = () => {
       {editingDraft && (
         <form
           onSubmit={handleSaveDraft}
+          noValidate
           className="rounded-xl border border-sky-500/40 bg-slate-900 p-4 space-y-3"
         >
           <div className="text-xs font-bold uppercase tracking-wider text-sky-300">
@@ -511,22 +547,41 @@ export const PersonalPlaybookManager: React.FC = () => {
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <label className="space-y-1 text-xs text-slate-300">
-              <span className="font-semibold">Playbook Name</span>
+            <div className="space-y-1 text-xs text-slate-300">
+              <label htmlFor="playbook-name-input" className="block font-semibold">
+                Playbook Name
+              </label>
               <input
+                id="playbook-name-input"
                 type="text"
-                required
+                maxLength={MAX_PLAYBOOK_NAME_LENGTH}
                 value={editingDraft.name}
                 onChange={(e) => setEditingDraft({ ...editingDraft, name: e.target.value })}
                 placeholder="e.g. Zelzate Promotion Blueprint"
-                className="w-full min-h-[44px] rounded-lg border border-slate-700 surface-recessed px-3 text-base sm:text-xs text-white focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                aria-invalid={nameError ? 'true' : undefined}
+                aria-describedby={nameError ? 'playbook-name-error' : undefined}
+                className={`w-full min-h-[44px] rounded-lg border surface-recessed px-3 text-base sm:text-xs text-white focus:outline-none focus:ring-2 ${
+                  nameError
+                    ? 'border-rose-500/80 focus:ring-rose-500'
+                    : 'border-slate-700 focus:ring-emerald-500'
+                }`}
               />
-            </label>
+              {nameError && (
+                <p
+                  id="playbook-name-error"
+                  role="alert"
+                  className="text-xs text-rose-400 leading-snug"
+                >
+                  {nameError}
+                </p>
+              )}
+            </div>
 
             <label className="space-y-1 text-xs text-slate-300">
               <span className="font-semibold">Preferred Formation / Shape</span>
               <input
                 type="text"
+                maxLength={MAX_PLAYBOOK_SHAPE_LENGTH}
                 value={editingDraft.preferredShape}
                 onChange={(e) =>
                   setEditingDraft({
@@ -544,6 +599,7 @@ export const PersonalPlaybookManager: React.FC = () => {
             <span className="font-semibold">Playing Style &amp; Tactical Identity</span>
             <textarea
               rows={2}
+              maxLength={MAX_PLAYBOOK_TEXTAREA_LENGTH}
               value={editingDraft.playingStyle}
               onChange={(e) => setEditingDraft({ ...editingDraft, playingStyle: e.target.value })}
               placeholder="How do you want your team to build up, press, and defend?"
@@ -555,6 +611,7 @@ export const PersonalPlaybookManager: React.FC = () => {
             <span className="font-semibold">Club Aims &amp; Season Objectives</span>
             <textarea
               rows={2}
+              maxLength={MAX_PLAYBOOK_TEXTAREA_LENGTH}
               value={editingDraft.clubAims}
               onChange={(e) => setEditingDraft({ ...editingDraft, clubAims: e.target.value })}
               placeholder="e.g. Avoid relegation while cutting wage bill by 15% and developing U21 starters"
@@ -566,6 +623,7 @@ export const PersonalPlaybookManager: React.FC = () => {
             <span className="font-semibold">Recruitment &amp; Transfer Philosophy</span>
             <textarea
               rows={2}
+              maxLength={MAX_PLAYBOOK_TEXTAREA_LENGTH}
               value={editingDraft.recruitmentPhilosophy}
               onChange={(e) =>
                 setEditingDraft({
@@ -578,16 +636,46 @@ export const PersonalPlaybookManager: React.FC = () => {
             />
           </label>
 
-          <label className="block space-y-1 text-xs text-slate-300">
-            <span className="font-semibold">Non-Negotiable Rules (one per line)</span>
+          <div className="space-y-1 text-xs text-slate-300">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <label htmlFor="playbook-rules-textarea" className="font-semibold">
+                Non-Negotiable Rules (one per line)
+              </label>
+              <span
+                id="playbook-rules-count"
+                className={`font-mono tabular-nums ${
+                  rulesError ? 'text-rose-400 font-semibold' : 'text-slate-400'
+                }`}
+              >
+                {nonEmptyRuleLines.length} / {MAX_PLAYBOOK_NON_NEGOTIABLES} rules
+              </span>
+            </div>
             <textarea
+              id="playbook-rules-textarea"
               rows={3}
               value={nonNegotiablesText}
               onChange={(e) => setNonNegotiablesText(e.target.value)}
-              placeholder="One key rule per line..."
-              className="w-full rounded-lg border border-slate-700 surface-recessed p-3 text-base sm:text-xs text-white focus:outline-none focus:ring-2 focus:ring-emerald-500"
+              placeholder={`One key rule per line (max ${MAX_PLAYBOOK_NON_NEGOTIABLES} rules, ${MAX_PLAYBOOK_NON_NEGOTIABLE_LENGTH} chars each)...`}
+              aria-invalid={rulesError ? 'true' : undefined}
+              aria-describedby={
+                rulesError ? 'playbook-rules-error playbook-rules-count' : 'playbook-rules-count'
+              }
+              className={`w-full rounded-lg border surface-recessed p-3 text-base sm:text-xs text-white focus:outline-none focus:ring-2 ${
+                rulesError
+                  ? 'border-rose-500/80 focus:ring-rose-500'
+                  : 'border-slate-700 focus:ring-emerald-500'
+              }`}
             />
-          </label>
+            {rulesError && (
+              <p
+                id="playbook-rules-error"
+                role="alert"
+                className="text-xs text-rose-400 leading-snug"
+              >
+                {rulesError}
+              </p>
+            )}
+          </div>
 
           {discardConfirm.armed && (
             <div className="rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2 flex flex-wrap items-center justify-between gap-2 min-w-0 max-w-full">

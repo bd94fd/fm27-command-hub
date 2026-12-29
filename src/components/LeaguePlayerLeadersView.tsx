@@ -52,6 +52,7 @@ export interface LeaguePlayerLeadersViewProps {
   readonly onResetFilters: () => void;
   readonly onSelectPlayer?: (player: PlayerRecord) => void;
   readonly onOpenShortlistTarget?: (target: RecruitmentTarget) => void;
+  readonly isFastSync?: boolean;
   readonly onRequestFullSync?: () => void;
   readonly emptyStateActions?: React.ReactNode;
 }
@@ -83,6 +84,7 @@ export const LeaguePlayerLeadersView: React.FC<LeaguePlayerLeadersViewProps> = R
     onResetFilters,
     onSelectPlayer,
     onOpenShortlistTarget,
+    isFastSync = false,
     onRequestFullSync,
     emptyStateActions,
   }) => {
@@ -455,18 +457,31 @@ export const LeaguePlayerLeadersView: React.FC<LeaguePlayerLeadersViewProps> = R
     }
 
     if (!result.hasSeasonStats) {
+      if (isFastSync) {
+        return (
+          <PartialSaveNotice
+            variant="card"
+            tone="amber"
+            headingLevel={3}
+            testId="player-leaders-fast-sync-notice"
+            icon={<Trophy aria-hidden="true" className="w-5 h-5" />}
+            title="Full Sync required for Player Leaders"
+            description="Fast Sync skips season minutes, goals, and match ratings. Run a Full Sync of your .fm save to rank your squad alongside external league targets."
+            onAction={onRequestFullSync}
+            telemetryEventName="full_sync_cta_clicked"
+            telemetrySource="league_report"
+          />
+        );
+      }
       return (
         <PartialSaveNotice
           variant="card"
-          tone="amber"
+          tone="sky"
           headingLevel={3}
-          testId="player-leaders-fast-sync-notice"
+          testId="player-leaders-preseason-notice"
           icon={<Trophy aria-hidden="true" className="w-5 h-5" />}
-          title="Full Sync required for Player Leaders"
-          description="Fast Sync skips season minutes, goals, and match ratings. Run a Full Sync of your .fm save to rank your squad alongside external league targets."
-          onAction={onRequestFullSync}
-          telemetryEventName="full_sync_cta_clicked"
-          telemetrySource="league_report"
+          title="No competitive season minutes yet"
+          description="This save was loaded with Full Sync, and no competitive fixtures have logged minutes yet this season. Player Leaders will populate automatically after your first competitive match."
         />
       );
     }
@@ -586,18 +601,27 @@ export const LeaguePlayerLeadersView: React.FC<LeaguePlayerLeadersViewProps> = R
           testId="player-leaders-filter-status"
         />
 
-        {!result.hasExternalComparison && (
-          <PartialSaveNotice
-            variant="inline"
-            tone="amber"
-            testId="player-leaders-external-sync-notice"
-            title="External league peers not loaded"
-            description="Showing own-club players only. Run a Full Sync to compare against external league targets."
-            onAction={onRequestFullSync}
-            telemetryEventName="full_sync_cta_clicked"
-            telemetrySource="league_report"
-          />
-        )}
+        {!result.hasExternalComparison &&
+          (isFastSync ? (
+            <PartialSaveNotice
+              variant="inline"
+              tone="amber"
+              testId="player-leaders-external-sync-notice"
+              title="External league peers not loaded"
+              description="Showing own-club players only. Run a Full Sync to compare against external league targets."
+              onAction={onRequestFullSync}
+              telemetryEventName="full_sync_cta_clicked"
+              telemetrySource="league_report"
+            />
+          ) : (
+            <PartialSaveNotice
+              variant="inline"
+              tone="slate"
+              testId="player-leaders-external-sync-notice"
+              title="Showing own-club players only"
+              description="External league targets with logged minutes are not loaded in this save or Demo Mode."
+            />
+          ))}
 
         {result.rows.length > 0 ? (
           <div
@@ -704,6 +728,7 @@ export interface PlayerLeadersSummaryCardProps {
   readonly minMinutes: number;
   readonly metric: PlayerLeaderboardMetric;
   readonly result?: PlayerLeaderboardResult | null;
+  readonly isFastSync?: boolean;
   readonly onSelectPlayer?: (player: PlayerRecord) => void;
   readonly onRequestFullSync?: () => void;
 }
@@ -719,6 +744,7 @@ export const PlayerLeadersSummaryCard: React.FC<PlayerLeadersSummaryCardProps> =
     minMinutes,
     metric,
     result: precomputedResult,
+    isFastSync = false,
     onSelectPlayer,
     onRequestFullSync,
   }) => {
@@ -792,7 +818,7 @@ export const PlayerLeadersSummaryCard: React.FC<PlayerLeadersSummaryCardProps> =
               </span>
             )}
           </div>
-        ) : (
+        ) : isFastSync ? (
           <PartialSaveNotice
             variant="inline"
             tone="amber"
@@ -802,6 +828,14 @@ export const PlayerLeadersSummaryCard: React.FC<PlayerLeadersSummaryCardProps> =
             onAction={onRequestFullSync}
             telemetryEventName="full_sync_cta_clicked"
             telemetrySource="league_report"
+          />
+        ) : (
+          <PartialSaveNotice
+            variant="inline"
+            tone="slate"
+            testId="player-leaders-summary-external-notice"
+            title="Own-club players only"
+            description="External league targets with logged minutes are not loaded in this save or Demo Mode."
           />
         )}
 

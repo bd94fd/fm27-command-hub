@@ -22,6 +22,11 @@ import {
 } from '../../utils/feedbackBus';
 import {
   BUILT_IN_PLAYBOOK_TEMPLATES,
+  MAX_PLAYBOOK_NAME_LENGTH,
+  MAX_PLAYBOOK_NON_NEGOTIABLE_LENGTH,
+  MAX_PLAYBOOK_NON_NEGOTIABLES,
+  MAX_PLAYBOOK_SHAPE_LENGTH,
+  MAX_PLAYBOOK_TEXTAREA_LENGTH,
   PERSONAL_PLAYBOOK_STORAGE_KEY,
   readPersonalPlaybookStore,
   writePersonalPlaybookStore,
@@ -473,6 +478,103 @@ describe('R591 PersonalPlaybookManager behavioral DOM suite', () => {
     } finally {
       resetTelemetryStateForTests();
       resetUsageSignalStateForTests();
+    }
+  });
+
+  test('validates blank names, rule count/length limits, maxLength caps, and emits save confirmation toast', () => {
+    const storage = createMemoryStorage();
+    const feedbackMessages: FeedbackMessage[] = [];
+    const unsubscribe = subscribeFeedback((msg) => feedbackMessages.push(msg));
+    try {
+      renderManager({ storage });
+
+      fireEvent.click(screen.getByRole('button', { name: /New Custom/i }));
+
+      const nameInput = screen.getByLabelText(/Playbook Name/i) as HTMLInputElement;
+      const shapeInput = screen.getByLabelText(/Preferred Formation/i) as HTMLInputElement;
+      const styleInput = screen.getByLabelText(/Playing Style/i) as HTMLTextAreaElement;
+      const aimsInput = screen.getByLabelText(/Club Aims/i) as HTMLTextAreaElement;
+      const recruitInput = screen.getByLabelText(
+        /Recruitment & Transfer Philosophy/i,
+      ) as HTMLTextAreaElement;
+      const rulesInput = screen.getByLabelText(/Non-Negotiable Rules/i) as HTMLTextAreaElement;
+
+      // Verify maxLength attributes match schema constants
+      assert.equal(nameInput.maxLength, MAX_PLAYBOOK_NAME_LENGTH);
+      assert.equal(shapeInput.maxLength, MAX_PLAYBOOK_SHAPE_LENGTH);
+      assert.equal(styleInput.maxLength, MAX_PLAYBOOK_TEXTAREA_LENGTH);
+      assert.equal(aimsInput.maxLength, MAX_PLAYBOOK_TEXTAREA_LENGTH);
+      assert.equal(recruitInput.maxLength, MAX_PLAYBOOK_TEXTAREA_LENGTH);
+
+      // 1. Whitespace-only name blocks save and shows inline alert instead of defaulting to 'My Custom Playbook'
+      fireEvent.change(nameInput, { target: { value: '   ' } });
+      fireEvent.click(screen.getByRole('button', { name: /Save & Activate Playbook/i }));
+
+      assert.equal(nameInput.getAttribute('aria-invalid'), 'true');
+      assert.equal(nameInput.getAttribute('aria-describedby'), 'playbook-name-error');
+      const nameAlert = screen.getByRole('alert');
+      assert.match(nameAlert.textContent ?? '', /Enter a playbook name/i);
+      assert.equal(readPersonalPlaybookStore(storage).customPlaybooks.length, 0);
+
+      // Typing a valid name clears the name alert
+      fireEvent.change(nameInput, { target: { value: '  Gegenpress Identity  ' } });
+      assert.equal(nameInput.getAttribute('aria-invalid'), null);
+
+      // 2. Trailing blank lines are ignored when counting rules; 9 non-empty lines triggers live alert and blocks save
+      const nineRules = Array.from(
+        { length: MAX_PLAYBOOK_NON_NEGOTIABLES + 1 },
+        (_, i) => `Rule ${i + 1}`,
+      ).join('\n');
+      fireEvent.change(rulesInput, { target: { value: `${nineRules}\n\n` } });
+      assert.ok(
+        screen.getByText(
+          `${MAX_PLAYBOOK_NON_NEGOTIABLES + 1} / ${MAX_PLAYBOOK_NON_NEGOTIABLES} rules`,
+        ),
+      );
+      assert.equal(rulesInput.getAttribute('aria-invalid'), 'true');
+      assert.match(rulesInput.getAttribute('aria-describedby') ?? '', /playbook-rules-error/);
+      assert.match(screen.getByRole('alert').textContent ?? '', /at most 8 non-empty rules/i);
+
+      fireEvent.click(screen.getByRole('button', { name: /Save & Activate Playbook/i }));
+      assert.equal(readPersonalPlaybookStore(storage).customPlaybooks.length, 0);
+
+      // 3. Single rule exceeding 180 characters triggers alert and blocks save
+      const overLongRule = 'A'.repeat(MAX_PLAYBOOK_NON_NEGOTIABLE_LENGTH + 1);
+      fireEvent.change(rulesInput, { target: { value: `Valid rule\n${overLongRule}\n\n` } });
+      assert.ok(screen.getByText(`2 / ${MAX_PLAYBOOK_NON_NEGOTIABLES} rules`));
+      assert.equal(rulesInput.getAttribute('aria-invalid'), 'true');
+      assert.match(
+        screen.getByRole('alert').textContent ?? '',
+        /Rule 2 exceeds the 180-character limit/i,
+      );
+
+      fireEvent.click(screen.getByRole('button', { name: /Save & Activate Playbook/i }));
+      assert.equal(readPersonalPlaybookStore(storage).customPlaybooks.length, 0);
+
+      // 4. Valid rules (with trailing blank lines) save cleanly and emit success toast
+      fireEvent.change(rulesInput, {
+        target: { value: 'Press high\nKeep 3-man rest defence\n\n' },
+      });
+      assert.ok(screen.getByText(`2 / ${MAX_PLAYBOOK_NON_NEGOTIABLES} rules`));
+      assert.equal(rulesInput.getAttribute('aria-invalid'), null);
+      assert.equal(screen.queryByRole('alert'), null);
+
+      fireEvent.click(screen.getByRole('button', { name: /Save & Activate Playbook/i }));
+
+      assert.equal(screen.queryByText(/Customise Your Playbook/i), null);
+      const savedStore = readPersonalPlaybookStore(storage);
+      assert.equal(savedStore.customPlaybooks.length, 1);
+      assert.equal(savedStore.customPlaybooks[0]?.name, 'Gegenpress Identity');
+      assert.deepEqual(savedStore.customPlaybooks[0]?.nonNegotiables, [
+        'Press high',
+        'Keep 3-man rest defence',
+      ]);
+      assert.ok(
+        feedbackMessages.some((m) => m.tone === 'success' && /Gegenpress Identity/i.test(m.text)),
+        'Expected success feedback toast after saving playbook',
+      );
+    } finally {
+      unsubscribe();
     }
   });
 });

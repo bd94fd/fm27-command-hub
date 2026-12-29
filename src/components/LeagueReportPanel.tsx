@@ -100,6 +100,7 @@ export interface LeagueReportPanelProps {
   onOpenRelegatedRaids?: () => void;
   relegatedClubsCount?: number;
   onRequestImport?: () => void;
+  isFastSync?: boolean;
   onRequestFullSync?: () => void;
   onTrySampleClub?: () => void;
   isLoadingSampleClub?: boolean;
@@ -302,6 +303,7 @@ export const LeagueReportPanel: React.FC<LeagueReportPanelProps> = React.memo(
     onOpenRelegatedRaids,
     relegatedClubsCount = 0,
     onRequestImport,
+    isFastSync = false,
     onRequestFullSync,
     onTrySampleClub,
     isLoadingSampleClub = false,
@@ -1331,6 +1333,7 @@ export const LeagueReportPanel: React.FC<LeagueReportPanelProps> = React.memo(
       minMinutes: leadersMinMinutes,
       metric: leadersMetric,
       result: playerLeaderboardResult,
+      isFastSync,
       onSelectPlayer,
       onRequestFullSync,
     };
