@@ -26,6 +26,7 @@ import { ToggleButton } from './ToggleButton';
 import type { MatchLogEntry, PlayerRecord } from '../types/fm27';
 import type {
   ClubGovernanceState,
+  CompetitionRegistrationRules,
   DecodedLoanedOutPlayer,
   DivisionBenchmarks,
 } from '../types/fmSave';
@@ -70,6 +71,10 @@ const BestXiPitchCard = createRetryableLazy(
 const SeasonPlayerSpotlightPanel = createRetryableLazy(() =>
   import('./SeasonPlayerSpotlightPanel').then((m) => ({ default: m.SeasonPlayerSpotlightPanel })),
 );
+const SeasonTurningPointsPanel = createRetryableLazy(
+  () => import('./SeasonTurningPointsPanel').then((m) => ({ default: m.SeasonTurningPointsPanel })),
+  'SeasonRecapAwardsCard:SeasonTurningPointsPanel',
+);
 
 const useIsomorphicLayoutEffect = typeof window !== 'undefined' ? useLayoutEffect : useEffect;
 
@@ -84,6 +89,7 @@ export interface SeasonRecapAwardsCardProps {
   finances?: ManagerFinancesSnapshot | null;
   governance?: Partial<ClubGovernanceState> | null;
   divisionBenchmarks?: DivisionBenchmarks | null;
+  competitionRules?: CompetitionRegistrationRules | null;
   runwayLabel?: string | null;
   tacticFormation?: string | null;
   isDemoMode?: boolean;
@@ -98,6 +104,7 @@ type RecapTabId =
   | 'overview'
   | 'manager_card'
   | 'data_graphics'
+  | 'turning_points'
   | 'best_xi'
   | 'squad_grades'
   | 'loaned_out'
@@ -111,6 +118,7 @@ const RECAP_TAB_IDS: readonly RecapTabId[] = [
   'overview',
   'manager_card',
   'data_graphics',
+  'turning_points',
   'best_xi',
   'squad_grades',
   'loaned_out',
@@ -197,6 +205,7 @@ const SeasonRecapAwardsCardInner: React.FC<SeasonRecapAwardsCardProps> = ({
   finances,
   governance,
   divisionBenchmarks,
+  competitionRules,
   runwayLabel,
   tacticFormation,
   isDemoMode = false,
@@ -528,6 +537,7 @@ const SeasonRecapAwardsCardInner: React.FC<SeasonRecapAwardsCardProps> = ({
       ? `Manager Card (${report.managerReportCard.overallGrade})`
       : 'Manager Card',
     data_graphics: 'Data Graphics',
+    turning_points: 'Turning Points',
     best_xi: formationCount > 0 ? `Best XI Lab (${formationCount})` : 'Best XI Lab',
     squad_grades: `Squad Grades (${squadGrades.length})`,
     loaned_out: `Loaned Out (${loanedOutGrades.length})`,
@@ -695,7 +705,7 @@ const SeasonRecapAwardsCardInner: React.FC<SeasonRecapAwardsCardProps> = ({
         </div>
       )}
 
-      {/* 7-Tab Horizontal Navigation Bar */}
+      {/* 8-Tab Horizontal Navigation Bar */}
       <div
         {...tablist.getTablistProps()}
         className="flex items-center gap-2 border-b border-slate-800 overflow-x-auto no-scrollbar"
@@ -991,7 +1001,25 @@ const SeasonRecapAwardsCardInner: React.FC<SeasonRecapAwardsCardProps> = ({
         </div>
       )}
 
-      {/* Tab 4: Best XI Lab */}
+      {/* Tab 4: Turning Points Simulator */}
+      {activeTab === 'turning_points' && (
+        <div {...tablist.getPanelProps('turning_points')} className="space-y-3">
+          <LazyBoundary
+            scopeLabel="Turning Points Simulator"
+            fallback={<InlineLazyFallback label="Turning Points Simulator" tall />}
+          >
+            <SeasonTurningPointsPanel
+              clubName={report.clubName}
+              leagueStanding={leagueStanding}
+              competitionRules={competitionRules}
+              isFastSync={Boolean(isFastSync)}
+              onRequestFullSync={onRequestFullSync}
+            />
+          </LazyBoundary>
+        </div>
+      )}
+
+      {/* Tab 5: Best XI Lab */}
       {activeTab === 'best_xi' && (
         <div {...tablist.getPanelProps('best_xi')} className="space-y-3">
           {activeBestXiLineup ? (

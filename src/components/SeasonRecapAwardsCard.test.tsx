@@ -244,21 +244,22 @@ describe('SeasonRecapAwardsCard (R767)', () => {
 
     const tablist = screen.getByRole('tablist', { name: 'Season recap sections' });
     const tabs = within(tablist).getAllByRole('tab');
-    assert.equal(tabs.length, 7);
+    assert.equal(tabs.length, 8);
     assert.equal(tabs[0].textContent, 'Overview & Awards');
     assert.match(tabs[1].textContent ?? '', /^Manager Card/);
     assert.equal(tabs[2].textContent, 'Data Graphics');
-    assert.equal(tabs[3].textContent, 'Best XI Lab (7)');
-    assert.equal(tabs[4].textContent, 'Squad Grades (11)');
-    assert.equal(tabs[5].textContent, 'Loaned Out (1)');
-    assert.equal(tabs[6].textContent, 'Player Spotlight');
+    assert.equal(tabs[3].textContent, 'Turning Points');
+    assert.equal(tabs[4].textContent, 'Best XI Lab (7)');
+    assert.equal(tabs[5].textContent, 'Squad Grades (11)');
+    assert.equal(tabs[6].textContent, 'Loaned Out (1)');
+    assert.equal(tabs[7].textContent, 'Player Spotlight');
     assert.equal(tabs[0].getAttribute('aria-selected'), 'true');
 
     // Keyboard navigation via ArrowRight -> Manager Card, then click Best XI Lab
     fireEvent.keyDown(tabs[0], { key: 'ArrowRight' });
     assert.equal(tabs[1].getAttribute('aria-selected'), 'true');
-    fireEvent.click(tabs[3]);
-    assert.equal(tabs[3].getAttribute('aria-selected'), 'true');
+    fireEvent.click(tabs[4]);
+    assert.equal(tabs[4].getAttribute('aria-selected'), 'true');
 
     const formationStrip = await screen.findByTestId('season-recap-best-xi-pitch-formation-strip');
     const formationButtons = within(formationStrip).getAllByRole('button');
@@ -275,8 +276,8 @@ describe('SeasonRecapAwardsCard (R767)', () => {
     assert.ok(svg);
 
     // Switch to Squad Grades tab
-    fireEvent.click(tabs[4]);
-    assert.equal(tabs[4].getAttribute('aria-selected'), 'true');
+    fireEvent.click(tabs[5]);
+    assert.equal(tabs[5].getAttribute('aria-selected'), 'true');
     assert.ok(screen.getByText('Jamie Tartt'));
     assert.ok(screen.getByText('Best XI Formation Leader'));
     assert.ok(screen.getByText('Loaned-Out Top Performer'));
@@ -299,7 +300,7 @@ describe('SeasonRecapAwardsCard (R767)', () => {
 
     // Jump to Loaned Out tab via side card button
     fireEvent.click(screen.getByRole('button', { name: /View in Loaned Out \(1\)/ }));
-    assert.equal(tabs[5].getAttribute('aria-selected'), 'true');
+    assert.equal(tabs[6].getAttribute('aria-selected'), 'true');
     assert.ok(screen.getByText('Moe Bumbercatch'));
     assert.ok(screen.getByText('Watford'));
     assert.ok(screen.getByText('Ends 2027-06-30'));
@@ -495,7 +496,7 @@ describe('SeasonRecapAwardsCard (R767)', () => {
       fireEvent.click(tabs[0]); // already active Overview -> no-op
       assert.equal(posthogEvents.length, beforeStoryCount);
 
-      fireEvent.click(tabs[3]); // Best XI Lab via tablist
+      fireEvent.click(tabs[4]); // Best XI Lab via tablist
       assert.deepEqual(posthogEvents[posthogEvents.length - 1], {
         event: 'season_recap_tab_changed',
         properties: { app_version: '1.0.0', tab: 'best_xi', source: 'tablist' },
@@ -543,7 +544,7 @@ describe('SeasonRecapAwardsCard (R767)', () => {
       );
 
       // 6. Squad Grades toolbar filters, sort, reset, and no-op suppression
-      fireEvent.click(tabs[4]); // Squad Grades
+      fireEvent.click(tabs[5]); // Squad Grades
       const gradeGroup = screen.getByRole('group', { name: 'Filter by grade tier' });
       const posGroup = screen.getByRole('group', { name: 'Filter by position group' });
       const sortSelect = screen.getByLabelText('Sort squad grades by') as HTMLSelectElement;
@@ -773,7 +774,7 @@ describe('SeasonRecapAwardsCard (R767)', () => {
     );
 
     const tabs = screen.getAllByRole('tab');
-    assert.equal(tabs.length, 7);
+    assert.equal(tabs.length, 8);
 
     // Switch to Manager Card tab
     fireEvent.click(screen.getByRole('tab', { name: /Manager Card/ }));
@@ -2518,5 +2519,224 @@ describe('SeasonRecapAwardsCard (R767)', () => {
     assert.ok(grid6);
     assert.equal(grid6.children.length, 6);
     assert.ok(grid6.classList.contains('lg:grid-cols-3'));
+  });
+
+  test('Turning Points tab renders top 3 decisive fixtures, recalculates standings on flip, resets cleanly, and handles Fast Sync / missing fixtures', async () => {
+    const rows = [
+      {
+        position: 1,
+        clubUid: 101,
+        clubName: 'Arsenal',
+        played: 38,
+        won: 25,
+        drawn: 5,
+        lost: 8,
+        goalsFor: 74,
+        goalsAgainst: 35,
+        goalDifference: 39,
+        points: 80,
+        form: ['W', 'W', 'D', 'W', 'L'],
+      },
+      {
+        position: 2,
+        clubUid: 100,
+        clubName: 'FC Tactical',
+        played: 38,
+        won: 24,
+        drawn: 6,
+        lost: 8,
+        goalsFor: 70,
+        goalsAgainst: 34,
+        goalDifference: 36,
+        points: 78,
+        form: ['W', 'D', 'W', 'W', 'L'],
+      },
+      {
+        position: 3,
+        clubUid: 102,
+        clubName: 'Man City',
+        played: 38,
+        won: 22,
+        drawn: 8,
+        lost: 8,
+        goalsFor: 68,
+        goalsAgainst: 37,
+        goalDifference: 31,
+        points: 74,
+        form: ['W', 'L', 'W', 'W', 'D'],
+      },
+      {
+        position: 4,
+        clubUid: 103,
+        clubName: 'Liverpool',
+        played: 38,
+        won: 21,
+        drawn: 8,
+        lost: 9,
+        goalsFor: 64,
+        goalsAgainst: 36,
+        goalDifference: 28,
+        points: 71,
+        form: ['D', 'W', 'W', 'L', 'W'],
+      },
+    ];
+
+    const fixtures = [
+      {
+        homeClubUid: 101,
+        awayClubUid: 100,
+        homeGoals: 2,
+        awayGoals: 1,
+        dateIso: '2027-03-14',
+        played: true,
+      },
+      {
+        homeClubUid: 100,
+        awayClubUid: 103,
+        homeGoals: 1,
+        awayGoals: 1,
+        dateIso: '2027-02-02',
+        played: true,
+      },
+      {
+        homeClubUid: 102,
+        awayClubUid: 100,
+        homeGoals: 1,
+        awayGoals: 0,
+        dateIso: '2027-04-19',
+        played: true,
+      },
+    ];
+
+    const { unmount } = render(
+      <SeasonRecapAwardsCard
+        clubName="FC Tactical"
+        saveDate="18/05/2027"
+        players={makeFullSquad()}
+        matches={makeMatches()}
+        leagueStanding={{
+          competitionName: 'Premier League',
+          position: 2,
+          totalTeams: 4,
+          played: 38,
+          points: 78,
+          goalDiff: 36,
+          rows,
+          fixtures,
+        }}
+        competitionRules={{
+          competitionName: 'Premier League',
+          maxSquadSize: 25,
+          minHomegrownClub: null,
+          minHomegrownNation: 8,
+          maxForeignPlayers: null,
+          u21Exempt: true,
+          matchdaySubsLimit: 5,
+          promotionPlaces: 1,
+          playoffPlaces: 2,
+          relegationPlaces: 1,
+        }}
+      />,
+    );
+
+    // Open Turning Points tab
+    fireEvent.click(screen.getByRole('tab', { name: 'Turning Points' }));
+
+    const panel = await screen.findByTestId('season-recap-turning-points-panel');
+    assert.ok(panel);
+
+    // Verify 3 ranked cards rendered and #1 is Arsenal
+    const card1 = screen.getByTestId('turning-point-card-1');
+    assert.ok(screen.getByTestId('turning-point-card-2'));
+    assert.ok(screen.getByTestId('turning-point-card-3'));
+    assert.match(card1.textContent ?? '', /vs Arsenal \(A\)/);
+
+    const resetBtn = screen.getByRole('button', { name: /Reset flips/i }) as HTMLButtonElement;
+    assert.equal(resetBtn.disabled, true);
+
+    // Baseline summary shows Actual 2nd (78 pts) -> Simulated 2nd (78 pts)
+    const summaryEl = screen.getByTestId('turning-points-counterfactual-summary');
+    assert.match(summaryEl.textContent ?? '', /Actual:\s*2nd \(78 pts\)/);
+    assert.match(summaryEl.textContent ?? '', /Simulated:\s*2nd \(78 pts/);
+
+    // Flip Match #1 (vs Arsenal) from Loss to Win
+    const winToggle = within(card1).getByRole('button', { name: 'Win' });
+    fireEvent.click(winToggle);
+
+    assert.equal(winToggle.getAttribute('aria-pressed'), 'true');
+    assert.equal(resetBtn.disabled, false);
+
+    // Summary immediately reflects 1st (81 pts · +1 place · +2 GD · Title / Promotion)
+    assert.match(summaryEl.textContent ?? '', /Simulated:\s*1st \(81 pts · \+1 place · \+2 GD/);
+
+    // Standings table updates BOTH FC Tactical (1st, 81 pts, +1) and Arsenal (2nd, 77 pts, -1)
+    const table = screen.getByTestId('turning-points-standings-table');
+    const bodyRows = within(table).getAllByRole('row').slice(1);
+    assert.match(bodyRows[0].textContent ?? '', /1.*FC Tactical.*\+38.*81.*↑ \+1.*\+3 pts/);
+    assert.match(bodyRows[1].textContent ?? '', /2.*Arsenal.*\+37.*77.*↓ -1.*-3 pts/);
+
+    // Clicking Reset flips restores actual standings with zero residual overrides
+    fireEvent.click(resetBtn);
+    assert.equal(resetBtn.disabled, true);
+    assert.match(summaryEl.textContent ?? '', /Simulated:\s*2nd \(78 pts · 0 places/);
+    const restoredRows = within(table).getAllByRole('row').slice(1);
+    assert.match(restoredRows[0].textContent ?? '', /1.*Arsenal.*80/);
+    assert.match(restoredRows[1].textContent ?? '', /2.*FC Tactical.*78/);
+
+    unmount();
+
+    // Fast Sync fallback renders PartialSaveNotice cleanly
+    let fullSyncRequested = 0;
+    const fastSyncRender = render(
+      <SeasonRecapAwardsCard
+        clubName="FC Tactical"
+        saveDate="18/05/2027"
+        players={makeFullSquad()}
+        matches={makeMatches()}
+        leagueStanding={{
+          competitionName: 'Premier League',
+          position: 2,
+          totalTeams: 4,
+          played: 38,
+          points: 78,
+          goalDiff: 36,
+          rows,
+          fixtures,
+        }}
+        isFastSync={true}
+        onRequestFullSync={() => {
+          fullSyncRequested += 1;
+        }}
+      />,
+    );
+    fireEvent.click(screen.getByRole('tab', { name: 'Turning Points' }));
+    const fastNotice = await screen.findByTestId('season-recap-turning-points-notice');
+    assert.match(fastNotice.textContent ?? '', /Full Sync/);
+    fireEvent.click(within(fastNotice).getByRole('button', { name: /Run Full Sync/i }));
+    assert.equal(fullSyncRequested, 1);
+    fastSyncRender.unmount();
+
+    // Missing fixtures fallback renders PartialSaveNotice cleanly
+    const noFixturesRender = render(
+      <SeasonRecapAwardsCard
+        clubName="FC Tactical"
+        saveDate="18/05/2027"
+        players={makeFullSquad()}
+        matches={makeMatches()}
+        leagueStanding={{
+          competitionName: 'Premier League',
+          position: 2,
+          totalTeams: 4,
+          played: 38,
+          points: 78,
+          goalDiff: 36,
+          rows,
+        }}
+      />,
+    );
+    fireEvent.click(screen.getByRole('tab', { name: 'Turning Points' }));
+    const missingNotice = await screen.findByTestId('season-recap-turning-points-notice');
+    assert.match(missingNotice.textContent ?? '', /Full Sync/);
+    noFixturesRender.unmount();
   });
 });

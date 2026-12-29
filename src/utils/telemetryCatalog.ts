@@ -326,6 +326,7 @@ export type SeasonRecapTabValue =
   | 'overview'
   | 'manager_card'
   | 'data_graphics'
+  | 'turning_points'
   | 'best_xi'
   | 'squad_grades'
   | 'loaned_out'
@@ -606,7 +607,7 @@ YIT:scope_toggle|wave_alert_cta|legacy_fallback_back
 YIP:ALL|GK|DEF|MID|FWD
 PGC:baseline|direction|departed|minor_shifts
 PGD:ALL|RISERS|FALLERS|STALLED_U23
-SRT:overview|manager_card|data_graphics|best_xi|squad_grades|loaned_out|player_spotlight
+SRT:overview|manager_card|data_graphics|turning_points|best_xi|squad_grades|loaned_out|player_spotlight
 SRS:tablist|side_card
 BXA:formation_selected|view_mode_changed
 BXV:pitch|list
