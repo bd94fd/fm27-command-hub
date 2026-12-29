@@ -217,8 +217,14 @@ describe('R450: Find Similar replacements workflow', () => {
 
     // Click Open Profile and Compare on top candidate
     const firstCard = screen.getByTestId('similar-candidate-2001');
-    fireEvent.click(within(firstCard).getByRole('button', { name: 'Open Profile' }));
-    fireEvent.click(within(firstCard).getByRole('button', { name: 'Compare' }));
+    const openProfileBtn = within(firstCard).getByRole('button', { name: 'Open Profile' });
+    const compareBtn = within(firstCard).getByRole('button', { name: 'Compare' });
+    assert.match(compareBtn.className, /\bmin-h-\[44px\]/);
+    assert.match(compareBtn.className, /\bdesktop-shell:min-h-\[36px\]/);
+    assert.match(compareBtn.className, /\brounded-lg\b/);
+    assert.doesNotMatch(compareBtn.className, /\bdesktop-shell:min-h-8\b/);
+    fireEvent.click(openProfileBtn);
+    fireEvent.click(compareBtn);
 
     assert.deepEqual(
       openedTargets.map((t) => t.uid),

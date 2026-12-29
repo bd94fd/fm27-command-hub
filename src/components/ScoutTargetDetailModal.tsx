@@ -280,7 +280,7 @@ export const ScoutTargetDetailModal: React.FC<ScoutTargetDetailModalProps> = ({
           <ToggleButton
             pressed={isTracked}
             onClick={() => onToggleTrack(target)}
-            className={`min-h-[44px] inline-flex items-center gap-2 rounded-xl px-4 text-xs font-semibold border transition-colors cursor-pointer ${
+            className={`min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center gap-2 rounded-lg px-4 text-xs font-semibold border transition-colors cursor-pointer ${
               isTracked
                 ? 'border-amber-400/50 bg-amber-500/15 text-amber-200 hover:bg-amber-500/25'
                 : 'border-slate-700 surface-recessed text-slate-200 hover:border-amber-400/40'

@@ -183,4 +183,50 @@ describe('SavedMatchTablesBar accessibility live regions (WCAG 2.2 SC 4.1.3)', (
     }) as HTMLButtonElement;
     assert.equal(disabledSaveCurrent.disabled, true);
   });
+
+  test('R909: defaults collapsed when empty, expands on Save Current View, and aligns inline rename Cancel button to 36px desktop height', () => {
+    const emptyView = render(
+      <SavedMatchTablesBar
+        summaries={[]}
+        activeFilters={DEFAULT_FILTERS}
+        onSaveCurrentView={() => ({ ok: true })}
+        onApplyTable={() => {}}
+        onRenameTable={() => {}}
+        onDeleteTable={() => {}}
+      />,
+    );
+
+    const toggleBtn = screen.getByRole('button', { name: /Saved Record Tables \(0\)/i });
+    assert.equal(toggleBtn.getAttribute('aria-expanded'), 'false');
+    assert.equal(screen.queryByText(/Save your current Season, Competition/i), null);
+
+    // Clicking Save Current View expands the bar and shows the create form
+    fireEvent.click(screen.getByRole('button', { name: /Save Current View/i }));
+    assert.equal(toggleBtn.getAttribute('aria-expanded'), 'true');
+    assert.ok(screen.getByLabelText('Saved record table name'));
+    emptyView.unmount();
+
+    // Non-empty summaries default expanded, and rename Cancel button matches 36px PrimaryButton height
+    render(
+      <SavedMatchTablesBar
+        summaries={[makeSummary('tbl-1', 'Home League')]}
+        activeFilters={DEFAULT_FILTERS}
+        onSaveCurrentView={() => ({ ok: true })}
+        onApplyTable={() => {}}
+        onRenameTable={() => {}}
+        onDeleteTable={() => {}}
+      />,
+    );
+
+    const populatedToggle = screen.getByRole('button', { name: /Saved Record Tables \(1\)/i });
+    assert.equal(populatedToggle.getAttribute('aria-expanded'), 'true');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Rename Home League' }));
+    const cancelBtn = screen.getByRole('button', { name: 'Cancel' });
+    assert.match(cancelBtn.className, /\bmin-h-\[44px\]/);
+    assert.match(cancelBtn.className, /\bdesktop-shell:min-h-\[36px\]/);
+    assert.match(cancelBtn.className, /\brounded-lg\b/);
+    assert.match(cancelBtn.className, /\bpx-3\b/);
+    assert.match(cancelBtn.className, /\bpy-1\.5\b/);
+  });
 });

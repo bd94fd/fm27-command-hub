@@ -699,7 +699,7 @@ const MatchLogCardInner: React.FC<MatchLogCardProps> = ({
                   }
                 }}
                 placeholder="One-line tactical takeaway (max 160 chars)..."
-                className="w-full sm:flex-1 min-w-0 min-h-[44px] desktop-shell:min-h-[32px] rounded-md border border-slate-700 surface-elevated px-3 py-1 text-xs text-white focus:outline-none focus:ring-1 focus:ring-emerald-500 focus:border-emerald-500"
+                className="w-full sm:flex-1 min-w-0 min-h-[44px] desktop-shell:min-h-[36px] rounded-md border border-slate-700 surface-elevated px-3 py-1 text-xs text-white focus:outline-none focus:ring-1 focus:ring-emerald-500 focus:border-emerald-500"
               />
             </div>
             <div className="flex flex-wrap items-center justify-end gap-2 sm:shrink-0 min-w-0">
@@ -712,7 +712,7 @@ const MatchLogCardInner: React.FC<MatchLogCardProps> = ({
               <button
                 type="button"
                 onClick={handleCancelQuickNote}
-                className="min-h-[44px] desktop-shell:min-h-[32px] inline-flex items-center rounded-lg border border-slate-700 surface-elevated px-3 py-1 text-xs font-semibold text-slate-300 hover:text-white transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+                className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center rounded-lg border border-slate-700 surface-elevated px-3 py-1.5 text-xs font-semibold text-slate-300 hover:text-white transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
               >
                 Cancel
               </button>

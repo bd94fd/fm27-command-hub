@@ -350,7 +350,7 @@ export const FindSimilarReplacementsDrawer: React.FC<FindSimilarReplacementsDraw
                                 });
                                 onCompareCandidate(target, departingPlayer);
                               }}
-                              className="min-h-11 desktop-shell:min-h-8 inline-flex items-center justify-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800/70 hover:bg-slate-800 px-3 py-1 type-meta font-semibold text-slate-200 transition-colors cursor-pointer"
+                              className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center justify-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800/70 hover:bg-slate-800 px-3 py-1 type-meta font-semibold text-slate-200 transition-colors cursor-pointer"
                             >
                               <GitCompare aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
                               <span>Compare</span>

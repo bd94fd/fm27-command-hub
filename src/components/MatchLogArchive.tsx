@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { createRetryableLazy } from '../utils/lazyModuleCache';
 import type { MatchesFocusTarget, MatchesPanel } from '../utils/navigationUrl';
 import { Calendar, ChevronDown, ChevronUp, Filter, Trophy, X } from 'lucide-react';
@@ -414,6 +414,7 @@ const MatchLogArchiveInner: React.FC<MatchLogArchiveProps> = ({
       cancelDebriefRequest();
     };
   }, [cancelDebriefRequest]);
+  const formationSelectId = useId();
   const [showMobileSummary, setShowMobileSummary] = useState(false);
   const [showDesktopAnalytics, setShowDesktopAnalytics] = useState<boolean>(
     () => readViewPreference(browserViewStorage(), 'matchesDesktopAnalytics') === 'expanded',
@@ -1581,7 +1582,7 @@ const MatchLogArchiveInner: React.FC<MatchLogArchiveProps> = ({
           <div
             {...(matches.length >= 2 ? getTabPanelProps('matches-views', 'matches') : {})}
             data-surface="elevated"
-            className="block min-w-0 overflow-x-clip p-3 sm:p-5 surface-elevated border rounded-xl space-y-3 sm:space-y-4"
+            className="block min-w-0 overflow-x-clip p-3 sm:p-4 surface-elevated border rounded-xl space-y-3"
           >
             <FilterResultsStatus
               message={
@@ -1592,7 +1593,7 @@ const MatchLogArchiveInner: React.FC<MatchLogArchiveProps> = ({
               changeKey={`${filteredMatches.length}|${activeSeason}|${activeCompFilter}|${venueFilter}|${effectiveFormationFilter}|${effectiveOpponentFilter ?? 'none'}`}
               testId="match-log-filter-status"
             />
-            <div className="hidden desktop-shell:flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3 pb-4 border-b border-slate-800">
+            <div className="hidden desktop-shell:flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3 pb-3 border-b border-slate-800">
               <div className="min-w-0">
                 <SectionHeading level={2} scale="section" className="text-slate-100">
                   {clubName && clubName !== '--'
@@ -1643,7 +1644,12 @@ const MatchLogArchiveInner: React.FC<MatchLogArchiveProps> = ({
 
             {/* Compact Upcoming Run-In strip alongside played match history */}
             {upcomingRunInSummary.items.length > 0 && (
-              <FixtureRunInStrip summary={upcomingRunInSummary} compact headingLevel={2} />
+              <FixtureRunInStrip
+                summary={upcomingRunInSummary}
+                compact
+                collapsible
+                headingLevel={2}
+              />
             )}
 
             {/* Collapsible Saved Record Tables Bar above the filter row */}
@@ -1659,13 +1665,16 @@ const MatchLogArchiveInner: React.FC<MatchLogArchiveProps> = ({
               />
             )}
 
-            {/* Season & Competition Filter Controls — single non-wrapping horizontal scroll row on mobile */}
+            {/* Season & Competition Filter Controls — single non-wrapping horizontal row */}
             {matches.length > 0 && (
-              <div className="min-w-0 max-w-full flex flex-nowrap overflow-x-auto no-scrollbar desktop-shell:flex-wrap desktop-shell:overflow-visible items-center desktop-shell:justify-between gap-1.5 sm:gap-3 pb-0.5">
+              <div
+                data-purpose="match-log-filter-toolbar"
+                className="min-w-0 max-w-full flex flex-nowrap overflow-x-auto no-scrollbar items-center desktop-shell:justify-between gap-1.5 desktop-shell:gap-2 pb-0.5"
+              >
                 <div
                   role="group"
                   aria-label="Season filter"
-                  className="flex flex-nowrap desktop-shell:flex-wrap items-center gap-1.5 shrink-0"
+                  className="flex flex-nowrap items-center gap-1.5 desktop-shell:gap-1 shrink-0"
                 >
                   <span className="inline-flex items-center gap-1 type-meta font-semibold text-slate-400 mr-0.5 whitespace-nowrap shrink-0">
                     <Calendar className="w-3.5 h-3.5" aria-hidden="true" /> Season:
@@ -1675,7 +1684,7 @@ const MatchLogArchiveInner: React.FC<MatchLogArchiveProps> = ({
                       key={s}
                       pressed={activeSeason === s}
                       onClick={() => handleSelectSeason(s)}
-                      className={`min-h-[44px] desktop-shell:min-h-[30px] rounded-lg px-3 py-1 text-xs font-semibold border transition cursor-pointer whitespace-nowrap shrink-0 ${
+                      className={`min-h-[44px] desktop-shell:min-h-[32px] rounded-lg px-3 desktop-shell:px-2 py-1 text-xs font-semibold border transition cursor-pointer whitespace-nowrap shrink-0 ${
                         activeSeason === s
                           ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40'
                           : 'surface-recessed text-slate-400 hover:text-slate-200'
@@ -1695,7 +1704,7 @@ const MatchLogArchiveInner: React.FC<MatchLogArchiveProps> = ({
                 <div
                   role="group"
                   aria-label="Competition filter"
-                  className="flex flex-nowrap desktop-shell:flex-wrap items-center gap-1.5 shrink-0"
+                  className="flex flex-nowrap items-center gap-1.5 desktop-shell:gap-1 shrink-0"
                 >
                   <span className="inline-flex items-center gap-1 type-meta font-semibold text-slate-400 mr-0.5 whitespace-nowrap shrink-0">
                     <Filter className="w-3.5 h-3.5" aria-hidden="true" /> Comp:
@@ -1726,7 +1735,7 @@ const MatchLogArchiveInner: React.FC<MatchLogArchiveProps> = ({
                       }
                       pressed={activeCompFilter === c.id}
                       onClick={() => setCompFilter(c.id)}
-                      className={`min-h-[44px] desktop-shell:min-h-[30px] rounded-lg px-3 py-1 text-xs font-semibold border transition cursor-pointer whitespace-nowrap shrink-0 ${
+                      className={`min-h-[44px] desktop-shell:min-h-[32px] rounded-lg px-3 desktop-shell:px-2 py-1 text-xs font-semibold border transition cursor-pointer whitespace-nowrap shrink-0 ${
                         activeCompFilter === c.id
                           ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40'
                           : 'surface-recessed text-slate-400 hover:text-slate-200'
@@ -1744,7 +1753,7 @@ const MatchLogArchiveInner: React.FC<MatchLogArchiveProps> = ({
                 <div
                   role="group"
                   aria-label="Venue filter"
-                  className="flex flex-nowrap desktop-shell:flex-wrap items-center gap-1.5 shrink-0"
+                  className="flex flex-nowrap items-center gap-1.5 desktop-shell:gap-1 shrink-0"
                   data-purpose="venue-filter"
                 >
                   <span className="inline-flex items-center gap-1 type-meta font-semibold text-slate-400 mr-0.5 whitespace-nowrap shrink-0">
@@ -1761,7 +1770,7 @@ const MatchLogArchiveInner: React.FC<MatchLogArchiveProps> = ({
                       key={v.id}
                       pressed={venueFilter === v.id}
                       onClick={() => setVenueFilter(v.id)}
-                      className={`min-h-[44px] min-w-[44px] desktop-shell:min-h-[36px] desktop-shell:min-w-0 inline-flex items-center justify-center rounded-lg px-3 py-1 text-xs font-semibold border transition cursor-pointer whitespace-nowrap shrink-0 ${
+                      className={`min-h-[44px] min-w-[44px] desktop-shell:min-h-[32px] desktop-shell:min-w-0 inline-flex items-center justify-center rounded-lg px-3 desktop-shell:px-2 py-1 text-xs font-semibold border transition cursor-pointer whitespace-nowrap shrink-0 ${
                         venueFilter === v.id
                           ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40'
                           : 'surface-recessed text-slate-400 hover:text-slate-200'
@@ -1784,12 +1793,34 @@ const MatchLogArchiveInner: React.FC<MatchLogArchiveProps> = ({
                     <div
                       role="group"
                       aria-label="Formation filter"
-                      className="flex flex-nowrap desktop-shell:flex-wrap items-center gap-1.5 shrink-0"
+                      className="flex flex-nowrap items-center gap-1.5 shrink-0"
                       data-purpose="formation-filter"
                     >
-                      <span className="inline-flex items-center gap-1 type-meta font-semibold text-slate-400 mr-0.5 whitespace-nowrap shrink-0">
+                      <span className="desktop-shell:hidden inline-flex items-center gap-1 type-meta font-semibold text-slate-400 mr-0.5 whitespace-nowrap shrink-0">
                         Formation:
                       </span>
+                      <label
+                        htmlFor={formationSelectId}
+                        className="hidden desktop-shell:inline-flex items-center gap-1 type-meta font-semibold text-slate-400 whitespace-nowrap shrink-0"
+                      >
+                        Formation:
+                      </label>
+                      <select
+                        id={formationSelectId}
+                        value={effectiveFormationFilter}
+                        onChange={(e) => setFormationFilter(e.target.value)}
+                        className="hidden desktop-shell:inline-flex min-h-[32px] max-w-[168px] rounded-lg border border-slate-700 surface-recessed px-2 py-1 text-xs font-semibold text-slate-200 transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+                      >
+                        <option value="all">All Formations</option>
+                        {availableFormations.map((f) => (
+                          <option key={f} value={f}>
+                            {f}
+                          </option>
+                        ))}
+                        {hasUntaggedMatches && (
+                          <option value={UNTAGGED_FORMATION}>{UNTAGGED_FORMATION}</option>
+                        )}
+                      </select>
                       {[
                         { id: 'all', label: 'All', minW: true },
                         ...availableFormations.map((f) => ({ id: f, label: f, minW: false })),
@@ -1801,10 +1832,10 @@ const MatchLogArchiveInner: React.FC<MatchLogArchiveProps> = ({
                           key={opt.id}
                           pressed={effectiveFormationFilter === opt.id}
                           onClick={() => setFormationFilter(opt.id)}
-                          className={`${
+                          className={`desktop-shell:hidden ${
                             opt.minW
-                              ? 'min-h-[44px] min-w-[44px] desktop-shell:min-h-[36px] desktop-shell:min-w-0 inline-flex items-center justify-center'
-                              : 'min-h-[44px] desktop-shell:min-h-[36px]'
+                              ? 'min-h-[44px] min-w-[44px] inline-flex items-center justify-center'
+                              : 'min-h-[44px]'
                           } rounded-lg px-3 py-1 text-xs font-semibold border transition cursor-pointer whitespace-nowrap shrink-0 ${
                             effectiveFormationFilter === opt.id
                               ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40'

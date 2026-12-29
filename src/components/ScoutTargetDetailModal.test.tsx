@@ -309,6 +309,10 @@ describe('ScoutTargetDetailModal interactive DOM tests (R415)', () => {
     // Toggle tracking when untracked
     const pinButton = screen.getByRole('button', { name: /Pin Priority Target/i });
     assert.equal(pinButton.getAttribute('aria-pressed'), 'false');
+    assert.match(pinButton.className, /\bmin-h-\[44px\]/);
+    assert.match(pinButton.className, /\bdesktop-shell:min-h-\[36px\]/);
+    assert.match(pinButton.className, /\brounded-lg\b/);
+    assert.doesNotMatch(pinButton.className, /\brounded-xl\b/);
     assert.equal(pinButton.querySelector('svg')?.getAttribute('aria-hidden'), 'true');
     fireEvent.click(pinButton);
     assert.equal(trackedCalls.length, 1);

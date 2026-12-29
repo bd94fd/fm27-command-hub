@@ -324,11 +324,28 @@ describe('MatchLogArchive R329 tablist-to-tabpanel contract', () => {
 
     const runIn = screen.getByTestId('match-log-upcoming-run-in');
     assert.ok(runIn);
-    assert.match(runIn.textContent ?? '', /Upcoming Run-In \(Next 2 Matches\)/);
+    assert.match(runIn.textContent ?? '', /Upcoming Run-In \(2\)/);
     assert.match(runIn.textContent ?? '', /Arsenal/);
     assert.match(runIn.textContent ?? '', /Newcastle/);
-    assert.match(runIn.textContent ?? '', /3d rest/);
     assert.match(runIn.textContent ?? '', /1 Congested Turnaround/);
+
+    const expandRunInBtn = within(runIn).getByRole('button', { name: /Expand Run-In/i });
+    assert.equal(expandRunInBtn.getAttribute('aria-expanded'), 'false');
+    fireEvent.click(expandRunInBtn);
+    assert.equal(expandRunInBtn.getAttribute('aria-expanded'), 'true');
+    assert.match(runIn.textContent ?? '', /3d rest/);
+
+    // Desktop Formation compact select filters match log cleanly
+    const formationSelect = screen.getByLabelText('Formation:') as HTMLSelectElement;
+    assert.equal(formationSelect.tagName, 'SELECT');
+    assert.equal(formationSelect.value, 'all');
+    const firstNonAllOption = Array.from(formationSelect.options).find((o) => o.value !== 'all');
+    if (firstNonAllOption) {
+      fireEvent.change(formationSelect, { target: { value: firstNonAllOption.value } });
+      assert.equal(formationSelect.value, firstNonAllOption.value);
+      fireEvent.change(formationSelect, { target: { value: 'all' } });
+      assert.equal(formationSelect.value, 'all');
+    }
 
     // Mobile sub-tabs remain intact
     assert.ok(harness.document.getElementById('matches-views-tab-matches'));
