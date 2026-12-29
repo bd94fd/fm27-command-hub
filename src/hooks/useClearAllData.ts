@@ -4,7 +4,10 @@
  */
 
 import { useRef, useState } from 'react';
-import { clearCoreLocalStorageFallback } from '../services/fmStorage';
+import {
+  clearCoreLocalStorageFallback,
+  clearPersistedFmStateFromIndexedDb,
+} from '../services/fmStorage';
 import { isDemoSessionStorageActive } from '../utils/browserStorage';
 import { useInlineConfirm } from './useInlineConfirm';
 import type {
@@ -71,10 +74,23 @@ export function useClearAllData({
         ok ? 'All saved data cleared.' : 'Could not clear saved data. Please try again.',
       );
     } catch {
+      if (isDemoMode || isDemoSessionStorageActive()) {
+        return;
+      }
       pauseAutosave();
       cancelPendingRestore();
-      clearCoreLocalStorageFallback();
-      resumeAutosave();
+      const localCleared = clearCoreLocalStorageFallback({ isDemoMode: false });
+      let idbCleared = false;
+      try {
+        idbCleared = await clearPersistedFmStateFromIndexedDb();
+      } catch {
+        idbCleared = false;
+      }
+      if (localCleared && idbCleared) {
+        onCleared();
+        onResetNonce();
+      }
+      globalThis.setTimeout(resumeAutosave, 0);
       showToast('Could not clear saved data. Please try again.', 'error');
       inlineConfirm.complete('Could not clear saved data. Please try again.');
     } finally {

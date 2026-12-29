@@ -554,9 +554,10 @@ test('R575: useClearAllData catches offline clearAllDataRuntime import failure w
     await waitFor(() => {
       assert.equal(toasts.length, 1);
       assert.equal(screen.getByRole('button').getAttribute('data-clearing'), 'false');
+      assert.ok(events.includes('resume'));
     });
 
-    assert.deepEqual(events, ['pause', 'cancelRestore', 'resume']);
+    assert.deepEqual(events, ['pause', 'cancelRestore', 'cleared', 'resetNonce', 'resume']);
     assert.equal(toasts[0]?.tone, 'error');
     assert.match(toasts[0]?.message ?? '', /Could not clear saved data/i);
     assert.equal(harness.window.localStorage.getItem(FM27_STORAGE_KEY), null);
@@ -1351,5 +1352,134 @@ test('R855: clearAllChatHistory, clearCoreLocalStorageFallback, clearAllTacticRo
     } else {
       Reflect.deleteProperty(globalThis, 'window');
     }
+  }
+});
+
+test('offline useClearAllData fallback awaits IndexedDB clear, resets workspace state before deferred resumeAutosave, and skips state reset when IDB clear fails', async () => {
+  const harness = createComponentTestHarness();
+  try {
+    const deletedIdbKeys: string[] = [];
+    let failIdbTx = false;
+
+    const fakeDb = {
+      objectStoreNames: { contains: () => true },
+      transaction: () => {
+        const tx: {
+          objectStore: () => { delete: (key: string) => void };
+          oncomplete: (() => void) | null;
+          onerror: (() => void) | null;
+          onabort: (() => void) | null;
+        } = {
+          objectStore: () => ({
+            delete: (key: string) => {
+              deletedIdbKeys.push(key);
+            },
+          }),
+          oncomplete: null,
+          onerror: null,
+          onabort: null,
+        };
+        queueMicrotask(() => {
+          if (failIdbTx) {
+            tx.onabort?.();
+          } else {
+            tx.oncomplete?.();
+          }
+        });
+        return tx;
+      },
+      close: () => {},
+    };
+    const fakeIdb = {
+      open: () => {
+        const req: {
+          result: typeof fakeDb;
+          onsuccess: (() => void) | null;
+          onerror: (() => void) | null;
+          onupgradeneeded: (() => void) | null;
+          onblocked: (() => void) | null;
+        } = {
+          result: fakeDb,
+          onsuccess: null,
+          onerror: null,
+          onupgradeneeded: null,
+          onblocked: null,
+        };
+        queueMicrotask(() => req.onsuccess?.());
+        return req;
+      },
+    };
+    Object.defineProperty(harness.window, 'indexedDB', {
+      configurable: true,
+      writable: true,
+      value: fakeIdb,
+    });
+
+    // Case 1: IDB clear succeeds -> deletes IDB keys, resets state, defers resumeAutosave
+    harness.window.localStorage.setItem(FM27_STORAGE_KEY, '{"seeded":true}');
+    harness.window.localStorage.setItem(VIEW_PREFS_KEY, '{"squadView":"analytics"}');
+
+    const events: string[] = [];
+    const toasts: Array<{ message: string; tone?: string }> = [];
+
+    function OfflineFixture() {
+      const clear = useClearAllData({
+        pauseAutosave: () => events.push('pause'),
+        cancelPendingRestore: () => events.push('cancelRestore'),
+        resumeAutosave: () => events.push('resume'),
+        onCleared: () => events.push('cleared'),
+        onResetNonce: () => events.push('resetNonce'),
+        showToast: (message, tone) => toasts.push({ message, tone }),
+        loadClearRuntime: async () => {
+          throw new Error('Stale chunk 404');
+        },
+      });
+      return React.createElement(
+        'button',
+        {
+          type: 'button',
+          onClick: () => {
+            void clear.requestClear();
+          },
+        },
+        clear.confirmResetPending ? 'Confirm Offline Clear' : 'Offline Clear',
+      );
+    }
+
+    const view = render(React.createElement(OfflineFixture));
+    fireEvent.click(screen.getByRole('button', { name: 'Offline Clear' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm Offline Clear' }));
+
+    await waitFor(() => {
+      assert.equal(toasts.length, 1);
+      assert.ok(events.includes('resume'));
+    });
+
+    assert.deepEqual(events, ['pause', 'cancelRestore', 'cleared', 'resetNonce', 'resume']);
+    assert.equal(toasts[0]?.tone, 'error');
+    assert.equal(harness.window.localStorage.getItem(FM27_STORAGE_KEY), null);
+    assert.equal(harness.window.localStorage.getItem(VIEW_PREFS_KEY), null);
+    assert.ok(deletedIdbKeys.includes(FM27_STORAGE_KEY));
+    assert.ok(deletedIdbKeys.includes('fm27_command_hub_hydrated_save_v1'));
+
+    // Case 2: IDB clear fails -> skips onCleared/onResetNonce, reports error toast, still resumes autosave
+    events.length = 0;
+    toasts.length = 0;
+    failIdbTx = true;
+
+    fireEvent.click(screen.getByRole('button', { name: 'Offline Clear' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm Offline Clear' }));
+
+    await waitFor(() => {
+      assert.equal(toasts.length, 1);
+      assert.ok(events.includes('resume'));
+    });
+
+    assert.deepEqual(events, ['pause', 'cancelRestore', 'resume']);
+    assert.equal(toasts[0]?.tone, 'error');
+    assert.match(toasts[0]?.message ?? '', /Could not clear saved data/i);
+    view.unmount();
+  } finally {
+    harness.cleanup();
   }
 });

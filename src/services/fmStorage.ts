@@ -23,6 +23,7 @@ import { HydratedSaveState } from '../utils/fmSaveHydrator';
 import type { FormationPresetKey } from '../utils/formationPresetKeys';
 import type { WeeklyTrainingDay, WeeklyTrainingSlot } from '../utils/trainingPlanner';
 import {
+  isDemoSessionStorageActive,
   isMemoryStorage,
   isQuotaExceededError,
   resolveBrowserStorage,
@@ -34,9 +35,20 @@ import {
   type StorageWriteResult,
 } from '../utils/browserStorage';
 import { createIndexedDbConnectionManager, isInvalidStateError } from './indexedDbConnection';
+import {
+  COMPANION_STORE_IDS,
+  CORE_RESET_STORAGE_KEYS,
+  CROSS_TAB_IDB_BEACON_STORAGE_KEYS,
+  FM27_HYDRATED_SAVE_KEY,
+  FM27_IMPORTED_SCOUTING_TARGETS_KEY,
+  FM27_STORAGE_KEY,
+  FM27_STORAGE_META_KEY,
+  FM27_TRACKED_TARGETS_KEY,
+  type CompanionStoreKeyId,
+} from './storageKeyRegistry';
 
 function notifyCrossTab(
-  storeId: 'campaign' | 'trackedTargets' | 'importedScoutingTargets' | 'shortlistFilterPresets',
+  storeId: 'campaign' | 'trackedTargets' | CompanionStoreKeyId,
   options?: { revision?: number; syncedAt?: string; action?: 'update' | 'clear' },
 ): Promise<void> {
   return import('./crossTabSync')
@@ -48,33 +60,36 @@ function notifyCrossTab(
     });
 }
 
-export const FM27_STORAGE_KEY = 'fm27_command_hub_state_v1';
-export const FM27_STORAGE_META_KEY = 'fm27_command_hub_state_meta_v1';
-export const FM27_HYDRATED_SAVE_KEY = 'fm27_command_hub_hydrated_save_v1';
-export const FM27_TRACKED_TARGETS_KEY = 'fm27_command_hub_tracked_targets_v1';
-export const FM27_IMPORTED_SCOUTING_TARGETS_KEY = 'fm27_imported_scouting_targets_v1';
-export const CROSS_TAB_IDB_BEACON_STORAGE_KEYS = [
-  'fm27_cross_tab_beacon_snapshot_history_v1',
-  'fm27_cross_tab_beacon_chronicle_chapters_v1',
-  'fm27_cross_tab_beacon_save_library_v1',
-  'fm27_cross_tab_beacon_campaign_rollback_v1',
-] as const;
-const CORE_RESET_STORAGE_KEYS = [
+export {
+  CORE_RESET_STORAGE_KEYS,
+  CROSS_TAB_IDB_BEACON_STORAGE_KEYS,
+  FM27_HYDRATED_SAVE_KEY,
+  FM27_IMPORTED_SCOUTING_TARGETS_KEY,
   FM27_STORAGE_KEY,
   FM27_STORAGE_META_KEY,
-  'fm27_command_hub_prev_snapshot_v1',
   FM27_TRACKED_TARGETS_KEY,
-  FM27_IMPORTED_SCOUTING_TARGETS_KEY,
-  'fm27_shortlist_filter_presets_v1',
-  'fm27_manager_action_radar_dismissals_v1',
-  'fm27_saved_match_tables_v1',
-  ...CROSS_TAB_IDB_BEACON_STORAGE_KEYS,
-] as const;
+};
+
+export interface ClearCoreLocalStorageFallbackOptions {
+  isDemoMode?: boolean;
+}
+
+function isStorageKeyList(
+  value: readonly string[] | ClearCoreLocalStorageFallbackOptions | undefined,
+): value is readonly string[] {
+  return Array.isArray(value);
+}
 
 /** Zero-import synchronous fallback sweep for offline reset / error-boundary recovery. */
 export function clearCoreLocalStorageFallback(
-  keys: readonly string[] = CORE_RESET_STORAGE_KEYS,
+  keysOrOptions?: readonly string[] | ClearCoreLocalStorageFallbackOptions,
+  options?: ClearCoreLocalStorageFallbackOptions,
 ): boolean {
+  const keys = isStorageKeyList(keysOrOptions) ? keysOrOptions : CORE_RESET_STORAGE_KEYS;
+  const resolvedOptions = isStorageKeyList(keysOrOptions) ? options : keysOrOptions;
+  if (resolvedOptions?.isDemoMode || isDemoSessionStorageActive()) {
+    return true;
+  }
   const storage = resolvePersistentBrowserStorage();
   if (!storage) return true;
   let allCleared = true;
@@ -1564,12 +1579,7 @@ export async function clearPersistedFmState(): Promise<boolean> {
   } catch (err) {
     warnStorage('clear IndexedDB', err);
   }
-  for (const storeId of [
-    'campaign',
-    'trackedTargets',
-    'importedScoutingTargets',
-    'shortlistFilterPresets',
-  ] as const) {
+  for (const storeId of ['campaign', 'trackedTargets', ...COMPANION_STORE_IDS] as const) {
     await notifyCrossTab(storeId, { revision: 0, action: 'clear' });
   }
   return localCleared && idbCleared;

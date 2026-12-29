@@ -14,6 +14,13 @@
 import { resolvePersistentBrowserStorage } from '../utils/browserStorage';
 import { isRecord } from '../utils/storeSchemaGuards';
 import type { CompanionStoreId } from './companionStores';
+import {
+  COMPANION_STORE_KEYS,
+  CROSS_TAB_CAMPAIGN_ROLLBACK_BEACON_KEY,
+  CROSS_TAB_IDB_BEACON_KEYS,
+  FM27_STORAGE_KEY,
+  FM27_TRACKED_TARGETS_KEY,
+} from './storageKeyRegistry';
 
 export type IndexedDbCrossTabStoreId = 'snapshotHistory' | 'chronicleChapters' | 'saveLibrary';
 
@@ -34,37 +41,17 @@ export const CROSS_TAB_CHANNEL_NAME = 'fm27_command_hub_cross_tab_sync_v1';
 
 /**
  * Canonical storage-key to storeId mapping covering primary campaign state,
- * tracked scout targets, and all ten stores in COMPANION_STORE_REGISTRY.
+ * tracked scout targets, and all 17 stores in COMPANION_STORE_REGISTRY.
  */
 export const CROSS_TAB_STORAGE_KEY_TO_STORE_ID: Readonly<Record<string, CrossTabStoreId>> = {
-  fm27_command_hub_state_v1: 'campaign',
-  fm27_command_hub_tracked_targets_v1: 'trackedTargets',
-  fm27_command_hub_chat_history_v1: 'chatHistory',
-  fm27_personal_playbook_v1: 'personalPlaybook',
-  fm27_command_hub_transfer_plan_v1: 'transferPlan',
-  fm27_contract_plan_v1: 'contractPlan',
-  fm27_shortlist_agent_quotes_v1: 'shortlistAgentQuotes',
-  fm27_club_dna_weights_v3: 'clubDnaWeights',
-  fm27_command_hub_progression_archive_v1: 'progressionArchive',
-  fm27_command_hub_matchday_companion_v1: 'matchdayCompanion',
-  fm27_shortlist_filter_presets_v1: 'shortlistFilterPresets',
-  fm27_imported_scouting_targets_v1: 'importedScoutingTargets',
-  fm27_mentoring_plan_v1: 'mentoringPlan',
-  fm27_tactic_role_overrides_v1: 'tacticRoleOverrides',
-  fm27_squad_custom_columns_v1: 'squadCustomColumns',
-  fm27_binary_dictionary_v1: 'binaryDictionary',
-  fm27_role_weight_profiles_v1: 'roleWeightProfiles',
-  fm27_manager_action_radar_dismissals_v1: 'radarDismissals',
-  fm27_saved_match_tables_v1: 'savedMatchTables',
+  [FM27_STORAGE_KEY]: 'campaign',
+  [FM27_TRACKED_TARGETS_KEY]: 'trackedTargets',
+  ...Object.fromEntries(
+    Object.entries(COMPANION_STORE_KEYS).map(([id, key]) => [key, id as CompanionStoreId]),
+  ),
 };
 
-export const CROSS_TAB_IDB_BEACON_KEYS: Readonly<Record<IndexedDbCrossTabStoreId, string>> = {
-  snapshotHistory: 'fm27_cross_tab_beacon_snapshot_history_v1',
-  chronicleChapters: 'fm27_cross_tab_beacon_chronicle_chapters_v1',
-  saveLibrary: 'fm27_cross_tab_beacon_save_library_v1',
-};
-
-export const CROSS_TAB_CAMPAIGN_ROLLBACK_BEACON_KEY = 'fm27_cross_tab_beacon_campaign_rollback_v1';
+export { CROSS_TAB_CAMPAIGN_ROLLBACK_BEACON_KEY, CROSS_TAB_IDB_BEACON_KEYS };
 
 const CROSS_TAB_BEACON_KEY_TO_STORE_ID: Readonly<Record<string, IndexedDbCrossTabStoreId>> = {
   [CROSS_TAB_IDB_BEACON_KEYS.snapshotHistory]: 'snapshotHistory',

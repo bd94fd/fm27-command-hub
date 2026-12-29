@@ -2778,3 +2778,31 @@ test('savedMatchTables and saveLibrary deliver cross-tab updates via BroadcastCh
     envStorage.restore();
   }
 });
+
+test('clearPersistedFmState broadcasts cross-tab clear events for campaign, trackedTargets, radarDismissals, savedMatchTables, and all registered companion stores', async () => {
+  const env = createMockBrowserEnv({ withBroadcastChannel: true, withIdb: true });
+  try {
+    env.bcHub.postedMessages.length = 0;
+    await clearPersistedFmState();
+
+    const clearMessages = (env.bcHub.postedMessages as CrossTabSyncMessage[]).filter(
+      (msg) => msg.action === 'clear' && msg.revision === 0,
+    );
+    const clearedStoreIds = new Set(clearMessages.map((msg) => msg.storeId));
+
+    assert.ok(clearedStoreIds.has('campaign'));
+    assert.ok(clearedStoreIds.has('trackedTargets'));
+    assert.ok(clearedStoreIds.has('importedScoutingTargets'));
+    assert.ok(clearedStoreIds.has('shortlistFilterPresets'));
+    assert.ok(clearedStoreIds.has('radarDismissals'));
+    assert.ok(clearedStoreIds.has('savedMatchTables'));
+    for (const entry of COMPANION_STORE_REGISTRY) {
+      assert.ok(
+        clearedStoreIds.has(entry.id),
+        `Expected clearPersistedFmState to broadcast clear for companion store ${entry.id}`,
+      );
+    }
+  } finally {
+    env.restore();
+  }
+});

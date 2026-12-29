@@ -75,6 +75,7 @@ import {
   type StoredRadarDismissals,
 } from '../utils/managerActionRadarDismissalsSchema';
 import { normalizeSavedMatchTables, type SavedMatchTable } from '../utils/savedMatchTablesSchema';
+import { COMPANION_STORE_KEYS } from './storageKeyRegistry';
 
 export interface PersistedChatHistoryPayload {
   version: 1;
@@ -123,87 +124,87 @@ export interface CompanionStoreEntry {
 export const COMPANION_STORE_REGISTRY: readonly CompanionStoreEntry[] = [
   {
     id: 'chatHistory',
-    storageKey: 'fm27_command_hub_chat_history_v1',
+    storageKey: COMPANION_STORE_KEYS.chatHistory,
     label: 'Analyst chat history',
   },
   {
     id: 'personalPlaybook',
-    storageKey: 'fm27_personal_playbook_v1',
+    storageKey: COMPANION_STORE_KEYS.personalPlaybook,
     label: 'Personal playbooks',
   },
   {
     id: 'transferPlan',
-    storageKey: 'fm27_command_hub_transfer_plan_v1',
+    storageKey: COMPANION_STORE_KEYS.transferPlan,
     label: 'Transfer plan',
   },
   {
     id: 'contractPlan',
-    storageKey: 'fm27_contract_plan_v1',
+    storageKey: COMPANION_STORE_KEYS.contractPlan,
     label: 'Contract decisions',
   },
   {
     id: 'shortlistAgentQuotes',
-    storageKey: 'fm27_shortlist_agent_quotes_v1',
+    storageKey: COMPANION_STORE_KEYS.shortlistAgentQuotes,
     label: 'Shortlist agent quotes',
   },
   {
     id: 'clubDnaWeights',
-    storageKey: 'fm27_club_dna_weights_v3',
+    storageKey: COMPANION_STORE_KEYS.clubDnaWeights,
     label: 'Club DNA weights',
   },
   {
     id: 'progressionArchive',
-    storageKey: 'fm27_command_hub_progression_archive_v1',
+    storageKey: COMPANION_STORE_KEYS.progressionArchive,
     label: 'Progression archive',
   },
   {
     id: 'matchdayCompanion',
-    storageKey: 'fm27_command_hub_matchday_companion_v1',
+    storageKey: COMPANION_STORE_KEYS.matchdayCompanion,
     label: 'Matchday companion',
   },
   {
     id: 'shortlistFilterPresets',
-    storageKey: 'fm27_shortlist_filter_presets_v1',
+    storageKey: COMPANION_STORE_KEYS.shortlistFilterPresets,
     label: 'Shortlist filter presets',
   },
   {
     id: 'importedScoutingTargets',
-    storageKey: 'fm27_imported_scouting_targets_v1',
+    storageKey: COMPANION_STORE_KEYS.importedScoutingTargets,
     label: 'Imported scouting targets',
   },
   {
     id: 'mentoringPlan',
-    storageKey: 'fm27_mentoring_plan_v1',
+    storageKey: COMPANION_STORE_KEYS.mentoringPlan,
     label: 'Mentoring plans',
   },
   {
     id: 'tacticRoleOverrides',
-    storageKey: 'fm27_tactic_role_overrides_v1',
+    storageKey: COMPANION_STORE_KEYS.tacticRoleOverrides,
     label: 'Confirmed role locks',
   },
   {
     id: 'squadCustomColumns',
-    storageKey: 'fm27_squad_custom_columns_v1',
+    storageKey: COMPANION_STORE_KEYS.squadCustomColumns,
     label: 'Squad table columns',
   },
   {
     id: 'binaryDictionary',
-    storageKey: 'fm27_binary_dictionary_v1',
+    storageKey: COMPANION_STORE_KEYS.binaryDictionary,
     label: 'Binary calibration dictionary',
   },
   {
     id: 'roleWeightProfiles',
-    storageKey: 'fm27_role_weight_profiles_v1',
+    storageKey: COMPANION_STORE_KEYS.roleWeightProfiles,
     label: 'Role attribute weight profiles',
   },
   {
     id: 'radarDismissals',
-    storageKey: 'fm27_manager_action_radar_dismissals_v1',
+    storageKey: COMPANION_STORE_KEYS.radarDismissals,
     label: 'Action Radar dismissals',
   },
   {
     id: 'savedMatchTables',
-    storageKey: 'fm27_saved_match_tables_v1',
+    storageKey: COMPANION_STORE_KEYS.savedMatchTables,
     label: 'Saved match tables',
   },
 ] as const;

@@ -222,6 +222,7 @@ describe('AppErrorBoundary Sentry capture', () => {
       hasError: true,
       errorMessage: 'Offline chunk error',
       lastReport: null,
+      isDemoMode: false,
       retryCount: 0,
     };
     const html = renderToStaticMarkup(

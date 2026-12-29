@@ -7,8 +7,12 @@ import { type ErrorInfo, useEffect, useId, useRef, useState } from 'react';
 import { AlertTriangle, Check, ClipboardCopy, RefreshCw, RotateCcw, X } from 'lucide-react';
 import { clearAllBrowserStorage } from '../hooks/clearAllDataRuntime';
 import { useInlineFocusHandoff } from '../hooks/useInlineFocusHandoff';
-import { clearCoreLocalStorageFallback } from '../services/fmStorage';
+import {
+  clearCoreLocalStorageFallback,
+  clearPersistedFmStateFromIndexedDb,
+} from '../services/fmStorage';
 import { isShareLinkSession } from '../hooks/useShareSummary';
+import { isDemoSessionStorageActive } from '../utils/browserStorage';
 import {
   buildErrorReport,
   copyErrorReport,
@@ -317,6 +321,7 @@ export interface AppErrorBoundaryFallbackProps {
   headingLevel: 1 | 2;
   errorMessage: string;
   lastReport: ErrorReport | null;
+  isDemoMode?: boolean;
   onRetry: () => void;
   onClose?: () => void;
   onPauseAutosave?: () => void;
@@ -330,12 +335,14 @@ export function AppErrorBoundaryFallback({
   headingLevel,
   errorMessage,
   lastReport,
+  isDemoMode = false,
   onRetry,
   onClose,
   onPauseAutosave,
   onCancelPendingRestore,
   onResetComplete,
 }: AppErrorBoundaryFallbackProps) {
+  const effectiveDemoMode = Boolean(isDemoMode) || isDemoSessionStorageActive();
   const [copyState, setCopyState] = useState<'idle' | 'copied' | 'failed'>('idle');
   const [confirmResetPending, setConfirmResetPending] = useState(false);
   const [isResetting, setIsResetting] = useState(false);
@@ -368,7 +375,16 @@ export function AppErrorBoundaryFallback({
       .catch(() => setCopyState('failed'));
   };
 
+  const handleExitDemoModeAndReload = () => {
+    onResetComplete();
+    if (typeof window !== 'undefined') window.location.reload();
+  };
+
   const handleResetCacheAndReload = () => {
+    if (effectiveDemoMode) {
+      handleExitDemoModeAndReload();
+      return;
+    }
     if (isResetting) return;
     if (!confirmResetPending) {
       setConfirmResetPending(true);
@@ -377,11 +393,13 @@ export function AppErrorBoundaryFallback({
     setConfirmResetPending(false);
     setIsResetting(true);
     void clearAllBrowserStorage({
+      isDemoMode: false,
       pauseAutosave: onPauseAutosave,
       cancelPendingRestore: onCancelPendingRestore,
     })
-      .catch(() => {
-        clearCoreLocalStorageFallback();
+      .catch(async () => {
+        clearCoreLocalStorageFallback({ isDemoMode: false });
+        await clearPersistedFmStateFromIndexedDb().catch(() => false);
       })
       .finally(() => {
         setIsResetting(false);
@@ -416,11 +434,20 @@ export function AppErrorBoundaryFallback({
           <SectionHeading level={headingLevel} className="text-white">
             {label} encountered an unexpected data issue
           </SectionHeading>
-          <p className="text-xs text-slate-300 leading-relaxed">
-            Your original <code className="font-mono text-emerald-300">.fm</code> save file on disk
-            is completely untouched. You can reload this view immediately or reset the browser cache
-            if a corrupted snapshot was loaded.
-          </p>
+          {effectiveDemoMode ? (
+            <p className="text-xs text-slate-300 leading-relaxed">
+              Demo Mode is active, so your real saved data and original{' '}
+              <code className="font-mono text-emerald-300">.fm</code> save file on disk are
+              completely untouched. You can reload this view or exit Demo Mode to return to your
+              workspace.
+            </p>
+          ) : (
+            <p className="text-xs text-slate-300 leading-relaxed">
+              Your original <code className="font-mono text-emerald-300">.fm</code> save file on
+              disk is completely untouched. You can reload this view immediately or reset the
+              browser cache if a corrupted snapshot was loaded.
+            </p>
+          )}
         </div>
       </div>
 
@@ -455,36 +482,49 @@ export function AppErrorBoundaryFallback({
           {COPY_REPORT_LABELS[copyState]}
         </button>
 
-        <ActionButton
-          ref={focusHandoff.registerTarget('reset-cache-button')}
-          variant="danger"
-          disabled={isResetting}
-          onClick={handleResetCacheAndReload}
-          className={
-            confirmResetPending
-              ? 'border border-rose-400'
-              : 'border border-rose-500/35 bg-rose-500/15 hover:bg-rose-500/25 text-rose-200'
-          }
-        >
-          <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
-          {isResetting
-            ? 'Resetting…'
-            : confirmResetPending
-              ? 'Tap Again to Confirm Reset'
-              : 'Reset Local Cache & Reload'}
-        </ActionButton>
-
-        {confirmResetPending && (
+        {effectiveDemoMode ? (
           <button
             type="button"
-            onClick={() => {
-              focusHandoff.requestFocus(['reset-cache-button', 'reload-view-button']);
-              setConfirmResetPending(false);
-            }}
+            onClick={handleExitDemoModeAndReload}
             className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center gap-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 px-4 py-2 text-xs font-semibold text-slate-200 transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400"
           >
-            Cancel
+            <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+            Exit Demo Mode &amp; Reload
           </button>
+        ) : (
+          <>
+            <ActionButton
+              ref={focusHandoff.registerTarget('reset-cache-button')}
+              variant="danger"
+              disabled={isResetting}
+              onClick={handleResetCacheAndReload}
+              className={
+                confirmResetPending
+                  ? 'border border-rose-400'
+                  : 'border border-rose-500/35 bg-rose-500/15 hover:bg-rose-500/25 text-rose-200'
+              }
+            >
+              <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+              {isResetting
+                ? 'Resetting…'
+                : confirmResetPending
+                  ? 'Tap Again to Confirm Reset'
+                  : 'Reset Local Cache & Reload'}
+            </ActionButton>
+
+            {confirmResetPending && (
+              <button
+                type="button"
+                onClick={() => {
+                  focusHandoff.requestFocus(['reset-cache-button', 'reload-view-button']);
+                  setConfirmResetPending(false);
+                }}
+                className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center gap-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 px-4 py-2 text-xs font-semibold text-slate-200 transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400"
+              >
+                Cancel
+              </button>
+            )}
+          </>
         )}
       </div>
       <div
