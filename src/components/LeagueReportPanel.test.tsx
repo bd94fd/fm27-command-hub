@@ -2877,4 +2877,157 @@ describe('R374 LeagueReportPanel & ClubBaselineStrip integration', () => {
       resetUsageSignalStateForTests();
     }
   });
+
+  test('Player Leaders emits no filter telemetry on initial mount or dataset reload, and emits immediately when Reset matches current defaults', async () => {
+    const captured: Array<{ event: string; properties?: Record<string, unknown> }> = [];
+    resetTelemetryStateForTests();
+    resetUsageSignalStateForTests();
+    setUsageSignalsEnabled(true);
+    await initTelemetry(
+      { posthogKey: 'phc_test_key' },
+      {
+        loadPostHog: async () => ({
+          init: () => {},
+          capture: (event, properties) => {
+            captured.push({ event, properties });
+          },
+        }),
+      },
+    );
+
+    const strikerA = makePlayer({
+      id: 'pl-reload-1',
+      name: 'Oliver Grant',
+      position: 'ST',
+      minutes: 1200,
+      goals: 12,
+      assists: 4,
+      rating: 7.42,
+    });
+    const strikerB = makePlayer({
+      id: 'pl-reload-2',
+      name: 'Liam Reid',
+      position: 'ST',
+      minutes: 900,
+      goals: 7,
+      assists: 2,
+      rating: 7.15,
+    });
+
+    const leagueStanding = {
+      competitionName: 'Premier League',
+      position: 2,
+      totalTeams: 16,
+      played: 22,
+      won: 14,
+      drawn: 5,
+      lost: 3,
+      goalsFor: 44,
+      goalsAgainst: 20,
+      goalDiff: 24,
+      points: 47,
+      nextOpponentStanding: null,
+      top5: [],
+      rows: make16ClubRows().slice(0, 4),
+    };
+
+    try {
+      const view = render(
+        <CurrencyProvider currencySymbol="£">
+          <LeagueReportPanel
+            clubName="Albion Rovers"
+            players={[strikerA]}
+            leagueStanding={leagueStanding}
+            divisionBenchmarks={SAMPLE_BENCHMARKS}
+          />
+        </CurrencyProvider>,
+      );
+
+      // Switch to Player Leaders (initial mount of LeaguePlayerLeadersView)
+      fireEvent.click(screen.getByRole('button', { name: 'Player Leaders' }));
+      await waitFor(() => {
+        assert.ok(screen.getByTestId('player-leaders-table'));
+      });
+      assert.equal(
+        captured.filter((entry) => entry.event === 'league_player_leaders_filtered').length,
+        0,
+        'Initial mount of Player Leaders must not emit league_player_leaders_filtered',
+      );
+
+      // Dataset reload (players array changes without any filter click) emits no filter telemetry
+      view.rerender(
+        <CurrencyProvider currencySymbol="£">
+          <LeagueReportPanel
+            clubName="Albion Rovers"
+            players={[strikerA, strikerB]}
+            leagueStanding={leagueStanding}
+            divisionBenchmarks={SAMPLE_BENCHMARKS}
+          />
+        </CurrencyProvider>,
+      );
+      await waitFor(() => {
+        assert.ok(within(screen.getByTestId('player-leaders-table')).getByText('Liam Reid'));
+      });
+      assert.equal(
+        captured.filter((entry) => entry.event === 'league_player_leaders_filtered').length,
+        0,
+        'Dataset reload without filter interaction must not emit league_player_leaders_filtered',
+      );
+
+      // Clicking Reset filters when already at defaults emits telemetry immediately with result.rows.length
+      view.unmount();
+      const { LeaguePlayerLeadersView } = await import('./LeaguePlayerLeadersView');
+      let resetCalls = 0;
+      render(
+        <LeaguePlayerLeadersView
+          players={[strikerA]}
+          clubName="Albion Rovers"
+          competitionName="Premier League"
+          scope="everyone"
+          positionGroup="ALL"
+          minMinutes={0}
+          metric="average_rating"
+          result={{
+            rows: [],
+            totalCandidates: 1,
+            ownClubTotal: 1,
+            externalTotal: 0,
+            hasSeasonStats: true,
+            hasExternalComparison: false,
+            summary: {
+              topWindowSize: 0,
+              ownClubInTopCount: 0,
+              ownClubTopSharePct: 0,
+              ownClubTopRows: [],
+            },
+          }}
+          onScopeChange={() => {}}
+          onPositionGroupChange={() => {}}
+          onMinMinutesChange={() => {}}
+          onMetricChange={() => {}}
+          onResetFilters={() => {
+            resetCalls += 1;
+          }}
+        />,
+      );
+      fireEvent.click(screen.getByRole('button', { name: 'Reset filters' }));
+      assert.equal(resetCalls, 1);
+      const resetEvents = captured.filter(
+        (entry) => entry.event === 'league_player_leaders_filtered',
+      );
+      assert.equal(resetEvents.length, 1);
+      assert.deepEqual(resetEvents[0].properties, {
+        control: 'reset',
+        scope: 'everyone',
+        position: 'ALL',
+        min_minutes: 0,
+        metric: 'average_rating',
+        result_count: 0,
+        app_version: '1.0.0',
+      });
+    } finally {
+      resetTelemetryStateForTests();
+      resetUsageSignalStateForTests();
+    }
+  });
 });

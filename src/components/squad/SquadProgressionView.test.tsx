@@ -2202,4 +2202,197 @@ describe('R814: SquadProgressionView FilterResultsStatus, grouping, card semanti
     assert.ok(worldwideDnaBadge.className.split(/\s+/).includes('whitespace-normal'));
     assert.ok(worldwideDnaBadge.className.split(/\s+/).includes('max-w-full'));
   });
+
+  test('windows progression cards to 24 initially, expands via Show More / Show All with focus handoff, and resets on diff or filter changes', () => {
+    const baseSquad: PlayerRecord[] = Array.from({ length: 60 }, (_, idx) =>
+      makePlayer({
+        uid: 80_001 + idx,
+        name: `Progression Player ${idx + 1}`,
+        position: 'MC',
+        age: 22,
+        attributes: {
+          passing: 11,
+          vision: 11,
+          technique: 11,
+          longThrows: 11,
+        },
+      }),
+    );
+    const latestSquad: PlayerRecord[] = baseSquad.slice(0, 56).map((player, idx) => ({
+      ...player,
+      attributes: {
+        ...player.attributes,
+        // Even indices rise (+2), odd indices fall (-2); last 6 have minor +1 non-key shift only
+        ...(idx >= 50 ? { longThrows: 12 } : { passing: idx % 2 === 0 ? 13 : 9 }),
+      },
+    }));
+
+    const formerPlayers = baseSquad.slice(56).map((player) => ({
+      uid: player.uid as number,
+      name: player.name,
+      position: player.position,
+      age: player.age,
+      status: 'at_new_club' as const,
+      currentClub: 'Gent',
+      attributes: {
+        passing: 13,
+      },
+    }));
+
+    const baseSnap = buildProgressionSnapshot(
+      '01 Jan 2028',
+      'KVV Zelzate',
+      baseSquad,
+      '2028-01-01T10:00:00Z',
+    );
+    const latestSnap = buildProgressionSnapshot(
+      '01 Mar 2028',
+      'KVV Zelzate',
+      latestSquad,
+      '2028-03-01T10:00:00Z',
+      undefined,
+      undefined,
+      null,
+      formerPlayers,
+    );
+    const diffA = computeProgressionDiff(baseSnap, latestSnap);
+    const diffB = computeProgressionDiff(baseSnap, latestSnap);
+    assert.ok(diffA && diffB);
+    assert.equal(diffA.playerSummaries.length, 56);
+
+    const commits: Array<{ phase: string }> = [];
+    const onRender = (_id: string, phase: 'mount' | 'update' | 'nested-update') => {
+      commits.push({ phase });
+    };
+    const selected: PlayerRecord[] = [];
+
+    const renderView = (
+      overrides: Partial<React.ComponentProps<typeof SquadProgressionView>> = {},
+    ) => (
+      <Profiler id="squad-progression-cards" onRender={onRender}>
+        <SquadProgressionView
+          progressionArchive={[baseSnap, latestSnap]}
+          progressionDiff={diffA}
+          baselineIdx={0}
+          setBaselineIdx={() => {}}
+          confirmClearProgression={false}
+          handleClearProgressionSnapshots={() => {}}
+          progressionDirection="ALL"
+          setProgressionDirection={() => {}}
+          showMinorProgressionShifts={false}
+          setShowMinorProgressionShifts={() => {}}
+          expandedMinorUids={{}}
+          setExpandedMinorUids={() => {}}
+          players={latestSquad}
+          onSelectPlayer={(p) => selected.push(p)}
+          {...overrides}
+        />
+      </Profiler>
+    );
+
+    const view = render(renderView());
+
+    // 50 meaningful-shift players initially capped to 24 cards
+    assert.equal(document.querySelectorAll('[data-testid^="progression-player-card-"]').length, 24);
+    const pagination = screen.getByTestId('progression-cards-pagination');
+    assert.match(pagination.textContent ?? '', /Showing 24 of 50 players/);
+    assert.ok(within(pagination).getByRole('button', { name: 'Show 24 More' }));
+    assert.ok(within(pagination).getByRole('button', { name: 'Show All (50)' }));
+
+    // Show 24 More -> 48 cards and hands focus to newly revealed player #25
+    activateAndAssertFocusPreserved(
+      within(pagination).getByRole('button', { name: 'Show 24 More' }),
+      {
+        label: 'SquadProgressionView Show 24 More',
+        expectTarget: (el) =>
+          el.getAttribute('data-testid')?.startsWith('progression-player-card-') ||
+          Boolean(el.closest('[data-testid^="progression-player-card-"]')),
+        expectedDescription: 'first newly revealed progression card or header button',
+      },
+    );
+    assert.equal(document.querySelectorAll('[data-testid^="progression-player-card-"]').length, 48);
+    assert.ok(screen.getByRole('button', { name: 'Show 2 More' }));
+    assert.equal(screen.queryByRole('button', { name: /Show All \(/i }), null);
+
+    // Final batch unmounts pagination bar and preserves focus on newly revealed player #49
+    activateAndAssertFocusPreserved(screen.getByRole('button', { name: 'Show 2 More' }), {
+      label: 'SquadProgressionView final batch Show 2 More',
+      expectTarget: (el) =>
+        el.getAttribute('data-testid')?.startsWith('progression-player-card-') ||
+        Boolean(el.closest('[data-testid^="progression-player-card-"]')),
+      expectedDescription: 'first newly revealed progression card when pagination unmounts',
+    });
+    assert.equal(document.querySelectorAll('[data-testid^="progression-player-card-"]').length, 50);
+    assert.equal(screen.queryByTestId('progression-cards-pagination'), null);
+
+    // Changing progressionDirection resets window to 24 immediately
+    view.rerender(renderView({ progressionDirection: 'RISERS' }));
+    assert.equal(document.querySelectorAll('[data-testid^="progression-player-card-"]').length, 24);
+    assert.ok(screen.getByRole('button', { name: 'Show 1 More' }));
+
+    // Show All expands all 50 back under ALL and hands focus to newly revealed card
+    view.rerender(renderView({ progressionDirection: 'ALL' }));
+    assert.equal(document.querySelectorAll('[data-testid^="progression-player-card-"]').length, 24);
+    activateAndAssertFocusPreserved(screen.getByRole('button', { name: 'Show All (50)' }), {
+      label: 'SquadProgressionView Show All (50)',
+      expectTarget: (el) =>
+        el.getAttribute('data-testid')?.startsWith('progression-player-card-') ||
+        Boolean(el.closest('[data-testid^="progression-player-card-"]')),
+      expectedDescription: 'first newly revealed progression card on Show All',
+    });
+    assert.equal(document.querySelectorAll('[data-testid^="progression-player-card-"]').length, 50);
+
+    // Changing showMinorProgressionShifts resets window to 24 immediately
+    view.rerender(renderView({ showMinorProgressionShifts: true }));
+    assert.equal(document.querySelectorAll('[data-testid^="progression-player-card-"]').length, 24);
+    assert.ok(screen.getByRole('button', { name: 'Show All (56)' }));
+
+    // Expand then toggle Include Departed -> resets to 24 immediately
+    fireEvent.click(screen.getByRole('button', { name: 'Show All (56)' }));
+    assert.equal(document.querySelectorAll('[data-testid^="progression-player-card-"]').length, 56);
+    fireEvent.click(screen.getByRole('button', { name: /Include Departed/i }));
+    assert.equal(document.querySelectorAll('[data-testid^="progression-player-card-"]').length, 24);
+
+    // Expand then change progressionDiff prop -> resets to 24 in a single render
+    fireEvent.click(screen.getByRole('button', { name: /Show All \(/i }));
+    assert.ok(document.querySelectorAll('[data-testid^="progression-player-card-"]').length > 24);
+    commits.length = 0;
+    view.rerender(renderView({ progressionDiff: diffB, showMinorProgressionShifts: true }));
+    assert.equal(commits.length, 1);
+    assert.equal(document.querySelectorAll('[data-testid^="progression-player-card-"]').length, 24);
+  });
+
+  test('hides progression card pagination footer when filtered summaries fit within one page', () => {
+    const baseSquad = [
+      makePlayer({ uid: 81_001, name: 'Small Squad Player', attributes: { passing: 10 } }),
+    ];
+    const latestSquad = [
+      makePlayer({ uid: 81_001, name: 'Small Squad Player', attributes: { passing: 13 } }),
+    ];
+    const baseSnap = buildProgressionSnapshot('01 Jan 2028', 'KVV Zelzate', baseSquad);
+    const latestSnap = buildProgressionSnapshot('01 Mar 2028', 'KVV Zelzate', latestSquad);
+    const diff = computeProgressionDiff(baseSnap, latestSnap);
+    assert.ok(diff);
+
+    render(
+      <SquadProgressionView
+        progressionArchive={[baseSnap, latestSnap]}
+        progressionDiff={diff}
+        baselineIdx={0}
+        setBaselineIdx={() => {}}
+        confirmClearProgression={false}
+        handleClearProgressionSnapshots={() => {}}
+        progressionDirection="ALL"
+        setProgressionDirection={() => {}}
+        showMinorProgressionShifts={false}
+        setShowMinorProgressionShifts={() => {}}
+        expandedMinorUids={{}}
+        setExpandedMinorUids={() => {}}
+        players={latestSquad}
+      />,
+    );
+
+    assert.equal(document.querySelectorAll('[data-testid^="progression-player-card-"]').length, 1);
+    assert.equal(screen.queryByTestId('progression-cards-pagination'), null);
+  });
 });

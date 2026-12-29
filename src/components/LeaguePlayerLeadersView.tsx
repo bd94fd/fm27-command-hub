@@ -7,7 +7,7 @@
  * Strictly read-only with zero raw CA/PA values.
  */
 
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ChevronRight, Trophy } from 'lucide-react';
 import type { PlayerRecord } from '../types/fm27';
 import type { RecruitmentTarget } from '../types/fmSave';
@@ -134,6 +134,14 @@ export const LeaguePlayerLeadersView: React.FC<LeaguePlayerLeadersViewProps> = R
       PLAYER_LEADERBOARD_METRICS.find((item) => item.id === extraColumnMetric) ??
       PLAYER_LEADERBOARD_METRICS[0];
 
+    const pendingFilterTelemetryRef = useRef<{
+      control: 'scope' | 'position' | 'min_minutes' | 'metric' | 'reset';
+      scope: PlayerLeaderboardScope;
+      position: PositionGroupFilter;
+      minMinutes: number;
+      metric: PlayerLeaderboardMetric;
+    } | null>(null);
+
     const emitFilterTelemetry = React.useCallback(
       (
         control: 'scope' | 'position' | 'min_minutes' | 'metric' | 'reset',
@@ -148,36 +156,54 @@ export const LeaguePlayerLeadersView: React.FC<LeaguePlayerLeadersViewProps> = R
         const nextPos = next.position ?? positionGroup;
         const nextMins = next.minMinutes ?? minMinutes;
         const nextMetric = next.metric ?? metric;
-        const nextResult = buildPlayerLeaderboard({
-          players,
-          externalTargets,
-          clubName,
-          competitionName,
-          scope: nextScope,
-          positionGroup: nextPos,
-          minMinutes: nextMins,
-          metric: nextMetric,
-        });
-        captureEvent('league_player_leaders_filtered', {
+        if (
+          nextScope === scope &&
+          nextPos === positionGroup &&
+          nextMins === minMinutes &&
+          nextMetric === metric
+        ) {
+          pendingFilterTelemetryRef.current = null;
+          captureEvent('league_player_leaders_filtered', {
+            control,
+            scope: nextScope,
+            position: nextPos,
+            min_minutes: nextMins,
+            metric: nextMetric,
+            result_count: result.rows.length,
+          });
+          return;
+        }
+        pendingFilterTelemetryRef.current = {
           control,
           scope: nextScope,
           position: nextPos,
-          min_minutes: nextMins,
+          minMinutes: nextMins,
           metric: nextMetric,
-          result_count: nextResult.rows.length,
-        });
+        };
       },
-      [
-        clubName,
-        competitionName,
-        externalTargets,
-        metric,
-        minMinutes,
-        players,
-        positionGroup,
-        scope,
-      ],
+      [metric, minMinutes, positionGroup, result.rows.length, scope],
     );
+
+    useEffect(() => {
+      const pending = pendingFilterTelemetryRef.current;
+      if (!pending) return;
+      if (
+        pending.scope === scope &&
+        pending.position === positionGroup &&
+        pending.minMinutes === minMinutes &&
+        pending.metric === metric
+      ) {
+        pendingFilterTelemetryRef.current = null;
+        captureEvent('league_player_leaders_filtered', {
+          control: pending.control,
+          scope: pending.scope,
+          position: pending.position,
+          min_minutes: pending.minMinutes,
+          metric: pending.metric,
+          result_count: result.rows.length,
+        });
+      }
+    }, [scope, positionGroup, minMinutes, metric, result]);
 
     const handleRowActivate = React.useCallback(
       (row: RankedPlayerLeaderboardRow) => {

@@ -101,6 +101,19 @@ function makeAuditSquad(): PlayerRecord[] {
   ];
 }
 
+function stubMobileViewportMedia(harness: ComponentTestHarness, matchesMobile: boolean): void {
+  harness.window.matchMedia = ((query: string) => ({
+    matches: matchesMobile && query.includes('max-width: 767px'),
+    media: query,
+    onchange: null,
+    addListener: () => {},
+    removeListener: () => {},
+    addEventListener: () => {},
+    removeEventListener: () => {},
+    dispatchEvent: () => false,
+  })) as unknown as typeof harness.window.matchMedia;
+}
+
 describe('SquadTrainingView Individual Focus & Traits tab and OverviewTab sync (R519)', () => {
   let harness: ComponentTestHarness;
 
@@ -445,35 +458,50 @@ describe('SquadTrainingView Individual Focus & Traits tab and OverviewTab sync (
     );
     assert.equal(document.activeElement, overflowBtn);
 
-    // Mobile card keeps all trait pills as accessible buttons without +N more truncation
-    const mobileCardsContainer = container.querySelector('.md\\:hidden.space-y-3');
-    assert.ok(mobileCardsContainer !== null, 'Mobile stacked cards container should render');
-    assert.equal(within(mobileCardsContainer as HTMLElement).queryByText(/^\+\d+ more$/), null);
-    const mobileTraitButtons = Array.from(mobileCardsContainer.querySelectorAll('button')).filter(
-      (btn) => /^[+-]\s/.test(btn.textContent?.trim() ?? ''),
+    // R646: zero rounded-full semantic status pills on desktop
+    const desktopRoundedFullBadges = Array.from(
+      container.querySelectorAll('span.rounded-full, button.rounded-full'),
+    ).filter((el) => el.textContent && el.textContent.trim().length > 0);
+    assert.deepEqual(
+      desktopRoundedFullBadges.map((el) => el.textContent?.trim()),
+      [],
+      'Expected 0 rounded-full text status pills in IndividualTrainingAuditPanel desktop view; use rounded-md pills',
     );
+
+    // Switch to mobile viewport: mobile card keeps all trait pills as accessible buttons without +N more truncation
+    harness.cleanup();
+    harness = createComponentTestHarness({ width: 390, height: 844 });
+    stubMobileViewportMedia(harness, true);
+    const mobileView = render(
+      <IndividualTrainingAuditPanel players={[richTraitPlayer]} activeInjuries={[]} />,
+    );
+    const mobileCardsContainer = screen.getByTestId('individual-training-audit-mobile-cards');
+    assert.equal(within(mobileCardsContainer).queryByText(/^\+\d+ more$/), null);
+    const mobileTraitButtons = Array.from(
+      mobileCardsContainer.querySelectorAll('button') as Iterable<HTMLButtonElement>,
+    ).filter((btn) => /^[+-]\s/.test(btn.textContent?.trim() ?? ''));
     assert.ok(mobileTraitButtons.length >= 3, 'Mobile card should expose all trait pill buttons');
     for (const btn of mobileTraitButtons) {
       assert.equal(btn.getAttribute('title'), null);
     }
 
-    // R646: zero rounded-full semantic status pills on desktop or mobile (all traits/intensity use rounded-md)
-    const roundedFullBadges = Array.from(
-      container.querySelectorAll('span.rounded-full, button.rounded-full'),
+    const mobileRoundedFullBadges = Array.from(
+      mobileView.container.querySelectorAll('span.rounded-full, button.rounded-full'),
     ).filter((el) => el.textContent && el.textContent.trim().length > 0);
     assert.deepEqual(
-      roundedFullBadges.map((el) => el.textContent?.trim()),
+      mobileRoundedFullBadges.map((el) => el.textContent?.trim()),
       [],
-      'Expected 0 rounded-full text status pills in IndividualTrainingAuditPanel; use rounded-md pills',
+      'Expected 0 rounded-full text status pills in IndividualTrainingAuditPanel mobile view; use rounded-md pills',
     );
   });
 
   test('R649: mobile stacked cards open intensity and trait popovers in MobileSheetFrame', () => {
     harness.cleanup();
     harness = createComponentTestHarness({ width: 390, height: 844 });
+    stubMobileViewportMedia(harness, true);
 
     const players = makeAuditSquad();
-    const { container } = render(
+    render(
       <IndividualTrainingAuditPanel
         players={[players[0]]}
         activeInjuries={[
@@ -486,7 +514,7 @@ describe('SquadTrainingView Individual Focus & Traits tab and OverviewTab sync (
       />,
     );
 
-    const mobileCards = container.querySelector('.md\\:hidden.space-y-3') as HTMLElement | null;
+    const mobileCards = screen.getByTestId('individual-training-audit-mobile-cards');
     assert.ok(mobileCards !== null);
 
     const mobileIntensityBtn = within(mobileCards).getByRole('button', {
@@ -718,5 +746,108 @@ describe('SquadTrainingView Individual Focus & Traits tab and OverviewTab sync (
       expectedDescription: 'individual training audit search input',
     });
     assert.equal(searchInput.value, '');
+  });
+
+  test('mounts only the active responsive tree across desktop and mobile viewports', () => {
+    const players = makeAuditSquad();
+    render(<IndividualTrainingAuditPanel players={players} activeInjuries={[]} />);
+
+    assert.ok(screen.getByTestId('individual-training-audit-desktop-table'));
+    assert.equal(screen.queryByTestId('individual-training-audit-mobile-cards'), null);
+
+    harness.cleanup();
+    harness = createComponentTestHarness({ width: 390, height: 844 });
+    stubMobileViewportMedia(harness, true);
+    render(<IndividualTrainingAuditPanel players={players} activeInjuries={[]} />);
+
+    assert.ok(screen.getByTestId('individual-training-audit-mobile-cards'));
+    assert.equal(screen.queryByTestId('individual-training-audit-desktop-table'), null);
+    assert.equal(screen.queryByRole('table'), null);
+  });
+
+  test('windows desktop rows to 25 and mobile cards to 10 with Show more / Show all, 44px targets, and filter resets', () => {
+    const largeSquad: PlayerRecord[] = Array.from({ length: 60 }, (_, idx) =>
+      makeComponentPlayer({
+        id: `p-audit-${idx + 1}`,
+        uid: 5001 + idx,
+        name: `Audit Player ${idx + 1}`,
+        position: 'MC',
+        ipRole: 'Central Midfielder',
+        age: idx < 35 ? 24 : 19,
+        status: idx < 35 ? 'Starter' : 'Youth',
+        squadUnit: idx < 35 ? 'First Team' : 'U21',
+        individualTrainingIntensity: idx % 2 === 0 ? 'double' : 'normal',
+        attributes: {
+          passing: 14,
+          decisions: 13,
+          composure: 14,
+          firstTouch: 14,
+          stamina: 14,
+          naturalFitness: idx % 2 === 0 ? 8 : 15,
+        },
+      }),
+    );
+
+    // Desktop viewport: capped at 25 rows initially
+    render(<IndividualTrainingAuditPanel players={largeSquad} activeInjuries={[]} />);
+
+    const getDesktopRowCount = () =>
+      screen.getByTestId('individual-training-audit-desktop-table').querySelectorAll('tbody tr')
+        .length;
+
+    assert.equal(getDesktopRowCount(), 25);
+    const pagination = screen.getByTestId('individual-training-audit-pagination');
+    assert.match(pagination.textContent ?? '', /Showing 25 of 60 players/);
+    const showMoreBtn = within(pagination).getByRole('button', { name: 'Show 25 more' });
+    const showAllBtn = within(pagination).getByRole('button', { name: 'Show all (60)' });
+    for (const btn of [showMoreBtn, showAllBtn]) {
+      assert.ok(btn.className.includes('min-h-[44px]'));
+      assert.ok(btn.className.includes('desktop-shell:min-h-[36px]'));
+    }
+
+    // Expand one page -> 50 rows, remaining 10 hides Show all
+    fireEvent.click(showMoreBtn);
+    assert.equal(getDesktopRowCount(), 50);
+    assert.ok(screen.getByRole('button', { name: 'Show 10 more' }));
+    assert.equal(screen.queryByRole('button', { name: /Show all \(/i }), null);
+
+    // Changing unit filter resets window to 25 and FilterResultsStatus announces full match count (35)
+    const unitGroup = screen.getByRole('group', { name: 'Squad Unit Filter' });
+    fireEvent.click(within(unitGroup).getByRole('button', { name: 'First Team' }));
+    assert.equal(getDesktopRowCount(), 25);
+    assert.equal(
+      screen.getByTestId('individual-training-audit-filter-status').textContent,
+      '35 players match the current audit filters.',
+    );
+
+    // Show all expands all 35 rows and hides pagination
+    fireEvent.click(screen.getByRole('button', { name: 'Show 10 more' }));
+    assert.equal(getDesktopRowCount(), 35);
+    assert.equal(screen.queryByTestId('individual-training-audit-pagination'), null);
+
+    // Search query change resets window back to 25 when switched back to All
+    fireEvent.click(within(unitGroup).getByRole('button', { name: 'All' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Show all (60)' }));
+    assert.equal(getDesktopRowCount(), 60);
+    const searchInput = screen.getByLabelText('Search player, focus, or trait');
+    fireEvent.change(searchInput, { target: { value: 'Audit Player' } });
+    assert.equal(getDesktopRowCount(), 25);
+
+    // Mobile viewport: capped at MOBILE_LIST_PAGE_SIZE (10) cards
+    harness.cleanup();
+    harness = createComponentTestHarness({ width: 390, height: 844 });
+    stubMobileViewportMedia(harness, true);
+    render(<IndividualTrainingAuditPanel players={largeSquad.slice(0, 25)} activeInjuries={[]} />);
+
+    const getMobileCardCount = () =>
+      screen.getByTestId('individual-training-audit-mobile-cards').children.length;
+    assert.equal(getMobileCardCount(), 10);
+    const mobilePagination = screen.getByTestId('individual-training-audit-pagination');
+    assert.match(mobilePagination.textContent ?? '', /Showing 10 of 25 players/);
+    fireEvent.click(within(mobilePagination).getByRole('button', { name: 'Show 10 more' }));
+    assert.equal(getMobileCardCount(), 20);
+    fireEvent.click(screen.getByRole('button', { name: 'Show 5 more' }));
+    assert.equal(getMobileCardCount(), 25);
+    assert.equal(screen.queryByTestId('individual-training-audit-pagination'), null);
   });
 });

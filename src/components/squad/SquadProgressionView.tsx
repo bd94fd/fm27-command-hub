@@ -47,6 +47,7 @@ export type ProgressionDirectionFilter = 'ALL' | 'RISERS' | 'FALLERS' | 'STALLED
 type IntakeRadarScope = 'MANAGED_CLUB' | 'WORLDWIDE_U18';
 
 const WORLDWIDE_U18_PAGE_SIZE = 36;
+const PROGRESSION_CARD_PAGE_SIZE = 24;
 const STALLED_U23_MIN_DAYS = 90;
 
 function stalledActionTone(actionTag: StalledU23ActionTag): 'info' | 'warning' | 'critical' {
@@ -182,11 +183,46 @@ export const SquadProgressionView: React.FC<SquadProgressionViewProps> = ({
     diff: progressionDiff,
     limit: WORLDWIDE_U18_PAGE_SIZE,
   }));
+  const [progressionWindowState, setProgressionWindowState] = useState<{
+    diff: ProgressionDiffReport | null;
+    direction: ProgressionDirectionFilter;
+    includeDeparted: boolean;
+    showMinor: boolean;
+    limit: number;
+  }>(() => ({
+    diff: progressionDiff,
+    direction: progressionDirection,
+    includeDeparted,
+    showMinor: showMinorProgressionShifts,
+    limit: PROGRESSION_CARD_PAGE_SIZE,
+  }));
 
   const visibleWorldwideLimit =
     worldwideWindowState.diff === progressionDiff
       ? worldwideWindowState.limit
       : WORLDWIDE_U18_PAGE_SIZE;
+  if (
+    progressionWindowState.diff !== progressionDiff ||
+    progressionWindowState.direction !== progressionDirection ||
+    progressionWindowState.includeDeparted !== includeDeparted ||
+    progressionWindowState.showMinor !== showMinorProgressionShifts
+  ) {
+    setProgressionWindowState({
+      diff: progressionDiff,
+      direction: progressionDirection,
+      includeDeparted,
+      showMinor: showMinorProgressionShifts,
+      limit: PROGRESSION_CARD_PAGE_SIZE,
+    });
+  }
+
+  const visibleProgressionLimit =
+    progressionWindowState.diff === progressionDiff &&
+    progressionWindowState.direction === progressionDirection &&
+    progressionWindowState.includeDeparted === includeDeparted &&
+    progressionWindowState.showMinor === showMinorProgressionShifts
+      ? progressionWindowState.limit
+      : PROGRESSION_CARD_PAGE_SIZE;
 
   const worldwideRadar = progressionDiff?.worldwideNewgenRadar ?? [];
   const worldwideWave = progressionDiff?.worldwideIntakeWave ?? EMPTY_WORLDWIDE_WAVE;
@@ -304,6 +340,27 @@ export const SquadProgressionView: React.FC<SquadProgressionViewProps> = ({
       hiddenMinorOnlyPlayers: hiddenMinor,
     };
   }, [progressionDiff, includeDeparted, progressionDirection, showMinorProgressionShifts]);
+
+  const visibleSummaries = takeLeadingWindow(filteredSummaries, visibleProgressionLimit);
+  const expandProgressionCards = (limit: number) => {
+    const firstRevealed = filteredSummaries[visibleSummaries.length];
+    requestFocus(
+      firstRevealed
+        ? [
+            `progression-player-action:${firstRevealed.uid}`,
+            `progression-player-card:${firstRevealed.uid}`,
+            'progression-direction-all',
+          ]
+        : ['progression-direction-all'],
+    );
+    setProgressionWindowState({
+      diff: progressionDiff,
+      direction: progressionDirection,
+      includeDeparted,
+      showMinor: showMinorProgressionShifts,
+      limit,
+    });
+  };
 
   const updateIntakeFilter = (
     nextScope: IntakeRadarScope,
@@ -892,9 +949,11 @@ export const SquadProgressionView: React.FC<SquadProgressionViewProps> = ({
                   <ToggleButton
                     key={opt.id}
                     ref={
-                      opt.id === 'STALLED_U23'
-                        ? registerTarget('progression-direction-stalled')
-                        : undefined
+                      opt.id === 'ALL'
+                        ? registerTarget('progression-direction-all')
+                        : opt.id === 'STALLED_U23'
+                          ? registerTarget('progression-direction-stalled')
+                          : undefined
                     }
                     pressed={progressionDirection === opt.id}
                     onClick={() => handleDirectionChange(opt.id)}
@@ -1110,138 +1169,186 @@ export const SquadProgressionView: React.FC<SquadProgressionViewProps> = ({
                 )}
               </div>
             ) : (
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                {filteredSummaries.map((summary) => {
-                  const matchedPlayer = playerByUid.get(summary.uid);
-                  const isSelectable = Boolean(matchedPlayer && onSelectPlayer);
-                  const isExpanded = Boolean(expandedMinorUids[summary.uid]);
-                  const visibleDeltas =
-                    showMinorProgressionShifts || isExpanded
-                      ? summary.deltas
-                      : summary.meaningfulDeltas;
-                  const deltasPanelId = `${idPrefix}-deltas-${summary.uid}`;
-                  const playerCardHeaderContent = (
-                    <>
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        <span className="text-sm font-bold text-white group-hover:text-emerald-400 transition break-words">
-                          {summary.playerName}
-                        </span>
-                        {summary.isDeparted && (
-                          <StatusBadge tone="warning" size="sm">
-                            Left
-                          </StatusBadge>
-                        )}
-                      </div>
-                      <div className="type-meta font-mono text-slate-400 mt-0.5">
-                        {summary.position} · Age {formatAge(summary.age)}
-                        {summary.isDeparted
-                          ? ` · ${
-                              summary.formerStatus === 'on_loan'
-                                ? `On Loan at ${summary.currentClub || 'Loan Club'}`
-                                : summary.formerStatus === 'free_agent'
-                                  ? 'Free Agent'
-                                  : summary.formerStatus === 'retired_or_removed'
-                                    ? 'Retired / Removed'
-                                    : `Now at ${summary.currentClub || 'New Club'}`
-                            }`
-                          : ''}
-                        {summary.majorCount > 0
-                          ? ` · ${summary.majorCount} major shift${summary.majorCount === 1 ? '' : 's'}`
-                          : ''}
-                      </div>
-                    </>
-                  );
-
-                  return (
-                    <div
-                      key={summary.uid}
-                      className="rounded-xl border border-slate-800 surface-elevated p-4 space-y-3"
-                    >
-                      <div className="flex flex-wrap items-start justify-between gap-2">
-                        {isSelectable && matchedPlayer ? (
-                          <button
-                            type="button"
-                            onClick={() => onSelectPlayer?.(matchedPlayer)}
-                            className="target-min flex flex-col justify-center text-left min-w-0 flex-1 cursor-pointer group"
-                          >
-                            {playerCardHeaderContent}
-                          </button>
-                        ) : (
-                          <div className="flex flex-col justify-center text-left min-w-0 flex-1">
-                            {playerCardHeaderContent}
-                          </div>
-                        )}
-
-                        <div className="flex items-center gap-1.5 shrink-0">
-                          <span
-                            className={`rounded-md border px-2 py-0.5 text-xs font-mono tabular-nums font-bold ${
-                              summary.netDelta > 0
-                                ? STATUS_TONE_CLASSES.positive.badge
-                                : summary.netDelta < 0
-                                  ? STATUS_TONE_CLASSES.critical.badge
-                                  : STATUS_TONE_CLASSES.neutral.badge
-                            }`}
-                          >
-                            Net {formatSignedDelta(summary.netDelta)}
+              <div className="space-y-3">
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                  {visibleSummaries.map((summary) => {
+                    const matchedPlayer = playerByUid.get(summary.uid);
+                    const isSelectable = Boolean(matchedPlayer && onSelectPlayer);
+                    const isExpanded = Boolean(expandedMinorUids[summary.uid]);
+                    const visibleDeltas =
+                      showMinorProgressionShifts || isExpanded
+                        ? summary.deltas
+                        : summary.meaningfulDeltas;
+                    const deltasPanelId = `${idPrefix}-deltas-${summary.uid}`;
+                    const playerCardHeaderContent = (
+                      <>
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="text-sm font-bold text-white group-hover:text-emerald-400 transition break-words">
+                            {summary.playerName}
                           </span>
-                        </div>
-                      </div>
-
-                      {/* Humanized Attribute Delta Chips */}
-                      <div id={deltasPanelId} className="flex flex-wrap gap-1.5">
-                        {visibleDeltas.length === 0 && summary.isDeparted ? (
-                          <span className="type-meta text-slate-400">
-                            No visible attribute changes recorded since departure.
-                          </span>
-                        ) : (
-                          visibleDeltas.map((d) => {
-                            const isMajor = d.impactTier === 'major';
-                            const isRise = d.delta > 0;
-                            return (
-                              <StatusBadge
-                                key={`${summary.uid}-${d.attributeName}`}
-                                tone={isRise ? 'positive' : 'critical'}
-                                className={`gap-1.5 ${isMajor ? 'font-semibold' : ''}`}
-                              >
-                                <span>{d.attributeLabel}</span>
-                                <span className="font-mono tabular-nums font-bold">
-                                  {d.fromValue}&rarr;{d.toValue} (
-                                  {d.delta > 0 ? `+${d.delta}` : d.delta})
-                                </span>
-                              </StatusBadge>
-                            );
-                          })
-                        )}
-                      </div>
-
-                      {!showMinorProgressionShifts && summary.minorDeltas.length > 0 && (
-                        <DisclosureButton
-                          expanded={isExpanded}
-                          controlsId={deltasPanelId}
-                          alwaysMounted
-                          onClick={() =>
-                            setExpandedMinorUids((prev) => ({
-                              ...prev,
-                              [summary.uid]: !isExpanded,
-                            }))
-                          }
-                          className={`target-min inline-flex items-center type-meta font-medium text-slate-400 ${
-                            isExpanded ? 'hover:text-slate-200' : 'hover:text-emerald-300'
-                          } cursor-pointer`}
-                        >
-                          {isExpanded ? (
-                            <>Hide minor &plusmn;1 shifts</>
-                          ) : (
-                            <>
-                              + Show {summary.minorDeltas.length} minor &plusmn;1 shift
-                              {summary.minorDeltas.length === 1 ? '' : 's'}
-                            </>
+                          {summary.isDeparted && (
+                            <StatusBadge tone="warning" size="sm">
+                              Left
+                            </StatusBadge>
                           )}
-                        </DisclosureButton>
+                        </div>
+                        <div className="type-meta font-mono text-slate-400 mt-0.5">
+                          {summary.position} · Age {formatAge(summary.age)}
+                          {summary.isDeparted
+                            ? ` · ${
+                                summary.formerStatus === 'on_loan'
+                                  ? `On Loan at ${summary.currentClub || 'Loan Club'}`
+                                  : summary.formerStatus === 'free_agent'
+                                    ? 'Free Agent'
+                                    : summary.formerStatus === 'retired_or_removed'
+                                      ? 'Retired / Removed'
+                                      : `Now at ${summary.currentClub || 'New Club'}`
+                              }`
+                            : ''}
+                          {summary.majorCount > 0
+                            ? ` · ${summary.majorCount} major shift${summary.majorCount === 1 ? '' : 's'}`
+                            : ''}
+                        </div>
+                      </>
+                    );
+
+                    return (
+                      <div
+                        key={summary.uid}
+                        ref={registerTarget(`progression-player-card:${summary.uid}`)}
+                        tabIndex={-1}
+                        data-testid={`progression-player-card-${summary.uid}`}
+                        className="rounded-xl border border-slate-800 surface-elevated p-4 space-y-3 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+                      >
+                        <div className="flex flex-wrap items-start justify-between gap-2">
+                          {isSelectable && matchedPlayer ? (
+                            <button
+                              ref={registerTarget(`progression-player-action:${summary.uid}`)}
+                              type="button"
+                              onClick={() => onSelectPlayer?.(matchedPlayer)}
+                              className="target-min flex flex-col justify-center text-left min-w-0 flex-1 cursor-pointer group"
+                            >
+                              {playerCardHeaderContent}
+                            </button>
+                          ) : (
+                            <div className="flex flex-col justify-center text-left min-w-0 flex-1">
+                              {playerCardHeaderContent}
+                            </div>
+                          )}
+
+                          <div className="flex items-center gap-1.5 shrink-0">
+                            <span
+                              className={`rounded-md border px-2 py-0.5 text-xs font-mono tabular-nums font-bold ${
+                                summary.netDelta > 0
+                                  ? STATUS_TONE_CLASSES.positive.badge
+                                  : summary.netDelta < 0
+                                    ? STATUS_TONE_CLASSES.critical.badge
+                                    : STATUS_TONE_CLASSES.neutral.badge
+                              }`}
+                            >
+                              Net {formatSignedDelta(summary.netDelta)}
+                            </span>
+                          </div>
+                        </div>
+
+                        {/* Humanized Attribute Delta Chips */}
+                        <div id={deltasPanelId} className="flex flex-wrap gap-1.5">
+                          {visibleDeltas.length === 0 && summary.isDeparted ? (
+                            <span className="type-meta text-slate-400">
+                              No visible attribute changes recorded since departure.
+                            </span>
+                          ) : (
+                            visibleDeltas.map((d) => {
+                              const isMajor = d.impactTier === 'major';
+                              const isRise = d.delta > 0;
+                              return (
+                                <StatusBadge
+                                  key={`${summary.uid}-${d.attributeName}`}
+                                  tone={isRise ? 'positive' : 'critical'}
+                                  className={`gap-1.5 ${isMajor ? 'font-semibold' : ''}`}
+                                >
+                                  <span>{d.attributeLabel}</span>
+                                  <span className="font-mono tabular-nums font-bold">
+                                    {d.fromValue}&rarr;{d.toValue} (
+                                    {d.delta > 0 ? `+${d.delta}` : d.delta})
+                                  </span>
+                                </StatusBadge>
+                              );
+                            })
+                          )}
+                        </div>
+
+                        {!showMinorProgressionShifts && summary.minorDeltas.length > 0 && (
+                          <DisclosureButton
+                            expanded={isExpanded}
+                            controlsId={deltasPanelId}
+                            alwaysMounted
+                            onClick={() =>
+                              setExpandedMinorUids((prev) => ({
+                                ...prev,
+                                [summary.uid]: !isExpanded,
+                              }))
+                            }
+                            className={`target-min inline-flex items-center type-meta font-medium text-slate-400 ${
+                              isExpanded ? 'hover:text-slate-200' : 'hover:text-emerald-300'
+                            } cursor-pointer`}
+                          >
+                            {isExpanded ? (
+                              <>Hide minor &plusmn;1 shifts</>
+                            ) : (
+                              <>
+                                + Show {summary.minorDeltas.length} minor &plusmn;1 shift
+                                {summary.minorDeltas.length === 1 ? '' : 's'}
+                              </>
+                            )}
+                          </DisclosureButton>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+                {filteredSummaries.length > visibleSummaries.length && (
+                  <div
+                    data-testid="progression-cards-pagination"
+                    className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-800"
+                  >
+                    <span className="type-meta font-mono tabular-nums text-slate-400">
+                      Showing {visibleSummaries.length} of {filteredSummaries.length} players
+                    </span>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          expandProgressionCards(
+                            nextWindowLimit(
+                              visibleProgressionLimit,
+                              PROGRESSION_CARD_PAGE_SIZE,
+                              filteredSummaries.length,
+                            ),
+                          )
+                        }
+                        className="min-h-[44px] desktop-shell:min-h-[36px] px-3 py-1 rounded-lg text-xs font-semibold bg-slate-800 text-slate-200 hover:bg-slate-700 cursor-pointer transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+                      >
+                        Show{' '}
+                        {Math.min(
+                          PROGRESSION_CARD_PAGE_SIZE,
+                          filteredSummaries.length - visibleSummaries.length,
+                        )}{' '}
+                        More
+                      </button>
+                      {filteredSummaries.length - visibleSummaries.length >
+                        PROGRESSION_CARD_PAGE_SIZE && (
+                        <button
+                          type="button"
+                          onClick={() => expandProgressionCards(filteredSummaries.length)}
+                          className="min-h-[44px] desktop-shell:min-h-[36px] px-3 py-1 rounded-lg text-xs font-semibold bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 hover:bg-emerald-500/25 cursor-pointer transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+                        >
+                          Show All ({filteredSummaries.length})
+                        </button>
                       )}
                     </div>
-                  );
-                })}
+                  </div>
+                )}
               </div>
             )}
           </div>
