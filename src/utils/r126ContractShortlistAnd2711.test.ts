@@ -11,7 +11,7 @@ import {
   resolvePlayerContractMonthsLeft,
 } from './contractExpiryHelper';
 import { buildMobileClubHomeSummary } from './mobileClubHomeSummary';
-import { buildSquadTransferAudit } from './transferAudit';
+import { buildSquadTransferAudit, classifySquadTier } from './transferAudit';
 import { buildContractExpiryCentre } from './contractExpiryCentre';
 import { evaluateInGameShortlist } from './shortlistAdviceEngine';
 import { resolveSaveCompatibility } from './fm27SaveCompatibility';
@@ -623,4 +623,51 @@ print(json.dumps({"s2711": summary_2711, "s2722": summary_2722}))
   });
   assert.equal(resolved2722.level, 'untested');
   assert.equal(resolved2722.needsAttention, true);
+});
+
+test('countExpiringPlayerContracts matches classifySquadTier for zero/negative/NaN ages with youth playing-time promise', () => {
+  const saveDate = '03/10/2027';
+  const youthPromise = { promisedPlayingTime: 'Youth' } as PlayerRecord['contractDetails'];
+
+  const zeroAgePlayer = makePlayer({
+    id: 'age-0',
+    name: 'Undecoded Age Player',
+    age: 0,
+    expires: '30/06/2028',
+    teamSlot: 0,
+    status: 'Rotation',
+    contractDetails: youthPromise,
+  });
+  const negAgePlayer = makePlayer({
+    id: 'age-neg',
+    name: 'Negative Age Player',
+    age: -2,
+    expires: '30/06/2028',
+    teamSlot: 0,
+    status: 'Rotation',
+    contractDetails: youthPromise,
+  });
+  const validYouthPlayer = makePlayer({
+    id: 'age-19',
+    name: 'True Youth Prospect',
+    age: 19,
+    expires: '30/06/2028',
+    teamSlot: 0,
+    status: 'Rotation',
+    contractDetails: youthPromise,
+  });
+
+  assert.equal(classifySquadTier(zeroAgePlayer), 'senior');
+  assert.equal(classifySquadTier(negAgePlayer), 'senior');
+  assert.equal(classifySquadTier(validYouthPlayer), 'youth_reserve');
+
+  const counts = countExpiringPlayerContracts(
+    [zeroAgePlayer, negAgePlayer, validYouthPlayer],
+    saveDate,
+    12,
+  );
+  assert.equal(counts.allClubCount, 3);
+  assert.equal(counts.seniorCount, 2);
+  assert.equal(counts.youthCount, 1);
+  assert.equal(counts.onLoanCount, 0);
 });

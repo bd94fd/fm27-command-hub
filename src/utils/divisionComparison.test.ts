@@ -798,3 +798,186 @@ test('R859: normalizeClubUid, findDivisionClubSummary, and normalizeStandingRows
   assert.equal(withPositiveManagedUid.rows[0].isManagedClub, false);
   assert.equal(withPositiveManagedUid.rows[1].isManagedClub, true);
 });
+
+test('selectCohortPlayers excludes loaned-out players and youth lacking squadUnit from firstTeam and startingXI, with fallback only when zero first-team players exist', () => {
+  const seniorDef = makePlayer({
+    id: 'def-senior',
+    name: 'Senior Defender',
+    position: 'DC',
+    wagePw: 18_000,
+    squadUnit: 'First Team',
+  });
+  const seniorFwd = makePlayer({
+    id: 'fwd-senior',
+    name: 'Senior Striker',
+    position: 'ST',
+    wagePw: 22_000,
+    squadUnit: 'First Team',
+  });
+  const loanedOutFlag: PlayerRecord & { isLoanedOut?: boolean } = {
+    ...makePlayer({
+      id: 'fwd-loaned-out',
+      name: 'Loaned Out Striker',
+      position: 'ST',
+      wagePw: 15_000,
+      squadUnit: 'First Team',
+      onLoan: true,
+    }),
+    isLoanedOut: true,
+  };
+  const loanedOutInferred = makePlayer({
+    id: 'mid-loaned-out',
+    name: 'Loaned Out Midfielder',
+    position: 'MC',
+    wagePw: 12_000,
+    squadUnit: 'First Team',
+    onLoan: true,
+    ownerTeamType: 0,
+    teamType: 1,
+  });
+  const youthWithoutUnit = makePlayer({
+    id: 'def-youth-no-unit',
+    name: 'Youth Defender No Unit',
+    position: 'DC',
+    status: 'Youth',
+    wagePw: 500,
+    squadUnit: undefined,
+    teamType: undefined,
+    ownerTeamType: undefined,
+  });
+  const u18ByTeamType = makePlayer({
+    id: 'mid-u18-teamtype',
+    name: 'U18 Midfielder',
+    position: 'MC',
+    status: 'Rotation',
+    wagePw: 400,
+    squadUnit: undefined,
+    teamType: 12,
+  });
+
+  const allPlayers = [
+    seniorDef,
+    seniorFwd,
+    loanedOutFlag,
+    loanedOutInferred,
+    youthWithoutUnit,
+    u18ByTeamType,
+  ];
+
+  const firstTeam = selectCohortPlayers(allPlayers, 'firstTeam');
+  assert.deepEqual(
+    firstTeam.map((p) => p.id),
+    ['def-senior', 'fwd-senior'],
+  );
+
+  // Explicit startingXiIds must also exclude loaned-out and youth/reserve players
+  const startingXi = selectCohortPlayers(allPlayers, 'startingXI', [
+    'def-senior',
+    'fwd-loaned-out',
+    'mid-loaned-out',
+    'def-youth-no-unit',
+    'mid-u18-teamtype',
+  ]);
+  assert.deepEqual(
+    startingXi.map((p) => p.id),
+    ['def-senior'],
+  );
+
+  // Fallback to active non-loaned-out pool only when zero players classify as first team
+  const youthOnlyPool = selectCohortPlayers(
+    [loanedOutFlag, youthWithoutUnit, u18ByTeamType],
+    'firstTeam',
+  );
+  assert.deepEqual(
+    youthOnlyPool.map((p) => p.id),
+    ['def-youth-no-unit', 'mid-u18-teamtype'],
+  );
+});
+
+test('buildDivisionComparison computes clubMedianWeeklyWage from resolveClubWeeklyWageShare for incoming loans and ignores unknown wages', () => {
+  const permanentStriker = makePlayer({
+    id: 'fwd-perm',
+    name: 'Permanent Striker',
+    position: 'ST',
+    wagePw: 20_000,
+    squadUnit: 'First Team',
+  });
+  const zeroCostLoanStriker = makePlayer({
+    id: 'fwd-loan-zero',
+    name: 'Zero Cost Loan Striker',
+    position: 'ST',
+    onLoan: true,
+    wagePw: 105_000,
+    loanDetails: {
+      parentClub: 'Giant FC',
+      parentClubUid: 901,
+      loanStart: '2026-07-01',
+      loanEnd: '2027-06-30',
+      loanMonthsLeft: 10,
+      parentWagePw: 105_000,
+      borrowerWagePw: 0,
+      wageSharePct: 0,
+    },
+    squadUnit: 'First Team',
+  });
+  const partialLoanMid = makePlayer({
+    id: 'mid-loan-partial',
+    name: 'Partial Loan Midfielder',
+    position: 'MC',
+    onLoan: true,
+    wagePw: 80_000,
+    loanDetails: {
+      parentClub: 'Giant FC',
+      parentClubUid: 901,
+      loanStart: '2026-07-01',
+      loanEnd: '2027-06-30',
+      loanMonthsLeft: 10,
+      parentWagePw: 80_000,
+      borrowerWagePw: 6_000,
+      wageSharePct: 7.5,
+    },
+    squadUnit: 'First Team',
+  });
+  const unknownWageDef = makePlayer({
+    id: 'def-unknown-wage',
+    name: 'Unknown Wage Defender',
+    position: 'DC',
+    wagePw: 0,
+    squadUnit: 'First Team',
+  });
+  const youthDefLeaker = makePlayer({
+    id: 'def-youth-leak',
+    name: 'Youth Defender',
+    position: 'DC',
+    status: 'Youth',
+    wagePw: 500,
+    squadUnit: undefined,
+  });
+
+  const report = buildDivisionComparison(
+    [permanentStriker, zeroCostLoanStriker, partialLoanMid, unknownWageDef, youthDefLeaker],
+    SAMPLE_BENCHMARKS,
+    'firstTeam',
+  );
+  assert.ok(report);
+
+  // FWD: permanent (20_000) + zero-cost incoming loan (0) -> median = 10_000 (not 62_500 / 105_000)
+  const fwd = report.groups.find((g) => g.group === 'FWD');
+  assert.ok(fwd);
+  assert.equal(fwd.clubSampleSize, 2);
+  assert.equal(fwd.clubMedianWeeklyWage, 10_000);
+  assert.equal(fwd.wageDelta, 10_000 - 20_500);
+
+  // MID: incoming loan with borrowerWagePw 6_000 -> median = 6_000 (not 80_000)
+  const mid = report.groups.find((g) => g.group === 'MID');
+  assert.ok(mid);
+  assert.equal(mid.clubSampleSize, 1);
+  assert.equal(mid.clubMedianWeeklyWage, 6_000);
+
+  // DEF: youth defender excluded; permanent defender with wagePw 0 has unknown wage -> null median
+  const def = report.groups.find((g) => g.group === 'DEF');
+  assert.ok(def);
+  assert.equal(def.clubSampleSize, 1);
+  assert.equal(def.clubMedianWeeklyWage, null);
+  assert.equal(def.wageDelta, null);
+});

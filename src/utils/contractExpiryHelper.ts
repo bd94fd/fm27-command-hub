@@ -4,6 +4,7 @@
  */
 
 import type { PlayerRecord } from '../types/fm27';
+import { isAgeAtMost } from './ageValidity';
 import { parseFmDate } from './fmDate';
 import { isIncomingLoanPlayer, resolveIncomingLoanMonthsLeft } from './loanSemantics';
 
@@ -198,7 +199,7 @@ export function countExpiringPlayerContracts(
       (typeof p.teamSlot === 'number' && p.teamSlot > 0) ||
       p.status === 'Youth' ||
       (/youth|u21|u19|u18|reserve/i.test(p.contractDetails?.promisedPlayingTime || '') &&
-        p.age <= 21)
+        isAgeAtMost(p.age, 21))
     ) {
       youthCount += 1;
     } else {
