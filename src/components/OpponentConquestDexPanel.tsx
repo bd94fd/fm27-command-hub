@@ -452,10 +452,9 @@ const OpponentConquestDexPanelInner: React.FC<OpponentConquestDexPanelProps> = (
                             : 'hover:bg-slate-800/70 text-slate-200'
                         }`}
                       >
-                        <td className="px-3 py-1">
-                          <button
-                            type="button"
-                            aria-pressed={isActive}
+                        <th scope="row" className="px-3 py-1 font-normal text-left">
+                          <ToggleButton
+                            pressed={isActive}
                             onClick={(event) => {
                               event.stopPropagation();
                               onToggleOpponentFilter(row.normalizedKey, 'table_row');
@@ -463,8 +462,8 @@ const OpponentConquestDexPanelInner: React.FC<OpponentConquestDexPanelProps> = (
                             className="w-full min-h-[44px] desktop-shell:min-h-[36px] text-left text-xs sm:text-sm font-semibold text-white hover:text-emerald-300 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 rounded-md"
                           >
                             {row.opponent}
-                          </button>
-                        </td>
+                          </ToggleButton>
+                        </th>
                         <td className="px-3 py-2 whitespace-nowrap">
                           <StatusBadge
                             tone={

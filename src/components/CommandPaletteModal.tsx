@@ -20,6 +20,7 @@ import { VERIFIED_FM27_PATCH_LABEL } from '../data/fm27PatchVersion';
 import { RecruitmentTarget } from '../types/fmSave';
 import { FORMATION_PRESET_KEYS, type FormationPresetKey } from '../utils/formationPresetKeys';
 import { MobileSheetFrame } from './MobileSheetFrame';
+import { FilterResultsStatus } from './ui/FilterResultsStatus';
 import { formatAge } from '../utils/displayValue';
 import { formatDisplayDate } from '../utils/dateFormat';
 import {
@@ -867,6 +868,13 @@ const CommandPaletteModalInner: React.FC<CommandPaletteModalProps> = ({
     }
   };
 
+  const trimmedEffectiveQuery = effectiveQuery.trim();
+  const paletteStatusMessage =
+    filteredItems.length === 0
+      ? `No matching players, staff, formations, or tabs for "${effectiveQuery}".`
+      : `${filteredItems.length} ${filteredItems.length === 1 ? 'result' : 'results'} shown.`;
+  const paletteStatusKey = `${trimmedEffectiveQuery}|${filteredItems.length}`;
+
   return (
     <MobileSheetFrame
       isOpen={isOpen}
@@ -932,9 +940,14 @@ const CommandPaletteModalInner: React.FC<CommandPaletteModalProps> = ({
         </div>
       }
     >
+      <FilterResultsStatus
+        message={paletteStatusMessage}
+        changeKey={paletteStatusKey}
+        testId="command-palette-results-status"
+      />
       {/* Results List */}
       {filteredItems.length === 0 ? (
-        <div role="status" aria-live="polite" className="py-10 text-center text-xs text-slate-400">
+        <div className="py-10 text-center text-xs text-slate-400">
           No matching players, staff, formations, or tabs for &ldquo;{effectiveQuery}&rdquo;.
         </div>
       ) : (

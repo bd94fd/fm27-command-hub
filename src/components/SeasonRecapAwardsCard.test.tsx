@@ -2323,5 +2323,16 @@ describe('SeasonRecapAwardsCard (R767)', () => {
     assert.match(counter.textContent ?? '', /^2 of /);
     fireEvent.keyDown(spotlight, { key: 'ArrowLeft' });
     assert.match(counter.textContent ?? '', /^1 of /);
+
+    // 5. WCAG 2.2 SC 4.1.3: persistent FilterResultsStatus announces spotlight player changes
+    const spotlightStatus = within(spotlight).getByTestId('season-recap-spotlight-status');
+    assert.equal(spotlightStatus.getAttribute('role'), 'status');
+    assert.equal(spotlightStatus.getAttribute('aria-live'), 'polite');
+    assert.equal(spotlightStatus.getAttribute('aria-atomic'), 'true');
+    assert.match(spotlightStatus.textContent ?? '', /^Player 1 of /);
+    assert.equal(spotlightStatus.contains(nextBtn), false);
+
+    fireEvent.click(nextBtn);
+    assert.match(spotlightStatus.textContent ?? '', /^Player 2 of /);
   });
 });

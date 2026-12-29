@@ -272,6 +272,7 @@ import {
   type ShortlistPassportFilter,
 } from '../../utils/fifaEligibility';
 import { MetricInfoPopover } from '../MetricInfoPopover';
+import { FilterResultsStatus } from '../ui/FilterResultsStatus';
 import { SectionHeading } from '../ui/SectionHeading';
 import { StatusBadge } from '../ui/StatusBadge';
 import { getShortlistTierTone } from '../../design/statusTokens';
@@ -3488,6 +3489,28 @@ const ShortlistViewInner: React.FC<ShortlistViewProps> = ({
           </div>
         </aside>
       ) : null}
+
+      <FilterResultsStatus
+        message={
+          activeCustomShortlist
+            ? customListEntries.length === 0
+              ? `0 players match active filters in "${activeCustomShortlist.name}".`
+              : visibleCustomListEntries.length < customListEntries.length
+                ? `Showing ${visibleCustomListEntries.length} of ${customListEntries.length} players in "${activeCustomShortlist.name}".`
+                : `${customListEntries.length} ${customListEntries.length === 1 ? 'player' : 'players'} shown in "${activeCustomShortlist.name}".`
+            : filteredItems.length === 0
+              ? 'No shortlisted players match your active filters.'
+              : visibleItems.length < filteredItems.length
+                ? `Showing ${visibleItems.length} of ${filteredItems.length} shortlisted players.`
+                : `${filteredItems.length} shortlisted ${filteredItems.length === 1 ? 'player' : 'players'} shown.`
+        }
+        changeKey={
+          activeCustomShortlist
+            ? `custom|${activeCustomShortlist.id}|${visibleCustomListEntries.length}|${customListEntries.length}|${posFilter}|${deferredSearch}|${sortBy}|${sortDir}`
+            : `source|${isMarketScanView ? 'market' : 'in_game'}|${visibleItems.length}|${filteredItems.length}|${tierFilter}|${posFilter}|${deferredSearch}|${sortBy}|${sortDir}`
+        }
+        testId="shortlist-filter-status"
+      />
 
       {/* Custom Shortlist View */}
       {activeCustomShortlist ? (

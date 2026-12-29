@@ -960,4 +960,48 @@ describe('R582: Command Palette scout targets & typed sub-tab routing', () => {
       );
     }
   });
+
+  test('WCAG 2.2 SC 4.1.3: CommandPaletteModal mounts persistent quiet-on-mount FilterResultsStatus for both non-zero and zero search results', async () => {
+    render(
+      <CommandPaletteModal
+        isOpen={true}
+        onClose={() => {}}
+        players={[]}
+        staff={[]}
+        scoutTargets={[]}
+        activeShape="4-3-3 DM Wide"
+        onSelectTab={() => {}}
+        onSelectPlayer={() => {}}
+        onSelectStaff={() => {}}
+        onChangeShape={() => {}}
+        onOpenKnowledgeBase={() => {}}
+        usageSignalsEnabled={false}
+        onToggleUsageSignals={() => {}}
+      />,
+    );
+
+    const statusRegion = screen.getByTestId('command-palette-results-status');
+    assert.equal(statusRegion.getAttribute('role'), 'status');
+    assert.equal(statusRegion.getAttribute('aria-live'), 'polite');
+    assert.equal(statusRegion.getAttribute('aria-atomic'), 'true');
+    assert.equal(
+      statusRegion.textContent,
+      '',
+      'Command palette status must stay quiet on initial mount',
+    );
+
+    const searchInput = screen.getByLabelText('Search players, staff, tabs, or status');
+
+    // Non-zero results query updates status region politely
+    fireEvent.change(searchInput, { target: { value: 'Squad' } });
+    assert.match(statusRegion.textContent ?? '', /\d+ results? shown\./);
+
+    // Zero-result query updates the same persistent live region (no duplicate role="status")
+    fireEvent.change(searchInput, { target: { value: 'zzzz-no-palette-match' } });
+    assert.equal(
+      statusRegion.textContent,
+      'No matching players, staff, formations, or tabs for "zzzz-no-palette-match".',
+    );
+    assert.equal(screen.getAllByRole('status').length, 1);
+  });
 });

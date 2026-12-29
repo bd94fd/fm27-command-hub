@@ -2981,4 +2981,64 @@ describe('ShortlistView interactive DOM tests (R410)', () => {
       harness.window.localStorage.clear();
     }
   });
+
+  test('WCAG 2.2 SC 4.1.3: mounts persistent quiet-on-mount FilterResultsStatus and announces shortlist search and zero-match updates', async () => {
+    const { squadPlayer, audit } = buildFixtures();
+
+    const view = render(
+      <WorkspaceSessionProvider
+        isDemoMode={false}
+        clubKey="KVV Zelzate"
+        sessionResetNonce={0}
+        storage={harness.window.localStorage}
+      >
+        <CompareTrayProvider>
+          <ShortlistView
+            shortlistAudit={audit}
+            trackedTargets={[]}
+            shortlists={[]}
+            players={[squadPlayer]}
+            clubName="KVV Zelzate"
+            saveDate="01/03/2027"
+            fastSync={false}
+            onRequestFullSync={() => {}}
+            agentQuotes={{}}
+            onSaveAgentQuote={() => {}}
+            handleAskAnalystCompareShortlist={() => {}}
+            handleOpenTargetCard={() => {}}
+            setCompareTarget={() => {}}
+            handleToggleTrack={() => {}}
+            handleToggleCompareTray={() => {}}
+            compareTrayTargets={[]}
+          />
+        </CompareTrayProvider>
+      </WorkspaceSessionProvider>,
+    );
+    try {
+      const statusRegion = screen.getByTestId('shortlist-filter-status');
+      assert.equal(statusRegion.getAttribute('role'), 'status');
+      assert.equal(statusRegion.getAttribute('aria-live'), 'polite');
+      assert.equal(statusRegion.getAttribute('aria-atomic'), 'true');
+      assert.equal(
+        statusRegion.textContent,
+        '',
+        'Shortlist status must stay quiet on initial mount',
+      );
+
+      const searchInput = screen.getByLabelText('Search shortlist targets');
+      await act(async () => {
+        fireEvent.change(searchInput, { target: { value: 'zzzz-no-player-matches' } });
+      });
+      assert.equal(statusRegion.textContent, 'No shortlisted players match your active filters.');
+      assert.equal(statusRegion.querySelectorAll('button').length, 0);
+
+      await act(async () => {
+        fireEvent.change(searchInput, { target: { value: '' } });
+      });
+      assert.match(statusRegion.textContent ?? '', /shortlisted player(s)? shown/i);
+    } finally {
+      view.unmount();
+      harness.window.localStorage.clear();
+    }
+  });
 });

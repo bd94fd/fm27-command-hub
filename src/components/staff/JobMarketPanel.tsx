@@ -31,6 +31,7 @@ import {
 } from '../../utils/jobMarketAdvisor';
 import { DataTable, type DataTableColumn } from '../DataTable';
 import { ScrollableTableRegion } from '../ScrollableTableRegion';
+import { FilterResultsStatus } from '../ui/FilterResultsStatus';
 import { ActionButton, PrimaryButton } from '../ui/PrimaryButton';
 import { SectionHeading } from '../ui/SectionHeading';
 import { StatusBadge } from '../ui/StatusBadge';
@@ -335,6 +336,16 @@ export const JobMarketPanel: React.FC<JobMarketPanelProps> = ({
     { id: 'Rebuilding', label: `Rebuilding (${counts.rebuilding})` },
   ];
 
+  const visibleCount = isMobileViewport ? visibleMobileRows.length : visibleDesktopRows.length;
+  const activeSortLabel = JOB_MARKET_SORT_OPTIONS.find((opt) => opt.id === sortBy)?.label ?? sortBy;
+  const filterStatusMessage =
+    rows.length === 0
+      ? 'No open manager roles match your filters.'
+      : visibleCount < rows.length
+        ? `Showing ${visibleCount} of ${rows.length} open manager jobs, sorted by ${activeSortLabel}.`
+        : `${rows.length} open manager ${rows.length === 1 ? 'job' : 'jobs'} shown, sorted by ${activeSortLabel}.`;
+  const filterStatusKey = `${visibleCount}|${rows.length}|${filter}|${sortBy}|${deferredSearch}`;
+
   return (
     <section className="space-y-3" aria-label="Career Job Market Advisor">
       {/* Compact Filter Toolbar */}
@@ -413,6 +424,11 @@ export const JobMarketPanel: React.FC<JobMarketPanelProps> = ({
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 items-start">
         {/* Primary Table / Mobile Cards */}
         <section className="lg:col-span-8 rounded-xl border border-slate-800 bg-slate-900/70 overflow-hidden">
+          <FilterResultsStatus
+            message={filterStatusMessage}
+            changeKey={filterStatusKey}
+            testId="job-market-filter-status"
+          />
           <div className="px-4 py-3 border-b border-slate-800 flex items-center justify-between gap-2">
             <div className="flex items-center gap-2 min-w-0">
               <SectionHeading level={2} scale="section" className="text-white truncate">
@@ -523,9 +539,6 @@ export const JobMarketPanel: React.FC<JobMarketPanelProps> = ({
                 />
               )}
               {(() => {
-                const visibleCount = isMobileViewport
-                  ? visibleMobileRows.length
-                  : visibleDesktopRows.length;
                 if (rows.length <= visibleCount) return null;
                 const pageSize = isMobileViewport
                   ? MOBILE_LIST_PAGE_SIZE
@@ -602,7 +615,9 @@ export const JobMarketPanel: React.FC<JobMarketPanelProps> = ({
                 </thead>
                 <tbody className="divide-y divide-slate-800/70 font-mono tabular-nums">
                   <tr>
-                    <td className="py-2 font-sans text-slate-400">Reputation</td>
+                    <th scope="row" className="py-2 font-sans font-normal text-left text-slate-400">
+                      Reputation
+                    </th>
                     <td className="py-2 text-right text-white">
                       {typeof selectedJob.clubReputation === 'number'
                         ? selectedJob.clubReputation.toLocaleString()
@@ -622,7 +637,9 @@ export const JobMarketPanel: React.FC<JobMarketPanelProps> = ({
                     </td>
                   </tr>
                   <tr>
-                    <td className="py-2 font-sans text-slate-400">Balance</td>
+                    <th scope="row" className="py-2 font-sans font-normal text-left text-slate-400">
+                      Balance
+                    </th>
                     <td className="py-2 text-right text-white">
                       {formatJobMoney(selectedJob.balance, currencySymbol)}
                     </td>
@@ -631,7 +648,9 @@ export const JobMarketPanel: React.FC<JobMarketPanelProps> = ({
                     </td>
                   </tr>
                   <tr>
-                    <td className="py-2 font-sans text-slate-400">Transfer Budget</td>
+                    <th scope="row" className="py-2 font-sans font-normal text-left text-slate-400">
+                      Transfer Budget
+                    </th>
                     <td className="py-2 text-right text-white">
                       {formatJobMoney(selectedJob.transferBudget, currencySymbol)}
                     </td>
@@ -640,7 +659,9 @@ export const JobMarketPanel: React.FC<JobMarketPanelProps> = ({
                     </td>
                   </tr>
                   <tr>
-                    <td className="py-2 font-sans text-slate-400">Wage Budget</td>
+                    <th scope="row" className="py-2 font-sans font-normal text-left text-slate-400">
+                      Wage Budget
+                    </th>
                     <td className="py-2 text-right text-white">
                       {formatWeeklyWage(selectedJob.wageBudgetWeekly ?? null, currencySymbol)}
                     </td>
@@ -649,7 +670,9 @@ export const JobMarketPanel: React.FC<JobMarketPanelProps> = ({
                     </td>
                   </tr>
                   <tr>
-                    <td className="py-2 font-sans text-slate-400">League Position</td>
+                    <th scope="row" className="py-2 font-sans font-normal text-left text-slate-400">
+                      League Position
+                    </th>
                     <td className="py-2 text-right text-white">
                       {formatOrdinalPosition(selectedJob.leaguePosition)}
                     </td>
@@ -658,7 +681,9 @@ export const JobMarketPanel: React.FC<JobMarketPanelProps> = ({
                     </td>
                   </tr>
                   <tr>
-                    <td className="py-2 font-sans text-slate-400">Visible Squad Strength</td>
+                    <th scope="row" className="py-2 font-sans font-normal text-left text-slate-400">
+                      Visible Squad Strength
+                    </th>
                     <td className="py-2 text-right text-white">
                       {typeof selectedJob.visibleSquadStrength === 'number'
                         ? selectedJob.visibleSquadStrength.toFixed(1)

@@ -111,6 +111,24 @@ describe('JobMarketPanel', () => {
     );
     assert.ok(comparisonTable?.querySelector('caption.sr-only'));
     assert.equal(comparisonTable?.querySelectorAll('thead th[scope="col"]').length, 3);
+    const rowHeaders = Array.from(
+      comparisonTable?.querySelectorAll('tbody tr th[scope="row"]') ?? [],
+    );
+    assert.deepEqual(
+      rowHeaders.map((el) => el.textContent?.trim()),
+      [
+        'Reputation',
+        'Balance',
+        'Transfer Budget',
+        'Wage Budget',
+        'League Position',
+        'Visible Squad Strength',
+      ],
+    );
+    for (const th of rowHeaders) {
+      assert.match(th.className, /\bfont-normal\b/);
+      assert.match(th.className, /\btext-left\b/);
+    }
     assert.ok(view.getAllByText('Real Sociedad').length >= 1);
     assert.ok(view.getByText('Aston Villa'));
     assert.ok(view.getByText('PSV Eindhoven'));
@@ -393,5 +411,83 @@ describe('JobMarketPanel', () => {
       resetTelemetryStateForTests();
       resetUsageSignalStateForTests();
     }
+  });
+
+  test('WCAG 2.2 SC 4.1.3: persistent FilterResultsStatus stays quiet on mount and announces filter, search, sort, zero-match, and pagination updates across desktop and mobile', async () => {
+    const pagedJobs: JobVacancyEntry[] = Array.from({ length: 28 }, (_, i) => ({
+      clubUid: 6000 + i,
+      club: `Club ${String(i + 1).padStart(2, '0')}`,
+      league: i % 2 === 0 ? 'Premier League' : 'La Liga',
+      role: 'Manager',
+      roleCode: 16,
+      teamSlot: 0,
+      leaguePosition: (i % 18) + 1,
+      advertisedDate: '2027-03-13',
+      clubReputation: 7000 + i * 50,
+      reputationDelta: i < 14 ? 200 : -50,
+      isStepUp: i < 14,
+      realismTier: i < 14 ? 'Step-Up' : 'Realistic',
+      balance: 20_000_000 + i * 1_000_000,
+      transferBudget: 10_000_000 + i * 500_000,
+      wageBudgetWeekly: 500_000 + i * 10_000,
+      visibleSquadStrength: 13.5,
+      verifiedOpenManager: true,
+    }));
+
+    const view = render(<JobMarketPanel jobVacancies={pagedJobs} currentClub={currentClub} />);
+    const statusRegion = view.getByTestId('job-market-filter-status');
+    assert.equal(statusRegion.getAttribute('role'), 'status');
+    assert.equal(statusRegion.getAttribute('aria-live'), 'polite');
+    assert.equal(statusRegion.getAttribute('aria-atomic'), 'true');
+    assert.equal(statusRegion.textContent, '', 'Live region must stay quiet on initial mount');
+
+    // Pagination button stays outside live region and updates announcement
+    const showMoreBtn = view.getByRole('button', { name: /Show 3 more/i });
+    assert.equal(statusRegion.contains(showMoreBtn), false);
+    await act(async () => {
+      fireEvent.click(showMoreBtn);
+    });
+    assert.match(statusRegion.textContent ?? '', /28 open manager jobs shown/i);
+
+    // Sort change resets window to 25 and announces new sort order
+    await act(async () => {
+      fireEvent.change(view.getByLabelText('Sort open manager jobs'), {
+        target: { value: 'balance' },
+      });
+    });
+    assert.match(
+      statusRegion.textContent ?? '',
+      /Showing 25 of 28 open manager jobs, sorted by Balance/i,
+    );
+
+    // Search yielding zero matches announces empty state and keeps Reset Filters outside live region
+    await act(async () => {
+      fireEvent.change(view.getByLabelText('Filter club or league'), {
+        target: { value: 'NoSuchClubXYZ' },
+      });
+    });
+    assert.equal(statusRegion.textContent, 'No open manager roles match your filters.');
+    const resetBtn = view.getByRole('button', { name: 'Reset Filters' });
+    assert.equal(statusRegion.contains(resetBtn), false);
+
+    // Reset announces restored count
+    await act(async () => {
+      fireEvent.click(resetBtn);
+    });
+    assert.match(statusRegion.textContent ?? '', /Showing 25 of 28 open manager jobs/i);
+    view.unmount();
+
+    // Mobile card layout keeps quiet-on-mount live region and announces filter/pagination updates
+    harness.matchMedia.setMatches(() => true);
+    const mobileView = render(
+      <JobMarketPanel jobVacancies={pagedJobs} currentClub={currentClub} />,
+    );
+    const mobileStatus = mobileView.getByTestId('job-market-filter-status');
+    assert.equal(mobileStatus.getAttribute('role'), 'status');
+    assert.equal(mobileStatus.textContent, '');
+    await act(async () => {
+      fireEvent.click(mobileView.getByRole('button', { name: /Show 10 more/i }));
+    });
+    assert.match(mobileStatus.textContent ?? '', /Showing 20 of 28 open manager jobs/i);
   });
 });

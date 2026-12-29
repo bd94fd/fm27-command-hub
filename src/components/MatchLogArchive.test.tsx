@@ -2999,4 +2999,93 @@ describe('MatchLogArchive R882 Saved Record Tables bar & debrief managerNote', (
     assert.ok(btnTokens.includes('gap-x-2'));
     assert.ok(btnTokens.includes('gap-y-1'));
   });
+
+  test('WCAG 2.2 SC 1.3.1 & 4.1.3: exposes all six labeled role="group" filter sets and persistent quiet-on-mount FilterResultsStatus', () => {
+    const hydrated = makeComponentHydratedSave();
+    const baseMatch = hydrated.updatedMatches[0]!;
+    const matches = [
+      {
+        ...baseMatch,
+        id: 'a11y-match-1',
+        opponent: 'Club Brugge',
+        date: '14/09/2026',
+        venue: 'H' as const,
+        formation: '4-3-3 DM Wide',
+        score: '2 - 1',
+        xGFor: 2.1,
+        xGAgainst: 0.8,
+      },
+      {
+        ...baseMatch,
+        id: 'a11y-match-2',
+        opponent: 'Anderlecht',
+        date: '21/09/2026',
+        venue: 'A' as const,
+        formation: '4-2-3-1',
+        score: '1 - 0',
+        xGFor: 1.7,
+        xGAgainst: 0.6,
+      },
+    ];
+
+    render(
+      <MatchLogArchive
+        matches={matches}
+        clubName="Arsenal"
+        saveDate={hydrated.saveDateLabel}
+        importCoverage="full_save"
+      />,
+    );
+
+    const statusRegion = screen.getByTestId('match-log-filter-status');
+    assert.equal(statusRegion.getAttribute('role'), 'status');
+    assert.equal(statusRegion.getAttribute('aria-live'), 'polite');
+    assert.equal(statusRegion.getAttribute('aria-atomic'), 'true');
+    assert.equal(statusRegion.textContent, '', 'Match log status must stay quiet on initial mount');
+
+    // Matches-tab filter groups
+    const matchTabGroups = [
+      'Season filter',
+      'Competition filter',
+      'Venue filter',
+      'Formation filter',
+    ];
+    for (const label of matchTabGroups) {
+      const group = screen.getByRole('group', { name: label });
+      assert.ok(group, `Expected role="group" with accessible name "${label}"`);
+      assert.ok(
+        group.querySelectorAll('button[aria-pressed]').length >= 1,
+        `Expected toggle buttons inside "${label}"`,
+      );
+    }
+
+    const seasonGroup = screen.getByRole('group', { name: 'Season filter' });
+    const compGroup = screen.getByRole('group', { name: 'Competition filter' });
+    assert.equal(seasonGroup.querySelector('svg')?.getAttribute('aria-hidden'), 'true');
+    assert.equal(compGroup.querySelector('svg')?.getAttribute('aria-hidden'), 'true');
+
+    const venueGroup = screen.getByRole('group', { name: 'Venue filter' });
+    fireEvent.click(within(venueGroup).getByRole('button', { name: 'Away' }));
+    assert.match(statusRegion.textContent ?? '', /match(es)? shown|No matches match/i);
+
+    // Reset venue filter back to All so momentumSummary & Season Chronicle render on Trends tab
+    fireEvent.click(within(venueGroup).getByRole('button', { name: 'All' }));
+
+    // Expand Analytics panel and switch to Trends tab to verify analytics scope filter groups
+    const expandBtn = screen.queryByRole('button', { name: /Expand Analytics/i });
+    if (expandBtn) {
+      fireEvent.click(expandBtn);
+    }
+    const trendsTab = harness.document.getElementById('matches-views-tab-trends');
+    assert.ok(trendsTab, 'Expected Trends tab button');
+    fireEvent.click(trendsTab);
+    for (const label of ['Competition scope filter', 'Season chronicle competition scope']) {
+      const group = screen.getByRole('group', { name: label });
+      assert.ok(group, `Expected role="group" with accessible name "${label}"`);
+      assert.ok(
+        group.querySelectorAll('button[aria-pressed]').length >= 1,
+        `Expected toggle buttons inside "${label}"`,
+      );
+    }
+  });
 });

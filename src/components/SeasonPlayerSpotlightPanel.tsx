@@ -35,6 +35,7 @@ import type {
 import type { SeasonSpotlightScope } from '../utils/seasonPlayerCardExport';
 import type { SemanticTone } from '../design/statusTokens';
 import { ToggleButton } from './ToggleButton';
+import { FilterResultsStatus } from './ui/FilterResultsStatus';
 import { PartialSaveNotice } from './ui/PartialSaveNotice';
 import { PrimaryButton } from './ui/PrimaryButton';
 import { SectionHeading } from './ui/SectionHeading';
@@ -297,12 +298,23 @@ export const SeasonPlayerSpotlightPanel: React.FC<SeasonPlayerSpotlightPanelProp
     }
   };
 
+  const spotlightStatusMessage =
+    activeCount === 0 || !activePlayer
+      ? `No ${isSquadScope ? 'active squad' : 'loaned out'} players in spotlight.`
+      : `Player ${currentIndex + 1} of ${activeCount}: ${activePlayer.name}, ${activePlayer.position}.`;
+  const spotlightStatusKey = `${scope}|${currentIndex}|${activeCount}|${activeSquadPlayer?.id ?? activeLoaneePlayer?.uid ?? 'none'}`;
+
   return (
     <div
       data-testid="season-recap-player-spotlight"
       onKeyDown={handlePanelKeyDown}
       className="space-y-4"
     >
+      <FilterResultsStatus
+        message={spotlightStatusMessage}
+        changeKey={spotlightStatusKey}
+        testId="season-recap-spotlight-status"
+      />
       {/* Single-Row Stepper Bar */}
       <div className="rounded-xl border border-slate-800 bg-slate-900/50 px-3 py-3 flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-3 min-w-0 max-w-full">

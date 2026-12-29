@@ -1217,8 +1217,10 @@ describe('R370 SaveChroniclePanel, SeasonRecapAwardsCard, and ShareReportModal D
     );
 
     const statusBadge = await waitFor(() => {
-      const badge = screen.getByRole('status');
-      assert.equal(badge.textContent?.trim(), 'Saved');
+      const badge = screen
+        .getAllByRole('status')
+        .find((el: HTMLElement) => el.textContent?.trim() === 'Saved');
+      assert.ok(badge, 'Expected live Saved status badge');
       return badge;
     });
     assert.equal(statusBadge.getAttribute('aria-live'), 'polite');
@@ -4148,5 +4150,107 @@ describe('R370 SaveChroniclePanel, SeasonRecapAwardsCard, and ShareReportModal D
     assert.ok(actionGroup?.classList.contains('flex-wrap'));
     assert.ok(actionGroup?.classList.contains('min-w-0'));
     assert.ok(actionGroup?.classList.contains('max-w-full'));
+  });
+
+  test('WCAG 2.2 SC 1.3.1 & 4.1.3: Road to Here renders h3 linked via aria-labelledby, career spells use role="group", and FilterResultsStatus stays quiet on mount then announces scope and spell changes', async () => {
+    const ch1: ChronicleChapter = {
+      id: 'ch-a11y-1',
+      clubScope: 'arsenal',
+      kicker: 'Chapter 1',
+      title: 'North London Era',
+      startDate: '01/08/2026',
+      endDate: '31/05/2027',
+      pullQuote: '',
+      body: 'Title run',
+      sortOrder: 0,
+      createdAt: '2026-08-01T10:00:00.000Z',
+      updatedAt: '2026-08-01T10:00:00.000Z',
+    };
+    const ch2: ChronicleChapter = {
+      id: 'ch-a11y-2',
+      clubScope: 'ajax',
+      kicker: 'Chapter 2',
+      title: 'Amsterdam Chapter',
+      startDate: '01/08/2025',
+      endDate: '31/05/2026',
+      pullQuote: '',
+      body: 'Eredivisie stint',
+      sortOrder: 1,
+      createdAt: '2025-08-01T10:00:00.000Z',
+      updatedAt: '2025-08-01T10:00:00.000Z',
+    };
+    const snaps: SaveHistoryPoint[] = [
+      {
+        ...createSaveHistoryPoint({
+          saveName: 'ajax_1.fm',
+          inGameDate: '20/05/2026',
+          clubName: 'Ajax',
+          divisionName: 'Eredivisie',
+          seasonLabel: '2025/26',
+          leaguePosition: 1,
+          points: 82,
+          balanceNum: 45_000_000,
+          players: [makePlayer({ uid: 101, name: 'Ajax Star', ability: 4.0 })],
+        }),
+        capturedAt: '2026-05-20T10:00:00.000Z',
+      },
+      {
+        ...createSaveHistoryPoint({
+          saveName: 'arsenal_1.fm',
+          inGameDate: '20/05/2027',
+          clubName: 'Arsenal',
+          divisionName: 'Premier League',
+          seasonLabel: '2026/27',
+          leaguePosition: 2,
+          points: 84,
+          balanceNum: 120_000_000,
+          players: [makePlayer({ uid: 202, name: 'Arsenal Star', ability: 4.5 })],
+        }),
+        capturedAt: '2027-05-20T10:00:00.000Z',
+      },
+    ];
+    restoreDb = installInMemoryChronicleDb([ch1, ch2], snaps);
+
+    render(
+      <WorkspaceSessionProvider isDemoMode={false} clubKey="club:arsenal" sessionResetNonce={1}>
+        <SaveChroniclePanel
+          clubName="Arsenal"
+          saveDate="20/05/2027"
+          players={[makePlayer()]}
+          matches={[makeMatch()]}
+          refreshToken="a11y-road-to-here"
+        />
+      </WorkspaceSessionProvider>,
+    );
+
+    const statusRegion = screen.getByTestId('save-chronicle-filter-status');
+    assert.equal(statusRegion.getAttribute('role'), 'status');
+    assert.equal(statusRegion.getAttribute('aria-live'), 'polite');
+    assert.equal(statusRegion.getAttribute('aria-atomic'), 'true');
+    assert.equal(statusRegion.textContent, '', 'Chronicle status must stay quiet on initial mount');
+
+    const roadHeading = await waitFor(() =>
+      screen.getByRole('heading', { level: 3, name: 'Road to Here' }),
+    );
+    assert.ok(roadHeading.id, 'Road to Here heading must have a unique id');
+    const roadSection = roadHeading.closest('section');
+    assert.equal(roadSection?.getAttribute('aria-labelledby'), roadHeading.id);
+    assert.equal(statusRegion.textContent, '', 'Initial async load must remain quiet');
+
+    const spellsGroup = screen.getByRole('group', { name: 'Career spells filter' });
+    const spellButtons = Array.from(
+      spellsGroup.querySelectorAll('button[aria-pressed]'),
+    ) as HTMLButtonElement[];
+    assert.equal(spellButtons.length, 2);
+
+    fireEvent.click(screen.getByRole('button', { name: 'All Clubs' }));
+    await waitFor(() => {
+      assert.match(statusRegion.textContent ?? '', /Showing 2 chapters across all clubs/i);
+    });
+
+    fireEvent.click(spellButtons[0]!);
+    await waitFor(() => {
+      assert.match(statusRegion.textContent ?? '', /Showing 1 chapter for /i);
+    });
   });
 });

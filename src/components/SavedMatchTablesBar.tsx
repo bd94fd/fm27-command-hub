@@ -46,7 +46,15 @@ export const SavedMatchTablesBar: React.FC<SavedMatchTablesBarProps> = ({
   const [editingId, setEditingId] = useState<string | null>(null);
   const [renameDraft, setRenameDraft] = useState('');
   const [renameError, setRenameError] = useState<string | null>(null);
+  const [actionStatus, setActionStatus] = useState<{ message: string; nonce: number }>({
+    message: '',
+    nonce: 0,
+  });
   const createInputRef = useRef<HTMLInputElement | null>(null);
+
+  const announceAction = (message: string) => {
+    setActionStatus((prev) => ({ message, nonce: prev.nonce + 1 }));
+  };
   const renameInputRef = useRef<HTMLInputElement | null>(null);
   const lastArmedIdRef = useRef<string | null>(null);
 
@@ -115,6 +123,8 @@ export const SavedMatchTablesBar: React.FC<SavedMatchTablesBarProps> = ({
       setCreateError(outcome.error ?? 'Could not save record table.');
       return;
     }
+    const savedName = createDraft.trim() || 'Saved record table';
+    announceAction(`Saved record table "${savedName}".`);
     requestFocus('save-current-view-btn');
     setIsCreating(false);
     setCreateError(null);
@@ -152,8 +162,14 @@ export const SavedMatchTablesBar: React.FC<SavedMatchTablesBarProps> = ({
     setRenameError(null);
     requestFocus(`rename-${tableId}`);
     onRenameTable(tableId, trimmed);
+    announceAction(`Renamed saved record table to "${trimmed}".`);
     setEditingId(null);
     setRenameDraft('');
+  };
+
+  const handleApplyTableClick = (table: SavedMatchTable) => {
+    onApplyTable(table);
+    announceAction(`Applied saved record table "${table.name}".`);
   };
 
   const handleArmDelete = (tableId: string) => {
@@ -188,6 +204,19 @@ export const SavedMatchTablesBar: React.FC<SavedMatchTablesBarProps> = ({
     >
       <div {...deleteConfirm.statusRegionProps} className="sr-only">
         {deleteConfirm.statusMessage}
+      </div>
+      <div
+        role="status"
+        aria-live="polite"
+        aria-atomic="true"
+        data-testid="saved-match-tables-action-status"
+        className="sr-only"
+      >
+        {actionStatus.message
+          ? actionStatus.nonce % 2 === 1
+            ? `${actionStatus.message}\u00A0`
+            : actionStatus.message
+          : ''}
       </div>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <DisclosureButton
@@ -356,7 +385,7 @@ export const SavedMatchTablesBar: React.FC<SavedMatchTablesBarProps> = ({
                           <button
                             type="button"
                             aria-pressed={isActive}
-                            onClick={() => onApplyTable(table)}
+                            onClick={() => handleApplyTableClick(table)}
                             className="w-full sm:flex-1 min-w-0 text-left space-y-1 rounded-md cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
                           >
                             <div

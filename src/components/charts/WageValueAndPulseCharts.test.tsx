@@ -13,11 +13,11 @@ import {
   screen,
   type ComponentTestHarness,
 } from '../../test/domTestHarness';
-import { makeComponentPlayer } from '../../test/componentFixtures';
-import type { PlayerRecord } from '../../types/fm27';
+import { makeComponentMatch, makeComponentPlayer } from '../../test/componentFixtures';
+import type { MatchLogEntry, PlayerRecord } from '../../types/fm27';
 import type { LastMatchTacticBlueprint, SquadPlannerSlot } from '../../types/fmSave';
 import type { SquadTransferAuditSummary } from '../../utils/transferAudit';
-import { formatPeerRatio, WageValueChart } from './WageValueAndPulseCharts';
+import { formatPeerRatio, MatchdayXgPulseRibbon, WageValueChart } from './WageValueAndPulseCharts';
 import { initTelemetry, resetTelemetryStateForTests } from '../../utils/telemetry';
 import { resetUsageSignalStateForTests } from '../../utils/usageSignals';
 
@@ -587,5 +587,69 @@ describe('R885 WageValueChart peer-ratio & surplus audit', () => {
       assert.ok(metricRow);
       assert.ok(metricRow.className.split(/\s+/).includes('flex-wrap'));
     }
+  });
+
+  test('WCAG 2.2 SC 1.3.1 & 4.1.3: MatchdayXgPulseRibbon exposes labeled role="group", ToggleButton pressed states, and quiet-on-mount FilterResultsStatus', () => {
+    const matches: MatchLogEntry[] = [
+      makeComponentMatch({
+        id: 'm-1',
+        date: '10/08/2026',
+        competition: 'Premier League',
+        opponent: 'Chelsea',
+        venue: 'H',
+        result: 'W',
+        score: '2-0',
+        xGFor: 2.15,
+        xGAgainst: 0.65,
+        possession: 56,
+        shotsFor: '14 (6)',
+        shotsAgainst: '7 (2)',
+        passCompletion: 86,
+      }),
+      makeComponentMatch({
+        id: 'm-2',
+        date: '17/08/2026',
+        competition: 'Premier League',
+        opponent: 'Liverpool',
+        venue: 'A',
+        result: 'L',
+        score: '1-2',
+        xGFor: 0.95,
+        xGAgainst: 1.85,
+        possession: 48,
+        shotsFor: '9 (3)',
+        shotsAgainst: '15 (6)',
+        passCompletion: 81,
+      }),
+    ];
+
+    render(<MatchdayXgPulseRibbon matches={matches} />);
+
+    const group = screen.getByRole('group', { name: 'Matchday xG pulse fixtures' });
+    const buttons = Array.from(
+      group.querySelectorAll('button[type="button"]'),
+    ) as HTMLButtonElement[];
+    assert.equal(buttons.length, 2);
+    assert.equal(buttons[0]!.getAttribute('aria-pressed'), 'false');
+    assert.equal(buttons[1]!.getAttribute('aria-pressed'), 'true');
+
+    const statusRegion = screen.getByTestId('matchday-xg-pulse-status');
+    assert.equal(statusRegion.getAttribute('role'), 'status');
+    assert.equal(statusRegion.getAttribute('aria-live'), 'polite');
+    assert.equal(statusRegion.getAttribute('aria-atomic'), 'true');
+    assert.equal(
+      statusRegion.textContent,
+      '',
+      'Pulse live region must stay quiet on initial mount',
+    );
+    assert.equal(statusRegion.contains(buttons[0]!), false);
+
+    fireEvent.click(buttons[0]!);
+    assert.equal(buttons[0]!.getAttribute('aria-pressed'), 'true');
+    assert.equal(buttons[1]!.getAttribute('aria-pressed'), 'false');
+    assert.match(
+      statusRegion.textContent ?? '',
+      /vs Chelsea 2-0.*Premier League.*xG 2\.15 to 0\.65/i,
+    );
   });
 });

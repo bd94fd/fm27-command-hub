@@ -168,7 +168,15 @@ const MatchLogCardInner: React.FC<MatchLogCardProps> = ({
   const [draft, setDraft] = useState<MatchEditDraft>(() => createDraftFromMatch(m));
   const [isQuickEditingNote, setIsQuickEditingNote] = useState(false);
   const [quickNoteDraft, setQuickNoteDraft] = useState(m.managerNote ?? '');
+  const [saveStatus, setSaveStatus] = useState<{ message: string; nonce: number }>({
+    message: '',
+    nonce: 0,
+  });
   const quickNoteInputRef = useRef<HTMLInputElement | null>(null);
+
+  const announceSaveStatus = (message: string) => {
+    setSaveStatus((prev) => ({ message, nonce: prev.nonce + 1 }));
+  };
   const { registerTarget: registerNoteFocusTarget, requestFocus: requestNoteFocus } =
     useInlineFocusHandoff();
   const editNoteButtonRef = useMemo(
@@ -216,6 +224,7 @@ const MatchLogCardInner: React.FC<MatchLogCardProps> = ({
       setDraft(createDraftFromMatch(m));
       setIsQuickEditingNote(false);
       setQuickNoteDraft(m.managerNote ?? '');
+      setSaveStatus({ message: '', nonce: 0 });
     }
   }, [isDemoMode, sessionResetNonce, m, cancelDiscardConfirm]);
 
@@ -287,6 +296,7 @@ const MatchLogCardInner: React.FC<MatchLogCardProps> = ({
     emitManagerNoteUpdated(m.managerNote, normalizedNote, 'edit_form');
     discardConfirm.cancel({ restoreFocus: false, silent: true });
     onUpdateMatch(nextMatch);
+    announceSaveStatus(`Saved match edits for ${trimmedOpponent}.`);
     setIsEditing(false);
   };
 
@@ -317,6 +327,11 @@ const MatchLogCardInner: React.FC<MatchLogCardProps> = ({
     emitManagerNoteUpdated(m.managerNote, normalizedNote, 'quick_note');
     requestNoteFocus('edit-note-btn');
     onUpdateMatch(nextMatch);
+    announceSaveStatus(
+      normalizedNote
+        ? `Saved manager note for ${m.opponent}.`
+        : `Cleared manager note for ${m.opponent}.`,
+    );
     setIsQuickEditingNote(false);
   };
 
@@ -347,6 +362,19 @@ const MatchLogCardInner: React.FC<MatchLogCardProps> = ({
     >
       <div {...discardConfirm.statusRegionProps} className="sr-only">
         {discardConfirm.statusMessage}
+      </div>
+      <div
+        role="status"
+        aria-live="polite"
+        aria-atomic="true"
+        data-testid="match-log-card-save-status"
+        className="sr-only"
+      >
+        {saveStatus.message
+          ? saveStatus.nonce % 2 === 1
+            ? `${saveStatus.message}\u00A0`
+            : saveStatus.message
+          : ''}
       </div>
       {/* Top Row: Clean unboxed metadata + crisp scoreline badge */}
       <div className="flex items-start justify-between gap-2">

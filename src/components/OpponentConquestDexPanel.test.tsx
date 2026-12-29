@@ -342,4 +342,40 @@ describe('OpponentConquestDexPanel (R840 WCAG semantics)', () => {
     assert.ok(statusReads > 0, 'Expanding OpponentConquestDexPanel must filter and sort rows');
     assert.ok(screen.getByRole('button', { name: 'Club 02' }));
   });
+
+  test('WCAG 2.2 SC 1.3.1: renders opponent cells as <th scope="row"> with font-normal text-left and ToggleButton aria-pressed', () => {
+    const summary = makeSummary(4);
+    const { container } = render(
+      <OpponentConquestDexPanel
+        summary={summary}
+        activeOpponentKey={summary.rows[0]!.normalizedKey}
+        onToggleOpponentFilter={() => {}}
+        expanded={true}
+        onToggleExpanded={() => {}}
+      />,
+    );
+
+    const colHeaders = container.querySelectorAll('thead th[scope="col"]');
+    assert.ok(colHeaders.length >= 6, 'Expected column headers with scope="col"');
+
+    const bodyRows = Array.from(container.querySelectorAll('tbody tr'));
+    assert.equal(bodyRows.length, 4);
+
+    for (const row of bodyRows) {
+      const rowHeader = row.firstElementChild;
+      assert.equal(rowHeader?.tagName, 'TH', 'Expected first cell in each body row to be <th>');
+      assert.equal(rowHeader?.getAttribute('scope'), 'row');
+      assert.match(rowHeader?.className ?? '', /\bfont-normal\b/);
+      assert.match(rowHeader?.className ?? '', /\btext-left\b/);
+      const toggleBtn = rowHeader?.querySelector('button[type="button"]');
+      assert.ok(toggleBtn, 'Expected ToggleButton inside row header');
+      assert.ok(
+        toggleBtn?.getAttribute('aria-pressed') === 'true' ||
+          toggleBtn?.getAttribute('aria-pressed') === 'false',
+      );
+    }
+
+    const activeBtn = screen.getByRole('button', { name: summary.rows[0]!.opponent });
+    assert.equal(activeBtn.getAttribute('aria-pressed'), 'true');
+  });
 });

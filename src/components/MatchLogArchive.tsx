@@ -12,6 +12,7 @@ import { useIsMobileViewport } from '../hooks/useIsMobileViewport';
 import { getTabPanelProps } from '../hooks/useRovingTablist';
 import { useCurrency } from '../context/CurrencyContext';
 import { EmptyStatePanel } from './EmptyStatePanel';
+import { FilterResultsStatus } from './ui/FilterResultsStatus';
 import { FilteredEmptyState, type FilteredEmptyStateBadge } from './ui/FilteredEmptyState';
 import { PartialSaveNotice } from './ui/PartialSaveNotice';
 import { KpiStrip, KpiTile } from './KpiTile';
@@ -1267,7 +1268,11 @@ const MatchLogArchiveInner: React.FC<MatchLogArchiveProps> = ({
           </div>
 
           {/* Clickable Competition Scope Cards (stacked below sm, 3-up from sm upward) */}
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-1.5 sm:gap-2 text-xs">
+          <div
+            role="group"
+            aria-label="Competition scope filter"
+            className="grid grid-cols-1 sm:grid-cols-3 gap-1.5 sm:gap-2 text-xs"
+          >
             {(
               [
                 {
@@ -1511,7 +1516,11 @@ const MatchLogArchiveInner: React.FC<MatchLogArchiveProps> = ({
                           {formatCompetitionFilterLabel(chronicleScope)}
                         </span>
                       </div>
-                      <div className="inline-flex flex-wrap items-center rounded-lg surface-recessed border border-slate-800 p-0.5 type-meta font-semibold">
+                      <div
+                        role="group"
+                        aria-label="Season chronicle competition scope"
+                        className="inline-flex flex-wrap items-center rounded-lg surface-recessed border border-slate-800 p-0.5 type-meta font-semibold"
+                      >
                         {(
                           [
                             { id: 'competitive', label: 'Comp' },
@@ -1571,6 +1580,15 @@ const MatchLogArchiveInner: React.FC<MatchLogArchiveProps> = ({
             data-surface="elevated"
             className="block min-w-0 overflow-x-clip p-3 sm:p-5 surface-elevated border rounded-xl space-y-3 sm:space-y-4"
           >
+            <FilterResultsStatus
+              message={
+                filteredMatches.length === 0
+                  ? 'No matches match the selected filters.'
+                  : `${filteredMatches.length} ${filteredMatches.length === 1 ? 'match' : 'matches'} shown (${formatCompetitionFilterLabel(activeCompFilter)}).`
+              }
+              changeKey={`${filteredMatches.length}|${activeSeason}|${activeCompFilter}|${venueFilter}|${effectiveFormationFilter}|${effectiveOpponentFilter ?? 'none'}`}
+              testId="match-log-filter-status"
+            />
             <div className="hidden desktop-shell:flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3 pb-4 border-b border-slate-800">
               <div className="min-w-0">
                 <SectionHeading level={2} scale="section" className="text-slate-100">
@@ -1641,9 +1659,13 @@ const MatchLogArchiveInner: React.FC<MatchLogArchiveProps> = ({
             {/* Season & Competition Filter Controls — single non-wrapping horizontal scroll row on mobile */}
             {matches.length > 0 && (
               <div className="min-w-0 max-w-full flex flex-nowrap overflow-x-auto no-scrollbar desktop-shell:flex-wrap desktop-shell:overflow-visible items-center desktop-shell:justify-between gap-1.5 sm:gap-3 pb-0.5">
-                <div className="flex flex-nowrap desktop-shell:flex-wrap items-center gap-1.5 shrink-0">
+                <div
+                  role="group"
+                  aria-label="Season filter"
+                  className="flex flex-nowrap desktop-shell:flex-wrap items-center gap-1.5 shrink-0"
+                >
                   <span className="inline-flex items-center gap-1 type-meta font-semibold text-slate-400 mr-0.5 whitespace-nowrap shrink-0">
-                    <Calendar className="w-3.5 h-3.5" /> Season:
+                    <Calendar className="w-3.5 h-3.5" aria-hidden="true" /> Season:
                   </span>
                   {[...seasons, ...(seasons.length > 1 ? ['ALL'] : [])].map((s) => (
                     <ToggleButton
@@ -1667,9 +1689,13 @@ const MatchLogArchiveInner: React.FC<MatchLogArchiveProps> = ({
                   |
                 </span>
 
-                <div className="flex flex-nowrap desktop-shell:flex-wrap items-center gap-1.5 shrink-0">
+                <div
+                  role="group"
+                  aria-label="Competition filter"
+                  className="flex flex-nowrap desktop-shell:flex-wrap items-center gap-1.5 shrink-0"
+                >
                   <span className="inline-flex items-center gap-1 type-meta font-semibold text-slate-400 mr-0.5 whitespace-nowrap shrink-0">
-                    <Filter className="w-3.5 h-3.5" /> Comp:
+                    <Filter className="w-3.5 h-3.5" aria-hidden="true" /> Comp:
                   </span>
                   {(
                     [
@@ -1708,6 +1734,8 @@ const MatchLogArchiveInner: React.FC<MatchLogArchiveProps> = ({
                 </span>
 
                 <div
+                  role="group"
+                  aria-label="Venue filter"
                   className="flex flex-nowrap desktop-shell:flex-wrap items-center gap-1.5 shrink-0"
                   data-purpose="venue-filter"
                 >
@@ -1746,6 +1774,8 @@ const MatchLogArchiveInner: React.FC<MatchLogArchiveProps> = ({
                     </span>
 
                     <div
+                      role="group"
+                      aria-label="Formation filter"
                       className="flex flex-nowrap desktop-shell:flex-wrap items-center gap-1.5 shrink-0"
                       data-purpose="formation-filter"
                     >
