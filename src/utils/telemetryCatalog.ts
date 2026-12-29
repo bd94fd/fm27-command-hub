@@ -213,6 +213,7 @@ export type WorkspaceSubtabValue =
   | 'compare'
   | 'training'
   | 'progression'
+  | 'medical'
   | 'team'
   | 'individual'
   | 'pitch'
@@ -563,7 +564,7 @@ SF:all|coaching|scouting|medical|board|expiring
 CE:renew|sell|release|cleared
 CK:player|staff
 WS:squad|training|tactics|recruitment|matches
-WT:table|analytics|compare|training|progression|team|individual|pitch|prep|setpieces|decisions|shortlist|audit|raids|matches|trends
+WT:table|analytics|compare|training|progression|medical|team|individual|pitch|prep|setpieces|decisions|shortlist|audit|raids|matches|trends
 CPC:navigation|formation_preset|squad_player|staff|scout_target|recent|settings
 CPI:keyboard|pointer
 LV:standings|finances|all|projections|charts|bargain_markets|player_leaders

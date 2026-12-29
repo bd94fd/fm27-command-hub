@@ -70,6 +70,7 @@ export const PANEL_LABELS: Record<string, string> = {
   compare: 'Compare',
   training: 'Training',
   progression: 'Progression',
+  medical: 'Medical',
   matches: 'Match Log',
   trends: 'Trends & xG',
   directory: 'Directory',

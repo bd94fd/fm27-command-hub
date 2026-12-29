@@ -396,6 +396,28 @@ export function buildCommandPaletteNavItems({
       },
     },
     {
+      id: 'nav-squad-medical',
+      category: 'Navigation',
+      title: 'Squad Medical & Fitness',
+      subtitle: 'Squad · Active injuries, return fixtures, suspensions, load risk, and fitness',
+      badge: 'Squad',
+      keywords: [
+        'medical',
+        'fitness',
+        'injuries',
+        'suspensions',
+        'condition',
+        'sharpness',
+        'injury prone',
+        'squad',
+      ],
+      hiddenWhenEmpty: true,
+      onSelect: () => {
+        onSelectTab({ tab: 'squad', panel: 'medical' });
+        onClose();
+      },
+    },
+    {
       id: 'nav-matches-trends',
       category: 'Navigation',
       title: 'Match Trends & xG Momentum',

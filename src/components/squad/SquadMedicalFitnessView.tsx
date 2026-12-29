@@ -1,0 +1,542 @@
+/**
+ * @license
+ * SPDX-License-Identifier: Apache-2.0
+ *
+ * Lazy-loaded Squad Medical & Fitness sub-tab.
+ * Read-only view grouping active injuries with return fixtures, deduplicated
+ * suspensions, injury-prone starters, low condition (< 90%), and low match
+ * sharpness (< 70%). Scope state is strictly ephemeral (no localStorage).
+ */
+
+import React, { useMemo, useState } from 'react';
+import type { PlayerRecord } from '../../types/fm27';
+import type { ActiveSuspensionRecord, UpcomingFixtureRecord } from '../../types/fmSave';
+import type { DecodedFmSavePayload } from '../../utils/fmSaveHydrator';
+import {
+  buildSquadMedicalFitnessReport,
+  LOW_CONDITION_THRESHOLD,
+  LOW_SHARPNESS_THRESHOLD,
+  type MedicalScope,
+} from '../../utils/squadMedicalFitness';
+import { ToggleButton } from '../ToggleButton';
+import { SectionHeading } from '../ui/SectionHeading';
+import { StatusBadge } from '../ui/StatusBadge';
+
+export interface SquadMedicalFitnessViewProps {
+  players: readonly PlayerRecord[];
+  activeInjuries?: DecodedFmSavePayload['activeInjuries'];
+  activeSuspensions?: readonly ActiveSuspensionRecord[];
+  upcomingFixtures?: readonly UpcomingFixtureRecord[];
+  onSelectPlayer?: (player: PlayerRecord) => void;
+}
+
+function formatPlayerCount(count: number): string {
+  return count === 1 ? '1 Player' : `${count} Players`;
+}
+
+function formatMatchesLabel(count: number, suffix: string): string {
+  return count === 1 ? `1 match ${suffix}` : `${count} matches ${suffix}`;
+}
+
+function formatSuspensionScope(scope: ActiveSuspensionRecord['scope']): string {
+  switch (scope) {
+    case 'league':
+      return 'League';
+    case 'cup':
+      return 'Cup';
+    case 'continental':
+      return 'Continental';
+    default:
+      return 'All Comps';
+  }
+}
+
+function resolveSeverityTone(severity: string | null): 'critical' | 'warning' | 'neutral' {
+  if (!severity) return 'neutral';
+  const lower = severity.toLowerCase();
+  if (lower.includes('major') || lower.includes('severe') || lower.includes('serious')) {
+    return 'critical';
+  }
+  if (lower.includes('moderate')) return 'critical';
+  return 'warning';
+}
+
+export const SquadMedicalFitnessView: React.FC<SquadMedicalFitnessViewProps> = ({
+  players,
+  activeInjuries = [],
+  activeSuspensions = [],
+  upcomingFixtures = [],
+  onSelectPlayer,
+}) => {
+  // Ephemeral scope toggle (React state only, zero localStorage writes).
+  const [scope, setScope] = useState<MedicalScope>('first_team');
+
+  const report = useMemo(
+    () =>
+      buildSquadMedicalFitnessReport({
+        players,
+        activeInjuries,
+        activeSuspensions,
+        upcomingFixtures,
+        scope,
+      }),
+    [players, activeInjuries, activeSuspensions, upcomingFixtures, scope],
+  );
+
+  const summaryLine = `${report.activeInjuries.length} Injured · ${report.activeSuspensions.length} Banned · ${report.injuryProneStarters.length} Load Risk · ${report.lowCondition.length} Low Condition · ${report.lowSharpness.length} Low Sharpness`;
+
+  return (
+    <div className="space-y-4">
+      {/* Compact Toolbar Row */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-slate-800">
+        <div
+          role="group"
+          aria-label="Squad medical scope"
+          className="inline-flex items-center p-0.5 rounded-lg bg-slate-900 border border-slate-800 w-fit"
+        >
+          <ToggleButton
+            pressed={scope === 'first_team'}
+            onClick={() => setScope('first_team')}
+            className={`px-3 py-2 min-h-[44px] desktop-shell:min-h-[36px] rounded-md text-xs font-semibold transition-colors ${
+              scope === 'first_team'
+                ? 'bg-slate-800 text-slate-100'
+                : 'text-slate-400 hover:text-slate-200'
+            }`}
+          >
+            First Team
+          </ToggleButton>
+          <ToggleButton
+            pressed={scope === 'full_pool'}
+            onClick={() => setScope('full_pool')}
+            className={`px-3 py-2 min-h-[44px] desktop-shell:min-h-[36px] rounded-md text-xs font-semibold transition-colors ${
+              scope === 'full_pool'
+                ? 'bg-slate-800 text-slate-100'
+                : 'text-slate-400 hover:text-slate-200'
+            }`}
+          >
+            Full Pool
+          </ToggleButton>
+        </div>
+
+        <p className="font-mono text-xs text-slate-300 tabular-nums">{summaryLine}</p>
+      </div>
+
+      {/* Two-Column Desktop Layout (7 cols left / 5 cols right) */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+        {/* Left Column: Active Injuries & Active Suspensions */}
+        <div className="lg:col-span-7 flex flex-col gap-4 min-w-0">
+          {/* Card 1: Active Injuries & Return Timeline */}
+          <section className="rounded-xl border border-slate-800 bg-slate-900 p-4">
+            <div className="flex items-center justify-between gap-2 mb-3">
+              <div className="flex items-center gap-2 min-w-0">
+                <span aria-hidden="true" className="w-2 h-2 rounded-full bg-rose-400 shrink-0" />
+                <SectionHeading level={2} scale="section" className="text-slate-100">
+                  Active Injuries &amp; Return Timeline
+                </SectionHeading>
+              </div>
+              <span className="font-mono text-xs text-slate-400 tabular-nums shrink-0">
+                {formatPlayerCount(report.activeInjuries.length)}
+              </span>
+            </div>
+
+            {report.activeInjuries.length === 0 ? (
+              <p className="text-xs text-slate-400 py-2">No active injuries in this scope.</p>
+            ) : (
+              <div className="divide-y divide-slate-800">
+                {report.activeInjuries.map((item) => {
+                  const content = (
+                    <>
+                      <div className="min-w-0 flex-1">
+                        <div className="flex flex-wrap items-center gap-2 mb-1">
+                          <span className="text-sm font-semibold text-slate-100 truncate">
+                            {item.playerName}
+                          </span>
+                          {item.position && (
+                            <StatusBadge tone="neutral" size="xs" wrap={false}>
+                              {item.position}
+                            </StatusBadge>
+                          )}
+                          {item.severity && (
+                            <StatusBadge
+                              tone={resolveSeverityTone(item.severity)}
+                              size="xs"
+                              wrap={false}
+                            >
+                              {item.severity}
+                            </StatusBadge>
+                          )}
+                        </div>
+                        <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-slate-400">
+                          <span className="text-rose-300 font-medium">{item.typeName}</span>
+                          {item.cause && (
+                            <>
+                              <span aria-hidden="true">·</span>
+                              <span>{item.cause}</span>
+                            </>
+                          )}
+                          {item.expectedReturnLabel && (
+                            <>
+                              <span aria-hidden="true">·</span>
+                              <span>
+                                Expected Return{' '}
+                                <span className="font-mono text-slate-200 tabular-nums">
+                                  {item.expectedReturnLabel}
+                                </span>
+                              </span>
+                            </>
+                          )}
+                          {item.matchesMissed !== null && (
+                            <>
+                              <span aria-hidden="true">·</span>
+                              <span className="font-mono tabular-nums">
+                                {formatMatchesLabel(item.matchesMissed, 'missed')}
+                              </span>
+                            </>
+                          )}
+                        </div>
+                      </div>
+                      {item.returnFixture && (
+                        <div className="shrink-0">
+                          <span className="inline-flex items-center px-2 py-1 rounded-lg bg-slate-800 border border-slate-700 font-mono text-xs text-slate-200 whitespace-nowrap">
+                            {item.returnFixture.label}
+                          </span>
+                        </div>
+                      )}
+                    </>
+                  );
+
+                  if (item.player && onSelectPlayer) {
+                    const matchedPlayer = item.player;
+                    return (
+                      <button
+                        key={item.key}
+                        type="button"
+                        onClick={() => onSelectPlayer(matchedPlayer)}
+                        className="w-full text-left py-2 first:pt-1 last:pb-1 min-h-[44px] flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 sm:gap-3 hover:bg-slate-800/70 -mx-2 px-2 rounded-lg transition-colors"
+                      >
+                        {content}
+                      </button>
+                    );
+                  }
+
+                  return (
+                    <div
+                      key={item.key}
+                      className="py-2 first:pt-1 last:pb-1 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 sm:gap-3"
+                    >
+                      {content}
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </section>
+
+          {/* Card 2: Active Suspensions */}
+          <section className="rounded-xl border border-slate-800 bg-slate-900 p-4">
+            <div className="flex items-center justify-between gap-2 mb-3">
+              <div className="flex items-center gap-2 min-w-0">
+                <span aria-hidden="true" className="w-2 h-2 rounded-full bg-rose-400 shrink-0" />
+                <SectionHeading level={2} scale="section" className="text-slate-100">
+                  Active Suspensions
+                </SectionHeading>
+              </div>
+              <span className="font-mono text-xs text-slate-400 tabular-nums shrink-0">
+                {formatPlayerCount(report.activeSuspensions.length)}
+              </span>
+            </div>
+
+            {report.activeSuspensions.length === 0 ? (
+              <p className="text-xs text-slate-400 py-2">No active suspensions in this scope.</p>
+            ) : (
+              <div className="divide-y divide-slate-800">
+                {report.activeSuspensions.map((item) => {
+                  const content = (
+                    <>
+                      <div className="min-w-0 flex-1">
+                        <div className="flex flex-wrap items-center gap-2 mb-1">
+                          <span className="text-sm font-semibold text-slate-100 truncate">
+                            {item.playerName}
+                          </span>
+                          {item.position && (
+                            <StatusBadge tone="neutral" size="xs" wrap={false}>
+                              {item.position}
+                            </StatusBadge>
+                          )}
+                        </div>
+                        <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-slate-400">
+                          <span className="font-mono text-slate-200 tabular-nums">
+                            {formatMatchesLabel(item.matchesRemaining, 'remaining')}
+                          </span>
+                          <span aria-hidden="true">·</span>
+                          <span>{item.competitionName}</span>
+                          <span aria-hidden="true">·</span>
+                          <span>{formatSuspensionScope(item.scope)}</span>
+                          {item.reason && (
+                            <>
+                              <span aria-hidden="true">·</span>
+                              <span>{item.reason}</span>
+                            </>
+                          )}
+                        </div>
+                      </div>
+                      <div className="shrink-0">
+                        <StatusBadge tone="critical" size="sm" wrap={false}>
+                          Banned ({item.matchesRemaining}m)
+                        </StatusBadge>
+                      </div>
+                    </>
+                  );
+
+                  if (item.player && onSelectPlayer) {
+                    const matchedPlayer = item.player;
+                    return (
+                      <button
+                        key={item.key}
+                        type="button"
+                        onClick={() => onSelectPlayer(matchedPlayer)}
+                        className="w-full text-left py-2 first:pt-1 last:pb-1 min-h-[44px] flex flex-wrap sm:flex-nowrap items-center justify-between gap-3 hover:bg-slate-800/70 -mx-2 px-2 rounded-lg transition-colors"
+                      >
+                        {content}
+                      </button>
+                    );
+                  }
+
+                  return (
+                    <div
+                      key={item.key}
+                      className="py-2 first:pt-1 last:pb-1 flex flex-wrap sm:flex-nowrap items-center justify-between gap-3"
+                    >
+                      {content}
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </section>
+        </div>
+
+        {/* Right Column: Injury-Prone Starters, Low Condition, Low Match Sharpness */}
+        <div className="lg:col-span-5 flex flex-col gap-4 min-w-0">
+          {/* Card 3: Injury-Prone Starters */}
+          <section className="rounded-xl border border-slate-800 bg-slate-900 p-4">
+            <div className="flex items-center justify-between gap-2 mb-3">
+              <div className="flex items-center gap-2 min-w-0">
+                <span aria-hidden="true" className="w-2 h-2 rounded-full bg-amber-400 shrink-0" />
+                <SectionHeading level={2} scale="section" className="text-slate-100">
+                  Injury-Prone Starters
+                </SectionHeading>
+              </div>
+              <span className="font-mono text-xs text-slate-400 tabular-nums shrink-0">
+                {formatPlayerCount(report.injuryProneStarters.length)}
+              </span>
+            </div>
+
+            {report.injuryProneStarters.length === 0 ? (
+              <p className="text-xs text-slate-400 py-2">
+                No starters or rotation players flagged for injury load risk.
+              </p>
+            ) : (
+              <div className="divide-y divide-slate-800">
+                {report.injuryProneStarters.map((item) => {
+                  const content = (
+                    <>
+                      <div className="min-w-0 flex-1">
+                        <div className="flex flex-wrap items-center gap-2 mb-1">
+                          <span className="text-sm font-semibold text-slate-100 truncate">
+                            {item.player.name}
+                          </span>
+                          <StatusBadge tone="neutral" size="xs" wrap={false}>
+                            {item.player.position}
+                          </StatusBadge>
+                        </div>
+                        <div className="flex flex-wrap items-center gap-2">
+                          {item.riskTags.map((tag) => (
+                            <span
+                              key={tag}
+                              className="px-1.5 py-0.5 rounded-md bg-slate-800 border border-slate-700 text-xs text-slate-300"
+                            >
+                              {tag}
+                            </span>
+                          ))}
+                        </div>
+                      </div>
+                      <div className="shrink-0">
+                        <StatusBadge
+                          tone={item.riskBadge === 'Injury-Prone' ? 'critical' : 'warning'}
+                          size="xs"
+                          wrap={false}
+                        >
+                          {item.riskBadge}
+                        </StatusBadge>
+                      </div>
+                    </>
+                  );
+
+                  if (onSelectPlayer) {
+                    return (
+                      <button
+                        key={item.key}
+                        type="button"
+                        onClick={() => onSelectPlayer(item.player)}
+                        className="w-full text-left py-2 first:pt-1 last:pb-1 min-h-[44px] flex items-center justify-between gap-3 hover:bg-slate-800/70 -mx-2 px-2 rounded-lg transition-colors"
+                      >
+                        {content}
+                      </button>
+                    );
+                  }
+
+                  return (
+                    <div
+                      key={item.key}
+                      className="py-2 first:pt-1 last:pb-1 flex items-center justify-between gap-3"
+                    >
+                      {content}
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </section>
+
+          {/* Card 4: Low Condition (< 90%) */}
+          <section className="rounded-xl border border-slate-800 bg-slate-900 p-4">
+            <div className="flex items-center justify-between gap-2 mb-3">
+              <SectionHeading level={2} scale="section" className="text-slate-100">
+                Low Condition (&lt; {LOW_CONDITION_THRESHOLD}%)
+              </SectionHeading>
+              <span className="font-mono text-xs text-slate-400 tabular-nums shrink-0">
+                {formatPlayerCount(report.lowCondition.length)}
+              </span>
+            </div>
+
+            {report.lowCondition.length === 0 ? (
+              <p className="text-xs text-slate-400 py-2">
+                No available players below {LOW_CONDITION_THRESHOLD}% condition.
+              </p>
+            ) : (
+              <div className="space-y-3">
+                {report.lowCondition.map((item) => {
+                  const barTone = item.condition < 80 ? 'bg-rose-400' : 'bg-amber-400';
+                  const textTone = item.condition < 80 ? 'text-rose-300' : 'text-amber-300';
+                  const content = (
+                    <>
+                      <div className="flex items-center justify-between gap-2 mb-1">
+                        <div className="flex items-center gap-2 min-w-0">
+                          <span className="text-xs font-semibold text-slate-100 truncate">
+                            {item.player.name}
+                          </span>
+                          <span className="font-mono text-xs text-slate-400 shrink-0">
+                            {item.player.position}
+                          </span>
+                        </div>
+                        <span
+                          className={`font-mono text-xs font-semibold tabular-nums shrink-0 ${textTone}`}
+                        >
+                          {item.condition}%
+                        </span>
+                      </div>
+                      <div className="w-full h-1.5 bg-slate-800 rounded-full overflow-hidden">
+                        <div
+                          className={`h-full rounded-full ${barTone}`}
+                          style={{ width: `${item.condition}%` }}
+                        />
+                      </div>
+                    </>
+                  );
+
+                  if (onSelectPlayer) {
+                    return (
+                      <button
+                        key={item.key}
+                        type="button"
+                        onClick={() => onSelectPlayer(item.player)}
+                        className="w-full text-left py-1 min-h-[44px] flex flex-col justify-center hover:bg-slate-800/70 -mx-2 px-2 rounded-lg transition-colors"
+                      >
+                        {content}
+                      </button>
+                    );
+                  }
+
+                  return (
+                    <div key={item.key} className="py-1">
+                      {content}
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </section>
+
+          {/* Card 5: Low Match Sharpness (< 70%) */}
+          <section className="rounded-xl border border-slate-800 bg-slate-900 p-4">
+            <div className="flex items-center justify-between gap-2 mb-1">
+              <SectionHeading level={2} scale="section" className="text-slate-100">
+                Low Match Sharpness (&lt; {LOW_SHARPNESS_THRESHOLD}%)
+              </SectionHeading>
+              <span className="font-mono text-xs text-slate-400 tabular-nums shrink-0">
+                {formatPlayerCount(report.lowSharpness.length)}
+              </span>
+            </div>
+            <p className="text-xs text-slate-400 mb-3">
+              Consider bench cameos to rebuild match rhythm.
+            </p>
+
+            {report.lowSharpness.length === 0 ? (
+              <p className="text-xs text-slate-400 py-1">
+                No available players below {LOW_SHARPNESS_THRESHOLD}% match sharpness.
+              </p>
+            ) : (
+              <div className="divide-y divide-slate-800">
+                {report.lowSharpness.map((item) => {
+                  const content = (
+                    <>
+                      <div className="flex items-center gap-2 min-w-0">
+                        <span className="text-xs font-semibold text-slate-100 truncate">
+                          {item.player.name}
+                        </span>
+                        <StatusBadge tone="neutral" size="xs" wrap={false}>
+                          {item.player.position}
+                        </StatusBadge>
+                      </div>
+                      <StatusBadge
+                        tone={item.sharpness < 55 ? 'critical' : 'warning'}
+                        size="xs"
+                        wrap={false}
+                        className="font-mono tabular-nums shrink-0"
+                      >
+                        {item.sharpness}%
+                      </StatusBadge>
+                    </>
+                  );
+
+                  if (onSelectPlayer) {
+                    return (
+                      <button
+                        key={item.key}
+                        type="button"
+                        onClick={() => onSelectPlayer(item.player)}
+                        className="w-full text-left py-2 first:pt-0.5 last:pb-0.5 min-h-[44px] flex items-center justify-between gap-2 hover:bg-slate-800/70 -mx-2 px-2 rounded-lg transition-colors"
+                      >
+                        {content}
+                      </button>
+                    );
+                  }
+
+                  return (
+                    <div
+                      key={item.key}
+                      className="py-2 first:pt-0.5 last:pb-0.5 flex items-center justify-between gap-2"
+                    >
+                      {content}
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </section>
+        </div>
+      </div>
+    </div>
+  );
+};

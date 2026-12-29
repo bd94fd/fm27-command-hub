@@ -60,7 +60,14 @@ test('R135 + R185: 5-tab primary mobile nav promotes Tactics, keeps Analyst in s
 });
 
 test('R135: SquadViewMode includes training and Tactics panels omit playbook', () => {
-  assert.deepEqual(SQUAD_VIEW_MODES, ['table', 'analytics', 'compare', 'training', 'progression']);
+  assert.deepEqual(SQUAD_VIEW_MODES, [
+    'table',
+    'analytics',
+    'compare',
+    'training',
+    'progression',
+    'medical',
+  ]);
   assert.equal(coerceSquadViewMode('training'), 'training');
   assert.equal(coerceSquadViewMode('invalid-mode'), 'table');
   assert.equal(coerceSquadViewMode(null), 'table');

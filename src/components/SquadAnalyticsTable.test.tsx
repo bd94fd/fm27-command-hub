@@ -105,6 +105,11 @@ const LAZY_SUBVIEWS = [
     view: 'progression' as const,
     scopeLabel: 'Squad Progression',
   },
+  {
+    key: 'SquadMedicalFitnessView',
+    view: 'medical' as const,
+    scopeLabel: 'Squad Medical & Fitness',
+  },
 ];
 
 describe('SquadAnalyticsTable lazy sub-view fault recovery tests', () => {

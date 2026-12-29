@@ -136,7 +136,7 @@ test('panels and defaults describe what each tab can show', () => {
   );
 });
 
-test('R671: all 24 sub-panels across all 6 tabs round-trip through buildSectionUrl and parseNavigationParams', () => {
+test('R671: all 25 sub-panels across all 6 tabs round-trip through buildSectionUrl and parseNavigationParams', () => {
   let totalPanels = 0;
   for (const tab of NAV_TABS) {
     const panels = panelsForTab(tab);
@@ -148,7 +148,7 @@ test('R671: all 24 sub-panels across all 6 tabs round-trip through buildSectionU
       assert.deepEqual(parseNavigationParams(built.slice(1)), { tab, panel });
     }
   }
-  assert.equal(totalPanels, 24);
+  assert.equal(totalPanels, 25);
   assert.equal(resolveHubPanelForDiagnostics('quality', false), 'analyst');
   assert.equal(resolveHubPanelForDiagnostics('quality', true), 'quality');
 });

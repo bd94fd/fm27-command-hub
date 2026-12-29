@@ -19,7 +19,14 @@ export type TacticsPanel = (typeof TACTICS_PANELS)[number];
 export const RECRUITMENT_PANELS = ['decisions', 'shortlist', 'audit', 'raids'] as const;
 export type RecruitmentPanel = (typeof RECRUITMENT_PANELS)[number];
 
-export const SQUAD_PANELS = ['table', 'analytics', 'compare', 'training', 'progression'] as const;
+export const SQUAD_PANELS = [
+  'table',
+  'analytics',
+  'compare',
+  'training',
+  'progression',
+  'medical',
+] as const;
 export type SquadPanel = (typeof SQUAD_PANELS)[number];
 
 export const MATCHES_PANELS = ['matches', 'trends'] as const;

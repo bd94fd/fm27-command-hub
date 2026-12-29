@@ -3,7 +3,7 @@ import { useSubtabTelemetry } from '../hooks/useSubtabTelemetry';
 import React, { useCallback, useState, useMemo, useDeferredValue, useEffect, useRef } from 'react';
 import { createRetryableLazy } from '../utils/lazyModuleCache';
 import { LazyBoundary } from './LazyBoundary';
-import { BarChart3, Calendar, GitCompare, Table2, TrendingUp, Users } from 'lucide-react';
+import { Activity, BarChart3, Calendar, GitCompare, Table2, TrendingUp, Users } from 'lucide-react';
 import { useInnerTabSwipe } from '../hooks/useMobileSwipeNav';
 import { useInlineConfirm } from '../hooks/useInlineConfirm';
 import { getMediaQuerySnapshot, subscribeToMediaQuery } from '../hooks/useIsMobileViewport';
@@ -136,6 +136,13 @@ const SquadProgressionView = createRetryableLazy(
     })),
   'SquadProgressionView',
 );
+const SquadMedicalFitnessView = createRetryableLazy(
+  () =>
+    import('./squad/SquadMedicalFitnessView').then((m) => ({
+      default: m.SquadMedicalFitnessView,
+    })),
+  'SquadMedicalFitnessView',
+);
 
 const EMPTY_TRANSFER_VERDICT_MAP = new Map<string, TransferActionVerdict>();
 const EMPTY_RECRUITMENT_TARGETS: RecruitmentTarget[] = [];
@@ -156,6 +163,7 @@ interface SquadAnalyticsTableProps {
   squadPlanner?: SquadPlannerSlot[] | null;
   mentoringGroups?: DecodedMentoringGroup[];
   activeInjuries?: DecodedFmSavePayload['activeInjuries'];
+  activeSuspensions?: DecodedFmSavePayload['activeSuspensions'];
   upcomingFixtures?: DecodedFmSavePayload['upcomingFixtures'];
   importedTrainingSchedule?: PersistedImportedTrainingSchedule | null;
   onChangeImportedTrainingSchedule?: (schedule: PersistedImportedTrainingSchedule | null) => void;
@@ -209,6 +217,7 @@ const SquadAnalyticsTableInner: React.FC<SquadAnalyticsTableProps> = ({
   squadPlanner = null,
   mentoringGroups = [],
   activeInjuries = [],
+  activeSuspensions = [],
   upcomingFixtures = [],
   importedTrainingSchedule,
   onChangeImportedTrainingSchedule,
@@ -237,7 +246,7 @@ const SquadAnalyticsTableInner: React.FC<SquadAnalyticsTableProps> = ({
     [onViewChange],
   );
   useInnerTabSwipe(
-    ['table', 'analytics', 'compare', 'training', 'progression'] as const,
+    ['table', 'analytics', 'compare', 'training', 'progression', 'medical'] as const,
     viewMode,
     handleSelectViewMode,
   );
@@ -835,6 +844,11 @@ const SquadAnalyticsTableInner: React.FC<SquadAnalyticsTableProps> = ({
               label: 'Progress',
               icon: <TrendingUp className="w-3.5 h-3.5 hidden sm:inline" />,
             },
+            {
+              id: 'medical',
+              label: 'Medical',
+              icon: <Activity className="w-3.5 h-3.5 hidden sm:inline" />,
+            },
           ]}
         />
       )}
@@ -949,6 +963,20 @@ const SquadAnalyticsTableInner: React.FC<SquadAnalyticsTableProps> = ({
                 trackedTargets={trackedTargets}
                 onToggleTrackTarget={onToggleTrackTarget}
                 onRequestImport={onRequestImport}
+              />
+            </LazyBoundary>
+          ) : viewMode === 'medical' ? (
+            <LazyBoundary
+              key="medical"
+              scopeLabel="Squad Medical & Fitness"
+              fallback={<SquadSubViewSkeleton variant="analytics" />}
+            >
+              <SquadMedicalFitnessView
+                players={players}
+                activeInjuries={activeInjuries}
+                activeSuspensions={activeSuspensions}
+                upcomingFixtures={upcomingFixtures}
+                onSelectPlayer={onSelectPlayer}
               />
             </LazyBoundary>
           ) : (
