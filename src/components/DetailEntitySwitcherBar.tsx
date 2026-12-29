@@ -314,7 +314,7 @@ export const DetailEntitySwitcherBar: React.FC<DetailEntitySwitcherBarProps> = (
           className={
             compact
               ? 'min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center justify-center px-1.5 text-xs font-mono tabular-nums font-medium text-slate-200 hover:text-white hover:bg-slate-800 border-x border-slate-700/80 cursor-pointer transition-colors'
-              : 'flex-1 min-w-0 min-h-[44px] px-3 py-1 rounded-lg border border-slate-700/80 bg-slate-800/70 hover:bg-slate-800 text-slate-100 flex items-center justify-between gap-2 text-left cursor-pointer transition-colors'
+              : 'flex-1 min-w-0 min-h-[44px] px-2 py-1 rounded-lg border border-slate-700/80 bg-slate-800/70 hover:bg-slate-800 text-slate-100 flex flex-wrap items-center justify-between gap-2 text-left cursor-pointer transition-colors'
           }
         >
           {compact ? (

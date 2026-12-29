@@ -2259,4 +2259,69 @@ describe('SeasonRecapAwardsCard (R767)', () => {
       resetUsageSignalStateForTests();
     }
   });
+
+  test('Player Spotlight wraps scope toggle, stepper controls, and grade header row cleanly at 200% text scale while preserving navigation', async () => {
+    render(
+      <SeasonRecapAwardsCard
+        clubName="AFC Richmond"
+        saveDate="2027-05-24"
+        players={makeFullSquad()}
+        matches={makeMatches()}
+        loansOut={makeLoansOut()}
+        tacticFormation="4-3-3 DM Wide"
+      />,
+    );
+
+    fireEvent.click(screen.getByRole('tab', { name: /Player Spotlight/i }));
+    const spotlight = await screen.findByTestId('season-recap-player-spotlight');
+
+    // 1. Scope toggle outer wrapper, group, and buttons wrap within max-w-full
+    const scopeGroup = within(spotlight).getByRole('group', { name: 'Spotlight player scope' });
+    const scopeOuter = scopeGroup.parentElement;
+    assert.ok(scopeOuter, 'Expected scope toggle outer wrapper');
+    assert.ok(scopeOuter.classList.contains('max-w-full'));
+    assert.ok(scopeGroup.classList.contains('flex-wrap'));
+    assert.ok(scopeGroup.classList.contains('max-w-full'));
+
+    const scopeButtons = within(scopeGroup).getAllByRole('button');
+    assert.equal(scopeButtons.length, 2);
+    for (const btn of scopeButtons) {
+      assert.ok(btn.classList.contains('max-w-full'));
+      assert.ok(btn.classList.contains('min-h-[44px]'));
+    }
+
+    // 2. Stepper wrapper, counter, and Previous/Next button container wrap within max-w-full
+    const counter = within(spotlight).getByTestId('season-recap-spotlight-counter');
+    assert.ok(counter.classList.contains('whitespace-nowrap'));
+    const stepperWrapper = counter.parentElement;
+    assert.ok(stepperWrapper, 'Expected stepper wrapper');
+    assert.ok(stepperWrapper.classList.contains('flex-wrap'));
+    assert.ok(stepperWrapper.classList.contains('min-w-0'));
+    assert.ok(stepperWrapper.classList.contains('max-w-full'));
+    assert.ok(stepperWrapper.classList.contains('sm:ml-auto'));
+    assert.ok(!stepperWrapper.classList.contains('ml-auto'));
+
+    const nextBtn = within(spotlight).getByRole('button', { name: /^Next$/i });
+    const prevNextContainer = nextBtn.parentElement;
+    assert.ok(prevNextContainer, 'Expected Previous/Next button container');
+    assert.ok(prevNextContainer.classList.contains('flex-wrap'));
+    assert.ok(prevNextContainer.classList.contains('max-w-full'));
+
+    // 3. Grade header row and Season Performance Index label wrap inside card bounds
+    const indexLabel = within(spotlight).getByText('Season Performance Index');
+    assert.ok(indexLabel.classList.contains('min-w-0'));
+    assert.ok(indexLabel.classList.contains('break-words'));
+    const gradeRow = indexLabel.parentElement;
+    assert.ok(gradeRow, 'Expected grade header row');
+    assert.ok(gradeRow.classList.contains('flex-wrap'));
+    assert.ok(gradeRow.classList.contains('min-w-0'));
+    assert.ok(gradeRow.classList.contains('max-w-full'));
+
+    // 4. Click and keyboard navigation continue to work
+    assert.match(counter.textContent ?? '', /^1 of /);
+    fireEvent.click(nextBtn);
+    assert.match(counter.textContent ?? '', /^2 of /);
+    fireEvent.keyDown(spotlight, { key: 'ArrowLeft' });
+    assert.match(counter.textContent ?? '', /^1 of /);
+  });
 });

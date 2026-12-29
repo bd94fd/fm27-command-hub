@@ -1029,7 +1029,7 @@ export const SaveChroniclePanel: React.FC<SaveChroniclePanelProps> = ({
                     <ToggleButton
                       pressed={isSpellSelected}
                       onClick={() => void handleToggleSpell(spell)}
-                      className={`flex-1 min-w-[210px] min-h-[44px] rounded-xl border p-3 text-left transition-colors cursor-pointer flex flex-col justify-between gap-2 focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-400 ${
+                      className={`flex-1 min-w-0 lg:min-w-[210px] min-h-[44px] rounded-xl border p-3 text-left transition-colors cursor-pointer flex flex-col justify-between gap-2 focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-400 ${
                         isSpellSelected
                           ? 'border-sky-500 bg-sky-500/15 text-slate-100'
                           : spell.isCurrent
@@ -1037,18 +1037,18 @@ export const SaveChroniclePanel: React.FC<SaveChroniclePanelProps> = ({
                             : 'border-slate-800 bg-slate-900 text-slate-100 hover:border-sky-500/50'
                       }`}
                     >
-                      <div className="flex items-start justify-between gap-2">
-                        <div className="min-w-0">
-                          <div className="text-sm font-semibold text-slate-100 truncate">
+                      <div className="flex flex-wrap items-start justify-between gap-2">
+                        <div className="min-w-0 flex-1 basis-[9rem]">
+                          <div className="text-sm font-semibold text-slate-100 break-words">
                             {spell.clubName}
                           </div>
                           {spell.divisionSpanLabel && (
-                            <div className="type-meta text-slate-400 truncate">
+                            <div className="type-meta text-slate-400 break-words">
                               {spell.divisionSpanLabel}
                             </div>
                           )}
                         </div>
-                        <div className="flex flex-wrap justify-end gap-1 shrink-0">
+                        <div className="flex flex-wrap justify-end gap-1 min-w-0 max-w-full">
                           {spell.milestones.map((m) => (
                             <StatusBadge key={m.id} tone={MILESTONE_TONE_TO_SEMANTIC[m.tone]}>
                               {m.label}
@@ -1057,7 +1057,7 @@ export const SaveChroniclePanel: React.FC<SaveChroniclePanelProps> = ({
                           {spell.isCurrent && <StatusBadge tone="info">Current Club</StatusBadge>}
                         </div>
                       </div>
-                      <div className="flex items-center justify-between gap-2 pt-2 border-t border-slate-800 font-mono type-meta tabular-nums">
+                      <div className="flex flex-wrap items-center justify-between gap-2 gap-y-1 pt-2 border-t border-slate-800 font-mono type-meta tabular-nums">
                         <span className="text-slate-400">{spell.seasonSpanLabel}</span>
                         <span className="font-semibold text-slate-100">{finishText}</span>
                       </div>
@@ -1133,11 +1133,11 @@ export const SaveChroniclePanel: React.FC<SaveChroniclePanelProps> = ({
                         {item.divisionName ? ` · ${item.divisionName}` : ''}
                       </div>
                     )}
-                    <div className="flex items-center justify-between gap-2 mb-1">
-                      <span className="font-mono type-meta uppercase text-sky-300 truncate">
+                    <div className="flex flex-wrap items-center justify-between gap-2 gap-y-1 mb-1">
+                      <span className="font-mono type-meta uppercase text-sky-300 truncate min-w-0">
                         {item.chapter.kicker || `Chapter ${index + 1}`}
                       </span>
-                      <span className="font-mono type-meta text-slate-400 tabular-nums shrink-0">
+                      <span className="font-mono type-meta text-slate-400 tabular-nums min-w-0 max-w-full break-words">
                         {item.dateRangeLabel}
                       </span>
                     </div>
@@ -1212,10 +1212,14 @@ export const SaveChroniclePanel: React.FC<SaveChroniclePanelProps> = ({
               {/* Chapter Editor Form */}
               <div className="rounded-xl border border-slate-800 bg-slate-900/50 p-4 space-y-3">
                 <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-2">
-                  <SectionHeading level={3} scale="card" className="text-sky-300">
+                  <SectionHeading
+                    level={3}
+                    scale="card"
+                    className="text-sky-300 min-w-0 break-words"
+                  >
                     Chapter Editor — {draft.title || 'Untitled Chapter'}
                   </SectionHeading>
-                  <div className="flex items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-2 min-w-0 max-w-full">
                     <StatusBadge
                       live
                       tone={

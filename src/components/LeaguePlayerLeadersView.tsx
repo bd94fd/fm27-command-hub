@@ -212,6 +212,10 @@ export const LeaguePlayerLeadersView: React.FC<LeaguePlayerLeadersViewProps> = R
     const columns = useMemo<DataTableColumn<RankedPlayerLeaderboardRow>[]>(() => {
       const activeHeaderCls = 'bg-emerald-500/15 text-emerald-300 border-x border-emerald-500/20';
       const activeCellCls = 'bg-emerald-500/10 border-x border-emerald-500/20 font-semibold';
+      const getStickyCellBg = (row: RankedPlayerLeaderboardRow): string =>
+        row.source === 'my_club'
+          ? 'bg-emerald-950 group-hover:bg-emerald-900'
+          : 'bg-slate-900 group-hover:bg-slate-800';
 
       return [
         {
@@ -229,6 +233,10 @@ export const LeaguePlayerLeadersView: React.FC<LeaguePlayerLeadersViewProps> = R
           header: 'Player',
           align: 'left',
           stickyLeft: true,
+          headerClassName:
+            'bg-slate-900 border-r border-slate-800 max-w-[168px] sm:max-w-[220px] md:max-w-none',
+          cellClassName: (row) =>
+            `${getStickyCellBg(row)} border-r border-slate-800 max-w-[168px] sm:max-w-[220px] md:max-w-none`,
           render: (row) => {
             const interactive = isRowInteractive(row);
             const nameContent = (
@@ -583,9 +591,9 @@ export const LeaguePlayerLeadersView: React.FC<LeaguePlayerLeadersViewProps> = R
               rowClassName={(row) => {
                 const interactiveCls = isRowInteractive(row) ? 'cursor-pointer' : '';
                 if (row.source === 'my_club') {
-                  return `border-l-2 border-l-emerald-500 bg-emerald-500/15 hover:bg-emerald-500/20 transition-colors ${interactiveCls}`.trim();
+                  return `group border-l-2 border-l-emerald-500 bg-emerald-500/15 hover:bg-emerald-500/20 transition-colors ${interactiveCls}`.trim();
                 }
-                return `border-l-2 border-l-transparent hover:bg-slate-800/70 transition-colors ${interactiveCls}`.trim();
+                return `group border-l-2 border-l-transparent hover:bg-slate-800/70 transition-colors ${interactiveCls}`.trim();
               }}
             />
             {result.rows.length > visibleRows.length &&
@@ -600,7 +608,7 @@ export const LeaguePlayerLeadersView: React.FC<LeaguePlayerLeadersViewProps> = R
                     <span className="type-meta text-slate-400">
                       Showing {visibleRows.length} of {result.rows.length} matching players
                     </span>
-                    <div className="flex items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
                       <button
                         type="button"
                         onClick={() =>
@@ -730,7 +738,7 @@ export const PlayerLeadersSummaryCard: React.FC<PlayerLeadersSummaryCardProps> =
           <SectionHeading level={2} scale="section" className="text-white">
             Squad vs League Leaders
           </SectionHeading>
-          <StatusBadge tone="positive" size="sm" wrap={false}>
+          <StatusBadge tone="positive" size="sm">
             {activeMetricMeta.label}
           </StatusBadge>
         </div>
@@ -777,7 +785,10 @@ export const PlayerLeadersSummaryCard: React.FC<PlayerLeadersSummaryCardProps> =
               const formattedVal = formatPlayerLeaderboardMetricValue(metric, row.primaryValue);
               const canOpen = Boolean(row.playerRecord && onSelectPlayer);
               return (
-                <div key={row.key} className="py-2 flex items-center justify-between gap-2 text-xs">
+                <div
+                  key={row.key}
+                  className="py-2 flex flex-wrap items-center justify-between gap-x-2 gap-y-1 text-xs"
+                >
                   {canOpen ? (
                     <button
                       type="button"
@@ -791,19 +802,19 @@ export const PlayerLeadersSummaryCard: React.FC<PlayerLeadersSummaryCardProps> =
                           onSelectPlayer(row.playerRecord);
                         }
                       }}
-                      className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center text-left font-medium text-white hover:underline cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 rounded-md min-w-0 truncate"
+                      className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center text-left font-medium text-white hover:underline cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 rounded-md min-w-0 max-w-full break-words"
                     >
-                      <span className="truncate">
+                      <span className="break-words">
                         #{row.rank} {row.name}
                       </span>
                     </button>
                   ) : (
-                    <span className="font-medium text-white truncate">
+                    <span className="font-medium text-white min-w-0 break-words">
                       #{row.rank} {row.name}
                     </span>
                   )}
                   <span
-                    className={`font-mono tabular-nums whitespace-nowrap ${
+                    className={`ml-auto text-right shrink-0 font-mono tabular-nums whitespace-nowrap ${
                       activeMetricMeta.signed
                         ? getSignedDeltaTextClass(row.primaryValue)
                         : 'text-emerald-300 font-semibold'

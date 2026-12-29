@@ -142,4 +142,34 @@ describe('StatusPillOverflow interactive portals and layouts', () => {
     fireEvent.click(within(sheet).getByRole('button', { name: 'Close Mobile status tags' }));
     assert.equal(screen.queryByRole('dialog', { name: 'Mobile status tags' }), null);
   });
+
+  test('allows the first mobileTwoRow pill row to wrap at 200% text scale while keeping sm:contents on desktop', () => {
+    const { container } = render(
+      <StatusPillOverflow
+        pills={SAMPLE_PILLS}
+        maxVisible={3}
+        mobileMaxVisible={2}
+        mobileTwoRow
+        desktopSingleRow
+        popoverAriaLabel="Mobile wrapping status tags"
+        leadingSlot={<span data-testid="leading-pill">AM (R)</span>}
+        trailingSlot={<span data-testid="trailing-pill">Meta 15.7</span>}
+      />,
+    );
+
+    const leadingEl = screen.getByTestId('leading-pill');
+    const firstRow = leadingEl.parentElement;
+    assert.ok(firstRow, 'Expected first mobile row wrapper around leadingSlot');
+    const firstRowTokens = firstRow.className.split(/\s+/);
+    assert.ok(firstRowTokens.includes('flex-wrap'), 'First mobile row must wrap');
+    assert.ok(firstRowTokens.includes('sm:contents'), 'First mobile row must preserve sm:contents');
+    assert.ok(!firstRowTokens.includes('flex-nowrap'), 'First mobile row must not use flex-nowrap');
+    assert.ok(
+      !firstRowTokens.includes('overflow-hidden'),
+      'First mobile row must not clip pills with overflow-hidden',
+    );
+
+    const outer = container.firstElementChild as HTMLElement | null;
+    assert.ok(outer?.className.includes('sm:flex-nowrap'), 'desktopSingleRow stays preserved');
+  });
 });

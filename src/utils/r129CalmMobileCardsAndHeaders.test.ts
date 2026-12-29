@@ -21,8 +21,10 @@ test('R129: SquadCardsList, MatchLogCard, and ShortlistView use balanced unboxed
   assert.match(shortlist, /hidden sm:grid sm:grid-cols-4/);
   assert.match(shortlist, /desktop-shell:hidden flex flex-wrap items-center/);
 
-  // Player Detail removes duplicate visual mobile player name when switcher is present
-  assert.match(playerModal, /sr-only sm:not-sr-only/);
+  // Player Detail keeps mobile player heading visible and uses compact switcher bar without duplicating name
+  assert.match(playerModal, /<DetailEntitySwitcherBar \{\.\.\.switcherProps\} compact \/>/);
+  assert.match(playerModal, /className="text-white leading-tight break-words"/);
+  assert.doesNotMatch(playerModal, /sr-only sm:not-sr-only/);
 });
 
 test('R129: Squad toolbar collapses into 2 slim rows, Manage Load has right-edge breathing room, and Show More uses real remaining count', () => {
