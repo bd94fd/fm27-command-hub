@@ -454,11 +454,11 @@ export const MatchPrepCard: React.FC<MatchPrepCardProps> = ({
           )}
         </div>
 
-        <div className="flex flex-wrap gap-2 text-xs font-mono tabular-nums">
+        <div className="flex flex-wrap gap-2 tabular-nums">
           {opponentStanding && (
-            <div className="px-3 py-1.5 rounded-lg surface-recessed border border-slate-800">
-              <div className="type-meta text-slate-500">Opponent Standing</div>
-              <div className="font-bold text-slate-100">
+            <div className="px-3 py-2 rounded-lg surface-recessed border border-slate-800 space-y-0.5">
+              <div className="type-label text-slate-400">Opponent Standing</div>
+              <div className="type-kpi-value text-slate-100">
                 #{opponentStanding.position} · {opponentStanding.points} pts (
                 {opponentStanding.goalDiff >= 0 ? '+' : ''}
                 {opponentStanding.goalDiff} GD)
@@ -466,9 +466,9 @@ export const MatchPrepCard: React.FC<MatchPrepCardProps> = ({
             </div>
           )}
           {leagueStanding && (
-            <div className="px-3 py-1.5 rounded-lg surface-recessed border border-slate-800">
-              <div className="type-meta text-slate-500">Our Standing</div>
-              <div className="font-bold text-emerald-400">
+            <div className="px-3 py-2 rounded-lg surface-recessed border border-slate-800 space-y-0.5">
+              <div className="type-label text-slate-400">Our Standing</div>
+              <div className="type-kpi-value text-emerald-400">
                 #{leagueStanding.position}/{leagueStanding.totalTeams} · {leagueStanding.points} pts
               </div>
             </div>

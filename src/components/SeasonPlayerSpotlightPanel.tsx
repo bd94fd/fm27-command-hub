@@ -34,7 +34,7 @@ import type {
   SeasonGradeLetter,
 } from '../utils/seasonRecapAwards';
 import type { SeasonSpotlightScope } from '../utils/seasonPlayerCardExport';
-import type { SemanticTone } from '../design/statusTokens';
+import { getStatusTextClass, type SemanticTone } from '../design/statusTokens';
 import { ToggleButton } from './ToggleButton';
 import { FilterResultsStatus } from './ui/FilterResultsStatus';
 import { PartialSaveNotice } from './ui/PartialSaveNotice';
@@ -573,7 +573,7 @@ export const SeasonPlayerSpotlightPanel: React.FC<SeasonPlayerSpotlightPanelProp
                       </StatusBadge>
                     )}
                     {activeLoaneePlayer && (
-                      <StatusBadge tone="warning" size="xs">
+                      <StatusBadge tone="neutral" size="xs">
                         Loaned Out
                       </StatusBadge>
                     )}
@@ -616,7 +616,9 @@ export const SeasonPlayerSpotlightPanel: React.FC<SeasonPlayerSpotlightPanelProp
                         Season Performance Index
                       </span>
                     </div>
-                    <span className="font-mono text-base font-bold text-emerald-300 tabular-nums">
+                    <span
+                      className={`font-mono text-base font-bold ${getStatusTextClass(getGradeBadgeTone(activePlayer.grade))} tabular-nums`}
+                    >
                       {activePlayer.score}/100
                     </span>
                   </div>

@@ -151,12 +151,13 @@ describe('R885 WageValueChart peer-ratio & surplus audit', () => {
       </CurrencyProvider>,
     );
 
-    // Payroll summary strip
-    assert.ok(screen.getByText('Weekly Wage Bill:'));
-    assert.ok(screen.getByText('£69.0K/wk'));
-    assert.ok(screen.getByText('Surplus Savings:'));
+    // Payroll summary strip (InlineMetricStrip size="summary")
+    assert.ok(screen.getByText('Weekly Wage Bill'));
+    const weeklyWageValue = screen.getByText('£69.0K/wk');
+    assert.match(weeklyWageValue.className, /\btype-kpi-value\b/);
+    assert.ok(screen.getByText('Surplus Savings'));
     assert.ok(screen.getByText(/£35\.0K\/wk \(50\.7%\)/));
-    assert.ok(screen.getByText('Overpaid >=1.5x:'));
+    assert.ok(screen.getByText('Overpaid >=1.5x'));
     assert.ok(screen.getByText('2 players'));
 
     // 4 keyboard-accessible tabs

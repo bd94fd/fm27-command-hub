@@ -1950,12 +1950,12 @@ export const LeagueReportPanel: React.FC<LeagueReportPanelProps> = React.memo(
                       >
                         <div className="type-label text-slate-400">{metric.label}</div>
                         <div className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5 font-mono tabular-nums">
-                          <span className="min-w-0 break-words text-sm font-semibold text-white">
+                          <span className="min-w-0 break-words type-kpi-value text-white">
                             {metric.value}
                           </span>
                           {metric.diffPct !== null && (
                             <span
-                              className={`min-w-0 break-words text-xs font-semibold ${
+                              className={`min-w-0 break-words type-meta font-semibold ${
                                 metric.diffPct < 0
                                   ? 'text-emerald-400'
                                   : metric.diffPct > 0
@@ -1968,7 +1968,7 @@ export const LeagueReportPanel: React.FC<LeagueReportPanelProps> = React.memo(
                           )}
                         </div>
                         {metric.baseline && !selectedBargainRow.entry.isManagedLeague && (
-                          <div className="min-w-0 break-words text-xs font-mono tabular-nums text-slate-400">
+                          <div className="min-w-0 break-words type-meta font-mono tabular-nums text-slate-400">
                             {managedBargainBaseline?.entry.competitionName}: {metric.baseline}
                           </div>
                         )}
@@ -1990,13 +1990,15 @@ export const LeagueReportPanel: React.FC<LeagueReportPanelProps> = React.memo(
                           key={pos}
                           className="min-w-0 rounded-lg border border-slate-800 px-3 py-2 space-y-0.5"
                         >
-                          <div className="flex flex-wrap items-center justify-between gap-x-2 text-xs">
-                            <span className="font-mono font-semibold text-white">{pos}</span>
-                            <span className="font-mono tabular-nums text-slate-400">
+                          <div className="flex flex-wrap items-center justify-between gap-x-2">
+                            <span className="type-label font-mono font-semibold text-white">
+                              {pos}
+                            </span>
+                            <span className="type-meta font-mono tabular-nums text-slate-400">
                               {slice ? `${slice.pricedPlayers}p` : MISSING_VALUE}
                             </span>
                           </div>
-                          <div className="font-mono text-xs tabular-nums text-emerald-400 font-semibold break-words">
+                          <div className="type-kpi-value text-emerald-400 break-words">
                             {slice
                               ? `${formatClubMoney(Math.round(slice.medianValueRatio), currencySymbol)}/pt`
                               : MISSING_VALUE}

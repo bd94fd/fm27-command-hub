@@ -13,6 +13,7 @@ import {
 const EXEMPT_FILES = new Set(['src/components/ui/PrimaryButton.tsx']);
 
 const AUDITED_BUTTON_TAGS = new Set(['button', 'ToggleButton', 'DisclosureButton', 'IconButton']);
+const CANONICAL_ACTION_BUTTON_TAGS = new Set(['PrimaryButton', 'ActionButton']);
 const TOGGLE_WRAPPER_TAGS = new Set(['ToggleButton', 'DisclosureButton']);
 
 const TOGGLE_TAB_RADIO_ATTRS = new Set(['aria-pressed', 'aria-selected', 'aria-checked']);
@@ -34,6 +35,16 @@ const SOLID_SEMANTIC_ACTION_RX = new RegExp(
 );
 const TEXT_WHITE_RX = new RegExp(`(?:^|\\s)${VARIANT_PREFIX_PATTERN}text-white(?=\\s|$)`);
 const DARK_TEXT_SLATE_950_RX = /(?:^|\s)(?:dark:)?text-slate-950(?=\s|$)/;
+const NON_STATE_VARIANT_PREFIX_PATTERN =
+  '(?:(?:sm|md|lg|xl|2xl|dark|desktop-shell|compact-shell|short-viewport):)*';
+const COLOR_SCALE_NAMES =
+  '(?:slate|gray|zinc|neutral|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose)';
+const RESTING_BG_COLOR_OVERRIDE_RX = new RegExp(
+  `^${NON_STATE_VARIANT_PREFIX_PATTERN}bg-(?:transparent|current|black|white|${COLOR_SCALE_NAMES}-\\d+(?:/\\d+)?|\\[[^\\]]+\\])$`,
+);
+const RESTING_TEXT_COLOR_OVERRIDE_RX = new RegExp(
+  `^${NON_STATE_VARIANT_PREFIX_PATTERN}text-(?:transparent|current|inherit|black|white|${COLOR_SCALE_NAMES}-\\d+(?:/\\d+)?|\\[(?:#|rgb|hsl|oklch)[^\\]]+\\])$`,
+);
 
 const SEMANTIC_VARIANT_BY_HUE = {
   rose: 'danger',
@@ -216,14 +227,8 @@ export function scanPrimaryButtons(relPath, sourceText) {
   walkAst(parsed.program, (node) => {
     if (node.type !== 'JSXOpeningElement') return;
     const tagName = node.name?.type === 'JSXIdentifier' ? node.name.name : '';
-    if (!AUDITED_BUTTON_TAGS.has(tagName)) return;
-
-    const classification = getButtonClassification(node);
-    if (classification.isSwitch || classification.isNavCurrent || classification.isPitchMarker) {
-      return;
-    }
-
-    const isToggleControl = classification.isToggleTabOrRadio || TOGGLE_WRAPPER_TAGS.has(tagName);
+    const isCanonicalActionButton = CANONICAL_ACTION_BUTTON_TAGS.has(tagName);
+    if (!AUDITED_BUTTON_TAGS.has(tagName) && !isCanonicalActionButton) return;
 
     const classAttr = (node.attributes ?? []).find(
       (attr) =>
@@ -237,6 +242,31 @@ export function scanPrimaryButtons(relPath, sourceText) {
     collectButtonClassSegments(classAttr.value, segments, localBindings, new Set());
     const combined = segments.map((segment) => segment.text).join(' ');
     const lineNo = getLineNumber(lineStarts, node.start ?? 0);
+
+    if (isCanonicalActionButton) {
+      const restingOverrides = combined
+        .split(/\s+/)
+        .filter(
+          (token) =>
+            token.length > 0 &&
+            (RESTING_BG_COLOR_OVERRIDE_RX.test(token) ||
+              RESTING_TEXT_COLOR_OVERRIDE_RX.test(token)),
+        );
+      if (restingOverrides.length > 0) {
+        const uniqueOverrides = [...new Set(restingOverrides)];
+        violations.push(
+          `${normalizedRel}:${lineNo}: <${tagName}> overrides variant color at rest (${uniqueOverrides.join(', ')}); use a canonical variant, state-scoped classes (e.g. disabled:*), or a separate <button> instead`,
+        );
+      }
+      return;
+    }
+
+    const classification = getButtonClassification(node);
+    if (classification.isSwitch || classification.isNavCurrent || classification.isPitchMarker) {
+      return;
+    }
+
+    const isToggleControl = classification.isToggleTabOrRadio || TOGGLE_WRAPPER_TAGS.has(tagName);
 
     if (isToggleControl) {
       const solidEmeraldMatch = combined.match(SOLID_EMERALD_RX);

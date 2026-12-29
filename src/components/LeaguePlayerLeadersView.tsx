@@ -814,7 +814,7 @@ export const PlayerLeadersSummaryCard: React.FC<PlayerLeadersSummaryCardProps> =
           <SectionHeading level={2} scale="section" className="text-white">
             Squad vs League Leaders
           </SectionHeading>
-          <StatusBadge tone="positive" size="sm">
+          <StatusBadge tone="info" size="sm">
             {activeMetricMeta.label}
           </StatusBadge>
         </div>
