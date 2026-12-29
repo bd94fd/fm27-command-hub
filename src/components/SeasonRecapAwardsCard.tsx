@@ -34,6 +34,7 @@ import { useInlineFocusHandoff } from '../hooks/useInlineFocusHandoff';
 import { useRovingTablist } from '../hooks/useRovingTablist';
 import { buildSeasonRecapInput, useSeasonRecapReport } from '../hooks/useSeasonRecapReport';
 import { feedback } from '../utils/feedbackBus';
+import { getBalancedGridLayout } from '../utils/balancedGrid';
 import { formatDisplayDate } from '../utils/formatting';
 import type { ManagerFinancesSnapshot } from '../utils/managerReportCard';
 import {
@@ -721,60 +722,68 @@ const SeasonRecapAwardsCardInner: React.FC<SeasonRecapAwardsCardProps> = ({
       {activeTab === 'overview' && (
         <div {...tablist.getPanelProps('overview')} className="space-y-3">
           {report.awards.length > 0 ? (
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-              {report.awards.map((award) => {
-                const matchedGradedPlayer = award.playerId
-                  ? (squadGrades.find((p) => p.id === award.playerId) ?? null)
-                  : null;
-                const isInteractive = Boolean(matchedGradedPlayer);
-                const awardBody = (
-                  <>
-                    <div className="flex items-center gap-2 type-label font-bold uppercase tracking-wider text-amber-400">
-                      <Award className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                      <span>{award.title}</span>
-                    </div>
-                    <div className="flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5 min-w-0 heading-card text-slate-100">
-                      <span className="break-words">{award.winnerName}</span>
-                      {award.position ? (
-                        <span className="font-mono type-meta font-normal text-slate-400 break-words">
-                          ({award.position})
-                        </span>
-                      ) : null}
-                    </div>
-                    <div className="font-mono type-meta text-emerald-300">
-                      {award.statHighlight}
-                    </div>
-                    <p className="type-body text-slate-400 leading-relaxed">{award.rationale}</p>
-                  </>
-                );
+            (() => {
+              const awardsGrid = getBalancedGridLayout(report.awards.length, 'viewport');
+              return (
+                <div className={awardsGrid.containerClass}>
+                  {report.awards.map((award, index) => {
+                    const matchedGradedPlayer = award.playerId
+                      ? (squadGrades.find((p) => p.id === award.playerId) ?? null)
+                      : null;
+                    const isInteractive = Boolean(matchedGradedPlayer);
+                    const spanClass = awardsGrid.getItemClass(index);
+                    const awardBody = (
+                      <>
+                        <div className="flex items-center gap-2 type-label font-bold uppercase tracking-wider text-amber-400">
+                          <Award className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                          <span>{award.title}</span>
+                        </div>
+                        <div className="flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5 min-w-0 heading-card text-slate-100">
+                          <span className="break-words">{award.winnerName}</span>
+                          {award.position ? (
+                            <span className="font-mono type-meta font-normal text-slate-400 break-words">
+                              ({award.position})
+                            </span>
+                          ) : null}
+                        </div>
+                        <div className="font-mono type-meta text-emerald-300">
+                          {award.statHighlight}
+                        </div>
+                        <p className="type-body text-slate-400 leading-relaxed">
+                          {award.rationale}
+                        </p>
+                      </>
+                    );
 
-                if (isInteractive && matchedGradedPlayer) {
-                  return (
-                    <button
-                      key={award.id}
-                      type="button"
-                      onClick={() =>
-                        openSquadPlayerInSpotlight(matchedGradedPlayer.id, {
-                          resetFiltersIfHidden: true,
-                        })
-                      }
-                      className="w-full min-w-0 text-left rounded-lg border border-slate-800 bg-slate-900/50 p-3 space-y-1 transition-colors hover:border-sky-500/50 hover:bg-slate-800/70 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
-                    >
-                      {awardBody}
-                    </button>
-                  );
-                }
+                    if (isInteractive && matchedGradedPlayer) {
+                      return (
+                        <button
+                          key={award.id}
+                          type="button"
+                          onClick={() =>
+                            openSquadPlayerInSpotlight(matchedGradedPlayer.id, {
+                              resetFiltersIfHidden: true,
+                            })
+                          }
+                          className={`w-full min-w-0 text-left rounded-lg border border-slate-800 bg-slate-900/50 p-3 space-y-1 transition-colors hover:border-sky-500/50 hover:bg-slate-800/70 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${spanClass}`.trim()}
+                        >
+                          {awardBody}
+                        </button>
+                      );
+                    }
 
-                return (
-                  <div
-                    key={award.id}
-                    className="min-w-0 rounded-lg border border-slate-800 bg-slate-900/50 p-3 space-y-1"
-                  >
-                    {awardBody}
-                  </div>
-                );
-              })}
-            </div>
+                    return (
+                      <div
+                        key={award.id}
+                        className={`min-w-0 rounded-lg border border-slate-800 bg-slate-900/50 p-3 space-y-1 ${spanClass}`.trim()}
+                      >
+                        {awardBody}
+                      </div>
+                    );
+                  })}
+                </div>
+              );
+            })()
           ) : report.statsPending ? (
             <PartialSaveNotice
               variant="inline"

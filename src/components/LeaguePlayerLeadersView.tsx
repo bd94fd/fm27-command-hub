@@ -306,7 +306,10 @@ export const LeaguePlayerLeadersView: React.FC<LeaguePlayerLeadersViewProps> = R
                 ) : (
                   nameContent
                 )}
-                <span className="text-xs text-slate-400 truncate max-w-[10rem]">
+                <span
+                  title={row.clubName}
+                  className="text-xs text-slate-400 truncate max-w-[10rem]"
+                >
                   {row.clubName}
                 </span>
                 {row.source === 'my_club' ? (
@@ -592,19 +595,20 @@ export const LeaguePlayerLeadersView: React.FC<LeaguePlayerLeadersViewProps> = R
               <button
                 key={preset.id}
                 type="button"
+                title={preset.label}
                 aria-pressed={metric === preset.id}
                 onClick={() => {
                   if (preset.id === metric) return;
                   onMetricChange(preset.id);
                   emitFilterTelemetry('metric', { metric: preset.id });
                 }}
-                className={`min-h-[44px] min-w-[44px] desktop-shell:min-h-[36px] desktop-shell:min-w-0 px-3 py-1 rounded-lg text-xs font-medium border transition-colors desktop-shell:whitespace-nowrap cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${
+                className={`min-h-[44px] min-w-[44px] desktop-shell:min-h-[36px] desktop-shell:min-w-0 px-2 py-1 rounded-lg text-xs font-medium border transition-colors desktop-shell:whitespace-nowrap cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${
                   metric === preset.id
                     ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-300 font-semibold'
                     : 'bg-slate-900/70 border-slate-700 text-slate-400 hover:text-white'
                 }`}
               >
-                {preset.label}
+                {preset.pillLabel}
               </button>
             ))}
           </div>
@@ -884,12 +888,15 @@ export const PlayerLeadersSummaryCard: React.FC<PlayerLeadersSummaryCardProps> =
                       }}
                       className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center text-left font-medium text-white hover:underline cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 rounded-md min-w-0 max-w-full break-words"
                     >
-                      <span className="break-words">
+                      <span title={`#${row.rank} ${row.name}`} className="break-words">
                         #{row.rank} {row.name}
                       </span>
                     </button>
                   ) : (
-                    <span className="font-medium text-white min-w-0 break-words">
+                    <span
+                      title={`#${row.rank} ${row.name}`}
+                      className="font-medium text-white min-w-0 break-words"
+                    >
                       #{row.rank} {row.name}
                     </span>
                   )}

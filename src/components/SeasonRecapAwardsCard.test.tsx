@@ -2429,4 +2429,94 @@ describe('SeasonRecapAwardsCard (R767)', () => {
       expectedDescription: 'mounted Spotlight control after empty-state Reset squad filters',
     });
   });
+
+  test('R910: applies balanced desktop grid classes to Overview & Awards cards based on visible award count', () => {
+    // 4-award squad: Player of the Season, Golden Boot, Most Clinical Finisher, Best Wage Value (no U21, no matches)
+    const fourAwardSquad: PlayerRecord[] = [
+      makePlayer(1, {
+        name: 'Clinical Striker',
+        age: 28,
+        position: 'ST (C)',
+        rating: 7.45,
+        minutes: 2500,
+        goals: 15,
+        assists: 4,
+        xG: 10.0,
+      }),
+      makePlayer(2, {
+        name: 'Older Keeper',
+        age: 29,
+        position: 'GK',
+        rating: 7.1,
+        minutes: 2700,
+        goals: 0,
+        assists: 0,
+        xG: 0,
+      }),
+    ];
+    const r4 = render(
+      <SeasonRecapAwardsCard
+        clubName="Arsenal"
+        saveDate="15/05/2027"
+        players={fourAwardSquad}
+        matches={[]}
+      />,
+    );
+    const poty4 = screen.getByText('Player of the Season');
+    const grid4 = poty4.closest('.grid');
+    assert.ok(grid4);
+    assert.equal(grid4.children.length, 4);
+    assert.ok(grid4.classList.contains('lg:grid-cols-4'));
+    assert.equal(grid4.classList.contains('lg:grid-cols-3'), false);
+    r4.unmount();
+
+    // 5-award squad: adds Young Player of the Season (age <= 21) -> 6-track desktop grid (3x2 + 2x3)
+    const fiveAwardSquad: PlayerRecord[] = [
+      ...fourAwardSquad,
+      makePlayer(3, {
+        name: 'Wonderkid Mid',
+        age: 19,
+        position: 'M (C)',
+        rating: 7.25,
+        minutes: 1500,
+        goals: 4,
+        assists: 6,
+        xG: 3.5,
+      }),
+    ];
+    const r5 = render(
+      <SeasonRecapAwardsCard
+        clubName="Arsenal"
+        saveDate="15/05/2027"
+        players={fiveAwardSquad}
+        matches={[]}
+      />,
+    );
+    const poty5 = screen.getByText('Player of the Season');
+    const grid5 = poty5.closest('.grid');
+    assert.ok(grid5);
+    assert.equal(grid5.children.length, 5);
+    assert.ok(grid5.classList.contains('lg:grid-cols-6'));
+    assert.ok(grid5.children[0].classList.contains('lg:col-span-2'));
+    assert.ok(grid5.children[2].classList.contains('lg:col-span-2'));
+    assert.ok(grid5.children[3].classList.contains('lg:col-span-3'));
+    assert.ok(grid5.children[4].classList.contains('sm:col-span-2'));
+    assert.ok(grid5.children[4].classList.contains('lg:col-span-3'));
+    r5.unmount();
+
+    // 6-award squad: adds Statement Result via won matches -> 3-column desktop grid (2 full rows of 3)
+    render(
+      <SeasonRecapAwardsCard
+        clubName="Arsenal"
+        saveDate="15/05/2027"
+        players={fiveAwardSquad}
+        matches={makeMatches()}
+      />,
+    );
+    const poty6 = screen.getByText('Player of the Season');
+    const grid6 = poty6.closest('.grid');
+    assert.ok(grid6);
+    assert.equal(grid6.children.length, 6);
+    assert.ok(grid6.classList.contains('lg:grid-cols-3'));
+  });
 });

@@ -268,7 +268,7 @@ test('R330: HubFinancesPanel suppresses duplicate mobile h2, spans odd mobile KP
   );
   assert.match(
     fiveTileHtml,
-    /@\[15em\]:col-span-2 @\[36em\]:col-span-1[\s\S]{0,400}Scouting Budget/,
+    /@\[15em\]:col-span-2 @\[48em\]:col-span-3[\s\S]{0,400}Scouting Budget/,
   );
 });
 

@@ -1067,25 +1067,33 @@ export const SaveChroniclePanel: React.FC<SaveChroniclePanelProps> = ({
                             : 'border-slate-800 bg-slate-900 text-slate-100 hover:border-sky-500/50'
                       }`}
                     >
-                      <div className="flex flex-wrap items-start justify-between gap-2">
-                        <div className="min-w-0 flex-1 basis-[9rem]">
-                          <div className="text-sm font-semibold text-slate-100 break-words">
+                      <div className="flex flex-col gap-2 min-w-0">
+                        <div className="min-w-0">
+                          <div
+                            title={spell.clubName}
+                            className="text-sm font-semibold text-slate-100 break-words"
+                          >
                             {spell.clubName}
                           </div>
                           {spell.divisionSpanLabel && (
-                            <div className="type-meta text-slate-400 break-words">
+                            <div
+                              title={spell.divisionSpanLabel}
+                              className="type-meta text-slate-400 break-words"
+                            >
                               {spell.divisionSpanLabel}
                             </div>
                           )}
                         </div>
-                        <div className="flex flex-wrap justify-end gap-1 min-w-0 max-w-full">
-                          {spell.milestones.map((m) => (
-                            <StatusBadge key={m.id} tone={MILESTONE_TONE_TO_SEMANTIC[m.tone]}>
-                              {m.label}
-                            </StatusBadge>
-                          ))}
-                          {spell.isCurrent && <StatusBadge tone="info">Current Club</StatusBadge>}
-                        </div>
+                        {(spell.milestones.length > 0 || spell.isCurrent) && (
+                          <div className="flex flex-wrap items-center gap-1 min-w-0 max-w-full">
+                            {spell.milestones.map((m) => (
+                              <StatusBadge key={m.id} tone={MILESTONE_TONE_TO_SEMANTIC[m.tone]}>
+                                {m.label}
+                              </StatusBadge>
+                            ))}
+                            {spell.isCurrent && <StatusBadge tone="info">Current Club</StatusBadge>}
+                          </div>
+                        )}
                       </div>
                       <div className="flex flex-wrap items-center justify-between gap-2 gap-y-1 pt-2 border-t border-slate-800 font-mono type-meta tabular-nums">
                         <span className="text-slate-400">{spell.seasonSpanLabel}</span>

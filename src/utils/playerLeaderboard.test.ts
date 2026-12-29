@@ -906,6 +906,13 @@ describe('R881 playerLeaderboard selector', () => {
       assert.ok(summaryPlayerBtn.classList.contains('min-h-[44px]'));
       assert.ok(summaryPlayerBtn.classList.contains('break-words'));
       assert.ok(!summaryPlayerBtn.classList.contains('truncate'));
+      const summaryPlayerSpan = summaryPlayerBtn.querySelector('span');
+      assert.equal(summaryPlayerSpan?.getAttribute('title'), '#2 Bukayo Saka');
+
+      assert.deepEqual(
+        PLAYER_LEADERBOARD_METRICS.map((item) => item.pillLabel),
+        ['G-xG', 'Goals', 'G/90', 'A/90', 'vs Peers', 'Rating', 'KP/90', 'Def/90'],
+      );
 
       const summaryRow = summaryPlayerBtn.parentElement;
       assert.ok(summaryRow?.classList.contains('flex-wrap'));

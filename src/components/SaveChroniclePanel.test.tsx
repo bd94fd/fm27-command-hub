@@ -4103,16 +4103,20 @@ describe('R370 SaveChroniclePanel, SeasonRecapAwardsCard, and ShareReportModal D
 
     const clubNameEl = within(arsenalBtn).getByText('Arsenal');
     assert.ok(clubNameEl.classList.contains('break-words'));
+    assert.equal(clubNameEl.getAttribute('title'), 'Arsenal');
+    const divisionEl = within(arsenalBtn).getByText('Premier League');
+    assert.equal(divisionEl.getAttribute('title'), 'Premier League');
     const clubBlock = clubNameEl.parentElement;
     assert.ok(clubBlock?.classList.contains('min-w-0'));
-    assert.ok(clubBlock?.classList.contains('flex-1'));
-    assert.ok(clubBlock?.classList.contains('basis-[9rem]'));
 
-    const spellTopRow = clubBlock?.parentElement;
-    assert.ok(spellTopRow?.classList.contains('flex-wrap'));
+    const spellHeaderStack = clubBlock?.parentElement;
+    assert.ok(spellHeaderStack?.classList.contains('flex-col'));
+    assert.ok(spellHeaderStack?.classList.contains('min-w-0'));
 
     const currentBadge = within(arsenalBtn).getByText('Current Club');
     const badgeContainer = currentBadge.parentElement;
+    assert.ok(badgeContainer?.classList.contains('flex-wrap'));
+    assert.ok(badgeContainer?.classList.contains('items-center'));
     assert.ok(badgeContainer?.classList.contains('min-w-0'));
     assert.ok(badgeContainer?.classList.contains('max-w-full'));
     assert.ok(!badgeContainer?.classList.contains('shrink-0'));
