@@ -2441,10 +2441,14 @@ describe('R382: session-scoped storage boundary and unified transition reset', (
     assert.equal(demoBriefing.analysisMarkdown.includes('Real Custom Style'), false);
     assert.equal(demoBriefing.analysisMarkdown.includes('Ball-Playing Goalkeeper'), false);
 
-    // 5. CommandHubApp wires sessionStorage into useLiveGovernance and useOverlayShortlistAudit
+    // 5. CommandHubApp wires sessionStorage into useLiveGovernance and WorkspaceSessionProvider,
+    //    and lazy AppOverlays passes storage from useWorkspaceSession() into useOverlayShortlistAudit.
     const appSource = readRepoFile('src/CommandHubApp.tsx');
+    const overlaysSource = readRepoFile('src/components/shell/AppOverlays.tsx');
     assert.match(appSource, /useLiveGovernance\(\{[\s\S]*?storage:\s*sessionStorage/);
-    assert.match(appSource, /useOverlayShortlistAudit\(\{[\s\S]*?storage:\s*sessionStorage/);
+    assert.match(appSource, /<WorkspaceSessionProvider[\s\S]*?storage=\{sessionStorage\}/);
+    assert.match(overlaysSource, /const\s*\{[^}]*\bstorage\b[^}]*\}\s*=\s*useWorkspaceSession\(\)/);
+    assert.match(overlaysSource, /useOverlayShortlistAudit\(\{[\s\S]*?\bstorage\b/);
   });
 
   test('R486: loadPersistedClubDnaWeights handles SecurityError cleanly and isolates Demo Mode weights', () => {

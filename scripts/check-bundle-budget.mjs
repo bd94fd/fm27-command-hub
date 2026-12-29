@@ -195,6 +195,7 @@ if (fs.existsSync(assetsDir)) {
     // R886: +~80 B gzip in hub boot closure from syncing direct npm deps (vite 8.4.6, @vitejs/plugin-react 6.4.0, lucide-react 1.96.0, posthog-js 1.467.13); 167 KiB preserves ~1.9 KiB Node 26 GITHUB_SHA headroom.
     const HUB_BOOT_MAX_BYTES = 167 * 1024;
     const HUB_BOOT_FORBIDDEN = [
+      /^AppOverlays-/,
       /^MobileClubHome-/,
       /^SharedReportView-/,
       /^SaveLibraryDrawer-/,
@@ -619,6 +620,8 @@ if (fs.existsSync(assetsDir)) {
       prefix: 'SquadAnalyticsTable-',
       maxIncrementalGzipBytes: 194 * 1024,
       forbidden: [
+        /^fmSyncEngine-/,
+        /^shared-lazy-guidance-/,
         /^offlineBriefingEngine-/,
         /^shared-lazy-save-runtime-/,
         /^shared-lazy-save-cache-/,
@@ -678,6 +681,8 @@ if (fs.existsSync(assetsDir)) {
       maxIncrementalGzipBytes: 153 * 1024,
       forbidden: [
         /^squadViewHelpers-/,
+        /^fmSyncEngine-/,
+        /^shared-lazy-guidance-/,
         /^offlineBriefingEngine-/,
         /^SquadAnalyticsTable-/,
         /^shared-lazy-squad-views-/,

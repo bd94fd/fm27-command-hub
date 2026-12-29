@@ -172,14 +172,15 @@ test('readBrowserNetworkInformation returns null when navigator.connection is un
   assert.equal(readBrowserNetworkInformation(), null);
 });
 
-test('getOfflineShellWarmupLoaders returns the 8 pre-save landing, overlay, and save-import chunk loaders', async () => {
+test('getOfflineShellWarmupLoaders returns the 9 pre-save landing, overlay, and save-import chunk loaders', async () => {
   const loaders = getOfflineShellWarmupLoaders();
-  assert.equal(loaders.length, 8);
+  assert.equal(loaders.length, 9);
   const sources = loaders.map((load) => load.toString()).join('\n');
   for (const modName of [
     'AutoSyncWorkspace',
     'MobileClubHome',
     'AppOverlays',
+    'PwaStatusBanners',
     'SaveLibraryDrawer',
     'BackupRestoreConfirmModal',
     'MobileMoreSheet',
@@ -189,7 +190,7 @@ test('getOfflineShellWarmupLoaders returns the 8 pre-save landing, overlay, and 
     assert.match(sources, new RegExp(modName));
   }
   const settled = await Promise.allSettled(loaders.map((load) => load()));
-  assert.equal(settled.length, 8);
+  assert.equal(settled.length, 9);
   assert.ok(settled.every((result) => result.status === 'fulfilled'));
 });
 
@@ -755,7 +756,7 @@ test('scheduleOfflineWorkspaceWarmup runs default two-tier warmup on direct load
       cancelPreSave();
       assert.equal(getOfflineWorkspaceWarmupState('shell'), 'idle');
 
-      // Direct loaded-save schedule finishes remaining 7 shell loaders + 8 workspace loaders = 15 turns.
+      // Direct loaded-save schedule finishes remaining 8 shell loaders + 8 workspace loaders = 16 turns.
       scheduledCbs.length = 0;
       const cancelLoaded = scheduleOfflineWorkspaceWarmup({
         hasLoadedSave: true,
@@ -770,7 +771,7 @@ test('scheduleOfflineWorkspaceWarmup runs default two-tier warmup on direct load
         scheduledCbs.shift()!();
         await new Promise((resolve) => setTimeout(resolve, 25));
       }
-      assert.equal(turns, 15);
+      assert.equal(turns, 16);
       assert.equal(getOfflineWorkspaceWarmupState('shell'), 'completed');
       assert.equal(getOfflineWorkspaceWarmupState('workspace'), 'completed');
       cancelLoaded();
