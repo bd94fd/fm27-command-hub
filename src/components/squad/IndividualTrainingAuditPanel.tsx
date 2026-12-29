@@ -7,7 +7,7 @@
  * training intensity safety alerts, and visible-attribute trait advice.
  */
 
-import React, { useDeferredValue, useMemo, useRef, useState } from 'react';
+import React, { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import { AlertTriangle, Search } from 'lucide-react';
 import type { PlayerRecord } from '../../types/fm27';
 import {
@@ -18,8 +18,10 @@ import {
 } from '../../utils/individualTrainingAudit';
 import { getPrimaryPositionCode } from '../../utils/playerCardAnalysis';
 import { MISSING_VALUE } from '../../utils/formatting';
+import { MOBILE_LIST_PAGE_SIZE, nextWindowLimit, takeLeadingWindow } from '../../utils/listWindow';
 import { captureEvent } from '../../utils/telemetry';
 import { useInlineFocusHandoff } from '../../hooks/useInlineFocusHandoff';
+import { useIsMobileViewport } from '../../hooks/useIsMobileViewport';
 import type { SemanticTone } from '../../design/statusTokens';
 import { MetricInfoPopover } from '../MetricInfoPopover';
 import { ScrollableTableRegion } from '../ScrollableTableRegion';
@@ -107,20 +109,64 @@ function countFilteredAuditRows(
   return count;
 }
 
+const DESKTOP_TRAINING_AUDIT_PAGE_SIZE = 25;
+
 const UNIT_OPTIONS: ReadonlyArray<{ id: AuditUnitFilter; label: string }> = [
   { id: 'all', label: 'All' },
   { id: 'first', label: 'First Team' },
   { id: 'u21', label: 'U21 / Youth' },
 ];
 
+function renderIntensityPopover(row: PlayerTrainingAuditResult) {
+  const pillStyle = intensityBadgeStyle(row.intensity.severity);
+  const { reasons, statusLabel } = row.intensity;
+  return (
+    <MetricInfoPopover
+      title={`${row.player.name} — ${statusLabel}`}
+      description={reasons.length <= 1 ? (reasons[0] ?? statusLabel) : undefined}
+      items={reasons.length > 1 ? reasons.map((reason) => ({ label: reason })) : undefined}
+      ariaLabel={`Explain ${row.player.name} intensity audit: ${statusLabel}`}
+      triggerTone={pillStyle.tone}
+      triggerContent={
+        <>
+          <span aria-hidden="true" className={`h-1.5 w-1.5 rounded-full ${pillStyle.dot}`} />
+          <span>{statusLabel}</span>
+        </>
+      }
+    />
+  );
+}
+
+function renderTraitPopover(
+  playerName: string,
+  kind: 'learn' | 'unlearn',
+  trait: string,
+  reason: string,
+  key: string,
+) {
+  return (
+    <MetricInfoPopover
+      key={key}
+      title={`${kind === 'learn' ? 'Learn' : 'Unlearn'}: ${trait}`}
+      description={reason}
+      ariaLabel={`Explain ${kind} trait ${trait} for ${playerName}`}
+      triggerTone={kind === 'learn' ? 'positive' : 'critical'}
+      triggerContent={kind === 'learn' ? `+ ${trait}` : `- ${trait}`}
+    />
+  );
+}
+
 export const IndividualTrainingAuditPanel: React.FC<IndividualTrainingAuditPanelProps> = ({
   players,
   activeInjuries = [],
   onSelectPlayer,
 }) => {
+  const isMobileViewport = useIsMobileViewport('md');
   const [unitFilter, setUnitFilter] = useState<AuditUnitFilter>('all');
   const [flaggedOnly, setFlaggedOnly] = useState<boolean>(false);
   const [searchQuery, setSearchQuery] = useState<string>('');
+  const [desktopLimit, setDesktopLimit] = useState<number>(DESKTOP_TRAINING_AUDIT_PAGE_SIZE);
+  const [mobileLimit, setMobileLimit] = useState<number>(MOBILE_LIST_PAGE_SIZE);
   const prevHasSearchRef = useRef<boolean>(false);
   const deferredSearchQuery = useDeferredValue(searchQuery);
   const focusHandoff = useInlineFocusHandoff();
@@ -139,6 +185,17 @@ export const IndividualTrainingAuditPanel: React.FC<IndividualTrainingAuditPanel
       return true;
     });
   }, [rows, unitFilter, flaggedOnly, deferredSearchQuery]);
+
+  useEffect(() => {
+    setDesktopLimit(DESKTOP_TRAINING_AUDIT_PAGE_SIZE);
+    setMobileLimit(MOBILE_LIST_PAGE_SIZE);
+  }, [unitFilter, flaggedOnly, deferredSearchQuery]);
+
+  const activeLimit = isMobileViewport ? mobileLimit : desktopLimit;
+  const visibleRows = useMemo(
+    () => takeLeadingWindow(filteredRows, activeLimit),
+    [filteredRows, activeLimit],
+  );
 
   const filterStatusMessage =
     filteredRows.length === 0
@@ -206,42 +263,273 @@ export const IndividualTrainingAuditPanel: React.FC<IndividualTrainingAuditPanel
     });
   };
 
-  const renderIntensityPopover = (row: PlayerTrainingAuditResult) => {
-    const pillStyle = intensityBadgeStyle(row.intensity.severity);
-    const { reasons, statusLabel } = row.intensity;
-    return (
-      <MetricInfoPopover
-        title={`${row.player.name} — ${statusLabel}`}
-        description={reasons.length <= 1 ? (reasons[0] ?? statusLabel) : undefined}
-        items={reasons.length > 1 ? reasons.map((reason) => ({ label: reason })) : undefined}
-        ariaLabel={`Explain ${row.player.name} intensity audit: ${statusLabel}`}
-        triggerTone={pillStyle.tone}
-        triggerContent={
-          <>
-            <span aria-hidden="true" className={`h-1.5 w-1.5 rounded-full ${pillStyle.dot}`} />
-            <span>{statusLabel}</span>
-          </>
-        }
-      />
-    );
-  };
+  const desktopTableBody = useMemo(
+    () => (
+      <tbody className="divide-y divide-slate-800/80 text-xs">
+        {visibleRows.map((row) => {
+          const posCode = getPrimaryPositionCode(row.player.position);
+          const ageNatFitWarning = row.intensity.isVeteran || row.intensity.isLowNaturalFitness;
+          const interactive = Boolean(onSelectPlayer);
+          const allTraitActions = [
+            ...row.traitsToLearn.map((rec) => ({ kind: 'learn' as const, ...rec })),
+            ...row.traitsToUnlearn.map((rec) => ({ kind: 'unlearn' as const, ...rec })),
+          ];
+          const visibleTraitActions = allTraitActions.slice(0, 2);
+          const hiddenTraitActions = allTraitActions.slice(2);
+          const playerIdentity = (
+            <>
+              <span className="inline-flex items-center justify-center min-w-[32px] h-5 px-1 rounded-md bg-slate-800 border border-slate-700 type-meta font-semibold text-slate-200">
+                {posCode}
+              </span>
+              <div className="min-w-0">
+                <div className="font-semibold text-slate-100 truncate">{row.player.name}</div>
+                <div className="type-meta text-slate-400 truncate">{row.primaryRoleName}</div>
+              </div>
+            </>
+          );
+          return (
+            <tr
+              key={row.player.id}
+              onClick={interactive ? () => onSelectPlayer?.(row.player) : undefined}
+              className={`transition-colors ${
+                interactive ? 'cursor-pointer hover:bg-slate-800/70' : ''
+              }`}
+            >
+              {/* Player */}
+              <td className="py-2 px-4">
+                {interactive ? (
+                  <button
+                    type="button"
+                    aria-label={`Inspect ${row.player.name} individual training details`}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onSelectPlayer?.(row.player);
+                    }}
+                    className="min-h-[44px] desktop-shell:min-h-[36px] py-1 flex items-center gap-2 text-left rounded-md cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+                  >
+                    {playerIdentity}
+                  </button>
+                ) : (
+                  <div className="flex items-center gap-2">{playerIdentity}</div>
+                )}
+              </td>
 
-  const renderTraitPopover = (
-    playerName: string,
-    kind: 'learn' | 'unlearn',
-    trait: string,
-    reason: string,
-    key: string,
-  ) => (
-    <MetricInfoPopover
-      key={key}
-      title={`${kind === 'learn' ? 'Learn' : 'Unlearn'}: ${trait}`}
-      description={reason}
-      ariaLabel={`Explain ${kind} trait ${trait} for ${playerName}`}
-      triggerTone={kind === 'learn' ? 'positive' : 'critical'}
-      triggerContent={kind === 'learn' ? `+ ${trait}` : `- ${trait}`}
-    />
+              {/* Age / Nat. Fit */}
+              <td className="py-2 px-3 text-center whitespace-nowrap">
+                {ageNatFitWarning ? (
+                  <StatusBadge
+                    tone="warning"
+                    size="sm"
+                    className="font-mono tabular-nums font-medium"
+                  >
+                    {Number.isFinite(row.player.age) ? row.player.age : MISSING_VALUE} /{' '}
+                    {row.naturalFitness ?? MISSING_VALUE}
+                  </StatusBadge>
+                ) : (
+                  <span className="inline-flex items-center font-mono tabular-nums px-2 py-0.5 text-xs font-medium text-slate-200">
+                    {Number.isFinite(row.player.age) ? row.player.age : MISSING_VALUE} /{' '}
+                    {row.naturalFitness ?? MISSING_VALUE}
+                  </span>
+                )}
+              </td>
+
+              {/* Live Plan */}
+              <td className="py-2 px-3 whitespace-nowrap">
+                <span className="inline-flex items-center px-2 py-0.5 rounded-md border border-slate-700 bg-slate-800 type-meta font-medium text-slate-200">
+                  {row.intensity.livePlanLabel ?? 'Not set'}
+                </span>
+              </td>
+
+              {/* Intensity Audit */}
+              <td className="py-2 px-3 whitespace-nowrap">{renderIntensityPopover(row)}</td>
+
+              {/* Recommended Focus */}
+              <td className="py-2 px-3">
+                {row.recommendedFocus.length > 0 ? (
+                  <div className="flex flex-wrap gap-1.5">
+                    {row.recommendedFocus.map((focus) => (
+                      <span
+                        key={focus.key}
+                        className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md border border-slate-700 surface-recessed type-meta text-slate-300"
+                      >
+                        <span>{focus.label}</span>
+                        <span className="font-mono font-semibold text-slate-100 tabular-nums">
+                          {focus.value}
+                        </span>
+                      </span>
+                    ))}
+                  </div>
+                ) : (
+                  <span className="type-meta text-slate-400">{MISSING_VALUE}</span>
+                )}
+              </td>
+
+              {/* Traits to Learn / Unlearn */}
+              <td className="py-2 px-4">
+                {row.hasTraitActions ? (
+                  <div className="flex flex-wrap items-center gap-1">
+                    {visibleTraitActions.map((rec) =>
+                      renderTraitPopover(
+                        row.player.name,
+                        rec.kind,
+                        rec.trait,
+                        rec.reason,
+                        `${rec.kind}-${rec.trait}`,
+                      ),
+                    )}
+                    {hiddenTraitActions.length > 0 && (
+                      <MetricInfoPopover
+                        title={`Additional traits for ${row.player.name}`}
+                        description={`${hiddenTraitActions.length} additional recommended trait ${hiddenTraitActions.length === 1 ? 'action' : 'actions'}:`}
+                        items={hiddenTraitActions.map((rec) => ({
+                          label: `${rec.kind === 'learn' ? '+ ' : '- '}${rec.trait}`,
+                          detail: rec.reason,
+                        }))}
+                        ariaLabel={`Show ${hiddenTraitActions.length} more trait recommendations for ${row.player.name}`}
+                        triggerTone="neutral"
+                        triggerContent={`+${hiddenTraitActions.length} more`}
+                      />
+                    )}
+                  </div>
+                ) : (
+                  <span className="type-meta text-slate-400">No trait actions</span>
+                )}
+              </td>
+            </tr>
+          );
+        })}
+      </tbody>
+    ),
+    [visibleRows, onSelectPlayer],
   );
+
+  const mobileCardsList = useMemo(
+    () => (
+      <div data-testid="individual-training-audit-mobile-cards" className="space-y-3">
+        {visibleRows.map((row) => {
+          const posCode = getPrimaryPositionCode(row.player.position);
+          const ageNatFitWarning = row.intensity.isVeteran || row.intensity.isLowNaturalFitness;
+          return (
+            <div
+              key={row.player.id}
+              className="rounded-xl border border-slate-800 surface-elevated p-3 space-y-2"
+            >
+              <div className="flex items-start justify-between gap-2">
+                <button
+                  type="button"
+                  onClick={() => onSelectPlayer?.(row.player)}
+                  disabled={!onSelectPlayer}
+                  className="min-h-[44px] flex-1 min-w-0 text-left flex items-center gap-2 cursor-pointer disabled:cursor-default focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 rounded-lg"
+                >
+                  <span className="inline-flex items-center justify-center min-w-[32px] h-6 px-1 rounded-md bg-slate-800 border border-slate-700 type-meta font-semibold text-slate-200 shrink-0">
+                    {posCode}
+                  </span>
+                  <div className="min-w-0">
+                    <div className="text-sm font-semibold text-slate-100 truncate">
+                      {row.player.name}
+                    </div>
+                    <div className="type-meta text-slate-400 truncate">{row.primaryRoleName}</div>
+                  </div>
+                </button>
+                <StatusBadge
+                  tone={ageNatFitWarning ? 'warning' : 'neutral'}
+                  className="shrink-0 font-mono tabular-nums font-medium"
+                >
+                  {Number.isFinite(row.player.age) ? row.player.age : MISSING_VALUE} /{' '}
+                  {row.naturalFitness ?? MISSING_VALUE}
+                </StatusBadge>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="inline-flex items-center px-2 py-0.5 rounded-md border border-slate-700 bg-slate-800 type-meta font-medium text-slate-200">
+                  {row.intensity.livePlanLabel ?? 'Not set'}
+                </span>
+                {renderIntensityPopover(row)}
+              </div>
+
+              {row.recommendedFocus.length > 0 && (
+                <div className="flex flex-wrap gap-1.5">
+                  {row.recommendedFocus.map((focus) => (
+                    <span
+                      key={focus.key}
+                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md border border-slate-700 surface-recessed type-meta text-slate-300"
+                    >
+                      <span>{focus.label}</span>
+                      <span className="font-mono font-semibold text-slate-100 tabular-nums">
+                        {focus.value}
+                      </span>
+                    </span>
+                  ))}
+                </div>
+              )}
+
+              {row.hasTraitActions && (
+                <div className="flex flex-wrap gap-1.5 pt-1 border-t border-slate-800">
+                  {row.traitsToLearn.map((rec) =>
+                    renderTraitPopover(
+                      row.player.name,
+                      'learn',
+                      rec.trait,
+                      rec.reason,
+                      `m-learn-${rec.trait}`,
+                    ),
+                  )}
+                  {row.traitsToUnlearn.map((rec) =>
+                    renderTraitPopover(
+                      row.player.name,
+                      'unlearn',
+                      rec.trait,
+                      rec.reason,
+                      `m-unlearn-${rec.trait}`,
+                    ),
+                  )}
+                </div>
+              )}
+            </div>
+          );
+        })}
+      </div>
+    ),
+    [visibleRows, onSelectPlayer],
+  );
+
+  const pageSize = isMobileViewport ? MOBILE_LIST_PAGE_SIZE : DESKTOP_TRAINING_AUDIT_PAGE_SIZE;
+  const remainingRows = filteredRows.length - visibleRows.length;
+  const nextStep = Math.min(pageSize, remainingRows);
+  const setActiveLimit = isMobileViewport ? setMobileLimit : setDesktopLimit;
+  const paginationBar =
+    remainingRows > 0 ? (
+      <div
+        data-testid="individual-training-audit-pagination"
+        className={`flex flex-wrap items-center justify-between gap-2 px-3 py-2 surface-recessed ${
+          isMobileViewport ? 'rounded-xl border border-slate-800' : 'border-t border-slate-800'
+        }`}
+      >
+        <span className="type-meta font-mono tabular-nums text-slate-400">
+          Showing {visibleRows.length} of {filteredRows.length} players
+        </span>
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() =>
+              setActiveLimit((prev) => nextWindowLimit(prev, pageSize, filteredRows.length))
+            }
+            className="min-h-[44px] desktop-shell:min-h-[36px] rounded-lg border border-slate-700 bg-slate-800/70 px-3 py-1 text-xs font-semibold text-slate-200 hover:bg-slate-800 cursor-pointer transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+          >
+            Show {nextStep} more
+          </button>
+          {remainingRows > pageSize && (
+            <button
+              type="button"
+              onClick={() => setActiveLimit(filteredRows.length)}
+              className="min-h-[44px] desktop-shell:min-h-[36px] rounded-lg border border-emerald-500/40 bg-emerald-500/15 px-3 py-1 text-xs font-semibold text-emerald-300 hover:bg-emerald-500/25 cursor-pointer transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+            >
+              Show all ({filteredRows.length})
+            </button>
+          )}
+        </div>
+      </div>
+    ) : null;
 
   return (
     <div className="space-y-4 desktop-shell:space-y-3">
@@ -330,271 +618,49 @@ export const IndividualTrainingAuditPanel: React.FC<IndividualTrainingAuditPanel
             Reset filters
           </button>
         </div>
+      ) : isMobileViewport ? (
+        <div className="space-y-3">
+          {mobileCardsList}
+          {paginationBar}
+        </div>
       ) : (
-        <>
-          {/* Desktop 6-Column Squad Audit Table */}
-          <div className="hidden md:block rounded-xl border border-slate-800 surface-elevated overflow-hidden">
-            <ScrollableTableRegion label="Squad individual training audit">
-              <table className="w-full text-left border-collapse">
-                <caption className="sr-only">Squad individual training audit</caption>
-                <thead>
-                  <tr className="surface-strip text-slate-400 type-label uppercase tracking-wider">
-                    <th scope="col" className="py-2 desktop-shell:py-1.5 px-4 font-semibold">
-                      Player
-                    </th>
-                    <th
-                      scope="col"
-                      className="py-2 desktop-shell:py-1.5 px-3 font-semibold text-center"
-                    >
-                      Age / Nat. Fit
-                    </th>
-                    <th scope="col" className="py-2 desktop-shell:py-1.5 px-3 font-semibold">
-                      Live Plan
-                    </th>
-                    <th scope="col" className="py-2 desktop-shell:py-1.5 px-3 font-semibold">
-                      Intensity Audit
-                    </th>
-                    <th scope="col" className="py-2 desktop-shell:py-1.5 px-3 font-semibold">
-                      Recommended Focus
-                    </th>
-                    <th scope="col" className="py-2 desktop-shell:py-1.5 px-4 font-semibold">
-                      Traits to Learn / Unlearn
-                    </th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-800/80 text-xs">
-                  {filteredRows.map((row) => {
-                    const posCode = getPrimaryPositionCode(row.player.position);
-                    const ageNatFitWarning =
-                      row.intensity.isVeteran || row.intensity.isLowNaturalFitness;
-                    const interactive = Boolean(onSelectPlayer);
-                    const allTraitActions = [
-                      ...row.traitsToLearn.map((rec) => ({ kind: 'learn' as const, ...rec })),
-                      ...row.traitsToUnlearn.map((rec) => ({ kind: 'unlearn' as const, ...rec })),
-                    ];
-                    const visibleTraitActions = allTraitActions.slice(0, 2);
-                    const hiddenTraitActions = allTraitActions.slice(2);
-                    const playerIdentity = (
-                      <>
-                        <span className="inline-flex items-center justify-center min-w-[32px] h-5 px-1 rounded-md bg-slate-800 border border-slate-700 type-meta font-semibold text-slate-200">
-                          {posCode}
-                        </span>
-                        <div className="min-w-0">
-                          <div className="font-semibold text-slate-100 truncate">
-                            {row.player.name}
-                          </div>
-                          <div className="type-meta text-slate-400 truncate">
-                            {row.primaryRoleName}
-                          </div>
-                        </div>
-                      </>
-                    );
-                    return (
-                      <tr
-                        key={row.player.id}
-                        onClick={interactive ? () => onSelectPlayer?.(row.player) : undefined}
-                        className={`transition-colors ${
-                          interactive ? 'cursor-pointer hover:bg-slate-800/70' : ''
-                        }`}
-                      >
-                        {/* Player */}
-                        <td className="py-2 px-4">
-                          {interactive ? (
-                            <button
-                              type="button"
-                              aria-label={`Inspect ${row.player.name} individual training details`}
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                onSelectPlayer?.(row.player);
-                              }}
-                              className="min-h-[44px] desktop-shell:min-h-[36px] py-1 flex items-center gap-2 text-left rounded-md cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
-                            >
-                              {playerIdentity}
-                            </button>
-                          ) : (
-                            <div className="flex items-center gap-2">{playerIdentity}</div>
-                          )}
-                        </td>
-
-                        {/* Age / Nat. Fit */}
-                        <td className="py-2 px-3 text-center whitespace-nowrap">
-                          {ageNatFitWarning ? (
-                            <StatusBadge
-                              tone="warning"
-                              size="sm"
-                              className="font-mono tabular-nums font-medium"
-                            >
-                              {Number.isFinite(row.player.age) ? row.player.age : MISSING_VALUE} /{' '}
-                              {row.naturalFitness ?? MISSING_VALUE}
-                            </StatusBadge>
-                          ) : (
-                            <span className="inline-flex items-center font-mono tabular-nums px-2 py-0.5 text-xs font-medium text-slate-200">
-                              {Number.isFinite(row.player.age) ? row.player.age : MISSING_VALUE} /{' '}
-                              {row.naturalFitness ?? MISSING_VALUE}
-                            </span>
-                          )}
-                        </td>
-
-                        {/* Live Plan */}
-                        <td className="py-2 px-3 whitespace-nowrap">
-                          <span className="inline-flex items-center px-2 py-0.5 rounded-md border border-slate-700 bg-slate-800 type-meta font-medium text-slate-200">
-                            {row.intensity.livePlanLabel ?? 'Not set'}
-                          </span>
-                        </td>
-
-                        {/* Intensity Audit */}
-                        <td className="py-2 px-3 whitespace-nowrap">
-                          {renderIntensityPopover(row)}
-                        </td>
-
-                        {/* Recommended Focus */}
-                        <td className="py-2 px-3">
-                          {row.recommendedFocus.length > 0 ? (
-                            <div className="flex flex-wrap gap-1.5">
-                              {row.recommendedFocus.map((focus) => (
-                                <span
-                                  key={focus.key}
-                                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md border border-slate-700 surface-recessed type-meta text-slate-300"
-                                >
-                                  <span>{focus.label}</span>
-                                  <span className="font-mono font-semibold text-slate-100 tabular-nums">
-                                    {focus.value}
-                                  </span>
-                                </span>
-                              ))}
-                            </div>
-                          ) : (
-                            <span className="type-meta text-slate-400">{MISSING_VALUE}</span>
-                          )}
-                        </td>
-
-                        {/* Traits to Learn / Unlearn */}
-                        <td className="py-2 px-4">
-                          {row.hasTraitActions ? (
-                            <div className="flex flex-wrap items-center gap-1">
-                              {visibleTraitActions.map((rec) =>
-                                renderTraitPopover(
-                                  row.player.name,
-                                  rec.kind,
-                                  rec.trait,
-                                  rec.reason,
-                                  `${rec.kind}-${rec.trait}`,
-                                ),
-                              )}
-                              {hiddenTraitActions.length > 0 && (
-                                <MetricInfoPopover
-                                  title={`Additional traits for ${row.player.name}`}
-                                  description={`${hiddenTraitActions.length} additional recommended trait ${hiddenTraitActions.length === 1 ? 'action' : 'actions'}:`}
-                                  items={hiddenTraitActions.map((rec) => ({
-                                    label: `${rec.kind === 'learn' ? '+ ' : '- '}${rec.trait}`,
-                                    detail: rec.reason,
-                                  }))}
-                                  ariaLabel={`Show ${hiddenTraitActions.length} more trait recommendations for ${row.player.name}`}
-                                  triggerTone="neutral"
-                                  triggerContent={`+${hiddenTraitActions.length} more`}
-                                />
-                              )}
-                            </div>
-                          ) : (
-                            <span className="type-meta text-slate-400">No trait actions</span>
-                          )}
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </ScrollableTableRegion>
-          </div>
-
-          {/* Mobile Stacked Cards */}
-          <div className="md:hidden space-y-3">
-            {filteredRows.map((row) => {
-              const posCode = getPrimaryPositionCode(row.player.position);
-              const ageNatFitWarning = row.intensity.isVeteran || row.intensity.isLowNaturalFitness;
-              return (
-                <div
-                  key={row.player.id}
-                  className="rounded-xl border border-slate-800 surface-elevated p-3 space-y-2"
-                >
-                  <div className="flex items-start justify-between gap-2">
-                    <button
-                      type="button"
-                      onClick={() => onSelectPlayer?.(row.player)}
-                      disabled={!onSelectPlayer}
-                      className="min-h-[44px] flex-1 min-w-0 text-left flex items-center gap-2 cursor-pointer disabled:cursor-default focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 rounded-lg"
-                    >
-                      <span className="inline-flex items-center justify-center min-w-[32px] h-6 px-1 rounded-md bg-slate-800 border border-slate-700 type-meta font-semibold text-slate-200 shrink-0">
-                        {posCode}
-                      </span>
-                      <div className="min-w-0">
-                        <div className="text-sm font-semibold text-slate-100 truncate">
-                          {row.player.name}
-                        </div>
-                        <div className="type-meta text-slate-400 truncate">
-                          {row.primaryRoleName}
-                        </div>
-                      </div>
-                    </button>
-                    <StatusBadge
-                      tone={ageNatFitWarning ? 'warning' : 'neutral'}
-                      className="shrink-0 font-mono tabular-nums font-medium"
-                    >
-                      {Number.isFinite(row.player.age) ? row.player.age : MISSING_VALUE} /{' '}
-                      {row.naturalFitness ?? MISSING_VALUE}
-                    </StatusBadge>
-                  </div>
-
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    <span className="inline-flex items-center px-2 py-0.5 rounded-md border border-slate-700 bg-slate-800 type-meta font-medium text-slate-200">
-                      {row.intensity.livePlanLabel ?? 'Not set'}
-                    </span>
-                    {renderIntensityPopover(row)}
-                  </div>
-
-                  {row.recommendedFocus.length > 0 && (
-                    <div className="flex flex-wrap gap-1.5">
-                      {row.recommendedFocus.map((focus) => (
-                        <span
-                          key={focus.key}
-                          className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md border border-slate-700 surface-recessed type-meta text-slate-300"
-                        >
-                          <span>{focus.label}</span>
-                          <span className="font-mono font-semibold text-slate-100 tabular-nums">
-                            {focus.value}
-                          </span>
-                        </span>
-                      ))}
-                    </div>
-                  )}
-
-                  {row.hasTraitActions && (
-                    <div className="flex flex-wrap gap-1.5 pt-1 border-t border-slate-800">
-                      {row.traitsToLearn.map((rec) =>
-                        renderTraitPopover(
-                          row.player.name,
-                          'learn',
-                          rec.trait,
-                          rec.reason,
-                          `m-learn-${rec.trait}`,
-                        ),
-                      )}
-                      {row.traitsToUnlearn.map((rec) =>
-                        renderTraitPopover(
-                          row.player.name,
-                          'unlearn',
-                          rec.trait,
-                          rec.reason,
-                          `m-unlearn-${rec.trait}`,
-                        ),
-                      )}
-                    </div>
-                  )}
-                </div>
-              );
-            })}
-          </div>
-        </>
+        <div
+          data-testid="individual-training-audit-desktop-table"
+          className="rounded-xl border border-slate-800 surface-elevated overflow-hidden"
+        >
+          <ScrollableTableRegion label="Squad individual training audit">
+            <table className="w-full text-left border-collapse">
+              <caption className="sr-only">Squad individual training audit</caption>
+              <thead>
+                <tr className="surface-strip text-slate-400 type-label uppercase tracking-wider">
+                  <th scope="col" className="py-2 desktop-shell:py-1.5 px-4 font-semibold">
+                    Player
+                  </th>
+                  <th
+                    scope="col"
+                    className="py-2 desktop-shell:py-1.5 px-3 font-semibold text-center"
+                  >
+                    Age / Nat. Fit
+                  </th>
+                  <th scope="col" className="py-2 desktop-shell:py-1.5 px-3 font-semibold">
+                    Live Plan
+                  </th>
+                  <th scope="col" className="py-2 desktop-shell:py-1.5 px-3 font-semibold">
+                    Intensity Audit
+                  </th>
+                  <th scope="col" className="py-2 desktop-shell:py-1.5 px-3 font-semibold">
+                    Recommended Focus
+                  </th>
+                  <th scope="col" className="py-2 desktop-shell:py-1.5 px-4 font-semibold">
+                    Traits to Learn / Unlearn
+                  </th>
+                </tr>
+              </thead>
+              {desktopTableBody}
+            </table>
+          </ScrollableTableRegion>
+          {paginationBar}
+        </div>
       )}
     </div>
   );
