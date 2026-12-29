@@ -3,10 +3,11 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useId, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { ChevronDown, ChevronUp, Pencil, Plus, Trash2 } from 'lucide-react';
 import { DisclosureButton } from './DisclosureButton';
 import { PrimaryButton } from './ui/PrimaryButton';
+import { useInlineConfirm } from '../hooks/useInlineConfirm';
 import { resolveNeighborFocusKeys, useInlineFocusHandoff } from '../hooks/useInlineFocusHandoff';
 import {
   SAVED_MATCH_TABLE_NAME_MAX_LENGTH,
@@ -44,18 +45,54 @@ export const SavedMatchTablesBar: React.FC<SavedMatchTablesBarProps> = ({
   const [createError, setCreateError] = useState<string | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [renameDraft, setRenameDraft] = useState('');
+  const [renameError, setRenameError] = useState<string | null>(null);
   const createInputRef = useRef<HTMLInputElement | null>(null);
   const renameInputRef = useRef<HTMLInputElement | null>(null);
+  const lastArmedIdRef = useRef<string | null>(null);
 
   const { registerTarget, requestFocus } = useInlineFocusHandoff();
   const saveTriggerRef = useMemo(() => registerTarget('save-current-view-btn'), [registerTarget]);
+
+  const deleteConfirm = useInlineConfirm<string>({
+    armedMessage: (tableId) => {
+      const tableName = summaries.find((entry) => entry.table.id === tableId)?.table.name;
+      return `Confirm deleting ${tableName ? `"${tableName}"` : 'saved record table'}. Activate Confirm Delete to remove it, or press Escape or Cancel.`;
+    },
+    cancelledMessage: 'Delete saved record table cancelled.',
+    confirmedMessage: 'Saved record table deleted.',
+    focusConfirmOnArm: true,
+    restoreFocusOnCancel: true,
+    escapeEnabled: true,
+  });
+  const cancelDeleteConfirm = deleteConfirm.cancel;
+
+  const disarmDeleteSilently = () => {
+    if (!deleteConfirm.armed) return;
+    lastArmedIdRef.current = null;
+    deleteConfirm.triggerRef.current = null;
+    cancelDeleteConfirm({ restoreFocus: false, silent: true });
+  };
+
+  useEffect(() => {
+    if (
+      deleteConfirm.armedKey !== null &&
+      (!expanded || !summaries.some((entry) => entry.table.id === deleteConfirm.armedKey))
+    ) {
+      lastArmedIdRef.current = null;
+      deleteConfirm.triggerRef.current = null;
+      cancelDeleteConfirm({ restoreFocus: false, silent: true });
+    }
+  }, [expanded, summaries, deleteConfirm.armedKey, deleteConfirm.triggerRef, cancelDeleteConfirm]);
 
   const isAtLimit = summaries.length >= SAVED_MATCH_TABLES_LIMIT;
 
   const handleOpenCreate = () => {
     if (isAtLimit) return;
+    disarmDeleteSilently();
     setExpanded(true);
     setEditingId(null);
+    setRenameDraft('');
+    setRenameError(null);
     setCreateError(null);
     setCreateDraft(suggestSavedMatchTableName(activeFilters, activeOpponentLabel));
     setIsCreating(true);
@@ -85,10 +122,12 @@ export const SavedMatchTablesBar: React.FC<SavedMatchTablesBarProps> = ({
   };
 
   const handleStartRename = (table: SavedMatchTable) => {
+    disarmDeleteSilently();
     setIsCreating(false);
     setCreateError(null);
     setEditingId(table.id);
     setRenameDraft(table.name);
+    setRenameError(null);
     requestAnimationFrame(() => {
       renameInputRef.current?.focus();
       renameInputRef.current?.select();
@@ -99,19 +138,38 @@ export const SavedMatchTablesBar: React.FC<SavedMatchTablesBarProps> = ({
     requestFocus(`rename-${tableId}`);
     setEditingId(null);
     setRenameDraft('');
+    setRenameError(null);
   };
 
   const handleSubmitRename = (event: React.SubmitEvent<HTMLFormElement>, tableId: string) => {
     event.preventDefault();
     const trimmed = renameDraft.trim();
-    if (!trimmed) return;
+    if (!trimmed) {
+      setRenameError('Enter a name for this saved record table.');
+      renameInputRef.current?.focus();
+      return;
+    }
+    setRenameError(null);
     requestFocus(`rename-${tableId}`);
     onRenameTable(tableId, trimmed);
     setEditingId(null);
     setRenameDraft('');
   };
 
-  const handleDelete = (tableId: string) => {
+  const handleArmDelete = (tableId: string) => {
+    setIsCreating(false);
+    setCreateError(null);
+    setEditingId(null);
+    setRenameDraft('');
+    setRenameError(null);
+    lastArmedIdRef.current = tableId;
+    deleteConfirm.arm(tableId);
+  };
+
+  const handleConfirmDelete = (tableId: string) => {
+    lastArmedIdRef.current = null;
+    deleteConfirm.triggerRef.current = null;
+    deleteConfirm.complete();
     const orderedIds = summaries.map((entry) => entry.table.id);
     const neighborKeys = resolveNeighborFocusKeys(orderedIds, tableId, 'delete-');
     requestFocus([...neighborKeys, 'save-current-view-btn']);
@@ -119,6 +177,7 @@ export const SavedMatchTablesBar: React.FC<SavedMatchTablesBarProps> = ({
       setEditingId(null);
       setRenameDraft('');
     }
+    setRenameError(null);
     onDeleteTable(tableId);
   };
 
@@ -127,6 +186,9 @@ export const SavedMatchTablesBar: React.FC<SavedMatchTablesBarProps> = ({
       data-purpose="saved-record-tables-bar"
       className="rounded-xl border surface-recessed p-3 space-y-3"
     >
+      <div {...deleteConfirm.statusRegionProps} className="sr-only">
+        {deleteConfirm.statusMessage}
+      </div>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <DisclosureButton
           expanded={expanded}
@@ -225,6 +287,8 @@ export const SavedMatchTablesBar: React.FC<SavedMatchTablesBarProps> = ({
               {summaries.map(({ table, record }) => {
                 const isActive = doesSavedTableMatchFilters(table, activeFilters);
                 const isRenaming = editingId === table.id;
+                const isConfirmingDelete = deleteConfirm.isArmed(table.id);
+                const renameErrorId = `rename-error-${table.id}`;
                 const xgTone =
                   record.xgDiff === null
                     ? 'text-slate-400'
@@ -254,7 +318,12 @@ export const SavedMatchTablesBar: React.FC<SavedMatchTablesBarProps> = ({
                           type="text"
                           maxLength={SAVED_MATCH_TABLE_NAME_MAX_LENGTH}
                           value={renameDraft}
-                          onChange={(e) => setRenameDraft(e.target.value)}
+                          aria-invalid={renameError ? 'true' : undefined}
+                          aria-describedby={renameError ? renameErrorId : undefined}
+                          onChange={(e) => {
+                            setRenameDraft(e.target.value);
+                            if (renameError) setRenameError(null);
+                          }}
                           onKeyDown={(e) => {
                             if (e.key === 'Escape') {
                               e.preventDefault();
@@ -263,6 +332,11 @@ export const SavedMatchTablesBar: React.FC<SavedMatchTablesBarProps> = ({
                           }}
                           className="w-full min-h-[44px] desktop-shell:min-h-[32px] rounded-md border border-slate-700 surface-recessed px-2 py-1 text-xs text-white focus:outline-none focus:ring-1 focus:ring-emerald-500 focus:border-emerald-500"
                         />
+                        {renameError && (
+                          <p id={renameErrorId} role="alert" className="text-xs text-rose-300">
+                            {renameError}
+                          </p>
+                        )}
                         <div className="flex items-center justify-end gap-2">
                           <PrimaryButton type="submit" size="sm">
                             Save
@@ -277,58 +351,87 @@ export const SavedMatchTablesBar: React.FC<SavedMatchTablesBarProps> = ({
                         </div>
                       </form>
                     ) : (
-                      <div className="flex items-start justify-between gap-2">
-                        <button
-                          type="button"
-                          aria-pressed={isActive}
-                          onClick={() => onApplyTable(table)}
-                          className="flex-1 min-w-0 text-left space-y-1 rounded-md cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
-                        >
-                          <div
-                            title={table.name}
-                            className="text-sm font-semibold text-white truncate"
+                      <div className="space-y-2">
+                        <div className="flex items-start justify-between gap-2">
+                          <button
+                            type="button"
+                            aria-pressed={isActive}
+                            onClick={() => onApplyTable(table)}
+                            className="flex-1 min-w-0 text-left space-y-1 rounded-md cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
                           >
-                            {table.name}
-                          </div>
-                          <div className="flex flex-wrap items-center gap-1 font-mono type-meta tabular-nums text-slate-300">
-                            <span>{record.played} GP</span>
-                            <span aria-hidden="true">·</span>
-                            <span className="font-semibold text-emerald-300">
-                              {record.won}W-{record.drawn}D-{record.lost}L
-                            </span>
-                            <span aria-hidden="true">·</span>
-                            <span>{record.winPct}%</span>
-                            <span aria-hidden="true">·</span>
-                            <span>{record.ppg.toFixed(2)} PPG</span>
-                            <span aria-hidden="true">·</span>
-                            <span className={`font-semibold ${xgTone}`}>
-                              {record.xgDiff !== null
-                                ? `xGD ${record.xgDiff >= 0 ? '+' : ''}${record.xgDiff.toFixed(2)}`
-                                : 'No xG'}
-                            </span>
-                          </div>
-                        </button>
+                            <div
+                              title={table.name}
+                              className="text-sm font-semibold text-white truncate"
+                            >
+                              {table.name}
+                            </div>
+                            <div className="flex flex-wrap items-center gap-1 font-mono type-meta tabular-nums text-slate-300">
+                              <span>{record.played} GP</span>
+                              <span aria-hidden="true">·</span>
+                              <span className="font-semibold text-emerald-300">
+                                {record.won}W-{record.drawn}D-{record.lost}L
+                              </span>
+                              <span aria-hidden="true">·</span>
+                              <span>{record.winPct}%</span>
+                              <span aria-hidden="true">·</span>
+                              <span>{record.ppg.toFixed(2)} PPG</span>
+                              <span aria-hidden="true">·</span>
+                              <span className={`font-semibold ${xgTone}`}>
+                                {record.xgDiff !== null
+                                  ? `xGD ${record.xgDiff >= 0 ? '+' : ''}${record.xgDiff.toFixed(2)}`
+                                  : 'No xG'}
+                              </span>
+                            </div>
+                          </button>
 
-                        <div className="flex items-center gap-1 shrink-0">
-                          <button
-                            ref={registerTarget(`rename-${table.id}`)}
-                            type="button"
-                            aria-label={`Rename ${table.name}`}
-                            onClick={() => handleStartRename(table)}
-                            className="min-h-[44px] min-w-[44px] desktop-shell:min-h-[32px] desktop-shell:min-w-[32px] inline-flex items-center justify-center rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
-                          >
-                            <Pencil className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                          </button>
-                          <button
-                            ref={registerTarget(`delete-${table.id}`)}
-                            type="button"
-                            aria-label={`Delete ${table.name}`}
-                            onClick={() => handleDelete(table.id)}
-                            className="min-h-[44px] min-w-[44px] desktop-shell:min-h-[32px] desktop-shell:min-w-[32px] inline-flex items-center justify-center rounded-lg text-slate-400 hover:text-rose-400 hover:bg-slate-800 transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
-                          >
-                            <Trash2 className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                          </button>
+                          {!isConfirmingDelete && (
+                            <div className="flex items-center gap-1 shrink-0">
+                              <button
+                                ref={registerTarget(`rename-${table.id}`)}
+                                type="button"
+                                aria-label={`Rename ${table.name}`}
+                                onClick={() => handleStartRename(table)}
+                                className="min-h-[44px] min-w-[44px] desktop-shell:min-h-[32px] desktop-shell:min-w-[32px] inline-flex items-center justify-center rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+                              >
+                                <Pencil className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                              </button>
+                              <button
+                                ref={(node) => {
+                                  registerTarget(`delete-${table.id}`)(node);
+                                  if (node && lastArmedIdRef.current === table.id) {
+                                    deleteConfirm.triggerRef.current = node;
+                                  }
+                                }}
+                                type="button"
+                                aria-label={`Delete ${table.name}`}
+                                onClick={() => handleArmDelete(table.id)}
+                                className="min-h-[44px] min-w-[44px] desktop-shell:min-h-[32px] desktop-shell:min-w-[32px] inline-flex items-center justify-center rounded-lg text-slate-400 hover:text-rose-400 hover:bg-slate-800 transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+                              >
+                                <Trash2 className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                              </button>
+                            </div>
+                          )}
                         </div>
+
+                        {isConfirmingDelete && (
+                          <div className="flex flex-wrap items-center justify-end gap-2 pt-2 border-t border-slate-800">
+                            <button
+                              ref={deleteConfirm.confirmRef}
+                              type="button"
+                              onClick={() => handleConfirmDelete(table.id)}
+                              className="min-h-[44px] desktop-shell:min-h-[32px] inline-flex items-center rounded-lg border border-rose-500/60 bg-rose-500/20 hover:bg-rose-500/30 px-3 py-1 text-xs font-semibold text-rose-200 transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500"
+                            >
+                              Confirm Delete
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => deleteConfirm.cancel()}
+                              className="min-h-[44px] desktop-shell:min-h-[32px] inline-flex items-center rounded-lg border border-slate-700 surface-recessed px-3 py-1 text-xs font-semibold text-slate-300 hover:text-white transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+                            >
+                              Cancel
+                            </button>
+                          </div>
+                        )}
                       </div>
                     )}
                   </div>

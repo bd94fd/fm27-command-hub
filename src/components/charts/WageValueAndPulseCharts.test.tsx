@@ -16,7 +16,8 @@ import {
 import { makeComponentPlayer } from '../../test/componentFixtures';
 import type { PlayerRecord } from '../../types/fm27';
 import type { LastMatchTacticBlueprint, SquadPlannerSlot } from '../../types/fmSave';
-import { WageValueChart } from './WageValueAndPulseCharts';
+import type { SquadTransferAuditSummary } from '../../utils/transferAudit';
+import { formatPeerRatio, WageValueChart } from './WageValueAndPulseCharts';
 import { initTelemetry, resetTelemetryStateForTests } from '../../utils/telemetry';
 import { resetUsageSignalStateForTests } from '../../utils/usageSignals';
 
@@ -309,5 +310,226 @@ describe('R885 WageValueChart peer-ratio & surplus audit', () => {
       resetTelemetryStateForTests();
       resetUsageSignalStateForTests();
     }
+  });
+
+  test('displays classificationSource across all fallback tiers and omits it when no paid wages exist', () => {
+    const { players, lastMatchTactic, squadPlanner } = buildAuditSquad();
+    const positionalAudit = {
+      positionalNeeds: [
+        {
+          code: 'RW',
+          label: 'Right Wing',
+          idealMin: 1,
+          idealMax: 2,
+          players: [players[0]!],
+        },
+      ],
+    } as unknown as SquadTransferAuditSummary;
+
+    const { rerender } = render(
+      <CurrencyProvider currencySymbol="£">
+        <WageValueChart
+          players={players}
+          lastMatchTactic={lastMatchTactic}
+          squadPlanner={squadPlanner}
+        />
+      </CurrencyProvider>,
+    );
+    assert.ok(screen.getByText('Roles: Last match tactic'));
+
+    rerender(
+      <CurrencyProvider currencySymbol="£">
+        <WageValueChart players={players} squadPlanner={squadPlanner} />
+      </CurrencyProvider>,
+    );
+    assert.ok(screen.getByText('Roles: Squad planner'));
+
+    rerender(
+      <CurrencyProvider currencySymbol="£">
+        <WageValueChart players={players} squadTransferAudit={positionalAudit} />
+      </CurrencyProvider>,
+    );
+    assert.ok(screen.getByText('Roles: Positional needs'));
+
+    rerender(
+      <CurrencyProvider currencySymbol="£">
+        <WageValueChart players={players} />
+      </CurrencyProvider>,
+    );
+    assert.ok(screen.getByText('Roles: Star rating fallback'));
+
+    // Empty state with zero paid players omits classificationSource
+    rerender(
+      <CurrencyProvider currencySymbol="£">
+        <WageValueChart players={[makeComponentPlayer({ id: 'unpaid', wagePw: 0 })]} />
+      </CurrencyProvider>,
+    );
+    assert.ok(screen.queryByText(/^Roles:/i) === null);
+  });
+
+  test('renders per-row peer median, peer scope, and sample size including full squad fallback', () => {
+    // 5 identical-band/position/age peers -> exact peers; plus 1 isolated 1.5★ player -> full squad fallback
+    const players: PlayerRecord[] = [
+      makeComponentPlayer({
+        id: 'cm-1',
+        uid: 301,
+        name: 'Exact Peer 1',
+        position: 'CM',
+        age: 26,
+        ability: 3.5,
+        wagePw: 10_000,
+        status: 'Starter',
+      }),
+      makeComponentPlayer({
+        id: 'cm-2',
+        uid: 302,
+        name: 'Exact Peer 2',
+        position: 'CM',
+        age: 26,
+        ability: 3.5,
+        wagePw: 10_000,
+        status: 'Starter',
+      }),
+      makeComponentPlayer({
+        id: 'cm-3',
+        uid: 303,
+        name: 'Exact Peer 3',
+        position: 'CM',
+        age: 26,
+        ability: 3.5,
+        wagePw: 10_000,
+        status: 'Starter',
+      }),
+      makeComponentPlayer({
+        id: 'cm-4',
+        uid: 304,
+        name: 'Exact Peer 4',
+        position: 'CM',
+        age: 26,
+        ability: 3.5,
+        wagePw: 10_000,
+        status: 'Starter',
+      }),
+      makeComponentPlayer({
+        id: 'cm-overpaid',
+        uid: 305,
+        name: 'Overpaid Exact CM',
+        position: 'CM',
+        age: 26,
+        ability: 3.5,
+        wagePw: 20_000,
+        status: 'Starter',
+      }),
+      makeComponentPlayer({
+        id: 'st-fallback',
+        uid: 306,
+        name: 'Isolated Squad Fallback',
+        position: 'ST',
+        age: 29,
+        ability: 1.5,
+        wagePw: 18_000,
+        status: 'Surplus',
+      }),
+    ];
+
+    render(
+      <CurrencyProvider currencySymbol="£">
+        <WageValueChart players={players} />
+      </CurrencyProvider>,
+    );
+
+    const exactRow = screen.getByRole('button', { name: /Overpaid Exact CM/i });
+    assert.match(exactRow.textContent ?? '', /Peer median: £10\.0K\/wk/);
+    assert.match(exactRow.textContent ?? '', /5 exact peers/);
+
+    const fallbackRow = screen.getByRole('button', { name: /Isolated Squad Fallback/i });
+    assert.match(fallbackRow.textContent ?? '', /Peer median: £10\.0K\/wk/);
+    assert.match(fallbackRow.textContent ?? '', /full squad fallback \(n=6\)/);
+  });
+
+  test('formats near-threshold non-overpaid ratios honestly so blue badges never render 1.5x peer', () => {
+    assert.equal(formatPeerRatio(1.44, false), '1.4x');
+    assert.equal(formatPeerRatio(1.45, false), '1.45x');
+    assert.equal(formatPeerRatio(1.48, false), '1.48x');
+    assert.equal(formatPeerRatio(1.49, false), '1.49x');
+    assert.equal(formatPeerRatio(1.5, false), '1.49x');
+    assert.equal(formatPeerRatio(1.5, true), '1.5x');
+    assert.equal(formatPeerRatio(2.18, true), '2.2x');
+
+    // Squad median is £10,000/wk:
+    // - Surplus Near (14,800/wk) -> rawRatio = 1.48, isOverpaid = false -> 1.48x peer
+    // - Surplus Edge (14,960/wk) -> rawRatio = 1.496, peerRatio = 1.5, isOverpaid = false -> 1.49x peer
+    const players: PlayerRecord[] = [
+      makeComponentPlayer({
+        id: 'p1',
+        name: 'Base One',
+        ability: 3.5,
+        wagePw: 10_000,
+        status: 'Starter',
+      }),
+      makeComponentPlayer({
+        id: 'p2',
+        name: 'Base Two',
+        ability: 3.5,
+        wagePw: 10_000,
+        status: 'Starter',
+      }),
+      makeComponentPlayer({
+        id: 'p3',
+        name: 'Base Three',
+        ability: 3.5,
+        wagePw: 10_000,
+        status: 'Starter',
+      }),
+      makeComponentPlayer({
+        id: 'p4',
+        name: 'Base Four',
+        ability: 3.5,
+        wagePw: 10_000,
+        status: 'Starter',
+      }),
+      makeComponentPlayer({
+        id: 'p5',
+        name: 'Base Five',
+        ability: 3.5,
+        wagePw: 10_000,
+        status: 'Starter',
+      }),
+      makeComponentPlayer({
+        id: 'p-near',
+        name: 'Surplus Near',
+        position: 'ST',
+        age: 28,
+        ability: 3.5,
+        wagePw: 14_800,
+        status: 'Surplus',
+      }),
+      makeComponentPlayer({
+        id: 'p-edge',
+        name: 'Surplus Edge',
+        position: 'ST',
+        age: 28,
+        ability: 3.5,
+        wagePw: 14_960,
+        status: 'Surplus',
+      }),
+    ];
+
+    render(
+      <CurrencyProvider currencySymbol="£">
+        <WageValueChart players={players} />
+      </CurrencyProvider>,
+    );
+
+    assert.ok(screen.getByText('0 players'));
+    fireEvent.click(screen.getByRole('tab', { name: /Surplus Audit \(2\)/i }));
+
+    const nearRow = screen.getByRole('button', { name: /Surplus Near/i });
+    assert.match(nearRow.textContent ?? '', /1\.48x peer/);
+    assert.doesNotMatch(nearRow.textContent ?? '', /1\.5x peer|1\.50x peer/);
+
+    const edgeRow = screen.getByRole('button', { name: /Surplus Edge/i });
+    assert.match(edgeRow.textContent ?? '', /1\.49x peer/);
+    assert.doesNotMatch(edgeRow.textContent ?? '', /1\.5x peer|1\.50x peer/);
   });
 });

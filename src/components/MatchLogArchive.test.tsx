@@ -2319,12 +2319,128 @@ describe('MatchLogArchive R882 Saved Record Tables bar & debrief managerNote', (
     fireEvent.click(toggleBtn);
     assert.equal(toggleBtn.getAttribute('aria-expanded'), 'true');
 
-    // Delete saved table with focus preservation
+    // Delete saved table requires two-step confirmation with Cancel/Escape focus restoration
     const deleteBtn = screen.getByRole('button', { name: 'Delete Fortress 4-3-3' });
-    activateAndAssertFocusPreserved(deleteBtn, {
+    fireEvent.click(deleteBtn);
+    assert.ok(screen.getByRole('button', { name: /^Fortress 4-3-3/i }));
+    const confirmDeleteBtn = screen.getByRole('button', { name: 'Confirm Delete' });
+    assert.equal(harness.document.activeElement, confirmDeleteBtn);
+
+    // Cancel disarms and restores focus to the Delete button
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    assert.ok(screen.queryByRole('button', { name: 'Confirm Delete' }) === null);
+    assert.equal(
+      harness.document.activeElement,
+      screen.getByRole('button', { name: 'Delete Fortress 4-3-3' }),
+    );
+
+    // Escape disarms and restores focus to the Delete button
+    fireEvent.click(screen.getByRole('button', { name: 'Delete Fortress 4-3-3' }));
+    assert.equal(
+      harness.document.activeElement,
+      screen.getByRole('button', { name: 'Confirm Delete' }),
+    );
+    fireEvent.keyDown(harness.window, { key: 'Escape' });
+    assert.ok(screen.queryByRole('button', { name: 'Confirm Delete' }) === null);
+    assert.equal(
+      harness.document.activeElement,
+      screen.getByRole('button', { name: 'Delete Fortress 4-3-3' }),
+    );
+
+    // Confirming delete removes the table and hands focus to Save Current View
+    fireEvent.click(screen.getByRole('button', { name: 'Delete Fortress 4-3-3' }));
+    activateAndAssertFocusPreserved(screen.getByRole('button', { name: 'Confirm Delete' }), {
       expectTarget: () => screen.getByRole('button', { name: /Save Current View/i }),
     });
-    assert.equal(screen.queryByRole('button', { name: /^Fortress 4-3-3/i }), null);
+    assert.ok(screen.queryByRole('button', { name: /^Fortress 4-3-3/i }) === null);
+    await harness.flushMicrotasks(5);
+  });
+
+  test('guards multi-card saved table deletion with per-card focus restoration and neighbor handoff', async () => {
+    const matches = buildSampleMatches();
+    render(
+      <MatchLogArchive
+        matches={matches}
+        clubName="Arsenal"
+        saveDate="01/10/2026"
+        importCoverage="full_save"
+      />,
+    );
+
+    // Create two saved tables (newest appears first in the grid)
+    for (const tableName of ['Table Alpha', 'Table Beta']) {
+      fireEvent.click(screen.getByRole('button', { name: /Save Current View/i }));
+      fireEvent.change(screen.getByLabelText('Saved record table name'), {
+        target: { value: tableName },
+      });
+      fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    }
+
+    // Arm delete on Table Beta, then switch arming to Table Alpha
+    fireEvent.click(screen.getByRole('button', { name: 'Delete Table Beta' }));
+    assert.equal(
+      harness.document.activeElement,
+      screen.getByRole('button', { name: 'Confirm Delete' }),
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Delete Table Alpha' }));
+    assert.ok(screen.getByRole('button', { name: 'Delete Table Beta' }));
+    assert.equal(
+      harness.document.activeElement,
+      screen.getByRole('button', { name: 'Confirm Delete' }),
+    );
+
+    // Escape restores focus to Table Alpha's Delete button (not Table Beta's)
+    fireEvent.keyDown(harness.window, { key: 'Escape' });
+    assert.equal(
+      harness.document.activeElement,
+      screen.getByRole('button', { name: 'Delete Table Alpha' }),
+    );
+
+    // Confirming delete on Table Beta hands focus to neighbor Table Alpha's Delete button
+    fireEvent.click(screen.getByRole('button', { name: 'Delete Table Beta' }));
+    activateAndAssertFocusPreserved(screen.getByRole('button', { name: 'Confirm Delete' }), {
+      expectTarget: () => screen.getByRole('button', { name: 'Delete Table Alpha' }),
+    });
+    assert.ok(screen.queryByRole('button', { name: /^Table Beta/i }) === null);
+    assert.ok(screen.getByRole('button', { name: /^Table Alpha/i }));
+    await harness.flushMicrotasks(5);
+  });
+
+  test('shows accessible role="alert" validation on blank saved table rename and clears it on typing', async () => {
+    const matches = buildSampleMatches();
+    render(
+      <MatchLogArchive
+        matches={matches}
+        clubName="Arsenal"
+        saveDate="01/10/2026"
+        importCoverage="full_save"
+      />,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: /Save Current View/i }));
+    fireEvent.change(screen.getByLabelText('Saved record table name'), {
+      target: { value: 'Away Cup Runs' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+
+    fireEvent.click(screen.getByRole('button', { name: 'Rename Away Cup Runs' }));
+    const renameInput = screen.getByLabelText('Rename Away Cup Runs');
+    fireEvent.change(renameInput, { target: { value: '   ' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+
+    // Form stays open with role="alert" error and aria-invalid/aria-describedby bindings
+    const alert = screen.getByRole('alert');
+    assert.equal(alert.textContent, 'Enter a name for this saved record table.');
+    assert.equal(renameInput.getAttribute('aria-invalid'), 'true');
+    assert.equal(renameInput.getAttribute('aria-describedby'), alert.getAttribute('id'));
+    assert.equal(harness.document.activeElement, renameInput);
+
+    // Typing clears the alert and allows saving
+    fireEvent.change(renameInput, { target: { value: 'Cup Fortress' } });
+    assert.ok(screen.queryByRole('alert') === null);
+    assert.equal(renameInput.getAttribute('aria-invalid'), null);
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    assert.ok(screen.getByRole('button', { name: /^Cup Fortress/i }));
     await harness.flushMicrotasks(5);
   });
 
@@ -2683,8 +2799,9 @@ describe('MatchLogArchive R882 Saved Record Tables bar & debrief managerNote', (
       });
       fireEvent.click(screen.getByRole('button', { name: 'Save' }));
 
-      // Delete
+      // Delete (two-step inline confirmation)
       fireEvent.click(screen.getByRole('button', { name: 'Delete Renamed Secret Table' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Confirm Delete' }));
 
       const tableEvents = captured.filter(
         (entry) => entry.event === 'match_log_saved_table_action',
