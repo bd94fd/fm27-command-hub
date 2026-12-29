@@ -300,6 +300,75 @@ describe('R380: DOM integration for bottom docks, sticky VS header, and DataTabl
     );
   });
 
+  test('R911: desktop compare dock stays single-row with max-w-32 chips, full-name tooltips, and aria-labels', () => {
+    const players = [
+      makePlayer('p1', 101, 'Callum Mercer'),
+      makePlayer('p2', 102, 'Lukas Lindner'),
+      makePlayer('p3', 103, 'Tomasz Kowalski'),
+    ];
+    const SeedThree: React.FC = () => {
+      const tray = useCompareTray();
+      useEffect(() => {
+        if (tray.targets.length === 0) {
+          for (const p of players) {
+            tray.toggle({
+              uid: p.uid!,
+              name: p.name,
+              age: p.age,
+              nationality: 'England',
+              primaryPosition: p.position,
+              isFreeAgent: false,
+              contractExpiryMonths: 24,
+              demandedWageEur: 50000,
+              attributes: p.attributes,
+            });
+          }
+        }
+      }, [tray]);
+      return null;
+    };
+
+    const view = render(
+      <CompareTrayProvider>
+        <SeedThree />
+        <SelectionCompareDock auditPlayers={players} />
+      </CompareTrayProvider>,
+    );
+
+    const desktopWrapper = view.container.querySelector('.hidden.desktop-shell\\:block');
+    assert.ok(desktopWrapper, 'Expected desktop compare dock wrapper');
+    const desktopDock = desktopWrapper.querySelector('.fixed');
+    assert.ok(desktopDock, 'Expected fixed desktop compare dock container');
+    assert.match(desktopDock.className, /\bmax-w-4xl\b/);
+    assert.match(desktopDock.className, /\bflex-nowrap\b/);
+    assert.match(desktopDock.className, /\bgap-3\b/);
+    assert.doesNotMatch(desktopDock.className, /\bmax-w-xl\b/);
+    assert.doesNotMatch(desktopDock.className, /\bflex-wrap\b/);
+
+    const labelSpan = desktopDock.querySelector('span');
+    assert.ok(labelSpan);
+    assert.match(labelSpan.className, /\bwhitespace-nowrap\b/);
+    assert.match(labelSpan.className, /\bshrink-0\b/);
+
+    for (const p of players) {
+      const chipBtn = desktopDock.querySelector(
+        `button[aria-label="Remove ${p.name} from comparison"]`,
+      ) as HTMLButtonElement | null;
+      assert.ok(chipBtn, `Expected desktop chip button for ${p.name}`);
+      assert.equal(chipBtn.getAttribute('title'), `Remove ${p.name} from tray`);
+      assert.match(chipBtn.className, /\bmin-h-\[44px\]/);
+      assert.match(chipBtn.className, /\bdesktop-shell:min-h-\[36px\]/);
+      const nameSpan = chipBtn.querySelector('span');
+      assert.ok(nameSpan);
+      assert.match(nameSpan.className, /\btruncate\b/);
+      assert.match(nameSpan.className, /\bmax-w-32\b/);
+      const iconSvg = chipBtn.querySelector('svg');
+      assert.equal(iconSvg?.getAttribute('aria-hidden'), 'true');
+    }
+
+    view.unmount();
+  });
+
   test('R472: PwaStatusBanners yields while BulkSelectionBar or SelectionCompareDock is active and restores once docks close', () => {
     const view = render(
       <>

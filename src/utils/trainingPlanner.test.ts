@@ -2,6 +2,7 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   buildWeeklyPlannerFromDynamicSchedule,
+  formatCompactPlannerDate,
   parseFm27TrainerSchedule,
   summarizeWeeklyTrainingLoad,
 } from './trainingPlanner';
@@ -191,6 +192,18 @@ describe('trainingPlanner', () => {
       parsedExplicit.days[0].slots.map((s) => s.label),
       ['Rest', 'Rest', 'Rest'],
     );
+  });
+
+  it('R911: formats verbose training planner date labels into compact DD MMM strings with safe fallback', () => {
+    assert.equal(formatCompactPlannerDate('Now (2026-11-15) → 2026-11-22'), '22 Nov');
+    assert.equal(formatCompactPlannerDate('Now (15/09/2027) → 18/09/2027'), '18 Sep');
+    assert.equal(formatCompactPlannerDate('Before 2026-11-25'), '25 Nov');
+    assert.equal(formatCompactPlannerDate('Week of 05/12/2026'), '05 Dec');
+    assert.equal(formatCompactPlannerDate('2027-02-05'), '05 Feb');
+    assert.equal(formatCompactPlannerDate('09/03/2027'), '09 Mar');
+    assert.equal(formatCompactPlannerDate('  Pre-Season Week 1  '), 'Pre-Season Week 1');
+    assert.equal(formatCompactPlannerDate(''), '');
+    assert.equal(formatCompactPlannerDate(undefined), '');
   });
 });
 

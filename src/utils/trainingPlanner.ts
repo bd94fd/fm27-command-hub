@@ -101,16 +101,23 @@ export interface DynamicTrainingInputRow {
 
 function parseTrainingRowDate(rawDate: string): Date | null {
   if (!rawDate) return null;
-  // Prefer the last UK DD/MM/YYYY date in range labels like "Now (15/09/2027) → 18/09/2027" or "Before 22/09/2027"
-  const dmyMatches = Array.from(rawDate.matchAll(/\b\d{1,2}[/-]\d{1,2}[/-]\d{4}\b/g));
-  if (dmyMatches.length > 0) {
-    return parseFmDate(dmyMatches[dmyMatches.length - 1][0], { allowBareYear: false });
-  }
-  const isoMatch = rawDate.match(/\b\d{4}-\d{1,2}-\d{1,2}\b/);
-  if (isoMatch) {
-    return parseFmDate(isoMatch[0], { allowBareYear: false });
-  }
-  return parseFmDate(rawDate, { allowBareYear: false });
+  // Prefer the last UK DD/MM/YYYY or ISO YYYY-MM-DD date in range labels like "Now (15/09/2027) → 18/09/2027"
+  const matches =
+    rawDate.match(/\b\d{1,2}[/-]\d{1,2}[/-]\d{4}\b/g) ??
+    rawDate.match(/\b\d{4}-\d{1,2}-\d{1,2}\b/g);
+  return parseFmDate(matches ? matches[matches.length - 1] : rawDate, { allowBareYear: false });
+}
+
+/**
+ * Formats verbose training planner date labels (e.g. "Now (2026-11-15) → 2026-11-22")
+ * into a concise single-line "DD MMM" string for desktop 7-column day headers.
+ * Falls back to the trimmed raw string when unparseable, or empty string when absent.
+ */
+export function formatCompactPlannerDate(rawDate?: string): string {
+  const trimmed = (rawDate ?? '').trim();
+  if (!trimmed) return '';
+  const parsed = parseTrainingRowDate(trimmed);
+  return parsed ? parsed.toUTCString().slice(5, 11) : trimmed;
 }
 
 /**

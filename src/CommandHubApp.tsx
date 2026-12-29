@@ -1872,7 +1872,7 @@ export function CommandHubApp({
                 onRemovePlayersFromShortlist={recruitment.removePlayersFromShortlist}
               />
 
-              <footer className="hidden desktop-shell:flex px-6 py-4 border-t border-slate-800 text-xs text-slate-400 flex-row items-center justify-between gap-2">
+              <footer className="hidden desktop-shell:flex px-6 pt-4 pb-[calc(1rem+var(--bottom-dock-offset,0px))] border-t border-slate-800 text-xs text-slate-400 flex-row items-center justify-between gap-2">
                 <span>
                   FM27 Command Hub · Football Manager 27 ({VERIFIED_FM27_PATCH_LABEL} Verified
                   Knowledge Base)

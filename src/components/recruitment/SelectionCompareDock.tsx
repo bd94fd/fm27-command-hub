@@ -199,6 +199,25 @@ export const SelectionCompareDock: React.FC<SelectionCompareDockProps> = React.m
       (onAskAnalyst && h2hModel) || (singleShortlistContext && (onOpenTargetCard || onToggleTrack)),
     );
 
+    const renderTrayChip = (
+      target: (typeof compareTrayTargets)[number],
+      keyPrefix: string,
+      extraBtnClass: string,
+      nameMaxWidthClass: string,
+    ) => (
+      <button
+        key={`${keyPrefix}${target.uid}`}
+        type="button"
+        onClick={() => handleToggleCompareTray(target)}
+        aria-label={`Remove ${target.name} from comparison`}
+        className={`inline-flex items-center gap-1.5 min-h-[44px] desktop-shell:min-h-[36px] rounded-full bg-slate-800 border border-slate-700 px-3 py-1 type-meta text-slate-200 hover:border-rose-500/50 cursor-pointer ${extraBtnClass}`}
+        title={`Remove ${target.name} from tray`}
+      >
+        <span className={`truncate ${nameMaxWidthClass}`}>{target.name}</span>
+        <X aria-hidden="true" className="h-3 w-3 text-slate-400 shrink-0" />
+      </button>
+    );
+
     return (
       <>
         {compareTrayTargets.length > 0 && (
@@ -245,24 +264,13 @@ export const SelectionCompareDock: React.FC<SelectionCompareDockProps> = React.m
             <div className="hidden desktop-shell:block">
               <div
                 ref={desktopDockRef}
-                className="fixed bottom-4 right-6 z-40 max-w-xl rounded-2xl border border-emerald-500/40 bg-slate-900/95 backdrop-blur-md shadow-2xl px-4 py-3 flex flex-wrap items-center justify-between gap-2"
+                className="fixed bottom-4 right-6 z-40 max-w-4xl rounded-2xl border border-emerald-500/40 bg-slate-900/95 backdrop-blur-md shadow-2xl px-4 py-3 flex flex-nowrap items-center justify-between gap-3"
               >
-                <div className="flex flex-wrap items-center gap-1.5 min-w-0">
-                  <span className="type-label font-bold uppercase tracking-wider text-emerald-300">
+                <div className="flex flex-nowrap items-center gap-1.5 min-w-0">
+                  <span className="type-label font-bold uppercase tracking-wider text-emerald-300 whitespace-nowrap shrink-0">
                     Compare Tray ({compareTrayTargets.length}/3)
                   </span>
-                  {compareTrayTargets.map((t) => (
-                    <button
-                      key={t.uid}
-                      type="button"
-                      onClick={() => handleToggleCompareTray(t)}
-                      className="inline-flex items-center gap-1 rounded-full bg-slate-800 border border-slate-700 px-3 py-1 type-meta text-slate-200 hover:border-rose-500/50 cursor-pointer"
-                      title="Remove from tray"
-                    >
-                      <span className="truncate max-w-[90px]">{t.name}</span>
-                      <X className="h-3 w-3 text-slate-400" />
-                    </button>
-                  ))}
+                  {compareTrayTargets.map((t) => renderTrayChip(t, '', 'min-w-0', 'max-w-32'))}
                 </div>
                 <div className="flex items-center gap-2 shrink-0">
                   <button
@@ -272,8 +280,12 @@ export const SelectionCompareDock: React.FC<SelectionCompareDockProps> = React.m
                   >
                     Clear
                   </button>
-                  <PrimaryButton size="sm" onClick={() => setIsMultiCompareOpen(true)}>
-                    <GitCompare className="h-3.5 w-3.5" />
+                  <PrimaryButton
+                    size="sm"
+                    onClick={() => setIsMultiCompareOpen(true)}
+                    className="whitespace-nowrap"
+                  >
+                    <GitCompare aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
                     Compare ({compareTrayTargets.length})
                   </PrimaryButton>
                 </div>
@@ -357,19 +369,9 @@ export const SelectionCompareDock: React.FC<SelectionCompareDockProps> = React.m
             className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-800 surface-recessed px-3 py-2"
           >
             <div className="flex flex-wrap items-center gap-1.5 min-w-0">
-              {compareTrayTargets.map((t) => (
-                <button
-                  key={`sheet-${t.uid}`}
-                  type="button"
-                  onClick={() => handleToggleCompareTray(t)}
-                  aria-label={`Remove ${t.name} from comparison`}
-                  className="inline-flex items-center gap-1.5 min-h-[44px] desktop-shell:min-h-[36px] rounded-full bg-slate-800 border border-slate-700 px-3 py-1 type-meta font-medium text-slate-200 hover:border-rose-500/50 cursor-pointer"
-                  title="Remove from tray"
-                >
-                  <span className="truncate max-w-[120px]">{t.name}</span>
-                  <X aria-hidden="true" className="h-3 w-3 text-slate-400 shrink-0" />
-                </button>
-              ))}
+              {compareTrayTargets.map((t) =>
+                renderTrayChip(t, 'sheet-', 'font-medium', 'max-w-[120px]'),
+              )}
             </div>
             <button
               type="button"

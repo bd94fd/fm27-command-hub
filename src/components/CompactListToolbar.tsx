@@ -312,9 +312,10 @@ export function CompactListToolbar<K extends string, F extends string = string>(
           {extraControl}
           <select
             aria-label={sortAriaLabel}
+            title={`Sort: ${currentSortLabel}`}
             value={sortBy}
             onChange={(e) => onSortChange(e.target.value as K)}
-            className={`min-w-0 flex-1 sm:flex-none sm:w-40 min-h-[44px] desktop-shell:min-h-[30px] rounded-lg border border-slate-700 surface-recessed px-3 py-1 text-xs font-semibold text-slate-100 focus-visible:outline-none focus-visible:ring-2 ${ringClass}`}
+            className={`min-w-0 flex-1 sm:flex-none sm:w-auto sm:min-w-40 sm:max-w-60 min-h-[44px] desktop-shell:min-h-[30px] rounded-lg border border-slate-700 surface-recessed px-3 py-1 text-xs font-semibold text-slate-100 focus-visible:outline-none focus-visible:ring-2 ${ringClass}`}
           >
             {sortOptions.map((opt) => (
               <option key={opt.id} value={opt.id}>

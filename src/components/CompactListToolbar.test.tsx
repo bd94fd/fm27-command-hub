@@ -367,4 +367,51 @@ describe('CompactListToolbar R595 single-row desktop chip scroll controls', () =
     assert.match(leadingWrapper.className, /\bdesktop-shell:basis-auto\b/);
     assert.match(leadingWrapper.className, /\bdesktop-shell:shrink-0\b/);
   });
+
+  test('R911: sort select sizes to content within bounded width and exposes dynamic Sort tooltip', () => {
+    const multiSortOptions = [
+      { id: 'score', label: 'Upgrade Score', defaultDir: 'desc' },
+      { id: 'expiry', label: 'Expiry Soonest', defaultDir: 'asc' },
+      { id: 'peers', label: 'Rating vs Peers', defaultDir: 'desc' },
+    ] as const;
+
+    const { rerender } = render(
+      <CompactListToolbar
+        search=""
+        onSearchChange={() => {}}
+        searchPlaceholder="Search..."
+        searchAriaLabel="Search targets"
+        sortBy="score"
+        sortDir="desc"
+        sortOptions={multiSortOptions}
+        sortAriaLabel="Sort targets"
+        onSortChange={() => {}}
+        onToggleSortDir={() => {}}
+      />,
+    );
+
+    const select = screen.getByLabelText('Sort targets') as HTMLSelectElement;
+    assert.equal(select.getAttribute('title'), 'Sort: Upgrade Score');
+    assert.match(select.className, /\bsm:w-auto\b/);
+    assert.match(select.className, /\bsm:min-w-40\b/);
+    assert.match(select.className, /\bsm:max-w-60\b/);
+    assert.doesNotMatch(select.className, /\bsm:w-40\b/);
+
+    rerender(
+      <CompactListToolbar
+        search=""
+        onSearchChange={() => {}}
+        searchPlaceholder="Search..."
+        searchAriaLabel="Search targets"
+        sortBy="expiry"
+        sortDir="asc"
+        sortOptions={multiSortOptions}
+        sortAriaLabel="Sort targets"
+        onSortChange={() => {}}
+        onToggleSortDir={() => {}}
+      />,
+    );
+
+    assert.equal(select.getAttribute('title'), 'Sort: Expiry Soonest');
+  });
 });
