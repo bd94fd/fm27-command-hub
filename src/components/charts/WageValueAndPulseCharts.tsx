@@ -22,6 +22,8 @@ import {
   OVERPAID_PEER_RATIO_THRESHOLD,
   type SquadWageReviewRow,
   type SquadWageRoleBucket,
+  type WageClassificationSource,
+  type WagePeerScope,
   type WageValueTier,
 } from '../../utils/mobileAnalyticsSelectors';
 import { useCurrency } from '../../context/CurrencyContext';
@@ -69,6 +71,28 @@ const ROLE_BUCKET_TONE: Record<SquadWageRoleBucket, SemanticTone> = {
   Surplus: 'warning',
   'Out on Loan': 'neutral',
 };
+
+const CLASSIFICATION_SOURCE_LABEL: Record<WageClassificationSource, string> = {
+  tactic: 'Roles: Last match tactic',
+  planner: 'Roles: Squad planner',
+  positional_needs: 'Roles: Positional needs',
+  stars_fallback: 'Roles: Star rating fallback',
+};
+
+const PEER_SCOPE_LABEL: Record<WagePeerScope, string> = {
+  exact: 'exact peers',
+  ability_position: 'position & ability peers',
+  ability_band: 'ability-tier peers',
+  broader_ability: 'similar-star peers',
+  squad: 'full squad fallback',
+};
+
+export function formatPeerRatio(peerRatio: number, isOverpaid: boolean): string {
+  if (!isOverpaid && peerRatio >= 1.45) {
+    return `${Math.min(1.49, peerRatio).toFixed(2)}x`;
+  }
+  return `${peerRatio.toFixed(1)}x`;
+}
 
 export const WageValueChart: React.FC<WageValueChartProps> = ({
   players,
@@ -202,6 +226,14 @@ export const WageValueChart: React.FC<WageValueChartProps> = ({
             {wageReview.overpaidCount} player{wageReview.overpaidCount === 1 ? '' : 's'}
           </span>
         </div>
+        {wageReview.paidPlayerCount > 0 && (
+          <>
+            <span aria-hidden="true" className="hidden sm:inline-block h-3 w-px bg-slate-700" />
+            <span className="text-slate-300">
+              {CLASSIFICATION_SOURCE_LABEL[wageReview.classificationSource]}
+            </span>
+          </>
+        )}
       </div>
 
       {wageReview.paidPlayerCount === 0 ? (
@@ -289,9 +321,20 @@ export const WageValueChart: React.FC<WageValueChartProps> = ({
                         tone={row.isOverpaid ? 'warning' : 'info'}
                         className="font-mono shrink-0"
                       >
-                        {row.peerRatio.toFixed(1)}x peer
+                        {formatPeerRatio(row.peerRatio, row.isOverpaid)} peer
                       </StatusBadge>
                     </div>
+                  </div>
+
+                  <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 type-meta font-mono tabular-nums text-slate-400">
+                    <span>
+                      Peer median: {formatWeeklyWage(row.peerMedianWagePw, currencySymbol)}
+                    </span>
+                    <span className={row.peerScope === 'squad' ? 'text-amber-300' : undefined}>
+                      {row.peerScope === 'squad'
+                        ? `${PEER_SCOPE_LABEL[row.peerScope]} (n=${row.peerSampleSize})`
+                        : `${row.peerSampleSize} ${PEER_SCOPE_LABEL[row.peerScope]}`}
+                    </span>
                   </div>
 
                   <div className="relative h-1.5 w-full rounded-full bg-slate-800 overflow-hidden">
