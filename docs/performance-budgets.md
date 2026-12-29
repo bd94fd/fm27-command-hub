@@ -13,7 +13,7 @@ so the result does not depend on the browser's compression settings.
 
 | Measurement                         |    Budget |                                                                                                         Build on 28 Nov 2026 |
 | ----------------------------------- | --------: | ---------------------------------------------------------------------------------------------------------------------------: |
-| Total `dist/` size                  |   5.11 MB |                                                                                   2.58 MB (3.04 MB at R230; 3.81 MB at R494) |
+| Total `dist/` size                  |   5.12 MB |                                                                                   2.58 MB (3.04 MB at R230; 3.81 MB at R494) |
 | App JavaScript, all chunks, gzip    |   1.22 MB | 484.9 KiB (539.0 KiB at R116; 562.5 KiB at R131; 584.8 KiB at R140; 605.3 KiB at R187; 653.9 KiB at R230; 853.8 KiB at R494) |
 | Initial JavaScript, gzip            | 138.7 KiB |                                        120.9 KiB (130.8 KiB at R131; 131.8 KiB at R140; 129.9 KiB at R230; 72.2 KiB at R494) |
 | Initial CSS, gzip                   |  26.9 KiB |                                                                                23.5 KiB (23.4 KiB at R230; 24.3 KiB at R494) |
@@ -111,6 +111,8 @@ so the result does not depend on the browser's compression settings.
 > **29 Dec 2026 (R911 — Desktop compare dock single-row layout, training planner headers & compact toolbar sort select):** Raised `totalJsGzipBytes` (`1_265_000 → 1_275_000 B`, `1.22 MB`) after `formatCompactPlannerDate`, `SelectionCompareDock` single-row chip layout + `--bottom-dock-offset` clearance, and `CompactListToolbar` sort select width/tooltip consumed the remaining ~600 B of headroom after R910 (`1,264,913 B` local / slightly over `1_265_000 B` in CI; `totalDistBytes`, initial/shell/largest-async/font/precache, and all route/tab/overlay closures unchanged).
 >
 > **29 Dec 2026 (Squad Medical & Fitness sub-tab):** Raised `totalDistBytes` minimally (`5_335_000 → 5_355_000 B`, `5.11 MB`) for the lazy-loaded `SquadMedicalFitnessView` chunk and pure `squadMedicalFitness.ts` readiness selector (`5,346,424 B` actual vs `5,335,000 B`, where `main` had ~9.5 KB uncompressed headroom; `totalJsGzipBytes`, initial/shell/largest-async/font/precache, and all route/tab/overlay closures unchanged).
+>
+> **29 Dec 2026 (League standings match-evidence drilldown tray):** Raised `totalDistBytes` minimally (`5_355_000 → 5_365_000 B`, `5.12 MB`) for the lazy-loaded `LeagueMatchEvidenceTray` chunk and pure `leagueMatchEvidence.ts` fixture-filtering helper (`5,358,271 B` actual vs `5,355,000 B`, where `main` had ~8.5 KB uncompressed headroom; `totalJsGzipBytes`, initial/shell/largest-async/font/precache, and all route/tab/overlay/hub-card closures unchanged).
 
 The "initial shell transfer" is the gzip size of `index.html` plus every script
 and stylesheet that `index.html` references. It is a transfer-weight proxy for

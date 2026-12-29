@@ -50,7 +50,8 @@ export const PERFORMANCE_BUDGETS = {
     // R909 (desktop Match Log fold ergonomics & button geometry): +~0.6 KB over 5_325_000 B (`5,325,543 B` actual) from FixtureRunInStrip collapsible single-row summary strip and MatchLogArchive desktop Formation <select> control (totalJsGzipBytes, initial/shell/largest-async/font/precache, and all route/tab/overlay closures unchanged).
     // R911 (desktop compare dock single-row layout, training planner headers & compact toolbar sort select): `1,264,913 B` local / slightly over `1_265_000 B` in CI (~600 B headroom remaining after R910) from `formatCompactPlannerDate`, `SelectionCompareDock` single-row chip layout & `--bottom-dock-offset` clearance, and `CompactListToolbar` sort select width/tooltip; raised `totalJsGzipBytes` (`1_265_000 → 1_275_000 B`) for CI gzip variance headroom (totalDistBytes, initial/shell/largest-async/font/precache, and all route/tab/overlay closures unchanged).
     // Squad Medical & Fitness sub-tab: +~17.5 KB uncompressed lazy chunk (`SquadMedicalFitnessView` + `squadMedicalFitness.ts`, `5,346,424 B` actual vs `5,335,000 B` where `main` had ~9.5 KB headroom); raised `totalDistBytes` minimally (`5_335_000 → 5_355_000 B`, `5.11 MB`) while keeping `totalJsGzipBytes`, initial/shell/largest-async/font/precache, and all route/tab/overlay closures unchanged.
-    totalDistBytes: 5_355_000,
+    // League standings match-evidence drilldown tray: +~11.8 KB uncompressed lazy chunk (`LeagueMatchEvidenceTray` + `leagueMatchEvidence.ts`, `5,358,271 B` actual vs `5,355,000 B` where `main` had ~8.5 KB headroom); raised `totalDistBytes` minimally (`5_355_000 → 5_365_000 B`, `5.12 MB`) while keeping `totalJsGzipBytes`, initial/shell/largest-async/font/precache, and all route/tab/overlay/hub-card closures unchanged.
+    totalDistBytes: 5_365_000,
     totalJsGzipBytes: 1_275_000,
     entryJsGzipBytes: 142_000,
     initialCssGzipBytes: 27_500,
