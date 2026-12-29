@@ -948,7 +948,13 @@ describe('MatchLogCard interactive handlers', () => {
     assert.match(quickInput.className, /\bw-full\b/);
     assert.match(quickInput.className, /\bsm:flex-1\b/);
     assert.match(quickInput.className, /\bmin-w-0\b/);
+    assert.match(quickInput.className, /\bmin-h-\[44px\]/);
+    assert.match(quickInput.className, /\bdesktop-shell:min-h-\[36px\]/);
     const quickCancelBtn = screen.getByRole('button', { name: 'Cancel' });
+    assert.match(quickCancelBtn.className, /\bmin-h-\[44px\]/);
+    assert.match(quickCancelBtn.className, /\bdesktop-shell:min-h-\[36px\]/);
+    assert.match(quickCancelBtn.className, /\bpy-1\.5\b/);
+    assert.match(quickCancelBtn.className, /\brounded-lg\b/);
     const quickActionsRow = quickCancelBtn.parentElement;
     assert.ok(quickActionsRow, 'Expected quick-note actions row');
     assert.match(quickActionsRow.className, /\bflex-wrap\b/);

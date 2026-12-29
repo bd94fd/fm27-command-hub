@@ -7,6 +7,7 @@ import assert from 'node:assert/strict';
 import { afterEach, beforeEach, describe, test } from 'node:test';
 import {
   createComponentTestHarness,
+  fireEvent,
   render,
   screen,
   type ComponentTestHarness,
@@ -219,5 +220,68 @@ describe('R526 FixtureRunInStrip accessibility and list semantics', () => {
     const emptySummary = buildFixtureRunInSummary([]);
     const { container } = render(<FixtureRunInStrip summary={emptySummary} />);
     assert.equal(container.innerHTML, '');
+  });
+
+  test('R909: collapsible mode defaults to a single-row summary strip with aria-expanded="false" and reveals cards on click', () => {
+    const summary = buildFixtureRunInSummary(
+      [
+        {
+          dateIso: '2027-03-14',
+          dateDmy: '14/03/2027',
+          competitionId: 11,
+          competition: 'Premier League',
+          opponent: 'Arsenal',
+          venue: 'A',
+        },
+        {
+          dateIso: '2027-03-17',
+          dateDmy: '17/03/2027',
+          competitionId: 99,
+          competition: 'FA Cup',
+          opponent: 'Newcastle',
+          venue: 'H',
+        },
+      ],
+      {
+        competitionId: 11,
+        competitionName: 'Premier League',
+        totalTeams: 20,
+        rows: [
+          {
+            position: 1,
+            clubName: 'Arsenal',
+            clubUid: 102,
+            played: 28,
+            won: 20,
+            drawn: 5,
+            lost: 3,
+            goalsFor: 60,
+            goalsAgainst: 22,
+            goalDifference: 38,
+            points: 65,
+            form: ['W', 'W', 'D', 'W', 'W'],
+          },
+        ],
+      },
+    );
+
+    render(<FixtureRunInStrip summary={summary} compact collapsible headingLevel={2} />);
+
+    const section = screen.getByTestId('match-log-upcoming-run-in');
+    assert.match(section.textContent ?? '', /Upcoming Run-In \(2\)/);
+    assert.match(section.textContent ?? '', /Arsenal/);
+    assert.match(section.textContent ?? '', /Newcastle/);
+    assert.match(section.textContent ?? '', /Avg 2\.32 PPG/);
+    assert.match(section.textContent ?? '', /1 Congested Turnaround/);
+    assert.equal(screen.queryByTestId('fixture-run-in-card-0'), null);
+
+    const toggle = screen.getByRole('button', { name: /Expand Run-In/i });
+    assert.equal(toggle.getAttribute('aria-expanded'), 'false');
+
+    fireEvent.click(toggle);
+    assert.equal(toggle.getAttribute('aria-expanded'), 'true');
+    assert.match(toggle.textContent ?? '', /Hide Run-In/);
+    assert.ok(screen.getByTestId('fixture-run-in-card-0'));
+    assert.ok(screen.getByTestId('fixture-run-in-card-1'));
   });
 });

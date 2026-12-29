@@ -18,7 +18,7 @@ export interface EmptyStateActionButtonsProps {
 }
 
 const SECONDARY_BUTTON_CLASS =
-  'min-h-[44px] desktop-shell:min-h-[36px] max-w-full inline-flex items-center justify-center gap-1.5 px-4 py-2 text-xs font-semibold text-center text-slate-100 bg-slate-800 hover:bg-slate-700 border border-slate-700 rounded-xl transition cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500';
+  'min-h-[44px] desktop-shell:min-h-[36px] max-w-full inline-flex items-center justify-center gap-1.5 px-4 py-2 text-xs font-semibold text-center text-slate-100 bg-slate-800 hover:bg-slate-700 border border-slate-700 rounded-lg transition cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500';
 
 /**
  * Shared empty-state CTA pair combining the primary import action (`Import .fm Save`

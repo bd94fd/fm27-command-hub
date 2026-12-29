@@ -13,7 +13,7 @@ so the result does not depend on the browser's compression settings.
 
 | Measurement                         |    Budget |                                                                                                         Build on 28 Nov 2026 |
 | ----------------------------------- | --------: | ---------------------------------------------------------------------------------------------------------------------------: |
-| Total `dist/` size                  |   5.08 MB |                                                                                   2.58 MB (3.04 MB at R230; 3.81 MB at R494) |
+| Total `dist/` size                  |   5.09 MB |                                                                                   2.58 MB (3.04 MB at R230; 3.81 MB at R494) |
 | App JavaScript, all chunks, gzip    |   1.21 MB | 484.9 KiB (539.0 KiB at R116; 562.5 KiB at R131; 584.8 KiB at R140; 605.3 KiB at R187; 653.9 KiB at R230; 853.8 KiB at R494) |
 | Initial JavaScript, gzip            | 138.7 KiB |                                        120.9 KiB (130.8 KiB at R131; 131.8 KiB at R140; 129.9 KiB at R230; 72.2 KiB at R494) |
 | Initial CSS, gzip                   |  26.9 KiB |                                                                                23.5 KiB (23.4 KiB at R230; 24.3 KiB at R494) |
@@ -105,6 +105,8 @@ so the result does not depend on the browser's compression settings.
 > **29 Dec 2026 (R913 — Lazy chunk splitting for tactics, UI primitives, and analyst domain loaders):** Raised `totalJsGzipBytes` (`1_246_000 → 1_255_000 B`, `1.20 MB`) for aggregate gzip dictionary and dynamic-import preload-map overhead across newly split chunks (`1,249,866 B` actual, `precacheEntries` `20/30` unchanged) while cutting per-route incremental transfers across `TacticalWarRoom` (`-20.0 KiB`), `shared-lazy-save-runtime` (`-9.8 KiB`), `KnowledgeBasePanel` (`-20.4 KiB`), `SaveSnapshotDiffPanel` (`-31.9 KiB`), `offlineBriefingAsync` (`-25.7 KiB`), and `shared-lazy-analyst-context` (`-75.3 KiB`, `29 → 17` static chunks).
 >
 > **29 Dec 2026 (R908 — Shortlists & Mentor Market hot-path CPU optimisations):** Raised `totalDistBytes` (`5_280_000 → 5_295_000 B`, `5.05 MB`) for lazy budget/comparison getters + `LazyShortlistAdvice` class, single-target incremental bid-realism patching (`evaluateSingleShortlistTarget` + `patchBidRealismTargetInShortlistAudit`), and multi-word mentor pair-admissibility bitmasks (`5,283,979 B` actual; `totalJsGzipBytes`, initial/shell/largest-async/font/precache, and all route/tab/overlay closures unchanged).
+>
+> **29 Dec 2026 (R909 — Desktop Match Log fold ergonomics & sibling button geometry):** Raised `totalDistBytes` (`5_325_000 → 5_335_000 B`, `5.09 MB`) for `FixtureRunInStrip` collapsible single-row summary strip and `MatchLogArchive` desktop Formation `<select>` control (`5,325,543 B` actual; `totalJsGzipBytes`, initial/shell/largest-async/font/precache, and all route/tab/overlay closures unchanged).
 
 The "initial shell transfer" is the gzip size of `index.html` plus every script
 and stylesheet that `index.html` references. It is a transfer-weight proxy for

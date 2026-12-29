@@ -39,7 +39,7 @@ export const SavedMatchTablesBar: React.FC<SavedMatchTablesBarProps> = ({
   onDeleteTable,
 }) => {
   const panelId = useId();
-  const [expanded, setExpanded] = useState(true);
+  const [expanded, setExpanded] = useState(() => summaries.length > 0);
   const [isCreating, setIsCreating] = useState(false);
   const [createDraft, setCreateDraft] = useState('');
   const [createError, setCreateError] = useState<string | null>(null);
@@ -201,7 +201,7 @@ export const SavedMatchTablesBar: React.FC<SavedMatchTablesBarProps> = ({
   return (
     <div
       data-purpose="saved-record-tables-bar"
-      className="rounded-xl border surface-recessed p-3 space-y-3"
+      className="rounded-xl border surface-recessed px-3 py-2"
     >
       <div {...deleteConfirm.statusRegionProps} className="sr-only">
         {deleteConfirm.statusMessage}
@@ -257,7 +257,7 @@ export const SavedMatchTablesBar: React.FC<SavedMatchTablesBarProps> = ({
       </div>
 
       {expanded && (
-        <div id={panelId} className="space-y-3">
+        <div id={panelId} className="mt-3 space-y-3">
           {isCreating && (
             <form
               onSubmit={handleSubmitCreate}
@@ -375,7 +375,7 @@ export const SavedMatchTablesBar: React.FC<SavedMatchTablesBarProps> = ({
                           <button
                             type="button"
                             onClick={() => handleCancelRename(table.id)}
-                            className="min-h-[44px] desktop-shell:min-h-[32px] inline-flex items-center rounded-lg border border-slate-700 surface-recessed px-2 py-1 text-xs font-semibold text-slate-300 hover:text-white transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+                            className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center rounded-lg border border-slate-700 surface-recessed px-3 py-1.5 text-xs font-semibold text-slate-300 hover:text-white transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
                           >
                             Cancel
                           </button>

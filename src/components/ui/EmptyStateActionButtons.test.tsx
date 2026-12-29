@@ -60,6 +60,8 @@ describe('R728: EmptyStateActionButtons', () => {
     assert.doesNotMatch(importBtn.className, /\bwhitespace-nowrap\b/);
     assert.match(sampleBtn.className, /\bmin-h-\[44px\]/);
     assert.match(sampleBtn.className, /\bdesktop-shell:min-h-\[36px\]/);
+    assert.match(sampleBtn.className, /\brounded-lg\b/);
+    assert.doesNotMatch(sampleBtn.className, /\brounded-xl\b/);
     assert.match(sampleBtn.className, /\bpy-2\b/);
     assert.match(sampleBtn.className, /\bmax-w-full\b/);
     assert.doesNotMatch(sampleBtn.className, /\bwhitespace-nowrap\b/);
@@ -135,6 +137,8 @@ describe('R728: EmptyStateActionButtons', () => {
 
     const importBtn = screen.getByRole('button', { name: 'Import .fm Save' });
     assert.doesNotMatch(importBtn.className, /bg-emerald-/);
+    assert.match(importBtn.className, /\brounded-lg\b/);
+    assert.doesNotMatch(importBtn.className, /\brounded-xl\b/);
     fireEvent.click(importBtn);
     assert.equal(importClicks, 1);
   });
