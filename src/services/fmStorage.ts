@@ -34,7 +34,11 @@ import {
   type StorageLike,
   type StorageWriteResult,
 } from '../utils/browserStorage';
-import { createIndexedDbConnectionManager, isInvalidStateError } from './indexedDbConnection';
+import {
+  createIndexedDbConnectionManager,
+  getIdbTransactionError,
+  isInvalidStateError,
+} from './indexedDbConnection';
 import {
   COMPANION_STORE_KEYS,
   CORE_RESET_STORAGE_KEYS,
@@ -241,6 +245,13 @@ export interface SavePersistedFmStateOptions {
    * `localStorageCompacted: true` on the local write. Ignored when `force: true`.
    */
   preserveExistingHydratedSave?: boolean;
+  /**
+   * Uses a synchronous unload fast path for `pagehide` / `visibilitychange`:
+   * reads stored revision synchronously from `localStorage`, commits non-hydrated
+   * `localStorage` before any `await`, and submits the `readwrite` IndexedDB
+   * transaction synchronously on any cached open handle.
+   */
+  flushOnUnload?: boolean;
 }
 
 const isPlainObject = (v: unknown): v is Record<string, unknown> =>
@@ -953,8 +964,11 @@ export async function savePersistedFmState(
 
   // Check stored revision across BOTH localStorage and IndexedDB BEFORE writing
   // so a stale tab can never overwrite newer IndexedDB-only edits or misreport
-  // storage_cleared when localStorage is full/empty.
-  const storedMeta = await readLatestStoredCampaignRevision(storage);
+  // storage_cleared when localStorage is full/empty. Unload flushes check
+  // localStorage synchronously so writes start before the event listener returns.
+  const storedMeta = options?.flushOnUnload
+    ? readStoredCampaignRevision(storage)
+    : await readLatestStoredCampaignRevision(storage);
   if (writeGeneration !== idbWriteGeneration) {
     return false;
   }
@@ -1101,6 +1115,7 @@ export async function savePersistedFmState(
         () => buildPayload().hydratedFmSave,
         Boolean(options?.force),
         preserveExistingHydratedSave,
+        Boolean(options?.flushOnUnload),
       )
     : Promise.resolve(false);
   const inFlightEntry: InFlightCampaignWrite | null = hasIndexedDb
@@ -1256,6 +1271,7 @@ interface QueuedIdbWrite {
   buildHydratedForIdb?: () => HydratedSaveState | null;
   forceHydratedWrite?: boolean;
   preserveExistingHydratedSave?: boolean;
+  syncUnload?: boolean;
 }
 
 // Latest-wins serialized IndexedDB write queue so rapid UI state changes never
@@ -1273,6 +1289,7 @@ function enqueueIndexedDbStateWrite(
   buildHydratedForIdb?: () => HydratedSaveState | null,
   forceHydratedWrite = false,
   preserveExistingHydratedSave = false,
+  syncUnload = false,
 ): Promise<boolean> {
   const gen = idbWriteGeneration;
   const mergedForceHydratedWrite =
@@ -1287,6 +1304,7 @@ function enqueueIndexedDbStateWrite(
     forceHydratedWrite: mergedForceHydratedWrite,
     preserveExistingHydratedSave:
       Boolean(preserveExistingHydratedSave) && !mergedForceHydratedWrite,
+    syncUnload,
   };
   queuedIdbPayloadGeneration = gen;
   return new Promise<boolean>((resolve) => {
@@ -1314,6 +1332,7 @@ function enqueueIndexedDbStateWrite(
                 Boolean(nextWrite.forceHydratedWrite),
                 nextGeneration,
                 Boolean(nextWrite.preserveExistingHydratedSave),
+                nextWrite.syncUnload ? fm27IdbConnection.getCachedDb() : null,
               );
             } catch {
               ok = false;
@@ -1362,6 +1381,7 @@ async function saveSplitFmStateToIndexedDb(
   forceHydratedWrite = false,
   expectedGeneration?: number,
   preserveExistingHydratedSave = false,
+  syncDb?: IDBDatabase | null,
 ): Promise<boolean> {
   const isCancelled = () =>
     expectedGeneration !== undefined && expectedGeneration !== idbWriteGeneration;
@@ -1385,34 +1405,45 @@ async function saveSplitFmStateToIndexedDb(
   const recordWithoutInlineHydrated: FmHubPersistedState =
     stateRecord.hydratedFmSave !== null ? { ...stateRecord, hydratedFmSave: null } : stateRecord;
 
+  const runTx = (db: IDBDatabase): Promise<0 | 1 | 2> => {
+    const tx = db.transaction(IDB_STORE_NAME, 'readwrite');
+    const store = tx.objectStore(IDB_STORE_NAME);
+    store.put(recordWithoutInlineHydrated, FM27_STORAGE_KEY);
+    if (hydratedChanged) {
+      if (hydratedToWrite) store.put(hydratedToWrite, FM27_HYDRATED_SAVE_KEY);
+      else store.delete(FM27_HYDRATED_SAVE_KEY);
+    }
+    return new Promise<0 | 1 | 2>((resolve) => {
+      tx.oncomplete = () => resolve(1);
+      tx.onerror = tx.onabort = (event) =>
+        resolve(isQuotaExceededError(getIdbTransactionError(tx, event)) ? 2 : 0);
+    });
+  };
+
   const attempt = (): Promise<0 | 1 | 2> =>
     fm27IdbConnection.runWithDb((db) => {
       if (isCancelled()) return Promise.resolve(0);
-      return new Promise<0 | 1 | 2>((resolve, reject) => {
-        try {
-          const tx = db.transaction(IDB_STORE_NAME, 'readwrite');
-          const store = tx.objectStore(IDB_STORE_NAME);
-          store.put(recordWithoutInlineHydrated, FM27_STORAGE_KEY);
-          if (hydratedChanged) {
-            if (hydratedToWrite) store.put(hydratedToWrite, FM27_HYDRATED_SAVE_KEY);
-            else store.delete(FM27_HYDRATED_SAVE_KEY);
-          }
-          tx.oncomplete = () => resolve(1);
-          tx.onerror = tx.onabort = () => resolve(isQuotaExceededError(tx.error) ? 2 : 0);
-        } catch (err) {
-          if (isInvalidStateError(err)) {
-            reject(err);
-            return;
-          }
-          const quota = isQuotaExceededError(err);
-          if (!quota) fm27IdbConnection.evict();
-          resolve(quota ? 2 : 0);
-        }
-      });
+      try {
+        return runTx(db);
+      } catch (err) {
+        if (isInvalidStateError(err)) return Promise.reject(err);
+        const quota = isQuotaExceededError(err);
+        if (!quota) fm27IdbConnection.evict();
+        return Promise.resolve(quota ? 2 : 0);
+      }
     }, 0);
 
-  const first = await attempt();
-  let ok = first === 1;
+  let firstPromise: Promise<0 | 1 | 2> | null = null;
+  if (syncDb) {
+    try {
+      firstPromise = runTx(syncDb);
+    } catch (err) {
+      if (isInvalidStateError(err) || !isQuotaExceededError(err)) fm27IdbConnection.evict();
+    }
+  }
+
+  const first = await (firstPromise ?? attempt());
+  let ok = first === 1 && !isCancelled();
   if (first === 2 && !isCancelled()) {
     let evicted = 0;
     try {
@@ -1431,7 +1462,7 @@ async function saveSplitFmStateToIndexedDb(
       evicted = 0;
     }
     if (evicted > 0 && !isCancelled()) {
-      ok = (await attempt()) === 1;
+      ok = (await attempt()) === 1 && !isCancelled();
     }
   }
   if (ok) {

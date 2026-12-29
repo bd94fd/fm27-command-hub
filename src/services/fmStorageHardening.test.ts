@@ -11,8 +11,11 @@ import {
   loadTrackedScoutTargets,
   savePersistedFmState,
   saveTrackedScoutTargets,
+  setSaveCacheDbLoaderForTests,
   type FmHubPersistedState,
 } from './fmStorage.ts';
+import { createIndexedDbConnectionManager } from './indexedDbConnection.ts';
+import { runIndexedDbWriteWithQuotaRetry } from './saveCacheDb.ts';
 import { COMPANION_STORE_REGISTRY, replaceCompanionStores } from './companionStores.ts';
 import {
   commitFmStateBackup,
@@ -201,8 +204,16 @@ function createMockIndexedDb(options?: {
                         quotaFailedOnce = true;
                         const err = new Error('QuotaExceededError');
                         err.name = 'QuotaExceededError';
+                        tx.error = null;
+                        if (typeof tx.onerror === 'function') {
+                          (tx.onerror as (ev: { target: { error: Error } }) => void)({
+                            target: { error: err },
+                          });
+                        }
                         tx.error = err;
-                        if (typeof tx.onerror === 'function') (tx.onerror as () => void)();
+                        if (typeof tx.onabort === 'function') {
+                          (tx.onabort as (ev: { target: unknown }) => void)({ target: tx });
+                        }
                         return;
                       }
                       map.set(key, value);
@@ -2000,8 +2011,16 @@ test('R271: IndexedDB history write failure rolls back core, tracked targets, co
                       if (name === SNAPSHOT_HISTORY_STORE && failHistoryWrite) {
                         const err = new Error('QuotaExceededError');
                         err.name = 'QuotaExceededError';
+                        tx.error = null;
+                        if (typeof tx.onerror === 'function') {
+                          (tx.onerror as (ev: { target: { error: Error } }) => void)({
+                            target: { error: err },
+                          });
+                        }
                         tx.error = err;
-                        if (typeof tx.onerror === 'function') (tx.onerror as () => void)();
+                        if (typeof tx.onabort === 'function') {
+                          (tx.onabort as (ev: { target: unknown }) => void)({ target: tx });
+                        }
                         return;
                       }
                       map.set(key, val);
@@ -2039,8 +2058,16 @@ test('R271: IndexedDB history write failure rolls back core, tracked targets, co
                       queueMicrotask(() => {
                         const err = new Error('QuotaExceededError');
                         err.name = 'QuotaExceededError';
+                        tx.error = null;
+                        if (typeof tx.onerror === 'function') {
+                          (tx.onerror as (ev: { target: { error: Error } }) => void)({
+                            target: { error: err },
+                          });
+                        }
                         tx.error = err;
-                        if (typeof tx.onerror === 'function') (tx.onerror as () => void)();
+                        if (typeof tx.onabort === 'function') {
+                          (tx.onabort as (ev: { target: unknown }) => void)({ target: tx });
+                        }
                       });
                       return;
                     }
@@ -3501,6 +3528,395 @@ test('R483: latest-wins queue coalescing preserves forceHydratedWrite and failed
       3,
       'next write after failed forced tx must rewrite FM27_HYDRATED_SAVE_KEY',
     );
+  } finally {
+    if (prevWindow === undefined) {
+      delete (globalThis as unknown as { window?: unknown }).window;
+    } else {
+      (globalThis as unknown as { window?: unknown }).window = prevWindow;
+    }
+  }
+});
+
+test('R907: runIndexedDbWriteWithQuotaRetry and savePersistedFmState evict and retry on W3C onerror (tx.error=null, event.target.error) and commit-level tx.onabort, while failing fast on non-quota errors', async () => {
+  const makeError = (name: string) => {
+    const err = new Error(name);
+    err.name = name;
+    return err;
+  };
+
+  for (const mode of ['w3c_onerror', 'commit_onabort', 'non_quota_onerror'] as const) {
+    const cacheEntries = new Map<string, { key: string; cachedAt: string; payload: string }>([
+      ['old_save', { key: 'old_save', cachedAt: '2026-01-01T00:00:00.000Z', payload: 'x' }],
+    ]);
+    let writeAttempts = 0;
+    let evictionDeletes = 0;
+
+    const fakeCacheDb = {
+      objectStoreNames: { contains: (name: string) => name === SAVE_CACHE_STORE },
+      transaction: () => {
+        const tx: Record<string, unknown> = {
+          error: null,
+          objectStore: () => ({
+            indexNames: { contains: () => false },
+            openCursor: () => {
+              const req: Record<string, unknown> = {};
+              const items = Array.from(cacheEntries.entries());
+              let idx = 0;
+              const step = () => {
+                if (idx < items.length) {
+                  const [k, v] = items[idx++];
+                  req.result = { key: k, value: v, continue: () => queueMicrotask(step) };
+                } else {
+                  req.result = null;
+                }
+                if (typeof req.onsuccess === 'function') (req.onsuccess as () => void)();
+              };
+              queueMicrotask(step);
+              return req;
+            },
+            delete: (key: string) => {
+              evictionDeletes += 1;
+              cacheEntries.delete(key);
+              queueMicrotask(() => {
+                if (typeof tx.oncomplete === 'function') (tx.oncomplete as () => void)();
+              });
+            },
+          }),
+        };
+        return tx;
+      },
+    } as unknown as IDBDatabase;
+
+    const ok = await runIndexedDbWriteWithQuotaRetry(
+      () => {
+        writeAttempts += 1;
+        const tx: Record<string, unknown> = { error: null };
+        queueMicrotask(() => {
+          if (writeAttempts === 1) {
+            const err = makeError(
+              mode === 'non_quota_onerror' ? 'ConstraintError' : 'QuotaExceededError',
+            );
+            if (mode === 'commit_onabort') {
+              tx.error = err;
+              if (typeof tx.onabort === 'function') {
+                (tx.onabort as (ev: { target: unknown }) => void)({ target: tx });
+              }
+            } else {
+              tx.error = null;
+              if (typeof tx.onerror === 'function') {
+                (tx.onerror as (ev: { target: { error: Error } }) => void)({
+                  target: { error: err },
+                });
+              }
+              tx.error = err;
+              if (typeof tx.onabort === 'function') {
+                (tx.onabort as (ev: { target: unknown }) => void)({ target: tx });
+              }
+            }
+            return;
+          }
+          if (typeof tx.oncomplete === 'function') (tx.oncomplete as () => void)();
+        });
+        return tx as unknown as IDBTransaction;
+      },
+      { saveCacheDb: fakeCacheDb },
+    );
+
+    if (mode === 'non_quota_onerror') {
+      assert.equal(ok, false);
+      assert.equal(writeAttempts, 1, 'non-quota error must fail fast without retrying');
+      assert.equal(evictionDeletes, 0, 'non-quota error must not evict cached saves');
+    } else {
+      assert.equal(ok, true, `${mode} must recover after cache eviction`);
+      assert.equal(writeAttempts, 2, `${mode} must retry once after cache eviction`);
+      assert.equal(evictionDeletes, 1, `${mode} must evict cached save before retry`);
+    }
+  }
+
+  const prevWindow = (globalThis as unknown as { window?: unknown }).window;
+  try {
+    for (const mode of ['w3c_onerror', 'commit_onabort'] as const) {
+      const idbMap = new Map<string, unknown>();
+      const localMap = new Map<string, string>();
+      let writeAttempts = 0;
+      let evictionCalls = 0;
+
+      setSaveCacheDbLoaderForTests(async () => ({
+        MAX_CACHED_SAVES: 5,
+        evictOldestCachedSavesForQuota: async () => {
+          evictionCalls += 1;
+          return 1;
+        },
+        runWithSaveCacheDb: async (op) => op({} as IDBDatabase),
+      }));
+
+      (globalThis as unknown as { window: unknown }).window = {
+        localStorage: {
+          getItem: (k: string) => localMap.get(k) ?? null,
+          setItem: (k: string, v: string) => localMap.set(k, v),
+          removeItem: (k: string) => localMap.delete(k),
+        },
+        indexedDB: {
+          open: () => {
+            const req: Record<string, unknown> = {
+              result: {
+                objectStoreNames: { contains: () => true },
+                close: () => {},
+                transaction: (_stores: string | string[], txMode = 'readonly') => {
+                  const tx: Record<string, unknown> = {
+                    error: null,
+                    objectStore: () => ({
+                      get: (key: string) => {
+                        const getReq: Record<string, unknown> = {};
+                        queueMicrotask(() => {
+                          getReq.result = idbMap.get(key);
+                          if (typeof getReq.onsuccess === 'function') {
+                            (getReq.onsuccess as () => void)();
+                          }
+                        });
+                        return getReq;
+                      },
+                      put: (val: unknown, key: string) => {
+                        if (key !== FM27_STORAGE_KEY || txMode !== 'readwrite') return;
+                        writeAttempts += 1;
+                        queueMicrotask(() => {
+                          if (writeAttempts === 1) {
+                            const err = makeError('QuotaExceededError');
+                            if (mode === 'commit_onabort') {
+                              tx.error = err;
+                              if (typeof tx.onabort === 'function') {
+                                (tx.onabort as (ev: { target: unknown }) => void)({ target: tx });
+                              }
+                            } else {
+                              tx.error = null;
+                              if (typeof tx.onerror === 'function') {
+                                (tx.onerror as (ev: { target: { error: Error } }) => void)({
+                                  target: { error: err },
+                                });
+                              }
+                              tx.error = err;
+                              if (typeof tx.onabort === 'function') {
+                                (tx.onabort as (ev: { target: unknown }) => void)({ target: tx });
+                              }
+                            }
+                            return;
+                          }
+                          idbMap.set(key, val);
+                          if (typeof tx.oncomplete === 'function') (tx.oncomplete as () => void)();
+                        });
+                      },
+                      delete: () => {},
+                    }),
+                  };
+                  return tx;
+                },
+              },
+            };
+            queueMicrotask(() => {
+              if (typeof req.onsuccess === 'function') (req.onsuccess as () => void)();
+            });
+            return req;
+          },
+        },
+      };
+
+      const saved = await savePersistedFmState({
+        saveDate: '2026-12-28',
+        nextFixture: 'vs Quota FC',
+        leagueStandingSub: '1st',
+        wageSpend: '£10k',
+        balance: '£1m',
+        players: [{ id: 'p-q', name: 'Quota Striker' }] as never,
+        matches: [],
+        staff: [],
+        recruitmentCases: [],
+        shortlists: [],
+        hydratedFmSave: null,
+      });
+      assert.equal(saved, true);
+      assert.equal(evictionCalls, 1, `fmStorage ${mode} must evict cached saves`);
+      assert.equal(writeAttempts, 2, `fmStorage ${mode} must retry once after eviction`);
+      assert.ok(idbMap.get(FM27_STORAGE_KEY), `fmStorage ${mode} must persist state on retry`);
+    }
+  } finally {
+    setSaveCacheDbLoaderForTests(null);
+    if (prevWindow === undefined) {
+      delete (globalThis as unknown as { window?: unknown }).window;
+    } else {
+      (globalThis as unknown as { window?: unknown }).window = prevWindow;
+    }
+  }
+});
+
+test('R907: IndexedDbConnectionManager.getCachedDb clears on evict, onclose, onversionchange, and factory reset, and clearPersistedFmState cancels superseded flushOnUnload writes', async () => {
+  let closeCalls = 0;
+  let lastDb: { close: () => void; onclose?: () => void; onversionchange?: () => void } | null =
+    null;
+  let activeFactory: IDBFactory | null = {
+    open: () => {
+      const db: { close: () => void; onclose?: () => void; onversionchange?: () => void } = {
+        close: () => {
+          closeCalls += 1;
+        },
+      };
+      lastDb = db;
+      const req: Record<string, unknown> = { result: db };
+      queueMicrotask(() => {
+        if (typeof req.onsuccess === 'function') (req.onsuccess as () => void)();
+      });
+      return req as unknown as IDBOpenDBRequest;
+    },
+  } as unknown as IDBFactory;
+
+  let resetCount = 0;
+  const conn = createIndexedDbConnectionManager({
+    dbName: 'test_cached_db',
+    version: 1,
+    getFactory: () => activeFactory,
+    onUpgradeNeeded: () => {},
+    onFactoryReset: () => {
+      resetCount += 1;
+    },
+  });
+
+  assert.equal(conn.getCachedDb(), null);
+  const db1 = await conn.open();
+  assert.equal(conn.getCachedDb(), db1);
+
+  conn.evict();
+  assert.equal(conn.getCachedDb(), null);
+
+  const db2 = await conn.open();
+  assert.equal(conn.getCachedDb(), db2);
+  lastDb!.onclose?.();
+  assert.equal(conn.getCachedDb(), null);
+
+  const db3 = await conn.open();
+  assert.equal(conn.getCachedDb(), db3);
+  lastDb!.onversionchange?.();
+  assert.equal(conn.getCachedDb(), null);
+  assert.equal(closeCalls, 1);
+
+  const db4 = await conn.open();
+  assert.equal(conn.getCachedDb(), db4);
+  activeFactory = { ...activeFactory } as IDBFactory;
+  assert.equal(conn.getCachedDb(), null);
+  assert.ok(resetCount >= 2);
+
+  const prevWindow = (globalThis as unknown as { window?: unknown }).window;
+  try {
+    const localMap = new Map<string, string>();
+    const idbMap = new Map<string, unknown>();
+    let releaseTx: (() => void) | null = null;
+    (globalThis as unknown as { window: unknown }).window = {
+      localStorage: {
+        getItem: (k: string) => localMap.get(k) ?? null,
+        setItem: (k: string, v: string) => localMap.set(k, v),
+        removeItem: (k: string) => localMap.delete(k),
+      },
+      indexedDB: {
+        open: () => {
+          const req: Record<string, unknown> = {
+            result: {
+              objectStoreNames: { contains: () => true },
+              close: () => {},
+              transaction: (_stores: string | string[], mode = 'readonly') => {
+                const tx: Record<string, unknown> = {
+                  objectStore: () => ({
+                    get: (key: string) => {
+                      const getReq: Record<string, unknown> = {};
+                      queueMicrotask(() => {
+                        getReq.result = idbMap.get(key);
+                        if (typeof getReq.onsuccess === 'function') {
+                          (getReq.onsuccess as () => void)();
+                        }
+                      });
+                      return getReq;
+                    },
+                    put: (val: unknown, key: string) => {
+                      if (
+                        mode === 'readwrite' &&
+                        key === FM27_STORAGE_KEY &&
+                        !releaseTx &&
+                        idbMap.size > 0
+                      ) {
+                        releaseTx = () => {
+                          idbMap.set(key, val);
+                          if (typeof tx.oncomplete === 'function') (tx.oncomplete as () => void)();
+                        };
+                        return;
+                      }
+                      idbMap.set(key, val);
+                      queueMicrotask(() => {
+                        if (typeof tx.oncomplete === 'function') (tx.oncomplete as () => void)();
+                      });
+                    },
+                    delete: (key: string) => {
+                      idbMap.delete(key);
+                      queueMicrotask(() => {
+                        if (typeof tx.oncomplete === 'function') (tx.oncomplete as () => void)();
+                      });
+                    },
+                    clear: () => {
+                      idbMap.clear();
+                      queueMicrotask(() => {
+                        if (typeof tx.oncomplete === 'function') (tx.oncomplete as () => void)();
+                      });
+                    },
+                  }),
+                };
+                return tx;
+              },
+            },
+          };
+          queueMicrotask(() => {
+            if (typeof req.onsuccess === 'function') (req.onsuccess as () => void)();
+          });
+          return req;
+        },
+      },
+    };
+
+    assert.equal(
+      await savePersistedFmState({
+        saveDate: '2026-12-28',
+        nextFixture: 'vs Warm FC',
+        leagueStandingSub: '1st',
+        wageSpend: '£10k',
+        balance: '£1m',
+        players: [{ id: 'p-1', name: 'Warm' }] as never,
+        matches: [],
+        staff: [],
+        recruitmentCases: [],
+        shortlists: [],
+        hydratedFmSave: null,
+      }),
+      true,
+    );
+
+    const unloadPromise = savePersistedFmState(
+      {
+        saveDate: '2026-12-28',
+        nextFixture: 'vs Unload FC',
+        leagueStandingSub: '1st',
+        wageSpend: '£10k',
+        balance: '£1m',
+        players: [{ id: 'p-2', name: 'Unload' }] as never,
+        matches: [],
+        staff: [],
+        recruitmentCases: [],
+        shortlists: [],
+        hydratedFmSave: { clubName: 'Zelzate' } as never,
+      },
+      { flushOnUnload: true },
+    );
+    assert.ok(releaseTx, 'flushOnUnload must start readwrite tx synchronously');
+    const clearPromise = clearPersistedFmState();
+    (releaseTx as () => void)();
+    const [unloadResult] = await Promise.all([unloadPromise, clearPromise]);
+    assert.equal(unloadResult, false, 'clearPersistedFmState must cancel superseded flushOnUnload');
+    assert.equal(localMap.has(FM27_STORAGE_KEY), false);
+    assert.equal(idbMap.size, 0);
   } finally {
     if (prevWindow === undefined) {
       delete (globalThis as unknown as { window?: unknown }).window;

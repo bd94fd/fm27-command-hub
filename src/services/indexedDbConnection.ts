@@ -41,12 +41,17 @@ export interface IndexedDbConnectionManagerOptions {
 export interface IndexedDbConnectionManager {
   open: (blockedTimeoutMsOverride?: number) => Promise<IDBDatabase | null>;
   evict: (expectedPromise?: Promise<IDBDatabase | null>) => void;
+  getCachedDb: () => IDBDatabase | null;
   runWithDb: <T>(operation: (db: IDBDatabase) => Promise<T>, fallback: T) => Promise<T>;
 }
 
 export function isInvalidStateError(err: unknown): boolean {
   if (!err || typeof err !== 'object') return false;
   return (err as { name?: string }).name === 'InvalidStateError';
+}
+
+export function getIdbTransactionError(tx: IDBTransaction, event?: Event | null): unknown {
+  return tx.error ?? (event?.target as { error?: unknown } | null)?.error ?? null;
 }
 
 export function createIndexedDbConnectionManager(
@@ -66,12 +71,14 @@ export function createIndexedDbConnectionManager(
 
   let cachedFactory: IDBFactory | null = null;
   let cachedPromise: Promise<IDBDatabase | null> | null = null;
+  let cachedDb: IDBDatabase | null = null;
 
   const syncFactoryCache = (): IDBFactory | null => {
     const factory = getFactory();
     if (!factory || cachedFactory !== factory) {
       cachedFactory = factory;
       cachedPromise = null;
+      cachedDb = null;
       onFactoryReset?.();
     }
     return factory;
@@ -80,8 +87,14 @@ export function createIndexedDbConnectionManager(
   const evict = (expectedPromise?: Promise<IDBDatabase | null>): void => {
     if (!expectedPromise || cachedPromise === expectedPromise) {
       cachedPromise = null;
+      cachedDb = null;
       onEvict?.();
     }
+  };
+
+  const getCachedDb = (): IDBDatabase | null => {
+    if (!syncFactoryCache()) return null;
+    return cachedDb;
   };
 
   const open = (blockedTimeoutMsOverride?: number): Promise<IDBDatabase | null> => {
@@ -129,11 +142,21 @@ export function createIndexedDbConnectionManager(
             return;
           }
           if (db) {
+            if (!evicted && (openPromiseRef === undefined || cachedPromise === openPromiseRef)) {
+              cachedDb = db;
+            }
+            const clearDb = () => {
+              if (cachedDb === db) cachedDb = null;
+            };
             db.onversionchange = () => {
+              clearDb();
               evictThisOpen();
               safeClose(db);
             };
-            db.onclose = evictThisOpen;
+            db.onclose = () => {
+              clearDb();
+              evictThisOpen();
+            };
           }
           finish(db ?? null);
         };
@@ -182,5 +205,5 @@ export function createIndexedDbConnectionManager(
     }
   };
 
-  return { open, evict, runWithDb };
+  return { open, evict, getCachedDb, runWithDb };
 }
