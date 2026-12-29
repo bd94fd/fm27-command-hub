@@ -708,7 +708,7 @@ export const PlayerDetailModal: React.FC<PlayerDetailModalProps> = ({
         <div className="space-y-1.5 sm:space-y-0 short-viewport:space-y-1 min-w-0">
           {switcherProps && (
             <div className="sm:hidden short-viewport:block">
-              <DetailEntitySwitcherBar {...switcherProps} />
+              <DetailEntitySwitcherBar {...switcherProps} compact />
             </div>
           )}
           <div className="flex items-center gap-2 sm:gap-3 short-viewport:gap-2 min-w-0">
@@ -722,11 +722,7 @@ export const PlayerDetailModal: React.FC<PlayerDetailModalProps> = ({
               <SectionHeading
                 level={2}
                 scale="section"
-                className={
-                  switcherProps
-                    ? 'sr-only sm:not-sr-only short-viewport:sr-only text-white leading-tight truncate'
-                    : 'text-white leading-tight truncate'
-                }
+                className="text-white leading-tight break-words"
               >
                 {player.name}
               </SectionHeading>

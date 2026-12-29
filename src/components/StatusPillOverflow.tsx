@@ -232,7 +232,7 @@ export const StatusPillOverflow: React.FC<StatusPillOverflowProps> = ({
       : 'sm:inline-flex sm:flex-row sm:flex-wrap sm:items-center';
     return (
       <div className={`flex flex-col gap-1.5 ${desktopRowClass} min-w-0 ${className}`.trim()}>
-        <div className="flex items-center gap-1.5 flex-nowrap overflow-hidden min-w-0 sm:contents">
+        <div className="flex items-center gap-1.5 flex-wrap min-w-0 sm:contents">
           {leadingSlot}
           {visiblePills}
         </div>

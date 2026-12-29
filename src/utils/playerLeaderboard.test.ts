@@ -7,6 +7,13 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, test } from 'node:test';
+import React from 'react';
+import { DataTable, type DataTableColumn } from '../components/DataTable';
+import {
+  LeaguePlayerLeadersView,
+  PlayerLeadersSummaryCard,
+} from '../components/LeaguePlayerLeadersView';
+import { createComponentTestHarness, render, screen } from '../test/domTestHarness';
 import type { PlayerRecord } from '../types/fm27';
 import type { RecruitmentTarget, RecruitmentTargetSeasonStats } from '../types/fmSave';
 import { MISSING_VALUE } from './formatting';
@@ -782,5 +789,166 @@ describe('R881 playerLeaderboard selector', () => {
     });
     assert.equal(ownOnly.hasSeasonStats, true);
     assert.equal(ownOnly.hasExternalComparison, false);
+  });
+
+  test('renders opaque sticky player cells with divider and narrow width cap, DataTable sticky fallback background, and wrapping summary card rows', () => {
+    const harness = createComponentTestHarness({ width: 390, height: 844 });
+    try {
+      const ownPlayer = makePlayer({
+        id: 'own-sticky-1',
+        uid: 4001,
+        name: 'Bukayo Saka',
+        position: 'AMR',
+        minutes: 1500,
+        goals: 12,
+        xG: 8.5,
+        rating: 7.65,
+      });
+      const extTarget = makeTarget(
+        {
+          uid: 4002,
+          name: 'Mohamed Salah',
+          primaryPosition: 'AMR',
+          currentClub: 'Liverpool',
+        },
+        {
+          minutes: 1600,
+          goals: 15,
+          expectedGoals: 11.0,
+          goalsMinusXg: 4.0,
+          averageRating: 7.8,
+          ratingVsLeaguePeer: 0.72,
+        },
+      );
+
+      const { unmount } = render(
+        React.createElement(LeaguePlayerLeadersView, {
+          players: [ownPlayer],
+          externalTargets: [extTarget],
+          clubName: 'Arsenal',
+          competitionName: 'Premier League',
+          scope: 'everyone',
+          positionGroup: 'ALL',
+          minMinutes: 450,
+          metric: 'peer_adjusted_rating',
+          onScopeChange: () => {},
+          onPositionGroupChange: () => {},
+          onMinMinutesChange: () => {},
+          onMetricChange: () => {},
+          onResetFilters: () => {},
+          onSelectPlayer: () => {},
+        }),
+      );
+
+      const tableWrap = screen.getByTestId('player-leaders-table');
+      const playerHeader = Array.from<HTMLTableCellElement>(tableWrap.querySelectorAll('th')).find(
+        (th) => th.textContent?.trim() === 'Player',
+      );
+      assert.ok(playerHeader, 'Expected Player column header');
+      assert.ok(playerHeader.classList.contains('bg-slate-900'));
+      assert.ok(playerHeader.classList.contains('border-r'));
+      assert.ok(playerHeader.classList.contains('border-slate-800'));
+      assert.ok(playerHeader.classList.contains('max-w-[168px]'));
+      assert.ok(playerHeader.classList.contains('md:max-w-none'));
+
+      const bodyRows = Array.from<HTMLTableRowElement>(tableWrap.querySelectorAll('tbody tr'));
+      assert.equal(bodyRows.length, 2);
+      for (const tr of bodyRows) {
+        assert.ok(tr.classList.contains('group'), 'Table row must include group for sticky hover');
+      }
+
+      const ownRow = bodyRows.find((tr) => tr.textContent?.includes('Bukayo Saka'));
+      const extRow = bodyRows.find((tr) => tr.textContent?.includes('Mohamed Salah'));
+      assert.ok(ownRow && extRow, 'Expected both my_club and external rows');
+
+      const ownStickyCell = ownRow.querySelectorAll('td')[1];
+      assert.ok(ownStickyCell, 'Expected sticky player cell on my_club row');
+      assert.ok(ownStickyCell.classList.contains('bg-emerald-950'));
+      assert.ok(ownStickyCell.classList.contains('group-hover:bg-emerald-900'));
+      assert.ok(ownStickyCell.classList.contains('border-r'));
+      assert.ok(ownStickyCell.classList.contains('max-w-[168px]'));
+      assert.ok(ownStickyCell.classList.contains('md:max-w-none'));
+
+      const extStickyCell = extRow.querySelectorAll('td')[1];
+      assert.ok(extStickyCell, 'Expected sticky player cell on external row');
+      assert.ok(extStickyCell.classList.contains('bg-slate-900'));
+      assert.ok(extStickyCell.classList.contains('group-hover:bg-slate-800'));
+      assert.ok(extStickyCell.classList.contains('border-r'));
+      assert.ok(extStickyCell.classList.contains('max-w-[168px]'));
+      assert.ok(extStickyCell.classList.contains('md:max-w-none'));
+
+      unmount();
+
+      // Summary card badge and rows wrap cleanly at 200% text scale while keeping 44px touch targets
+      const summaryView = render(
+        React.createElement(PlayerLeadersSummaryCard, {
+          players: [ownPlayer],
+          externalTargets: [extTarget],
+          clubName: 'Arsenal',
+          competitionName: 'Premier League',
+          scope: 'everyone',
+          positionGroup: 'ALL',
+          minMinutes: 450,
+          metric: 'peer_adjusted_rating',
+          onSelectPlayer: () => {},
+        }),
+      );
+
+      const summaryCard = screen.getByTestId('player-leaders-summary-card');
+      const metricBadge = Array.from<HTMLSpanElement>(summaryCard.querySelectorAll('span')).find(
+        (el) => el.textContent?.trim() === 'Peer-Adjusted Rating',
+      );
+      assert.ok(metricBadge, 'Expected active metric StatusBadge');
+      assert.ok(metricBadge.classList.contains('whitespace-normal'));
+      assert.ok(!metricBadge.classList.contains('whitespace-nowrap'));
+
+      const summaryPlayerBtn = screen.getByRole('button', { name: /Bukayo Saka/i });
+      assert.ok(summaryPlayerBtn.classList.contains('min-h-[44px]'));
+      assert.ok(summaryPlayerBtn.classList.contains('break-words'));
+      assert.ok(!summaryPlayerBtn.classList.contains('truncate'));
+
+      const summaryRow = summaryPlayerBtn.parentElement;
+      assert.ok(summaryRow?.classList.contains('flex-wrap'));
+      const metricSpan = summaryRow?.querySelector('span.ml-auto');
+      assert.ok(metricSpan, 'Expected right-aligned metric span');
+      assert.ok(metricSpan.classList.contains('text-right'));
+
+      summaryView.unmount();
+
+      // DataTable applies opaque bg-slate-900 fallback when stickyLeft omits bg-*
+      type SimpleRow = { id: string; name: string };
+      const fallbackCols: DataTableColumn<SimpleRow>[] = [
+        {
+          id: 'defaultBg',
+          header: 'Default',
+          stickyLeft: true,
+          render: (r) => r.name,
+        },
+        {
+          id: 'customBg',
+          header: 'Custom',
+          stickyLeft: true,
+          cellClassName: 'bg-emerald-950',
+          render: (r) => r.id,
+        },
+      ];
+      const dtView = render(
+        React.createElement(DataTable<SimpleRow>, {
+          label: 'Sticky fallback test table',
+          columns: fallbackCols,
+          rows: [{ id: 'r1', name: 'Row One' }],
+          getRowKey: (r) => r.id,
+        }),
+      );
+
+      const dtCells = dtView.container.querySelectorAll('tbody td');
+      assert.equal(dtCells.length, 2);
+      assert.ok(dtCells[0]!.classList.contains('bg-slate-900'));
+      assert.ok(dtCells[1]!.classList.contains('bg-emerald-950'));
+      assert.ok(!dtCells[1]!.classList.contains('bg-slate-900'));
+      dtView.unmount();
+    } finally {
+      harness.cleanup();
+    }
   });
 });

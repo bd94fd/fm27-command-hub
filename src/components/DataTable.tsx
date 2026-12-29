@@ -177,9 +177,11 @@ export function DataTable<T>({
                     ? col.cellClassName(row, rowIndex)
                     : (col.cellClassName ?? '');
                 const stickyCellCls = col.stickyLeft
-                  ? col.stickyLeftBreakpoint === 'sm'
-                    ? `sm:sticky ${col.stickyLeftClassName ?? 'sm:left-0'} sm:z-10`
-                    : `sticky ${col.stickyLeftClassName ?? 'left-0'} z-10`
+                  ? `${
+                      col.stickyLeftBreakpoint === 'sm'
+                        ? `sm:sticky ${col.stickyLeftClassName ?? 'sm:left-0'} sm:z-10`
+                        : `sticky ${col.stickyLeftClassName ?? 'left-0'} z-10`
+                    }${resolvedCellCls.includes('bg-') ? '' : ' bg-slate-900'}`
                   : '';
                 return (
                   <td

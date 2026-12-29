@@ -123,8 +123,10 @@ test('R247: short-viewport CSS variant and landscape modal guardrails are wired 
   assert.match(mobileSheetFrameSource, /short-viewport:py-1\.5/);
   assert.match(commandPaletteSource, /footerClassName="hidden sm:block short-viewport:hidden"/);
 
-  // PlayerDetailModal preserves desktop/portrait classes while collapsing sticky chrome on short viewports
-  assert.match(playerDetailSource, /sr-only sm:not-sr-only short-viewport:sr-only/);
+  // PlayerDetailModal keeps heading visible on mobile/short viewports with a compact switcher bar
+  assert.match(playerDetailSource, /<DetailEntitySwitcherBar \{\.\.\.switcherProps\} compact \/>/);
+  assert.match(playerDetailSource, /className="text-white leading-tight break-words"/);
+  assert.doesNotMatch(playerDetailSource, /sr-only sm:not-sr-only short-viewport:sr-only/);
   assert.match(playerDetailSource, /hidden sm:inline short-viewport:hidden/);
   assert.match(playerDetailSource, /hidden sm:block short-viewport:hidden/);
   assert.match(playerDetailSource, /sm:hidden short-viewport:block/);

@@ -305,16 +305,16 @@ export const SeasonPlayerSpotlightPanel: React.FC<SeasonPlayerSpotlightPanelProp
     >
       {/* Single-Row Stepper Bar */}
       <div className="rounded-xl border border-slate-800 bg-slate-900/50 px-3 py-3 flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-3 min-w-0">
+        <div className="flex flex-wrap items-center gap-3 min-w-0 max-w-full">
           <div
             role="group"
             aria-label="Spotlight player scope"
-            className="inline-flex items-center gap-1 rounded-lg border border-slate-800 bg-slate-900 p-1"
+            className="inline-flex flex-wrap max-w-full items-center gap-1 rounded-lg border border-slate-800 bg-slate-900 p-1"
           >
             <ToggleButton
               pressed={isSquadScope}
               onClick={() => handleScopeSelect('squad', 'toggle')}
-              className={`min-h-[44px] desktop-shell:min-h-[36px] px-3 py-1 rounded-md font-mono type-meta transition cursor-pointer ${
+              className={`min-h-[44px] desktop-shell:min-h-[36px] max-w-full px-3 py-1 rounded-md font-mono type-meta transition cursor-pointer ${
                 isSquadScope
                   ? 'bg-sky-500/15 text-sky-300 font-semibold'
                   : 'text-slate-400 hover:text-slate-100'
@@ -325,7 +325,7 @@ export const SeasonPlayerSpotlightPanel: React.FC<SeasonPlayerSpotlightPanelProp
             <ToggleButton
               pressed={!isSquadScope}
               onClick={() => handleScopeSelect('loaned_out', 'toggle')}
-              className={`min-h-[44px] desktop-shell:min-h-[36px] px-3 py-1 rounded-md font-mono type-meta transition cursor-pointer ${
+              className={`min-h-[44px] desktop-shell:min-h-[36px] max-w-full px-3 py-1 rounded-md font-mono type-meta transition cursor-pointer ${
                 !isSquadScope
                   ? 'bg-sky-500/15 text-sky-300 font-semibold'
                   : 'text-slate-400 hover:text-slate-100'
@@ -385,16 +385,16 @@ export const SeasonPlayerSpotlightPanel: React.FC<SeasonPlayerSpotlightPanelProp
           )}
         </div>
 
-        <div className="flex items-center gap-3 ml-auto">
+        <div className="flex flex-wrap items-center gap-3 min-w-0 max-w-full sm:ml-auto">
           {activeCount > 0 && (
             <span
               data-testid="season-recap-spotlight-counter"
-              className="font-mono type-meta text-slate-400 tabular-nums"
+              className="font-mono type-meta text-slate-400 tabular-nums whitespace-nowrap"
             >
               {currentIndex + 1} of {activeCount}
             </span>
           )}
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2 max-w-full">
             <button
               type="button"
               onClick={() => stepBy(-1, 'button')}
@@ -562,7 +562,7 @@ export const SeasonPlayerSpotlightPanel: React.FC<SeasonPlayerSpotlightPanelProp
                 {/* Season Grade Badge & 0-100 Performance Index Bar */}
                 <div className="rounded-lg border border-slate-800 surface-recessed p-4 space-y-3">
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div className="flex items-center gap-3">
+                    <div className="flex flex-wrap items-center gap-3 min-w-0 max-w-full">
                       <StatusBadge
                         tone={getGradeBadgeTone(activePlayer.grade)}
                         size="sm"
@@ -571,7 +571,9 @@ export const SeasonPlayerSpotlightPanel: React.FC<SeasonPlayerSpotlightPanelProp
                       >
                         Grade {activePlayer.grade}
                       </StatusBadge>
-                      <span className="type-meta text-slate-400">Season Performance Index</span>
+                      <span className="type-meta text-slate-400 min-w-0 break-words">
+                        Season Performance Index
+                      </span>
                     </div>
                     <span className="font-mono text-base font-bold text-emerald-300 tabular-nums">
                       {activePlayer.score}/100

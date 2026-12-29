@@ -788,4 +788,45 @@ describe('PlayerDetailModal interactive component tests', () => {
     assert.match(clauseBadge.className, /\bwhitespace-normal\b/);
     assert.doesNotMatch(clauseBadge.className, /\bwhitespace-nowrap\b/);
   });
+
+  test('keeps mobile player heading visible with break-words and renders compact mobile switcher bar without duplicating name', () => {
+    const squad = makeComponentSquad();
+    const player = squad[0]!;
+
+    renderWithProviders(
+      <PlayerDetailModal
+        player={player}
+        squadPlayers={squad}
+        shortlists={[]}
+        isManagedClubPlayer
+        onClose={() => {}}
+        onSelectPlayer={() => {}}
+        onAddRecruitment={() => {}}
+        onAddToShortlist={() => {}}
+      />,
+    );
+
+    const heading = screen.getByRole('heading', { level: 2, name: player.name });
+    const headingTokens = heading.className.split(/\s+/);
+    assert.ok(!headingTokens.includes('sr-only'), 'Player heading must stay visible on mobile');
+    assert.ok(
+      !headingTokens.includes('short-viewport:sr-only'),
+      'Player heading must stay visible on short viewports',
+    );
+    assert.ok(headingTokens.includes('break-words'), 'Player heading must wrap long names cleanly');
+
+    // Mobile switcher bar renders compact 1/N counter without duplicating visible player name
+    const switcherCounters = screen.getAllByText(`1/${squad.length}`);
+    assert.ok(switcherCounters.length >= 1, 'Expected compact switcher counter');
+    const mobileSwitcherWrap = harness.document.querySelector(
+      '.sm\\:hidden.short-viewport\\:block',
+    );
+    assert.ok(mobileSwitcherWrap, 'Expected mobile switcher wrapper');
+    const mobileTrigger = mobileSwitcherWrap.querySelector('button[aria-expanded]');
+    assert.ok(mobileTrigger, 'Expected compact switcher trigger button');
+    assert.match(
+      mobileTrigger.getAttribute('title') ?? '',
+      new RegExp(`Switch player \\(${player.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\)`),
+    );
+  });
 });

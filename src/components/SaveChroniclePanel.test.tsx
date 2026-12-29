@@ -13,6 +13,7 @@ import {
   render,
   screen,
   waitFor,
+  within,
   type ComponentTestHarness,
 } from '../test/domTestHarness';
 import type { MatchLogEntry, PlayerRecord } from '../types/fm27';
@@ -4028,5 +4029,124 @@ describe('R370 SaveChroniclePanel, SeasonRecapAwardsCard, and ShareReportModal D
     });
     assert.ok(screen.getByText(/Saved Snapshot · 2026-05-15/));
     assert.equal(screen.queryByText(/No snapshot matched in range/i), null);
+  });
+
+  test('Road to Here spell cards, Chapter Timeline header, and Chapter Editor header wrap cleanly on mobile and 200% text scale', async () => {
+    const wrexhamSnap = {
+      ...createSaveHistoryPoint({
+        saveName: 'wrexham_wrap.fm',
+        inGameDate: '15/05/2026',
+        clubName: 'Wrexham AFC',
+        divisionName: 'National League',
+        seasonLabel: '2025/26',
+        leaguePosition: 1,
+        points: 98,
+        balanceNum: 3_400_000,
+        players: [makePlayer({ uid: 101, name: 'Paul Mullin', ability: 3.5 })],
+      }),
+      capturedAt: '2026-05-15T10:00:00.000Z',
+    };
+    const arsenalSnap = {
+      ...createSaveHistoryPoint({
+        saveName: 'arsenal_wrap.fm',
+        inGameDate: '15/05/2027',
+        clubName: 'Arsenal',
+        divisionName: 'Premier League',
+        seasonLabel: '2026/27',
+        leaguePosition: 1,
+        points: 89,
+        balanceNum: 90_000_000,
+        players: [makePlayer({ uid: 201, name: 'Bukayo Saka', ability: 4.5 })],
+      }),
+      capturedAt: '2027-05-15T10:00:00.000Z',
+    };
+
+    const initialChapter: ChronicleChapter = {
+      id: 'ch-wrap-1',
+      clubScope: 'arsenal',
+      title: 'Title Charge in North London',
+      kicker: '2026/27 · Title',
+      pullQuote: '',
+      body: 'Unbeaten run at home.',
+      startDate: '01/08/2026',
+      endDate: '15/05/2027',
+      sortOrder: 0,
+      createdAt: '2027-05-15T10:00:00.000Z',
+      updatedAt: '2027-05-15T10:00:00.000Z',
+    };
+
+    restoreDb = installInMemoryChronicleDb([initialChapter], [wrexhamSnap, arsenalSnap]);
+
+    render(
+      <WorkspaceSessionProvider isDemoMode={false} clubKey="arsenal" sessionResetNonce={0}>
+        <SaveChroniclePanel
+          clubName="Arsenal"
+          saveDate="15/05/2027"
+          players={[makePlayer({ uid: 201, name: 'Bukayo Saka', ability: 4.5 })]}
+          matches={[makeMatch({ date: '15/05/2027', opponent: 'Chelsea' })]}
+          refreshToken="wrap-test-1"
+        />
+      </WorkspaceSessionProvider>,
+    );
+
+    // 1. Road to Here spell card responsive min-w, wrapping top row, basis-[9rem] club block, unwrapped badges, wrapping footer
+    const roadRegion = await waitFor(() => screen.getByRole('region', { name: 'Road to Here' }));
+    const spellButtons = Array.from(roadRegion.querySelectorAll('button[aria-pressed]'));
+    assert.equal(spellButtons.length, 2);
+    const arsenalBtn = spellButtons[1] as HTMLButtonElement;
+    assert.ok(arsenalBtn.classList.contains('min-w-0'));
+    assert.ok(arsenalBtn.classList.contains('lg:min-w-[210px]'));
+    assert.ok(!arsenalBtn.classList.contains('min-w-[210px]'));
+
+    const clubNameEl = within(arsenalBtn).getByText('Arsenal');
+    assert.ok(clubNameEl.classList.contains('break-words'));
+    const clubBlock = clubNameEl.parentElement;
+    assert.ok(clubBlock?.classList.contains('min-w-0'));
+    assert.ok(clubBlock?.classList.contains('flex-1'));
+    assert.ok(clubBlock?.classList.contains('basis-[9rem]'));
+
+    const spellTopRow = clubBlock?.parentElement;
+    assert.ok(spellTopRow?.classList.contains('flex-wrap'));
+
+    const currentBadge = within(arsenalBtn).getByText('Current Club');
+    const badgeContainer = currentBadge.parentElement;
+    assert.ok(badgeContainer?.classList.contains('min-w-0'));
+    assert.ok(badgeContainer?.classList.contains('max-w-full'));
+    assert.ok(!badgeContainer?.classList.contains('shrink-0'));
+
+    const seasonLabel = within(arsenalBtn).getByText('2026/27');
+    const footerRow = seasonLabel.parentElement;
+    assert.ok(footerRow?.classList.contains('flex-wrap'));
+    assert.ok(footerRow?.classList.contains('gap-y-1'));
+
+    // 2. Chapter Timeline kicker/date row wraps cleanly without shrink-0 date overflow
+    const timelineRegion = screen.getByRole('region', { name: 'Chapter timeline' });
+    const kickerEl = within(timelineRegion).getByText('2026/27 · Title');
+    assert.ok(kickerEl.classList.contains('min-w-0'));
+    const kickerRow = kickerEl.parentElement;
+    assert.ok(kickerRow?.classList.contains('flex-wrap'));
+    assert.ok(kickerRow?.classList.contains('gap-y-1'));
+    const dateRangeEl = kickerRow?.children[1] as HTMLElement | undefined;
+    assert.ok(dateRangeEl, 'Expected date range span');
+    assert.ok(dateRangeEl.classList.contains('min-w-0'));
+    assert.ok(dateRangeEl.classList.contains('max-w-full'));
+    assert.ok(dateRangeEl.classList.contains('break-words'));
+    assert.ok(!dateRangeEl.classList.contains('shrink-0'));
+
+    // 3. Chapter Editor heading and save action group wrap cleanly
+    const editorHeading = await waitFor(() =>
+      screen.getByRole('heading', {
+        level: 3,
+        name: /Chapter Editor — Title Charge in North London/,
+      }),
+    );
+    assert.ok(editorHeading.classList.contains('min-w-0'));
+    assert.ok(editorHeading.classList.contains('break-words'));
+
+    const saveBtn = screen.getByRole('button', { name: /Save Chapter/i });
+    const actionGroup = saveBtn.parentElement;
+    assert.ok(actionGroup?.classList.contains('flex-wrap'));
+    assert.ok(actionGroup?.classList.contains('min-w-0'));
+    assert.ok(actionGroup?.classList.contains('max-w-full'));
   });
 });
