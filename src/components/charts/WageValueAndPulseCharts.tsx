@@ -313,14 +313,11 @@ export const WageValueChart: React.FC<WageValueChartProps> = ({
                       </StatusBadge>
                     </div>
 
-                    <div className="flex items-center gap-2 shrink-0 font-mono tabular-nums">
+                    <div className="flex flex-wrap items-center gap-2 min-w-0 max-w-full font-mono tabular-nums">
                       <span className="text-xs font-bold text-white">
                         {formatWeeklyWage(row.wagePw, currencySymbol)}
                       </span>
-                      <StatusBadge
-                        tone={row.isOverpaid ? 'warning' : 'info'}
-                        className="font-mono shrink-0"
-                      >
+                      <StatusBadge tone={row.isOverpaid ? 'warning' : 'info'} className="font-mono">
                         {formatPeerRatio(row.peerRatio, row.isOverpaid)} peer
                       </StatusBadge>
                     </div>
@@ -390,9 +387,11 @@ export const WageValueChart: React.FC<WageValueChartProps> = ({
                 }}
                 className="w-full min-h-[56px] rounded-xl border surface-recessed hover:border-emerald-500/40 px-3 py-2 text-left space-y-2 transition cursor-pointer"
               >
-                <div className="flex items-center justify-between gap-2">
-                  <div className="min-w-0 flex items-center gap-2">
-                    <span className="text-xs font-bold text-white truncate">{row.player.name}</span>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="min-w-0 flex flex-wrap items-center gap-2">
+                    <span className="text-xs font-bold text-white truncate max-w-full">
+                      {row.player.name}
+                    </span>
                     <span className="type-meta font-mono text-slate-400 shrink-0">
                       {row.player.position}
                     </span>
@@ -402,7 +401,7 @@ export const WageValueChart: React.FC<WageValueChartProps> = ({
                   </StatusBadge>
                 </div>
 
-                <div className="flex items-center justify-between gap-2 type-meta font-mono text-slate-300 tabular-nums">
+                <div className="flex flex-wrap items-center justify-between gap-2 type-meta font-mono text-slate-300 tabular-nums">
                   <span>
                     {row.impactLabel} · {formatWeeklyWage(row.wagePw, currencySymbol)}
                   </span>

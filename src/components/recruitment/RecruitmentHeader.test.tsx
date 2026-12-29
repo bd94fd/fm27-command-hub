@@ -201,4 +201,73 @@ describe('R723 RecruitmentHeader interactions', () => {
     assert.ok(activeBidsBadge.className.split(/\s+/).includes('max-w-full'));
     assert.ok(activeBidsBadge.parentElement?.className.split(/\s+/).includes('min-w-0'));
   });
+
+  test('MobileSummaryBar wraps secondary status text without truncation in header and full modes', () => {
+    const players = makeComponentSquad();
+    const audit = buildSquadTransferAudit(players, '15/08/2027', {
+      balanceNum: 112_400_000,
+      wagePayrollWeekly: 25_000,
+      wageBudgetWeekly: 40_000,
+      transferBudgetRemaining: 50_000_000,
+    });
+
+    const commonProps = {
+      clubName: 'Arsenal',
+      saveDate: '15/08/2027',
+      youthReservesCount: 0,
+      includeYouthInAudit: false,
+      setIncludeYouthInAudit: () => {},
+      firstTeamPlayers: players,
+      players,
+      transferWindows: null,
+      financialRunway: null,
+      audit,
+      registrationCheck: null,
+      competitionRules: null,
+      thinPositions: [],
+      successionGapPositions: [],
+      view: 'decisions' as AuditView,
+      setView: () => {},
+      scopedPlayerAdvice: audit.playerAdvice,
+      expiringPlayerCount: 5,
+      expiringStaffCount: 0,
+      scoutedTargets: [],
+      trackedTargets: [],
+    };
+
+    const view = render(<RecruitmentHeader {...commonProps} layoutMode="header" />);
+    for (const mode of ['header', 'full'] as const) {
+      if (mode === 'full') {
+        view.rerender(<RecruitmentHeader {...commonProps} layoutMode="full" />);
+      }
+      const summaryBtn = screen.getByRole('button', { name: /players ≤12m/i });
+      const btnTokens = summaryBtn.className.split(/\s+/);
+      assert.ok(btnTokens.includes('flex-wrap'));
+      assert.ok(btnTokens.includes('gap-x-2'));
+      assert.ok(btnTokens.includes('gap-y-1'));
+
+      const secondarySpan = Array.from<HTMLElement>(summaryBtn.querySelectorAll('span')).find(
+        (el) => /players ≤12m/i.test(el.textContent ?? '') && !el.querySelector('span'),
+      );
+      assert.ok(secondarySpan);
+      const secondaryTokens = secondarySpan.className.split(/\s+/);
+      assert.ok(secondaryTokens.includes('min-w-0'));
+      assert.ok(secondaryTokens.includes('break-words'));
+      assert.equal(secondaryTokens.includes('truncate'), false);
+
+      const contentWrapper = secondarySpan.parentElement;
+      assert.ok(contentWrapper);
+      const wrapperTokens = contentWrapper.className.split(/\s+/);
+      assert.ok(wrapperTokens.includes('flex-wrap'));
+      assert.ok(wrapperTokens.includes('flex-1'));
+      assert.ok(wrapperTokens.includes('min-w-0'));
+      assert.equal(wrapperTokens.includes('truncate'), false);
+
+      const toggleLabel = Array.from<HTMLElement>(summaryBtn.querySelectorAll('span')).find((el) =>
+        /^(Summary|Hide)$/.test((el.textContent ?? '').trim()),
+      );
+      assert.ok(toggleLabel);
+      assert.ok(toggleLabel.className.split(/\s+/).includes('ml-auto'));
+    }
+  });
 });

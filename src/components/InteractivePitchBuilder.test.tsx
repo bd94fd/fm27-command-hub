@@ -1532,4 +1532,60 @@ describe('InteractivePitchBuilder interactive DOM tests (R410)', () => {
     assert.doesNotMatch(fitBadge.className, /\bwhitespace-nowrap\b/);
     assert.doesNotMatch(fitBadge.className, /\bshrink-0\b/);
   });
+
+  test('stacks mobile pitch marker position and fit labels at 32px root font size while keeping single-line markers at 16px', async () => {
+    harness.cleanup();
+    harness = createComponentTestHarness({ width: 390, height: 844 });
+    harness.matchMedia.setMatches((q) => q.includes('max-width: 639px'));
+    const origGetComputedStyle = harness.window.getComputedStyle.bind(harness.window);
+    let simulatedRootFontPx = 16;
+    harness.window.getComputedStyle = ((el: Element, pseudo?: string | null) => {
+      const style = origGetComputedStyle(el, pseudo);
+      if (el === harness.document.documentElement) {
+        return new Proxy(style, {
+          get(target, prop, receiver) {
+            if (prop === 'fontSize') return `${simulatedRootFontPx}px`;
+            const value = Reflect.get(target, prop, receiver);
+            return typeof value === 'function' ? value.bind(target) : value;
+          },
+        });
+      }
+      return style;
+    }) as typeof window.getComputedStyle;
+
+    // 1. At 16px root font size, headers stay single-line and canvas uses min-h-[30rem]
+    const view = render(<StatefulPitchBuilder onSnapshot={() => {}} />);
+    const lcbTile16 = getPitchTileBySlotPrefix(harness.document, 'LCB');
+    assert.ok(lcbTile16.className.split(/\s+/).includes('pitch-chip-px'));
+    assert.ok(lcbTile16.className.split(/\s+/).includes('min-h-[48px]'));
+    const header16 = lcbTile16.firstElementChild as HTMLElement | null;
+    assert.ok(header16);
+    assert.equal(header16.className.split(/\s+/).includes('flex-col'), false);
+    assert.match(header16.textContent ?? '', /LCB \d+%/);
+    const pitchCanvas16 = lcbTile16.closest('[data-swipe-ignore="true"]') as HTMLElement | null;
+    assert.ok(pitchCanvas16?.className.includes('min-h-[30rem]'));
+
+    // 2. At 32px root font size (200% text zoom), headers stack label and fit% on two lines and canvas expands to min-h-[42rem]
+    simulatedRootFontPx = 32;
+    await act(async () => {
+      harness.window.dispatchEvent(new harness.window.Event('resize'));
+    });
+
+    await waitFor(() => {
+      const lcbTile32 = getPitchTileBySlotPrefix(harness.document, 'LCB');
+      const header32 = lcbTile32.firstElementChild as HTMLElement | null;
+      assert.ok(header32);
+      assert.ok(header32.className.split(/\s+/).includes('flex-col'));
+      const lineSpans = Array.from(header32.children);
+      assert.equal(lineSpans.length, 2);
+      assert.equal(lineSpans[0]?.textContent?.trim(), 'LCB');
+      assert.match(lineSpans[1]?.textContent?.trim() ?? '', /^\d+%$/);
+      const innerTruncateSpans = header32.querySelectorAll('span.min-w-0.max-w-full.truncate');
+      assert.ok(innerTruncateSpans.length >= 2);
+      const pitchCanvas32 = lcbTile32.closest('[data-swipe-ignore="true"]') as HTMLElement | null;
+      assert.ok(pitchCanvas32?.className.includes('min-h-[42rem]'));
+    });
+
+    view.unmount();
+  });
 });

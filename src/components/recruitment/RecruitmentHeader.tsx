@@ -560,7 +560,7 @@ export const RecruitmentHeader: React.FC<RecruitmentHeaderProps> = ({
                     {clubProfile.balanceLabel}
                   </span>
                   <span className="text-slate-400 shrink-0">·</span>
-                  <span className="truncate">
+                  <span className="min-w-0 break-words">
                     {audit.expiringWithin12mCount} players ≤12m
                     {activeTransferOffers.length > 0
                       ? ` · ${activeTransferOffers.length} bids`
@@ -607,7 +607,7 @@ export const RecruitmentHeader: React.FC<RecruitmentHeaderProps> = ({
               )}
               <span className="font-mono tabular-nums shrink-0">{clubProfile.balanceLabel}</span>
               <span className="text-slate-400 shrink-0">·</span>
-              <span className="truncate">
+              <span className="min-w-0 break-words">
                 {audit.expiringWithin12mCount} players ≤12m
                 {activeTransferOffers.length > 0 ? ` · ${activeTransferOffers.length} bids` : ''}
               </span>

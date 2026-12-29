@@ -1170,7 +1170,7 @@ const MatchLogArchiveInner: React.FC<MatchLogArchiveProps> = ({
               {wins}W-{draws}D-{losses}L
             </span>
             <span className="text-slate-400 shrink-0">·</span>
-            <span className="truncate text-slate-300">
+            <span className="min-w-0 break-words text-slate-300">
               {ppg.toFixed(2)} PPG · {activeScopeLabel}
             </span>
           </>

@@ -2972,4 +2972,31 @@ describe('MatchLogArchive R882 Saved Record Tables bar & debrief managerNote', (
       resetTelemetryStateForTests();
     }
   });
+
+  test('MobileSummaryBar wraps PPG and scope secondary text cleanly without single-line truncation', () => {
+    const hydrated = makeComponentHydratedSave();
+    const matches = hydrated.updatedMatches.slice(0, 2);
+
+    render(
+      <MatchLogArchive
+        matches={matches}
+        clubName="Arsenal"
+        saveDate={hydrated.saveDateLabel}
+        importCoverage="full_save"
+      />,
+    );
+
+    const secondarySpan = screen.getByText(/PPG ·/i);
+    const secondaryTokens = secondarySpan.className.split(/\s+/);
+    assert.ok(secondaryTokens.includes('min-w-0'));
+    assert.ok(secondaryTokens.includes('break-words'));
+    assert.equal(secondaryTokens.includes('truncate'), false);
+
+    const summaryBtn = secondarySpan.closest('button');
+    assert.ok(summaryBtn);
+    const btnTokens = summaryBtn.className.split(/\s+/);
+    assert.ok(btnTokens.includes('flex-wrap'));
+    assert.ok(btnTokens.includes('gap-x-2'));
+    assert.ok(btnTokens.includes('gap-y-1'));
+  });
 });

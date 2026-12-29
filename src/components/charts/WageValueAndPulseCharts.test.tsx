@@ -532,4 +532,60 @@ describe('R885 WageValueChart peer-ratio & surplus audit', () => {
     assert.match(edgeRow.textContent ?? '', /1\.49x peer/);
     assert.doesNotMatch(edgeRow.textContent ?? '', /1\.5x peer|1\.50x peer/);
   });
+
+  test('renders wrapping flex containers across all four WageValueChart tabs for 320px and 200% text-scale reflow', () => {
+    const { players, lastMatchTactic, squadPlanner } = buildAuditSquad();
+
+    render(
+      <CurrencyProvider currencySymbol="£">
+        <WageValueChart
+          players={players}
+          lastMatchTactic={lastMatchTactic}
+          squadPlanner={squadPlanner}
+        />
+      </CurrencyProvider>,
+    );
+
+    const tabs = screen.getAllByRole('tab');
+
+    // Audit tabs: Overpaid (0) and Surplus Audit (1)
+    for (const tabIdx of [0, 1]) {
+      fireEvent.click(tabs[tabIdx]!);
+      const peerBadge = screen.getAllByText(/peer$/)[0];
+      assert.ok(peerBadge);
+      const badgeTokens = peerBadge.className.split(/\s+/);
+      assert.equal(badgeTokens.includes('shrink-0'), false);
+
+      const wageGroup = peerBadge.parentElement;
+      assert.ok(wageGroup);
+      const wageGroupTokens = wageGroup.className.split(/\s+/);
+      assert.ok(wageGroupTokens.includes('flex-wrap'));
+      assert.ok(wageGroupTokens.includes('min-w-0'));
+      assert.ok(wageGroupTokens.includes('max-w-full'));
+      assert.equal(wageGroupTokens.includes('shrink-0'), false);
+    }
+
+    // Value/wage tabs: Best Value (2) and Heaviest Wages (3)
+    for (const tabIdx of [2, 3]) {
+      fireEvent.click(tabs[tabIdx]!);
+      const rowBtn = screen.getByRole('button', { name: /Julian Weber/i });
+      const nameSpan = Array.from<HTMLElement>(rowBtn.querySelectorAll('span')).find(
+        (el) => el.textContent === 'Julian Weber',
+      );
+      assert.ok(nameSpan);
+      assert.ok(nameSpan.className.split(/\s+/).includes('max-w-full'));
+
+      const innerNameGroup = nameSpan.parentElement;
+      assert.ok(innerNameGroup);
+      assert.ok(innerNameGroup.className.split(/\s+/).includes('flex-wrap'));
+
+      const outerHeader = innerNameGroup.parentElement;
+      assert.ok(outerHeader);
+      assert.ok(outerHeader.className.split(/\s+/).includes('flex-wrap'));
+
+      const metricRow = outerHeader.nextElementSibling;
+      assert.ok(metricRow);
+      assert.ok(metricRow.className.split(/\s+/).includes('flex-wrap'));
+    }
+  });
 });
