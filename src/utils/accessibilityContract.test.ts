@@ -1041,17 +1041,17 @@ test('R327: DetailEntitySwitcherBar, CommandPaletteModal, AppHeader, and Analyst
   assert.match(palette, /onKeyDown=\{handleInputKeyDown\}/);
   assert.doesNotMatch(palette, /<MobileSheetFrame[\s\S]{0,300}\bonKeyDown=/);
   assert.match(palette, /role="option"[\s\S]{0,60}tabIndex=\{-1\}/);
-  assert.match(palette, /role="status"/);
+  assert.match(palette, /<FilterResultsStatus\b/);
   assert.match(
     palette,
     /aria-controls=\{filteredItems\.length > 0 \? 'command-palette-listbox' : undefined\}/,
   );
-  // Empty-state status block must be outside role="listbox"
-  const paletteStatusIdx = palette.indexOf('role="status"');
+  // Persistent FilterResultsStatus (role="status") must render outside role="listbox"
+  const paletteStatusIdx = palette.indexOf('<FilterResultsStatus');
   const paletteListboxIdx = palette.indexOf('role="listbox"');
   assert.ok(
     paletteStatusIdx > 0 && paletteListboxIdx > paletteStatusIdx,
-    'Empty-state role="status" must render outside role="listbox"',
+    'Persistent FilterResultsStatus (role="status") must render outside role="listbox"',
   );
 
   const header = read('src/components/shell/AppHeader.tsx');

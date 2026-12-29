@@ -9,7 +9,7 @@
  * HTML or Markdown chronicles.
  */
 
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import {
   ArrowDown,
   ArrowUp,
@@ -49,6 +49,7 @@ import { feedback } from '../utils/feedbackBus';
 import { captureEvent, reportStorageWriteFailure, reportWorkflowFailure } from '../utils/telemetry';
 import { MISSING_VALUE } from '../utils/formatting';
 import { parseSaveDateMs } from '../utils/saveJourneyTimeline';
+import { FilterResultsStatus } from './ui/FilterResultsStatus';
 import { SectionHeading } from './ui/SectionHeading';
 import { StatusBadge } from './ui/StatusBadge';
 import { ToggleButton } from './ToggleButton';
@@ -100,6 +101,7 @@ export const SaveChroniclePanel: React.FC<SaveChroniclePanelProps> = ({
   refreshToken,
 }) => {
   const { currencySymbol } = useCurrency();
+  const roadToHereHeadingId = useId();
   const chronicleStorage = useChronicleStorage();
   const [allChapters, setAllChapters] = useState<ChronicleChapter[]>([]);
   const [allSnapshots, setAllSnapshots] = useState<SaveHistoryPoint[]>([]);
@@ -919,11 +921,23 @@ export const SaveChroniclePanel: React.FC<SaveChroniclePanelProps> = ({
     </button>
   );
 
+  const chronicleStatusMessage = activeSpell
+    ? `Showing ${scopedChapters.length} ${scopedChapters.length === 1 ? 'chapter' : 'chapters'} for ${activeSpell.clubName}.`
+    : chronicleScope === 'all'
+      ? `Showing ${scopedChapters.length} ${scopedChapters.length === 1 ? 'chapter' : 'chapters'} across all clubs${totalUniqueClubs > 1 ? ` (${totalUniqueClubs} clubs)` : ''}.`
+      : `Showing ${scopedChapters.length} ${scopedChapters.length === 1 ? 'chapter' : 'chapters'} for this club.`;
+  const chronicleStatusKey = `${chronicleScope}|${selectedSpellId ?? 'none'}`;
+
   return (
     <section
       aria-label="Save Chronicle"
       className="rounded-xl border border-slate-800 bg-slate-900/70 p-4 space-y-4"
     >
+      <FilterResultsStatus
+        message={chronicleStatusMessage}
+        changeKey={chronicleStatusKey}
+        testId="save-chronicle-filter-status"
+      />
       {/* Chronicle Header Toolbar */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-2">
@@ -985,12 +999,19 @@ export const SaveChroniclePanel: React.FC<SaveChroniclePanelProps> = ({
         careerSpells.length > 0 &&
         (careerSpells.length > 1 || chronicleScope === 'all') && (
           <section
-            aria-label="Road to Here"
+            aria-labelledby={roadToHereHeadingId}
             className="rounded-xl border border-slate-800 bg-slate-900/50 p-3 space-y-3"
           >
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2">
-                <span className="type-label uppercase text-slate-400">Road to Here</span>
+                <SectionHeading
+                  id={roadToHereHeadingId}
+                  level={3}
+                  scale="card"
+                  className="text-slate-300"
+                >
+                  Road to Here
+                </SectionHeading>
                 <span className="font-mono type-meta text-slate-400 tabular-nums">
                   {careerSpells.length} {careerSpells.length === 1 ? 'Spell' : 'Spells'}
                 </span>
@@ -1007,7 +1028,11 @@ export const SaveChroniclePanel: React.FC<SaveChroniclePanelProps> = ({
               )}
             </div>
 
-            <div className="flex flex-col lg:flex-row lg:items-stretch gap-3 overflow-x-auto pb-1">
+            <div
+              role="group"
+              aria-label="Career spells filter"
+              className="flex flex-col lg:flex-row lg:items-stretch gap-3 overflow-x-auto pb-1"
+            >
               {careerSpells.map((spell, idx) => {
                 const isSpellSelected = selectedSpellId === spell.id;
                 const finishText =

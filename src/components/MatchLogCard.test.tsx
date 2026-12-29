@@ -1022,4 +1022,71 @@ describe('MatchLogCard interactive handlers', () => {
 
     await harness.flushMicrotasks(5);
   });
+
+  test('WCAG 2.2 SC 4.1.3: announces saved match edits, saved manager notes, cleared notes, and repeated saves via persistent polite role="status"', () => {
+    let currentMatch = makeComponentMatch({ opponent: 'Everton', managerNote: 'Initial note' });
+    const view = render(
+      <WorkspaceSessionProvider isDemoMode={false} clubKey="club:arsenal" sessionResetNonce={1}>
+        <MatchLogCard
+          match={currentMatch}
+          seasonLabel="2026/27"
+          compBucket="league"
+          isDebriefOpen={false}
+          onToggleDebrief={() => {}}
+          debrief={null}
+          hasAiDebrief={false}
+          isLoadingAi={false}
+          onRequestAiDebrief={() => {}}
+          onUpdateMatch={(next) => {
+            currentMatch = next;
+          }}
+        />
+      </WorkspaceSessionProvider>,
+    );
+
+    const statusRegion = screen.getByTestId('match-log-card-save-status');
+    assert.equal(statusRegion.getAttribute('role'), 'status');
+    assert.equal(statusRegion.getAttribute('aria-live'), 'polite');
+    assert.equal(statusRegion.getAttribute('aria-atomic'), 'true');
+    assert.equal(statusRegion.textContent, '', 'Save status must be quiet on initial mount');
+    assert.equal(statusRegion.querySelectorAll('button').length, 0);
+
+    // 1. Save full match edit
+    fireEvent.click(screen.getAllByRole('button', { name: 'Edit' })[0]!);
+    const form1 = harness.document.querySelector(
+      'form[data-purpose="inline-edit-panel"]',
+    ) as HTMLElement;
+    assert.ok(form1);
+    fireEvent.submit(form1);
+    const firstEditAnnouncement = statusRegion.textContent ?? '';
+    assert.equal(firstEditAnnouncement.trim(), 'Saved match edits for Everton.');
+
+    // 2. Repeated identical save mutates text node so assistive tech re-announces
+    fireEvent.click(screen.getAllByRole('button', { name: 'Edit' })[0]!);
+    const form2 = harness.document.querySelector(
+      'form[data-purpose="inline-edit-panel"]',
+    ) as HTMLElement;
+    assert.ok(form2);
+    fireEvent.submit(form2);
+    const secondEditAnnouncement = statusRegion.textContent ?? '';
+    assert.equal(secondEditAnnouncement.trim(), 'Saved match edits for Everton.');
+    assert.notEqual(secondEditAnnouncement, firstEditAnnouncement);
+
+    // 3. Save manager note via quick edit
+    fireEvent.click(screen.getByRole('button', { name: 'Edit Note' }));
+    const noteInput = screen.getByRole('textbox', { name: 'Manager Note' });
+    fireEvent.change(noteInput, { target: { value: 'Pressed high in second half' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    assert.equal((statusRegion.textContent ?? '').trim(), 'Saved manager note for Everton.');
+
+    // 4. Clear manager note via quick edit
+    fireEvent.click(screen.getByRole('button', { name: 'Edit Note' }));
+    fireEvent.change(screen.getByRole('textbox', { name: 'Manager Note' }), {
+      target: { value: '   ' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    assert.equal((statusRegion.textContent ?? '').trim(), 'Cleared manager note for Everton.');
+
+    view.unmount();
+  });
 });

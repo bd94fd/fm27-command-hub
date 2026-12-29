@@ -9,6 +9,8 @@
 
 import React, { useEffect, useMemo, useState } from 'react';
 import type { SemanticTone } from '../../design/statusTokens';
+import { ToggleButton } from '../ToggleButton';
+import { FilterResultsStatus } from '../ui/FilterResultsStatus';
 import { SectionHeading } from '../ui/SectionHeading';
 import { StatusBadge } from '../ui/StatusBadge';
 import type { MatchLogEntry, PlayerRecord } from '../../types/fm27';
@@ -460,9 +462,20 @@ export const MatchdayXgPulseRibbon: React.FC<MatchdayXgPulseRibbonProps> = ({
     selectedIndex !== null && selectedIndex < pulse.length ? selectedIndex : pulse.length - 1;
   const activeItem = pulse[activeIndex];
   const maxAbsDiff = Math.max(1.0, ...pulse.map((item) => Math.abs(item.xgDiff)));
+  const pulseStatusMessage = activeItem
+    ? `${activeItem.match.venue === 'H' ? 'vs' : 'at'} ${activeItem.match.opponent} ${activeItem.match.score}, ${activeItem.match.competition}, xG ${activeItem.xGFor.toFixed(2)} to ${activeItem.xGAgainst.toFixed(2)} (${activeItem.xgDiff >= 0 ? '+' : ''}${activeItem.xgDiff.toFixed(2)})`
+    : '';
+  const pulseStatusKey = activeItem
+    ? `${activeIndex}|${activeItem.match.id}|${scopeLabel ?? ''}`
+    : '';
 
   return (
     <div className="rounded-xl border border-slate-800 bg-slate-900 p-4 space-y-3">
+      <FilterResultsStatus
+        message={pulseStatusMessage}
+        changeKey={pulseStatusKey}
+        testId="matchday-xg-pulse-status"
+      />
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <div className="flex flex-wrap items-center gap-2">
@@ -486,7 +499,11 @@ export const MatchdayXgPulseRibbon: React.FC<MatchdayXgPulseRibbonProps> = ({
 
       {/* Diverging vertical pulse bars */}
       <div className="rounded-xl border surface-recessed p-3">
-        <div className="flex overflow-x-auto no-scrollbar gap-1.5 items-center desktop-shell:grid desktop-shell:grid-cols-10">
+        <div
+          role="group"
+          aria-label="Matchday xG pulse fixtures"
+          className="flex overflow-x-auto no-scrollbar gap-1.5 items-center desktop-shell:grid desktop-shell:grid-cols-10"
+        >
           {pulse.map((item, idx) => {
             const isSelected = idx === activeIndex;
             const barHeightPct = Math.min(
@@ -495,11 +512,10 @@ export const MatchdayXgPulseRibbon: React.FC<MatchdayXgPulseRibbonProps> = ({
             );
             const isPositive = item.xgDiff >= 0;
             return (
-              <button
+              <ToggleButton
                 key={item.match.id}
-                type="button"
+                pressed={isSelected}
                 onClick={() => setSelectedIndex(idx)}
-                aria-pressed={isSelected}
                 aria-label={`${item.match.result} — ${item.match.opponent} ${item.match.score}, xG diff ${item.xgDiff >= 0 ? '+' : ''}${item.xgDiff.toFixed(2)}`}
                 className={`min-h-[72px] min-w-[44px] flex-1 shrink-0 rounded-lg border p-1.5 flex flex-col items-center justify-between transition cursor-pointer ${
                   isSelected
@@ -530,7 +546,7 @@ export const MatchdayXgPulseRibbon: React.FC<MatchdayXgPulseRibbonProps> = ({
                 <StatusBadge tone={RESULT_TONE[item.match.result]} className="font-mono">
                   {item.match.result}
                 </StatusBadge>
-              </button>
+              </ToggleButton>
             );
           })}
         </div>

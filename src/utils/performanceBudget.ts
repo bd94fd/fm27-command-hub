@@ -46,7 +46,8 @@ export const PERFORMANCE_BUDGETS = {
     // R913: Split shared-lazy-tactics-data into binary/solver chunks (TacticalWarRoom -20.0 KiB, save-runtime -9.8 KiB), moved 5 UI primitives into shared-lazy-ui-primitives and decoupled snapshot diff schemas (KnowledgeBasePanel -20.4 KiB, SaveSnapshotDiffPanel -31.9 KiB), and split offlineBriefingAsync (-25.7 KiB) & tacticalAnalystContextAsync (-75.3 KiB, 29 -> 17 chunks) into dynamic domain loaders; +~6.7 KiB aggregate gzip dictionary/preload overhead across split chunks (`totalJsGzipBytes` `1,249,866 B` vs `1,246,000 B`; precache 20/30 unchanged).
     // R908: +~4.0 KB uncompressed dist (`5,283,979 B` vs `5,280,000 B`) from lazy budget/comparison getters + LazyShortlistAdvice class, single-target incremental bid-realism patch (`evaluateSingleShortlistTarget` + `patchBidRealismTargetInShortlistAudit`), and multi-word mentor pair-admissibility masks in `mentoringOptimizer` (`totalJsGzipBytes`, initial/shell/largest-async/font/precache, and all route/tab/overlay closures unchanged).
     // R914: +~8.4 KB uncompressed dist / +~3 KB gzip from Batch 2 telemetry wave (19 allow-listed events across player detail, shortlist membership, compare workflows, Knowledge Base, Personal Playbook, market lenses, staff hire targets, job market, and formation presets; initial/shell/largest-async/font/precache and all route/tab/overlay closures unchanged).
-    totalDistBytes: 5_315_000,
+    // R909: +~3 KB uncompressed dist (`5,317,664 B` vs `5,315,000 B`) from WCAG 2.2 SC 1.3.1 & 4.1.3 filter group semantics, row headers, Road to Here heading, and persistent FilterResultsStatus / polite role="status" live regions across 10 interactive views (totalJsGzipBytes, initial/shell/largest-async/font/precache, and all route/tab/overlay closures unchanged).
+    totalDistBytes: 5_325_000,
     totalJsGzipBytes: 1_265_000,
     entryJsGzipBytes: 142_000,
     initialCssGzipBytes: 27_500,
