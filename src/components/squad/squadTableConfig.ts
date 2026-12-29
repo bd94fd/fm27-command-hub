@@ -18,7 +18,8 @@ export const DEFAULT_SCATTER_EXPLORER_STATE: ScatterExplorerState = {
   benchmarkMode: 'squad',
 };
 
-export type SquadViewMode = 'table' | 'analytics' | 'compare' | 'training' | 'progression';
+export type SquadViewMode =
+  'table' | 'analytics' | 'compare' | 'training' | 'progression' | 'medical';
 
 export const SQUAD_VIEW_MODES: readonly SquadViewMode[] = [
   'table',
@@ -26,6 +27,7 @@ export const SQUAD_VIEW_MODES: readonly SquadViewMode[] = [
   'compare',
   'training',
   'progression',
+  'medical',
 ];
 
 /** Falls back to the default view for anything that is not a known mode. */

@@ -9,8 +9,8 @@ Machine-readable companion: [`docs/app-map.json`](./app-map.json) — verified a
 | Dimension | Verified Count | Source of Truth |
 | --- | ---: | --- |
 | Top-level tabs | **6** | `src/utils/navigationUrl.ts` (`NAV_TABS`) |
-| Sub-panels (total) | **24** | 24 URL-mapped + 0 local-only |
-| URL-mapped sub-panels | **24** | `src/utils/navigationUrl.ts` (`HUB_PANELS`, `SQUAD_PANELS`, `TACTICS_PANELS`, `RECRUITMENT_PANELS`, `MATCHES_PANELS`, `STAFF_PANELS`) |
+| Sub-panels (total) | **25** | 25 URL-mapped + 0 local-only |
+| URL-mapped sub-panels | **25** | `src/utils/navigationUrl.ts` (`HUB_PANELS`, `SQUAD_PANELS`, `TACTICS_PANELS`, `RECRUITMENT_PANELS`, `MATCHES_PANELS`, `STAFF_PANELS`) |
 | Local-only sub-panels | **0** | All 6 tabs support `?panel=` deep links |
 | Overlays (total) | **24** | 14 global + 10 workspace-local |
 | Global overlays | **14** | `src/components/shell/AppOverlays.tsx` |
@@ -52,7 +52,7 @@ Runtime pins at verification (`0e84cfe6`, 28 December 2026): `fmsave==0.26.1`, P
 | Tab (`?tab=`) | Label | Default `?panel=` | Workspace Owner | URL-Mapped Sub-Panels (`?panel=`) |
 | --- | --- | --- | --- | --- |
 | `sync` | Hub (`Hub & Analyst`) | `analyst` | `src/components/AutoSyncWorkspace.tsx` | `analyst` (Analyst + `ManagerActionRadarCard`), `league` (League + Bargain Markets + Player Leaders), `finances` (Finances + Post-Deal Budget Ledger + `TransferPlanSandbox`), `journey` (Journey + 7-tab `SeasonRecapAwardsCard` + All-Clubs Save Chronicle), `quality` (Diagnostics — gated by Developer Mode) |
-| `squad` | Squad | `table` | `src/components/SquadAnalyticsTable.tsx` | `table` (Squad List), `analytics` (Analytics + Wage-Value surplus audit), `compare` (Compare), `training` (Training), `progression` (Progression + Stalled U23 Prospect Detector + Worldwide U18 Youth Intake Radar) |
+| `squad` | Squad | `table` | `src/components/SquadAnalyticsTable.tsx` | `table` (Squad List), `analytics` (Analytics + Wage-Value surplus audit), `compare` (Compare), `training` (Training), `progression` (Progression + Stalled U23 Prospect Detector + Worldwide U18 Youth Intake Radar), `medical` (Medical & Fitness readiness hub) |
 | `tactics` | Tactics (`Tactics & Corners`) | `pitch` | `src/components/TacticalWarRoom.tsx` | `pitch` (Pitch XI + collapsed Last Match Tactic Blueprint strip), `prep` (Match Prep), `setpieces` (Set Pieces) |
 | `recruitment` | Transfers | `decisions` | `src/components/RecruitmentWorkspace.tsx` | `decisions` (Contracts & Loans + `WindowTransferPlannerPanel`), `shortlist` (Shortlist + Loan-In Realism), `audit` (Depth Audit), `raids` (Relegated Raids) |
 | `matches` | Matches | `matches` | `src/components/MatchLogArchive.tsx` | `matches` (Match Log + `OpponentConquestDexPanel` + Saved Record Tables + Manager Notes), `trends` (Trends & xG) |

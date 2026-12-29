@@ -1020,6 +1020,7 @@ function AppMainContentInner(props: AppMainContentProps) {
                 squadPlanner={hydratedFmSave?.squadPlanner ?? null}
                 mentoringGroups={decodedMentoring ?? EMPTY_ARRAY}
                 activeInjuries={decoded?.activeInjuries ?? EMPTY_ARRAY}
+                activeSuspensions={decoded?.activeSuspensions ?? EMPTY_ARRAY}
                 upcomingFixtures={upcomingFixtures ?? EMPTY_ARRAY}
                 importedTrainingSchedule={importedTrainingSchedule}
                 onChangeImportedTrainingSchedule={onChangeImportedTrainingSchedule}

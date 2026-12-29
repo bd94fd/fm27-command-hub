@@ -10,7 +10,7 @@ Six top-level tabs, with 24 URL-mapped sub-panels across all six tabs (0 local-o
 | Tab | URL | Panels inside it |
 | --- | --- | --- |
 | Hub & Analyst | `?tab=sync` | `analyst` (Analyst), `league` (League), `finances` (Finances), `journey` (Journey), `quality` (Diagnostics, Developer Mode only) |
-| Squad | `?tab=squad` | `table` (Squad List), `analytics` (Analytics), `compare` (Compare), `training` (Training), `progression` (Progression) |
+| Squad | `?tab=squad` | `table` (Squad List), `analytics` (Analytics), `compare` (Compare), `training` (Training), `progression` (Progression), `medical` (Medical) |
 | Tactics & Corners | `?tab=tactics` | `pitch` (Pitch XI), `prep` (Match Prep), `setpieces` (Set Pieces) |
 | Transfers | `?tab=recruitment` | `decisions` (Contracts & Loans), `shortlist` (Shortlist), `audit` (Depth Audit), `raids` (Relegated Raids) |
 | Matches | `?tab=matches` | `matches` (Match Log), `trends` (Trends & xG) |
