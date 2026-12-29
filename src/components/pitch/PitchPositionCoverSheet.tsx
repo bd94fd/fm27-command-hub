@@ -29,6 +29,7 @@ import { MobilePlayerCard } from '../mobile/MobilePlayerCard';
 import { StatusBadge } from '../ui/StatusBadge';
 import { SectionHeading } from '../ui/SectionHeading';
 import type { SemanticTone } from '../../design/statusTokens';
+import type { AnalystPromptSourceValue } from '../../utils/telemetry';
 
 const QuickCompareSheet = createRetryableLazy(() =>
   import('../mobile/QuickCompareSheet').then((m) => ({ default: m.QuickCompareSheet })),
@@ -48,7 +49,7 @@ export interface PitchPositionCoverSheetProps {
   readOnly?: boolean;
   onSwapIntoSlot?: (playerId: string) => void;
   onSelectPlayer?: (player: PlayerRecord) => void;
-  onAskAnalyst?: (prompt: string) => void;
+  onAskAnalyst?: (prompt: string, source?: AnalystPromptSourceValue) => void;
   onOpenFullShortlistForSlot?: (slot: SolvedSlot) => void;
 }
 

@@ -299,4 +299,69 @@ describe('SelectionCompareDock floating dock and multi-player comparison sheet',
     assert.equal(screen.queryByLabelText('Player comparison dock'), null);
     assert.equal(singleFlags[singleFlags.length - 1], false);
   });
+
+  test('emits compare_view_tab_changed and compare_analyst_handoff with compare_tray source forwarding', async () => {
+    const { initTelemetry, resetTelemetryStateForTests } = await import('../../utils/telemetry');
+    const { resetUsageSignalStateForTests } = await import('../../utils/usageSignals');
+    resetTelemetryStateForTests();
+    resetUsageSignalStateForTests();
+
+    const captured: Array<{ event: string; properties?: Record<string, unknown> }> = [];
+    const analystCalls: Array<{ prompt: string; source?: string }> = [];
+
+    try {
+      await initTelemetry(
+        { posthogKey: 'phc_selection_compare_dock' },
+        {
+          loadPostHog: async () => ({
+            init: () => {},
+            capture: (event, properties) => {
+              captured.push({ event, properties });
+            },
+          }),
+        },
+      );
+
+      const t1 = makeTarget({ uid: 901, name: 'Luca Vermeulen', primaryPosition: 'ST (C)' });
+      const t2 = makeTarget({ uid: 902, name: 'Niels De Smet', primaryPosition: 'ST (C)' });
+
+      render(
+        <CompareTrayProvider>
+          <TrayDriver seedTargets={[t1, t2]} openOnSeed />
+          <SelectionCompareDock
+            auditPlayers={[makePlayer()]}
+            trackedTargets={[]}
+            onAskAnalyst={(prompt, source) => analystCalls.push({ prompt, source })}
+            onToggleTrack={() => {}}
+          />
+        </CompareTrayProvider>,
+      );
+
+      fireEvent.click(screen.getByRole('button', { name: 'Seed Tray' }));
+      const dialog = screen.getByRole('dialog', { name: 'Multi-player comparison' });
+
+      // Switch chart mode tab to Radar
+      const radarBtn = within(dialog).getByRole('tab', { name: 'Radar' });
+      fireEvent.click(radarBtn);
+      // Clicking Radar again is a no-op
+      fireEvent.click(radarBtn);
+
+      const tabEvents = captured.filter((e) => e.event === 'compare_view_tab_changed');
+      assert.equal(tabEvents.length, 1);
+      assert.equal(tabEvents[0]?.properties?.surface, 'compare_tray');
+      assert.equal(tabEvents[0]?.properties?.tab, 'radar');
+
+      // Click Ask Analyst
+      fireEvent.click(within(dialog).getByRole('button', { name: /Ask Analyst/i }));
+      const handoffEvents = captured.filter((e) => e.event === 'compare_analyst_handoff');
+      assert.equal(handoffEvents.length, 1);
+      assert.equal(handoffEvents[0]?.properties?.surface, 'compare_tray');
+      assert.equal(handoffEvents[0]?.properties?.player_count, 2);
+      assert.equal(analystCalls.length, 1);
+      assert.equal(analystCalls[0]?.source, 'compare_tray');
+    } finally {
+      resetTelemetryStateForTests();
+      resetUsageSignalStateForTests();
+    }
+  });
 });

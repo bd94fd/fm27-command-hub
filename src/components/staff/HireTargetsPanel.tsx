@@ -41,7 +41,12 @@ import { DataTable, type DataTableColumn } from '../DataTable';
 import { FilterResultsStatus } from '../ui/FilterResultsStatus';
 import { PartialSaveNotice } from '../ui/PartialSaveNotice';
 import { SectionHeading } from '../ui/SectionHeading';
-import { captureEvent } from '../../utils/telemetry';
+import {
+  captureEvent,
+  type StaffHireFilterControlValue,
+  type StaffHireMinStarsFilterValue,
+  type StaffHireRoleFilterValue,
+} from '../../utils/telemetry';
 import { StatusBadge } from '../ui/StatusBadge';
 
 export type HireTargetDeepLink =
@@ -267,10 +272,45 @@ export const HireTargetsPanel: React.FC<HireTargetsPanelProps> = ({
     { id: 'expiring', label: `Expiring ≤6m (${counts.expiring})` },
   ];
 
+  const emitHireTargetsFilter = (
+    control: StaffHireFilterControlValue,
+    nextFilters: HireTargetFilterState,
+  ) => {
+    const nextRows = filterPreScoredStaffCandidates(preScoredCandidates, {
+      availability: nextFilters.availability,
+      roleFilter: nextFilters.roleFilter,
+      unitFilter: nextFilters.unitFilter,
+      minStars: nextFilters.minStars,
+      preferredAffinityKey: nextFilters.preferredAffinityKey,
+      search: nextFilters.search,
+    });
+    captureEvent('staff_hire_targets_filtered', {
+      control,
+      availability: nextFilters.availability,
+      role_filter: nextFilters.roleFilter as StaffHireRoleFilterValue,
+      unit_filter: nextFilters.unitFilter,
+      min_stars: String(nextFilters.minStars) as StaffHireMinStarsFilterValue,
+      affinity: nextFilters.preferredAffinityKey,
+      has_search: Boolean(nextFilters.search.trim()),
+      result_count: nextRows.length,
+    });
+  };
+
   const handleResetFilters = () => {
     focusHandoff.requestFocus(['search-input', 'availability-all']);
+    const hadActiveFilters =
+      Boolean(deepLink) ||
+      filters.availability !== DEFAULT_HIRE_FILTER_STATE.availability ||
+      filters.roleFilter !== DEFAULT_HIRE_FILTER_STATE.roleFilter ||
+      filters.unitFilter !== DEFAULT_HIRE_FILTER_STATE.unitFilter ||
+      filters.minStars !== DEFAULT_HIRE_FILTER_STATE.minStars ||
+      filters.preferredAffinityKey !== DEFAULT_HIRE_FILTER_STATE.preferredAffinityKey ||
+      filters.search.trim().length > 0;
     setFilters(DEFAULT_HIRE_FILTER_STATE);
     onClearDeepLink?.();
+    if (hadActiveFilters) {
+      emitHireTargetsFilter('reset', DEFAULT_HIRE_FILTER_STATE);
+    }
   };
 
   const visibleCount = isMobileViewport ? visibleMobileRows.length : visibleDesktopRows.length;
@@ -336,7 +376,12 @@ export const HireTargetsPanel: React.FC<HireTargetsPanelProps> = ({
                   }
                   type="button"
                   aria-pressed={active}
-                  onClick={() => setFilters((prev) => ({ ...prev, availability: chip.id }))}
+                  onClick={() => {
+                    if (chip.id === filters.availability) return;
+                    const nextFilters = { ...filters, availability: chip.id };
+                    setFilters(nextFilters);
+                    emitHireTargetsFilter('availability', nextFilters);
+                  }}
                   className={`min-h-[44px] desktop-shell:min-h-[36px] rounded-lg px-3 py-1 text-xs font-semibold border transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${
                     active
                       ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/45'
@@ -354,7 +399,13 @@ export const HireTargetsPanel: React.FC<HireTargetsPanelProps> = ({
           <select
             aria-label="Filter by department or role"
             value={filters.roleFilter}
-            onChange={(e) => setFilters((prev) => ({ ...prev, roleFilter: e.target.value }))}
+            onChange={(e) => {
+              const nextRole = e.target.value;
+              if (nextRole === filters.roleFilter) return;
+              const nextFilters = { ...filters, roleFilter: nextRole };
+              setFilters(nextFilters);
+              emitHireTargetsFilter('role', nextFilters);
+            }}
             className="min-h-[44px] desktop-shell:min-h-[36px] rounded-lg border border-slate-700 bg-slate-900 px-3 py-1 text-xs font-semibold text-slate-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
           >
             {HIRE_ROLE_FILTER_OPTIONS.map((opt) => (
@@ -367,12 +418,13 @@ export const HireTargetsPanel: React.FC<HireTargetsPanelProps> = ({
           <select
             aria-label="Filter by training unit focus"
             value={filters.unitFilter}
-            onChange={(e) =>
-              setFilters((prev) => ({
-                ...prev,
-                unitFilter: e.target.value as StaffRoleRatingKey | 'all',
-              }))
-            }
+            onChange={(e) => {
+              const nextUnit = e.target.value as StaffRoleRatingKey | 'all';
+              if (nextUnit === filters.unitFilter) return;
+              const nextFilters = { ...filters, unitFilter: nextUnit };
+              setFilters(nextFilters);
+              emitHireTargetsFilter('unit', nextFilters);
+            }}
             className="min-h-[44px] desktop-shell:min-h-[36px] rounded-lg border border-slate-700 bg-slate-900 px-3 py-1 text-xs font-semibold text-slate-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
           >
             {HIRE_UNIT_FILTER_OPTIONS.map((opt) => (
@@ -385,7 +437,13 @@ export const HireTargetsPanel: React.FC<HireTargetsPanelProps> = ({
           <select
             aria-label="Filter by minimum star rating"
             value={String(filters.minStars)}
-            onChange={(e) => setFilters((prev) => ({ ...prev, minStars: Number(e.target.value) }))}
+            onChange={(e) => {
+              const nextMinStars = Number(e.target.value);
+              if (nextMinStars === filters.minStars) return;
+              const nextFilters = { ...filters, minStars: nextMinStars };
+              setFilters(nextFilters);
+              emitHireTargetsFilter('min_stars', nextFilters);
+            }}
             className="min-h-[44px] desktop-shell:min-h-[36px] rounded-lg border border-slate-700 bg-slate-900 px-3 py-1 text-xs font-semibold text-slate-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
           >
             {MIN_STAR_OPTIONS.map((opt) => (
@@ -398,12 +456,13 @@ export const HireTargetsPanel: React.FC<HireTargetsPanelProps> = ({
           <select
             aria-label="Filter by preferred job affinity"
             value={filters.preferredAffinityKey}
-            onChange={(e) =>
-              setFilters((prev) => ({
-                ...prev,
-                preferredAffinityKey: e.target.value as keyof StaffJobRatings | 'all',
-              }))
-            }
+            onChange={(e) => {
+              const nextAffinity = e.target.value as keyof StaffJobRatings | 'all';
+              if (nextAffinity === filters.preferredAffinityKey) return;
+              const nextFilters = { ...filters, preferredAffinityKey: nextAffinity };
+              setFilters(nextFilters);
+              emitHireTargetsFilter('affinity', nextFilters);
+            }}
             className="min-h-[44px] desktop-shell:min-h-[36px] rounded-lg border border-slate-700 bg-slate-900 px-3 py-1 text-xs font-semibold text-slate-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
           >
             {HIRE_AFFINITY_FILTER_OPTIONS.map((opt) => (

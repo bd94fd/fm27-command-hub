@@ -357,4 +357,122 @@ describe('R591 PersonalPlaybookManager behavioral DOM suite', () => {
     assert.equal(screen.queryByText(/Customise Your Playbook/i), null);
     assert.equal(screen.queryByRole('button', { name: 'Discard Changes' }), null);
   });
+
+  test('emits personal_playbook_* lifecycle events on success and reports storage_write_failed without success events on failure', async () => {
+    const { initTelemetry, resetTelemetryStateForTests } = await import('../../utils/telemetry');
+    const { resetUsageSignalStateForTests } = await import('../../utils/usageSignals');
+    resetTelemetryStateForTests();
+    resetUsageSignalStateForTests();
+
+    const captured: Array<{ event: string; properties?: Record<string, unknown> }> = [];
+
+    try {
+      await initTelemetry(
+        { posthogKey: 'phc_personal_playbook' },
+        {
+          loadPostHog: async () => ({
+            init: () => {},
+            capture: (event, properties) => {
+              captured.push({ event, properties });
+            },
+          }),
+        },
+      );
+
+      const storage = createMemoryStorage();
+      const view = renderManager({ storage });
+
+      // 1. Activate second built-in template
+      const secondTemplate = BUILT_IN_PLAYBOOK_TEMPLATES[1]!;
+      const secondBtn = screen.getByRole('button', {
+        name: new RegExp(secondTemplate.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')),
+      });
+      fireEvent.click(secondBtn);
+      // Clicking already-active template is a no-op
+      fireEvent.click(secondBtn);
+
+      const activateEvents = captured.filter((e) => e.event === 'personal_playbook_activated');
+      assert.equal(activateEvents.length, 1);
+      assert.equal(activateEvents[0]?.properties?.source, 'template');
+
+      // 2. Open editor via Use as Template -> cancel -> open via New Custom -> save
+      fireEvent.click(screen.getByRole('button', { name: /Use as Template/i }));
+      fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+      fireEvent.click(screen.getByRole('button', { name: /New Custom/i }));
+
+      const editorEvents = captured.filter((e) => e.event === 'personal_playbook_editor_opened');
+      assert.equal(editorEvents.length, 2);
+      assert.equal(editorEvents[0]?.properties?.mode, 'template');
+      assert.equal(editorEvents[1]?.properties?.mode, 'blank');
+
+      fireEvent.change(screen.getByLabelText(/Playbook Name/i), {
+        target: { value: 'Secret Press Plan' },
+      });
+      fireEvent.change(screen.getByLabelText(/Non-Negotiable Rules/i), {
+        target: { value: 'Rule one\nRule two' },
+      });
+      fireEvent.click(screen.getByRole('button', { name: /Save & Activate Playbook/i }));
+
+      const saveEvents = captured.filter((e) => e.event === 'personal_playbook_saved');
+      assert.equal(saveEvents.length, 1);
+      assert.equal(saveEvents[0]?.properties?.is_update, false);
+      assert.equal(saveEvents[0]?.properties?.rule_count, 2);
+      assert.equal(saveEvents[0]?.properties?.custom_count, 1);
+
+      // 3. Edit custom playbook
+      fireEvent.click(screen.getByRole('button', { name: /Edit This Playbook/i }));
+      assert.equal(
+        captured.filter((e) => e.event === 'personal_playbook_editor_opened').at(-1)?.properties
+          ?.mode,
+        'edit',
+      );
+      fireEvent.click(screen.getByRole('button', { name: /Save & Activate Playbook/i }));
+      assert.equal(
+        captured.filter((e) => e.event === 'personal_playbook_saved').at(-1)?.properties?.is_update,
+        true,
+      );
+
+      // 4. Delete custom playbook
+      fireEvent.click(screen.getByRole('button', { name: /^Delete$/i }));
+      fireEvent.click(screen.getByRole('button', { name: /Tap Again to Delete/i }));
+      const deleteEvents = captured.filter((e) => e.event === 'personal_playbook_deleted');
+      assert.equal(deleteEvents.length, 1);
+      assert.equal(deleteEvents[0]?.properties?.was_active, true);
+      assert.equal(deleteEvents[0]?.properties?.remaining_count, 0);
+
+      // Zero playbook text/names in telemetry
+      assert.doesNotMatch(JSON.stringify(captured), /Secret Press Plan|Rule one|Rule two/i);
+      view.unmount();
+
+      // 5. Storage write failure emits storage_write_failed (personal_playbook) and suppresses personal_playbook_activated
+      captured.length = 0;
+      const failingStorage: StorageLike = {
+        getItem: () => null,
+        setItem: () => {
+          const err = new Error('QuotaExceededError');
+          err.name = 'QuotaExceededError';
+          throw err;
+        },
+        removeItem: () => {},
+      };
+      renderManager({ storage: failingStorage });
+      fireEvent.click(
+        screen.getByRole('button', {
+          name: new RegExp(secondTemplate.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')),
+        }),
+      );
+      assert.equal(
+        captured.filter((e) => e.event === 'personal_playbook_activated').length,
+        0,
+        'Must not emit personal_playbook_activated when storage write fails',
+      );
+      const failureEvents = captured.filter((e) => e.event === 'storage_write_failed');
+      assert.equal(failureEvents.length, 1);
+      assert.equal(failureEvents[0]?.properties?.store, 'personal_playbook');
+      assert.equal(failureEvents[0]?.properties?.operation, 'put');
+    } finally {
+      resetTelemetryStateForTests();
+      resetUsageSignalStateForTests();
+    }
+  });
 });

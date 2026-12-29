@@ -867,4 +867,100 @@ describe('KnowledgeBasePanel Roles tab memoized rankings (R355)', () => {
       expectedDescription: 'mechanics search input',
     });
   });
+
+  test('emits knowledge_base_tab_changed, knowledge_base_filtered (mechanics & roles), and knowledge_base_replacement_jumped without emitting on search keystrokes', async () => {
+    const { initTelemetry, resetTelemetryStateForTests } = await import('../utils/telemetry');
+    const { resetUsageSignalStateForTests } = await import('../utils/usageSignals');
+    resetTelemetryStateForTests();
+    resetUsageSignalStateForTests();
+
+    const captured: Array<{ event: string; properties?: Record<string, unknown> }> = [];
+
+    try {
+      await initTelemetry(
+        { posthogKey: 'phc_kb_telemetry' },
+        {
+          loadPostHog: async () => ({
+            init: () => {},
+            capture: (event, properties) => {
+              captured.push({ event, properties });
+            },
+          }),
+        },
+      );
+
+      // 1. Deep-link initialQuery='__playbook__' emits knowledge_base_tab_changed once with source='deep_link'
+      const deepLinkView = renderKnowledgeBase({ initialQuery: '__playbook__' });
+      const deepLinkEvents = captured.filter((e) => e.event === 'knowledge_base_tab_changed');
+      assert.equal(deepLinkEvents.length, 1);
+      assert.equal(deepLinkEvents[0]?.properties?.tab, 'playbook');
+      assert.equal(deepLinkEvents[0]?.properties?.source, 'deep_link');
+      deepLinkView.unmount();
+
+      captured.length = 0;
+
+      // 2. Normal mount emits zero events; search keystrokes emit zero events
+      renderKnowledgeBase({ developerDiagnosticsEnabled: true });
+      assert.equal(captured.length, 0);
+
+      const searchInput = screen.getByLabelText('Search FM27 mechanics');
+      fireEvent.change(searchInput, { target: { value: 'gegenpress' } });
+      assert.equal(captured.length, 0);
+      fireEvent.change(searchInput, { target: { value: '' } });
+
+      // 3. Mechanics filter controls emit knowledge_base_filtered with no-op guard
+      const filtersButton = screen.getByRole('button', { name: 'Filters' });
+      fireEvent.click(filtersButton);
+      const panel = harness.document.getElementById(filtersButton.getAttribute('aria-controls')!)!;
+
+      const patchNotesBtn = within(panel).getByRole('button', {
+        name: 'Match Engine & Patch Notes',
+      });
+      fireEvent.click(patchNotesBtn);
+      // Clicking same category again is a no-op
+      fireEvent.click(patchNotesBtn);
+
+      const filterEvents = captured.filter((e) => e.event === 'knowledge_base_filtered');
+      assert.equal(filterEvents.length, 1);
+      assert.equal(filterEvents[0]?.properties?.tab, 'mechanics');
+      assert.equal(filterEvents[0]?.properties?.control, 'category');
+      assert.equal(filterEvents[0]?.properties?.category, 'Match Engine & Patch Notes');
+
+      // Reset emits knowledge_base_filtered with control='reset'
+      fireEvent.click(within(panel).getByRole('button', { name: /Reset filters/i }));
+      const resetEvents = captured.filter(
+        (e) => e.event === 'knowledge_base_filtered' && e.properties?.control === 'reset',
+      );
+      assert.equal(resetEvents.length, 1);
+
+      // 4. Switch to Roles Encyclopedia tab -> emits knowledge_base_tab_changed with source='tablist'
+      const rolesTab = screen.getByRole('tab', { name: /Roles/i });
+      fireEvent.click(rolesTab);
+      // Re-clicking active tab is a no-op
+      fireEvent.click(rolesTab);
+
+      const tabEvents = captured.filter((e) => e.event === 'knowledge_base_tab_changed');
+      assert.equal(tabEvents.length, 1);
+      assert.equal(tabEvents[0]?.properties?.tab, 'roles');
+      assert.equal(tabEvents[0]?.properties?.source, 'tablist');
+
+      // 5. Roles tab phase filter emits knowledge_base_filtered with tab='roles'
+      const ipBtn = await screen.findByRole('button', { name: /^In-Possession/i });
+      fireEvent.click(ipBtn);
+      fireEvent.click(ipBtn);
+
+      const rolesFilterEvents = captured.filter(
+        (e) => e.event === 'knowledge_base_filtered' && e.properties?.tab === 'roles',
+      );
+      assert.equal(rolesFilterEvents.length, 1);
+      assert.equal(rolesFilterEvents[0]?.properties?.control, 'phase');
+      assert.equal(rolesFilterEvents[0]?.properties?.phase, 'IP');
+
+      // Zero search query text in emitted telemetry
+      assert.doesNotMatch(JSON.stringify(captured), /gegenpress/i);
+    } finally {
+      resetTelemetryStateForTests();
+      resetUsageSignalStateForTests();
+    }
+  });
 });

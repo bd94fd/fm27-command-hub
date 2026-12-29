@@ -297,4 +297,93 @@ describe('JobMarketPanel', () => {
     assert.equal(countMobileJobCards(), 25);
     assert.equal(mobileView.queryByTestId('job-market-pagination'), null);
   });
+
+  test('emits job_market_filtered and job_market_vacancy_selected with no-op guards and zero club names', async () => {
+    const { initTelemetry, resetTelemetryStateForTests } = await import('../../utils/telemetry');
+    const { resetUsageSignalStateForTests } = await import('../../utils/usageSignals');
+    resetTelemetryStateForTests();
+    resetUsageSignalStateForTests();
+
+    const captured: Array<{ event: string; properties?: Record<string, unknown> }> = [];
+
+    try {
+      await initTelemetry(
+        { posthogKey: 'phc_job_market' },
+        {
+          loadPostHog: async () => ({
+            init: () => {},
+            capture: (event, properties) => {
+              captured.push({ event, properties });
+            },
+          }),
+        },
+      );
+
+      const view = render(<JobMarketPanel jobVacancies={sampleJobs} currentClub={currentClub} />);
+
+      // Zero events on initial mount or search keystrokes
+      assert.equal(captured.length, 0);
+      await act(async () => {
+        fireEvent.change(view.getByLabelText('Filter club or league'), {
+          target: { value: 'Aston' },
+        });
+      });
+      assert.equal(captured.length, 0);
+      await act(async () => {
+        fireEvent.change(view.getByLabelText('Filter club or league'), {
+          target: { value: '' },
+        });
+      });
+
+      // Realism filter chip emits job_market_filtered once; repeat click is a no-op
+      const stepUpBtn = view.getByText('Step-Up Only (2)');
+      await act(async () => {
+        fireEvent.click(stepUpBtn);
+      });
+      await act(async () => {
+        fireEvent.click(stepUpBtn);
+      });
+      const filterEvents = captured.filter((e) => e.event === 'job_market_filtered');
+      assert.equal(filterEvents.length, 1);
+      assert.equal(filterEvents[0]?.properties?.control, 'realism');
+      assert.equal(filterEvents[0]?.properties?.filter, 'step_up');
+
+      // Sort select emits job_market_filtered with control='sort'
+      const sortSelect = view.getByLabelText('Sort open manager jobs');
+      await act(async () => {
+        fireEvent.change(sortSelect, { target: { value: 'transferBudget' } });
+      });
+      assert.equal(
+        captured.filter((e) => e.event === 'job_market_filtered').at(-1)?.properties?.sort_by,
+        'transferBudget',
+      );
+
+      // Selecting a different desktop row emits job_market_vacancy_selected; re-clicking same row is a no-op
+      const sociedadRow = view
+        .getAllByText('Real Sociedad')
+        .map((el) => el.closest('tr'))
+        .find((row): row is HTMLTableRowElement => row !== null);
+      assert.ok(sociedadRow);
+      await act(async () => {
+        fireEvent.click(sociedadRow);
+      });
+      await act(async () => {
+        fireEvent.click(sociedadRow);
+      });
+      const selectEvents = captured.filter((e) => e.event === 'job_market_vacancy_selected');
+      assert.equal(selectEvents.length, 1);
+      assert.equal(selectEvents[0]?.properties?.surface, 'desktop_row');
+      assert.equal(selectEvents[0]?.properties?.realism_tier, 'Stretch');
+      assert.equal(selectEvents[0]?.properties?.is_step_up, true);
+
+      // Zero club or league names in telemetry
+      assert.doesNotMatch(
+        JSON.stringify(captured),
+        /Real Sociedad|Aston Villa|PSV|Premier League|La Liga/i,
+      );
+    } finally {
+      resetTelemetryStateForTests();
+      resetUsageSignalStateForTests();
+    }
+  });
 });

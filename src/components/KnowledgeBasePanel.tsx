@@ -49,6 +49,7 @@ import type { SemanticTone } from '../design/statusTokens';
 import { useRovingTablist } from '../hooks/useRovingTablist';
 import { InlineLazyFallback, LazyBoundary } from './LazyBoundary';
 import { createRetryableLazy } from '../utils/lazyModuleCache';
+import { captureEvent } from '../utils/telemetry';
 
 const KnowledgeBaseRolesTab = createRetryableLazy(() =>
   import('./knowledge-base/KnowledgeBaseRolesTab').then((m) => ({
@@ -162,9 +163,21 @@ export const KnowledgeBasePanel: React.FC<KnowledgeBasePanelProps> = ({
     [saveMeta],
   );
 
+  const wasOpenRef = useRef(false);
+  const drawerTabRef = useRef<DrawerTab>(drawerTab);
+  drawerTabRef.current = drawerTab;
+
   useEffect(() => {
+    const justOpened = isOpen && !wasOpenRef.current;
+    wasOpenRef.current = isOpen;
     if (isOpen) {
       if (initialQuery === '__playbook__') {
+        if (justOpened || drawerTabRef.current !== 'playbook') {
+          captureEvent('knowledge_base_tab_changed', {
+            tab: 'playbook',
+            source: 'deep_link',
+          });
+        }
         setDrawerTab('playbook');
         setQuery('');
       } else {
@@ -228,7 +241,85 @@ export const KnowledgeBasePanel: React.FC<KnowledgeBasePanelProps> = ({
     return () => window.clearTimeout(timer);
   }, [highlightedEntryId, results]);
 
+  const countMechanicsResults = (
+    nextQuery: string,
+    nextCategory: 'All' | KnowledgeCategory,
+    nextTier: 'All' | VerificationTier,
+    nextStatus: LifecycleStatusFilter,
+  ): number => {
+    const base = nextQuery.trim()
+      ? searchFm27KnowledgeBase(nextQuery, FM27_KNOWLEDGE_BASE.length)
+      : FM27_KNOWLEDGE_BASE;
+    return base.filter((e) => {
+      if (nextCategory !== 'All' && e.category !== nextCategory) return false;
+      if (nextTier !== 'All' && e.verificationTier !== nextTier) return false;
+      const deprecated = isEntryDeprecatedForBuild(e, activeCompatibility);
+      if (nextStatus === 'active' && deprecated) return false;
+      if (nextStatus === 'deprecated' && !deprecated) return false;
+      return true;
+    }).length;
+  };
+
+  const handleSelectCategory = (cat: 'All' | KnowledgeCategory) => {
+    if (cat === selectedCategory) return;
+    setSelectedCategory(cat);
+    captureEvent('knowledge_base_filtered', {
+      tab: 'mechanics',
+      control: 'category',
+      category: cat,
+      tier: effectiveTier,
+      status: effectiveStatus,
+      has_search: Boolean(query.trim()),
+      result_count: countMechanicsResults(query, cat, effectiveTier, effectiveStatus),
+    });
+  };
+
+  const handleSelectTier = (tier: 'All' | VerificationTier) => {
+    if (tier === selectedTier) return;
+    setSelectedTier(tier);
+    const nextEffectiveTier: 'All' | VerificationTier = developerDiagnosticsEnabled ? tier : 'All';
+    captureEvent('knowledge_base_filtered', {
+      tab: 'mechanics',
+      control: 'tier',
+      category: selectedCategory,
+      tier: nextEffectiveTier,
+      status: effectiveStatus,
+      has_search: Boolean(query.trim()),
+      result_count: countMechanicsResults(
+        query,
+        selectedCategory,
+        nextEffectiveTier,
+        effectiveStatus,
+      ),
+    });
+  };
+
+  const handleSelectStatus = (status: LifecycleStatusFilter) => {
+    if (status === selectedStatus) return;
+    setSelectedStatus(status);
+    const nextEffectiveStatus: LifecycleStatusFilter = developerDiagnosticsEnabled
+      ? status
+      : 'active';
+    captureEvent('knowledge_base_filtered', {
+      tab: 'mechanics',
+      control: 'status',
+      category: selectedCategory,
+      tier: effectiveTier,
+      status: nextEffectiveStatus,
+      has_search: Boolean(query.trim()),
+      result_count: countMechanicsResults(
+        query,
+        selectedCategory,
+        effectiveTier,
+        nextEffectiveStatus,
+      ),
+    });
+  };
+
   const handleJumpToReplacement = (replacement: Fm27KnowledgeEntry) => {
+    captureEvent('knowledge_base_replacement_jumped', {
+      category: replacement.category,
+    });
     setQuery('');
     setSelectedCategory('All');
     setSelectedTier('All');
@@ -239,12 +330,28 @@ export const KnowledgeBasePanel: React.FC<KnowledgeBasePanelProps> = ({
 
   const handleResetFilters = () => {
     focusHandoff.requestFocus(['search-input', 'filters-toggle']);
+    const hadChanges =
+      query.trim().length > 0 ||
+      selectedCategory !== 'All' ||
+      selectedTier !== 'All' ||
+      selectedStatus !== 'active';
     setQuery('');
     setSelectedCategory('All');
     setSelectedTier('All');
     setSelectedStatus('active');
     setShowFilters(false);
     setHighlightedEntryId(null);
+    if (hadChanges) {
+      captureEvent('knowledge_base_filtered', {
+        tab: 'mechanics',
+        control: 'reset',
+        category: 'All',
+        tier: 'All',
+        status: 'active',
+        has_search: false,
+        result_count: countMechanicsResults('', 'All', 'All', 'active'),
+      });
+    }
   };
 
   const activeFilterPills = useMemo(() => {
@@ -259,7 +366,7 @@ export const KnowledgeBasePanel: React.FC<KnowledgeBasePanelProps> = ({
         id: 'category',
         label: selectedCategory,
         removeLabel: `Remove category filter: ${selectedCategory}`,
-        onRemove: () => setSelectedCategory('All'),
+        onRemove: () => handleSelectCategory('All'),
       });
     }
     if (effectiveTier !== 'All') {
@@ -268,7 +375,7 @@ export const KnowledgeBasePanel: React.FC<KnowledgeBasePanelProps> = ({
         id: 'tier',
         label: tierLabel,
         removeLabel: `Remove verification tier filter: ${tierLabel}`,
-        onRemove: () => setSelectedTier('All'),
+        onRemove: () => handleSelectTier('All'),
       });
     }
     if (effectiveStatus !== 'active') {
@@ -278,21 +385,37 @@ export const KnowledgeBasePanel: React.FC<KnowledgeBasePanelProps> = ({
         id: 'status',
         label: `Status: ${statusLabel}`,
         removeLabel: `Remove lifecycle status filter: ${statusLabel}`,
-        onRemove: () => setSelectedStatus('active'),
+        onRemove: () => handleSelectStatus('active'),
       });
     }
     return pills;
-  }, [selectedCategory, effectiveTier, effectiveStatus]);
+  }, [
+    selectedCategory,
+    effectiveTier,
+    effectiveStatus,
+    query,
+    activeCompatibility,
+    developerDiagnosticsEnabled,
+  ]);
 
   const verification = useMemo(() => {
     if (!verifyInput.trim()) return null;
     return verifyFm27Accuracy(verifyInput);
   }, [verifyInput]);
 
+  const handleDrawerTabChange = (nextTab: DrawerTab) => {
+    if (nextTab === drawerTab) return;
+    setDrawerTab(nextTab);
+    captureEvent('knowledge_base_tab_changed', {
+      tab: nextTab,
+      source: 'tablist',
+    });
+  };
+
   const drawerTablist = useRovingTablist<DrawerTab>({
     items: DRAWER_TAB_ORDER,
     activeId: drawerTab,
-    onChange: setDrawerTab,
+    onChange: handleDrawerTabChange,
     ariaLabel: 'Knowledge base sections',
     idPrefix: 'kb-drawer',
   });
@@ -516,7 +639,7 @@ export const KnowledgeBasePanel: React.FC<KnowledgeBasePanelProps> = ({
                           key={cat}
                           type="button"
                           aria-pressed={active}
-                          onClick={() => setSelectedCategory(cat)}
+                          onClick={() => handleSelectCategory(cat)}
                           className={`min-h-[44px] min-w-[44px] desktop-shell:min-h-[24px] desktop-shell:min-w-[24px] inline-flex items-center justify-center rounded-md px-2 py-0.5 type-meta font-medium border transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400 ${
                             active
                               ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-300'
@@ -544,7 +667,7 @@ export const KnowledgeBasePanel: React.FC<KnowledgeBasePanelProps> = ({
                               key={tier}
                               type="button"
                               aria-pressed={active}
-                              onClick={() => setSelectedTier(tier)}
+                              onClick={() => handleSelectTier(tier)}
                               className={`min-h-[44px] min-w-[44px] desktop-shell:min-h-[24px] desktop-shell:min-w-[24px] inline-flex items-center justify-center rounded-md px-2 py-0.5 type-meta font-medium border transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400 ${
                                 active
                                   ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-300'
@@ -569,7 +692,7 @@ export const KnowledgeBasePanel: React.FC<KnowledgeBasePanelProps> = ({
                               key={opt.id}
                               type="button"
                               aria-pressed={active}
-                              onClick={() => setSelectedStatus(opt.id)}
+                              onClick={() => handleSelectStatus(opt.id)}
                               className={`min-h-[44px] min-w-[44px] desktop-shell:min-h-[24px] desktop-shell:min-w-[24px] inline-flex items-center justify-center rounded-md px-2 py-0.5 type-meta font-medium border transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400 ${
                                 active
                                   ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-300'

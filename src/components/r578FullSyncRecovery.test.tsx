@@ -1233,35 +1233,38 @@ describe('R578 Full Sync recovery flow and partial-mode status', () => {
     assert.equal(fullSyncCalls, 6);
     contractUnavailable.unmount();
 
-    assert.deepEqual(posthogCalls, [
-      {
-        event: 'full_sync_cta_clicked',
-        properties: { app_version: '1.0.0', source: 'match_prep' },
-      },
-      {
-        event: 'full_sync_cta_clicked',
-        properties: { app_version: '1.0.0', source: 'market_scan' },
-      },
-      {
-        event: 'full_sync_cta_clicked',
-        properties: { app_version: '1.0.0', source: 'staff_hire_targets' },
-      },
-      {
-        event: 'full_sync_cta_clicked',
-        properties: { app_version: '1.0.0', source: 'career_job_market' },
-      },
-      {
-        event: 'full_sync_cta_clicked',
-        properties: { app_version: '1.0.0', source: 'squad_stats_notice' },
-      },
-      {
-        event: 'full_sync_cta_clicked',
-        properties: { app_version: '1.0.0', source: 'player_contract_tab' },
-      },
-      {
-        event: 'full_sync_cta_clicked',
-        properties: { app_version: '1.0.0', source: 'player_contract_tab' },
-      },
-    ]);
+    assert.deepEqual(
+      posthogCalls.filter((call) => call.event === 'full_sync_cta_clicked'),
+      [
+        {
+          event: 'full_sync_cta_clicked',
+          properties: { app_version: '1.0.0', source: 'match_prep' },
+        },
+        {
+          event: 'full_sync_cta_clicked',
+          properties: { app_version: '1.0.0', source: 'market_scan' },
+        },
+        {
+          event: 'full_sync_cta_clicked',
+          properties: { app_version: '1.0.0', source: 'staff_hire_targets' },
+        },
+        {
+          event: 'full_sync_cta_clicked',
+          properties: { app_version: '1.0.0', source: 'career_job_market' },
+        },
+        {
+          event: 'full_sync_cta_clicked',
+          properties: { app_version: '1.0.0', source: 'squad_stats_notice' },
+        },
+        {
+          event: 'full_sync_cta_clicked',
+          properties: { app_version: '1.0.0', source: 'player_contract_tab' },
+        },
+        {
+          event: 'full_sync_cta_clicked',
+          properties: { app_version: '1.0.0', source: 'player_contract_tab' },
+        },
+      ],
+    );
   });
 });

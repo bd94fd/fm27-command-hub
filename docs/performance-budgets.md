@@ -13,8 +13,8 @@ so the result does not depend on the browser's compression settings.
 
 | Measurement                         |    Budget |                                                                                                         Build on 28 Nov 2026 |
 | ----------------------------------- | --------: | ---------------------------------------------------------------------------------------------------------------------------: |
-| Total `dist/` size                  |   5.05 MB |                                                                                   2.58 MB (3.04 MB at R230; 3.81 MB at R494) |
-| App JavaScript, all chunks, gzip    |   1.20 MB | 484.9 KiB (539.0 KiB at R116; 562.5 KiB at R131; 584.8 KiB at R140; 605.3 KiB at R187; 653.9 KiB at R230; 853.8 KiB at R494) |
+| Total `dist/` size                  |   5.07 MB |                                                                                   2.58 MB (3.04 MB at R230; 3.81 MB at R494) |
+| App JavaScript, all chunks, gzip    |   1.21 MB | 484.9 KiB (539.0 KiB at R116; 562.5 KiB at R131; 584.8 KiB at R140; 605.3 KiB at R187; 653.9 KiB at R230; 853.8 KiB at R494) |
 | Initial JavaScript, gzip            | 138.7 KiB |                                        120.9 KiB (130.8 KiB at R131; 131.8 KiB at R140; 129.9 KiB at R230; 72.2 KiB at R494) |
 | Initial CSS, gzip                   |  26.9 KiB |                                                                                23.5 KiB (23.4 KiB at R230; 24.3 KiB at R494) |
 | Initial shell transfer, gzip        | 175.8 KiB |                                                                              145.1 KiB (154.2 KiB at R230; 97.2 KiB at R494) |

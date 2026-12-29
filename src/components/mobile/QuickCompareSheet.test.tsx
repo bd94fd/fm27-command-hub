@@ -263,4 +263,196 @@ describe('QuickCompareSheet squad and shortlist modes', () => {
     assert.ok(screen.getByText('Wage gap unknown'));
     assert.ok(screen.getByText('Free'));
   });
+
+  test('emits compare_sheet_opened and compare_analyst_handoff with quick_compare source in squad and shortlist modes', async () => {
+    const { initTelemetry, resetTelemetryStateForTests } = await import('../../utils/telemetry');
+    const { resetUsageSignalStateForTests } = await import('../../utils/usageSignals');
+    resetTelemetryStateForTests();
+    resetUsageSignalStateForTests();
+
+    const captured: Array<{ event: string; properties?: Record<string, unknown> }> = [];
+    const analystCalls: Array<{ prompt: string; source?: string }> = [];
+
+    try {
+      await initTelemetry(
+        { posthogKey: 'phc_quick_compare_sheet' },
+        {
+          loadPostHog: async () => ({
+            init: () => {},
+            capture: (event, properties) => {
+              captured.push({ event, properties });
+            },
+          }),
+        },
+      );
+
+      const left = makePlayer();
+      const right = makePlayer({ id: 'p2', uid: 102, name: 'Ben Janssens' });
+      const target = makeTarget();
+      const comparison = buildTargetVsStarterComparison(target, left);
+
+      // Squad mode: closed -> open emits compare_sheet_opened once
+      const { rerender } = render(
+        <QuickCompareSheet
+          mode="squad"
+          isOpen={false}
+          onClose={() => {}}
+          leftPlayer={left}
+          rightPlayer={right}
+          onAskAnalyst={(prompt, source) => analystCalls.push({ prompt, source })}
+        />,
+      );
+      assert.equal(captured.length, 0);
+
+      rerender(
+        <QuickCompareSheet
+          mode="squad"
+          isOpen
+          onClose={() => {}}
+          leftPlayer={left}
+          rightPlayer={right}
+          onAskAnalyst={(prompt, source) => analystCalls.push({ prompt, source })}
+        />,
+      );
+      assert.equal(captured.length, 1);
+      assert.equal(captured[0]?.event, 'compare_sheet_opened');
+      assert.equal(captured[0]?.properties?.surface, 'quick_compare_squad');
+      assert.equal(captured[0]?.properties?.player_count, 2);
+
+      // Re-rendering while open does not duplicate
+      rerender(
+        <QuickCompareSheet
+          mode="squad"
+          isOpen
+          onClose={() => {}}
+          leftPlayer={left}
+          rightPlayer={right}
+          onAskAnalyst={(prompt, source) => analystCalls.push({ prompt, source })}
+        />,
+      );
+      assert.equal(captured.length, 1);
+
+      // Click Ask Analyst in squad mode
+      fireEvent.click(screen.getByRole('button', { name: /Ask Analyst Who Should Start/i }));
+      assert.equal(captured.length, 2);
+      assert.equal(captured[1]?.event, 'compare_analyst_handoff');
+      assert.equal(captured[1]?.properties?.surface, 'quick_compare_squad');
+      assert.equal(captured[1]?.properties?.player_count, 2);
+      assert.equal(analystCalls[0]?.source, 'quick_compare');
+
+      // Shortlist mode: closed -> open emits compare_sheet_opened with quick_compare_shortlist
+      rerender(
+        <QuickCompareSheet
+          mode="shortlist"
+          isOpen={false}
+          onClose={() => {}}
+          activeComparison={{ target, starter: left, comparison }}
+          onAskAnalyst={(prompt, source) => analystCalls.push({ prompt, source })}
+        />,
+      );
+      rerender(
+        <QuickCompareSheet
+          mode="shortlist"
+          isOpen
+          onClose={() => {}}
+          activeComparison={{ target, starter: left, comparison }}
+          onAskAnalyst={(prompt, source) => analystCalls.push({ prompt, source })}
+        />,
+      );
+      assert.equal(captured.length, 3);
+      assert.equal(captured[2]?.event, 'compare_sheet_opened');
+      assert.equal(captured[2]?.properties?.surface, 'quick_compare_shortlist');
+      assert.equal(captured[2]?.properties?.player_count, 2);
+
+      // Click Ask Analyst in shortlist mode
+      fireEvent.click(screen.getByRole('button', { name: /Ask Analyst/i }));
+      assert.equal(captured.length, 4);
+      assert.equal(captured[3]?.event, 'compare_analyst_handoff');
+      assert.equal(captured[3]?.properties?.surface, 'quick_compare_shortlist');
+      assert.equal(captured[3]?.properties?.player_count, 2);
+      assert.equal(analystCalls[1]?.source, 'quick_compare');
+    } finally {
+      resetTelemetryStateForTests();
+      resetUsageSignalStateForTests();
+    }
+  });
+
+  test('SquadCompareView and HeadToHeadPanel emit compare_view_tab_changed, compare_third_slot_changed, and compare_analyst_handoff with squad_compare source', async () => {
+    const { initTelemetry, resetTelemetryStateForTests } = await import('../../utils/telemetry');
+    const { resetUsageSignalStateForTests } = await import('../../utils/usageSignals');
+    const { SquadCompareView } = await import('../squad/SquadCompareView');
+    const { CompareTrayProvider } = await import('../../context/CompareTrayContext');
+    resetTelemetryStateForTests();
+    resetUsageSignalStateForTests();
+
+    const captured: Array<{ event: string; properties?: Record<string, unknown> }> = [];
+    const analystCalls: Array<{ prompt: string; source?: string }> = [];
+
+    try {
+      await initTelemetry(
+        { posthogKey: 'phc_squad_compare_view' },
+        {
+          loadPostHog: async () => ({
+            init: () => {},
+            capture: (event, properties) => {
+              captured.push({ event, properties });
+            },
+          }),
+        },
+      );
+
+      const p1 = makePlayer({ id: 'p1', uid: 101, name: 'Sam Peeters' });
+      const p2 = makePlayer({ id: 'p2', uid: 102, name: 'Ben Janssens' });
+      const p3 = makePlayer({ id: 'p3', uid: 103, name: 'Kobe Wouters' });
+
+      render(
+        <CompareTrayProvider>
+          <SquadCompareView
+            players={[p1, p2, p3]}
+            onAskAnalyst={(prompt, source) => analystCalls.push({ prompt, source })}
+          />
+        </CompareTrayProvider>,
+      );
+
+      // Zero events on initial mount
+      assert.equal(captured.length, 0);
+
+      // Switch tab to Charts and click Charts again (no-op)
+      const chartsTab = screen.getByRole('tab', { name: /Charts/i, hidden: true });
+      fireEvent.click(chartsTab);
+      fireEvent.click(chartsTab);
+
+      const tabEvents = captured.filter((e) => e.event === 'compare_view_tab_changed');
+      assert.equal(tabEvents.length, 1);
+      assert.equal(tabEvents[0]?.properties?.surface, 'squad_compare');
+      assert.equal(tabEvents[0]?.properties?.tab, 'charts');
+
+      // Add 3rd player slot then remove it
+      fireEvent.click(screen.getByRole('button', { name: /Add 3rd player to comparison/i }));
+      const thirdAdded = captured.filter(
+        (e) => e.event === 'compare_third_slot_changed' && e.properties?.action === 'added',
+      );
+      assert.equal(thirdAdded.length, 1);
+
+      fireEvent.click(screen.getByRole('button', { name: /Remove third player/i }));
+      const thirdRemoved = captured.filter(
+        (e) => e.event === 'compare_third_slot_changed' && e.properties?.action === 'removed',
+      );
+      assert.equal(thirdRemoved.length, 1);
+
+      // Switch back to Head-to-Head and trigger Ask Analyst handoff
+      fireEvent.click(screen.getByRole('tab', { name: /Head-to-Head/i, hidden: true }));
+      fireEvent.click(screen.getByRole('button', { name: /Ask Analyst Who Should Start/i }));
+
+      const handoffs = captured.filter((e) => e.event === 'compare_analyst_handoff');
+      assert.equal(handoffs.length, 1);
+      assert.equal(handoffs[0]?.properties?.surface, 'squad_compare');
+      assert.equal(handoffs[0]?.properties?.player_count, 2);
+      assert.equal(analystCalls.length, 1);
+      assert.equal(analystCalls[0]?.source, 'squad_compare');
+    } finally {
+      resetTelemetryStateForTests();
+      resetUsageSignalStateForTests();
+    }
+  });
 });

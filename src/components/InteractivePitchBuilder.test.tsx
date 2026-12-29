@@ -1588,4 +1588,66 @@ describe('InteractivePitchBuilder interactive DOM tests (R410)', () => {
 
     view.unmount();
   });
+
+  test('emits tactics_formation_preset_changed on preset select change and suppresses no-op selection', async () => {
+    const { initTelemetry, resetTelemetryStateForTests } = await import('../utils/telemetry');
+    const { resetUsageSignalStateForTests } = await import('../utils/usageSignals');
+    resetTelemetryStateForTests();
+    resetUsageSignalStateForTests();
+
+    const captured: Array<{ event: string; properties?: Record<string, unknown> }> = [];
+
+    try {
+      await initTelemetry(
+        { posthogKey: 'phc_formation_preset' },
+        {
+          loadPostHog: async () => ({
+            init: () => {},
+            capture: (event, properties) => {
+              captured.push({ event, properties });
+            },
+          }),
+        },
+      );
+
+      const view = render(<StatefulPitchBuilder onSnapshot={() => {}} />);
+
+      // Zero events on initial mount
+      assert.equal(
+        captured.filter((e) => e.event === 'tactics_formation_preset_changed').length,
+        0,
+      );
+
+      const formationSelect = view.getByLabelText('Formation preset shape') as HTMLSelectElement;
+      const initialShape = formationSelect.value;
+      const nextShape =
+        initialShape === '4-2-3-1 DM AM Wide' ? '4-3-3 DM Wide' : '4-2-3-1 DM AM Wide';
+
+      // Selecting the already-active formation is a no-op
+      fireEvent.change(formationSelect, { target: { value: initialShape } });
+      assert.equal(
+        captured.filter((e) => e.event === 'tactics_formation_preset_changed').length,
+        0,
+      );
+
+      // Selecting a different formation emits tactics_formation_preset_changed once
+      fireEvent.change(formationSelect, { target: { value: nextShape } });
+      const presetEvents = captured.filter((e) => e.event === 'tactics_formation_preset_changed');
+      assert.equal(presetEvents.length, 1);
+      assert.equal(presetEvents[0]?.properties?.shape, nextShape);
+      assert.equal(typeof presetEvents[0]?.properties?.has_saved_slots, 'boolean');
+
+      // Re-selecting the now-active formation is a no-op
+      fireEvent.change(formationSelect, { target: { value: nextShape } });
+      assert.equal(
+        captured.filter((e) => e.event === 'tactics_formation_preset_changed').length,
+        1,
+      );
+
+      view.unmount();
+    } finally {
+      resetTelemetryStateForTests();
+      resetUsageSignalStateForTests();
+    }
+  });
 });

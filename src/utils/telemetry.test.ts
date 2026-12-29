@@ -6219,4 +6219,308 @@ describe('telemetry', () => {
     assert.equal(capturedEvents.length, 3);
     assert.equal(capturedExceptions.length, 2);
   });
+
+  test('Batch 2 telemetry catalog validates all 19 new events, strips PII, and enforces opt-out', async () => {
+    const batch2Events: AnalyticsEventName[] = [
+      'player_detail_tab_changed',
+      'recruitment_shortlist_players_added',
+      'recruitment_shortlist_players_removed',
+      'compare_sheet_opened',
+      'compare_view_tab_changed',
+      'compare_third_slot_changed',
+      'compare_analyst_handoff',
+      'knowledge_base_tab_changed',
+      'knowledge_base_filtered',
+      'knowledge_base_replacement_jumped',
+      'personal_playbook_activated',
+      'personal_playbook_editor_opened',
+      'personal_playbook_saved',
+      'personal_playbook_deleted',
+      'shortlist_market_lens_changed',
+      'staff_hire_targets_filtered',
+      'job_market_filtered',
+      'job_market_vacancy_selected',
+      'tactics_formation_preset_changed',
+    ];
+
+    for (const eventName of batch2Events) {
+      assert.equal(
+        isAllowListedAnalyticsEvent(eventName),
+        true,
+        `Expected ${eventName} to be allow-listed`,
+      );
+      assert.ok(ANALYTICS_EVENT_CATALOG[eventName], `Expected ${eventName} in catalog`);
+    }
+
+    // Extended AnalystPromptSourceValue and StorageWriteStoreValue
+    for (const promptSource of ['compare_tray', 'squad_compare', 'quick_compare'] as const) {
+      assert.deepEqual(
+        sanitizeAnalyticsProperties('analyst_prompt_submitted', {
+          prompt_source: promptSource,
+          prompt: 'Compare Jude Bellingham and Pedri',
+        }),
+        { prompt_source: promptSource },
+      );
+    }
+
+    assert.deepEqual(
+      sanitizeAnalyticsProperties('storage_write_failed', {
+        store: 'personal_playbook',
+        operation: 'put',
+        playbookTitle: 'My Secret Tactic',
+      }),
+      { store: 'personal_playbook', operation: 'put' },
+    );
+
+    // Part 1: Player detail, shortlist membership, and compare workflows
+    assert.deepEqual(
+      sanitizeAnalyticsProperties('player_detail_tab_changed', {
+        tab: 'attributes',
+        playerName: 'Kylian Mbappe',
+        playerId: 12345,
+      }),
+      { tab: 'attributes' },
+    );
+    assert.equal(
+      sanitizeAnalyticsProperties('player_detail_tab_changed', { tab: 'bio' }),
+      undefined,
+    );
+
+    assert.deepEqual(
+      sanitizeAnalyticsProperties('recruitment_shortlist_players_added', {
+        added_count: 3,
+        shortlist_size_after: 12,
+        is_bulk: true,
+        listName: 'Summer Targets',
+      }),
+      { added_count: 3, shortlist_size_after: 12, is_bulk: true },
+    );
+    assert.deepEqual(
+      sanitizeAnalyticsProperties('recruitment_shortlist_players_removed', {
+        removed_count: 1,
+        shortlist_size_after: 11,
+        is_bulk: false,
+        playerName: 'Bukayo Saka',
+      }),
+      { removed_count: 1, shortlist_size_after: 11, is_bulk: false },
+    );
+    assert.deepEqual(
+      sanitizeAnalyticsProperties('compare_sheet_opened', {
+        surface: 'quick_compare_shortlist',
+        player_count: 2,
+        clubName: 'Arsenal',
+      }),
+      { surface: 'quick_compare_shortlist', player_count: 2 },
+    );
+    assert.deepEqual(
+      sanitizeAnalyticsProperties('compare_view_tab_changed', {
+        surface: 'squad_compare',
+        tab: 'radar',
+        playerName: 'Declan Rice',
+      }),
+      { surface: 'squad_compare', tab: 'radar' },
+    );
+    assert.deepEqual(
+      sanitizeAnalyticsProperties('compare_third_slot_changed', {
+        action: 'added',
+        has_compare_tray: true,
+        playerId: 99,
+      }),
+      { action: 'added', has_compare_tray: true },
+    );
+    assert.deepEqual(
+      sanitizeAnalyticsProperties('compare_analyst_handoff', {
+        surface: 'compare_tray',
+        player_count: 2,
+        prompt: 'Who is better?',
+      }),
+      { surface: 'compare_tray', player_count: 2 },
+    );
+
+    // Part 2: Knowledge Base & Personal Playbook
+    assert.deepEqual(
+      sanitizeAnalyticsProperties('knowledge_base_tab_changed', {
+        tab: 'playbook',
+        source: 'deep_link',
+        query: '__playbook__',
+      }),
+      { tab: 'playbook', source: 'deep_link' },
+    );
+    assert.deepEqual(
+      sanitizeAnalyticsProperties('knowledge_base_filtered', {
+        tab: 'mechanics',
+        control: 'tier',
+        category: 'All',
+        tier: 'developer-primary',
+        status: 'all',
+        has_search: false,
+        result_count: 10,
+        searchQuery: 'gegenpress',
+      }),
+      {
+        tab: 'mechanics',
+        control: 'tier',
+        category: 'All',
+        tier: 'developer-primary',
+        status: 'all',
+        has_search: false,
+        result_count: 10,
+      },
+    );
+    assert.deepEqual(
+      sanitizeAnalyticsProperties('knowledge_base_filtered', {
+        tab: 'roles',
+        control: 'position_group',
+        phase: 'IP',
+        position_group: 'Central Midfielder',
+        has_search: true,
+        result_count: 6,
+      }),
+      {
+        tab: 'roles',
+        control: 'position_group',
+        phase: 'IP',
+        position_group: 'Central Midfielder',
+        has_search: true,
+        result_count: 6,
+      },
+    );
+    assert.deepEqual(
+      sanitizeAnalyticsProperties('knowledge_base_replacement_jumped', {
+        category: 'Tactical Effectiveness',
+        entryTitle: 'Old Role',
+      }),
+      { category: 'Tactical Effectiveness' },
+    );
+    assert.deepEqual(
+      sanitizeAnalyticsProperties('personal_playbook_activated', {
+        source: 'custom',
+        custom_count: 2,
+        playbookName: '4-3-3 High Press',
+      }),
+      { source: 'custom', custom_count: 2 },
+    );
+    assert.deepEqual(
+      sanitizeAnalyticsProperties('personal_playbook_editor_opened', {
+        mode: 'template',
+        custom_count: 1,
+        notes: 'secret notes',
+      }),
+      { mode: 'template', custom_count: 1 },
+    );
+    assert.deepEqual(
+      sanitizeAnalyticsProperties('personal_playbook_saved', {
+        is_update: false,
+        rule_count: 4,
+        custom_count: 3,
+        title: 'Custom Playbook',
+      }),
+      { is_update: false, rule_count: 4, custom_count: 3 },
+    );
+    assert.deepEqual(
+      sanitizeAnalyticsProperties('personal_playbook_deleted', {
+        was_active: true,
+        remaining_count: 1,
+        playbookId: 'pb-123',
+      }),
+      { was_active: true, remaining_count: 1 },
+    );
+
+    // Part 3: Market exploration & formation presets
+    assert.deepEqual(
+      sanitizeAnalyticsProperties('shortlist_market_lens_changed', {
+        lens: 'expiring',
+        source: 'empty_state_cta',
+        result_count: 14,
+        listName: 'My Custom List',
+      }),
+      { lens: 'expiring', source: 'empty_state_cta', result_count: 14 },
+    );
+    assert.deepEqual(
+      sanitizeAnalyticsProperties('staff_hire_targets_filtered', {
+        control: 'min_stars',
+        availability: 'free_agent',
+        role_filter: 'coaching',
+        unit_filter: 'att_tac',
+        min_stars: '3.5',
+        affinity: 'coach',
+        has_search: false,
+        result_count: 8,
+        staffName: 'Pep Lijnders',
+      }),
+      {
+        control: 'min_stars',
+        availability: 'free_agent',
+        role_filter: 'coaching',
+        unit_filter: 'att_tac',
+        min_stars: '3.5',
+        affinity: 'coach',
+        has_search: false,
+        result_count: 8,
+      },
+    );
+    assert.deepEqual(
+      sanitizeAnalyticsProperties('job_market_filtered', {
+        control: 'sort',
+        filter: 'Step-Up',
+        sort_by: 'reputation',
+        has_search: false,
+        result_count: 6,
+        clubName: 'Real Madrid',
+      }),
+      {
+        control: 'sort',
+        filter: 'Step-Up',
+        sort_by: 'reputation',
+        has_search: false,
+        result_count: 6,
+      },
+    );
+    assert.deepEqual(
+      sanitizeAnalyticsProperties('job_market_vacancy_selected', {
+        realism_tier: 'Realistic',
+        surface: 'desktop_row',
+        is_step_up: true,
+        clubName: 'Chelsea',
+      }),
+      { realism_tier: 'Realistic', surface: 'desktop_row', is_step_up: true },
+    );
+    assert.deepEqual(
+      sanitizeAnalyticsProperties('tactics_formation_preset_changed', {
+        shape: '4-2-3-1 DM AM Wide',
+        has_saved_slots: true,
+        playerName: 'Martin Odegaard',
+      }),
+      { shape: '4-2-3-1 DM AM Wide', has_saved_slots: true },
+    );
+
+    // Opt-out compliance
+    const captured: Array<{ event: string; properties?: Record<string, unknown> }> = [];
+    await initTelemetry(
+      { posthogKey: 'phc_batch2_optout_test' },
+      {
+        loadPostHog: async () => ({
+          init: () => {},
+          capture: (event, properties) => {
+            captured.push({ event, properties });
+          },
+        }),
+      },
+    );
+
+    captureEvent('player_detail_tab_changed', { tab: 'positions' });
+    assert.equal(captured.length, 1);
+
+    setUsageSignalsEnabled(false);
+    captureEvent('tactics_formation_preset_changed', {
+      shape: '4-3-3 DM Wide',
+      has_saved_slots: false,
+    });
+    captureEvent('personal_playbook_saved', {
+      is_update: true,
+      rule_count: 2,
+      custom_count: 1,
+    });
+    assert.equal(captured.length, 1, 'Opt-out must suppress all Batch 2 events');
+  });
 });

@@ -959,4 +959,110 @@ describe('PlayerDetailModal interactive component tests', () => {
       resetUsageSignalStateForTests();
     }
   });
+
+  test('emits player_detail_tab_changed on user tab switch and suppresses initial mount, repeated click, and player-switch reset', async () => {
+    const { initTelemetry, resetTelemetryStateForTests } = await import('../utils/telemetry');
+    const { resetUsageSignalStateForTests } = await import('../utils/usageSignals');
+    const capturedEvents: Array<{ event: string; properties?: Record<string, unknown> }> = [];
+    resetTelemetryStateForTests();
+    resetUsageSignalStateForTests();
+
+    try {
+      await initTelemetry(
+        { posthogKey: 'phc_player_detail_tabs' },
+        {
+          loadPostHog: async () => ({
+            init: () => {},
+            capture: (event, properties) => {
+              capturedEvents.push({ event, properties });
+            },
+          }),
+        },
+      );
+
+      const squad = makeComponentSquad();
+      const firstPlayer = squad[0]!;
+      const secondPlayer =
+        squad[1] ?? makeComponentPlayer({ id: 'st-2', uid: 222, name: 'Tom Claes' });
+
+      const { rerender } = renderWithProviders(
+        <PlayerDetailModal
+          player={firstPlayer}
+          squadPlayers={squad}
+          shortlists={[]}
+          isManagedClubPlayer
+          onClose={() => {}}
+          onAddRecruitment={() => {}}
+          onAddToShortlist={() => {}}
+        />,
+      );
+
+      // Zero events on initial mount
+      assert.equal(capturedEvents.length, 0);
+
+      // Clicking already-active overview tab is a no-op
+      const overviewTab = screen.getByRole('tab', { name: /Overview/i });
+      fireEvent.click(overviewTab);
+      assert.equal(capturedEvents.length, 0);
+
+      // Switching to Attributes emits player_detail_tab_changed
+      const attributesTab = screen.getByRole('tab', { name: /Attributes|Attrs/i });
+      fireEvent.click(attributesTab);
+      assert.equal(capturedEvents.length, 1);
+      assert.equal(capturedEvents[0]?.event, 'player_detail_tab_changed');
+      assert.equal(capturedEvents[0]?.properties?.tab, 'attributes');
+
+      // Clicking Attributes again is a no-op
+      fireEvent.click(attributesTab);
+      assert.equal(capturedEvents.length, 1);
+
+      // Switching to Contract emits player_detail_tab_changed
+      const contractTab = screen.getByRole('tab', { name: /Contract/i });
+      fireEvent.click(contractTab);
+      assert.equal(capturedEvents.length, 2);
+      assert.equal(capturedEvents[1]?.properties?.tab, 'contract');
+
+      // Closing and reopening on a different player resets to Overview WITHOUT emitting player_detail_tab_changed
+      rerender(
+        <CompareTrayProvider>
+          <PlayerDetailModal
+            player={null}
+            squadPlayers={squad}
+            shortlists={[]}
+            isManagedClubPlayer
+            onClose={() => {}}
+            onAddRecruitment={() => {}}
+            onAddToShortlist={() => {}}
+          />
+        </CompareTrayProvider>,
+      );
+      rerender(
+        <CompareTrayProvider>
+          <PlayerDetailModal
+            player={secondPlayer}
+            squadPlayers={squad}
+            shortlists={[]}
+            isManagedClubPlayer
+            onClose={() => {}}
+            onAddRecruitment={() => {}}
+            onAddToShortlist={() => {}}
+          />
+        </CompareTrayProvider>,
+      );
+      assert.equal(
+        screen.getByRole('tab', { name: /Overview/i }).getAttribute('aria-selected'),
+        'true',
+      );
+      assert.equal(capturedEvents.length, 2);
+
+      // Zero player names/IDs in payload
+      assert.doesNotMatch(
+        JSON.stringify(capturedEvents),
+        new RegExp(`${firstPlayer.name}|${secondPlayer.name}`, 'i'),
+      );
+    } finally {
+      resetTelemetryStateForTests();
+      resetUsageSignalStateForTests();
+    }
+  });
 });
