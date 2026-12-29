@@ -172,9 +172,9 @@ test('readBrowserNetworkInformation returns null when navigator.connection is un
   assert.equal(readBrowserNetworkInformation(), null);
 });
 
-test('getOfflineShellWarmupLoaders returns the 6 pre-save landing and overlay chunk loaders', async () => {
+test('getOfflineShellWarmupLoaders returns the 8 pre-save landing, overlay, and save-import chunk loaders', async () => {
   const loaders = getOfflineShellWarmupLoaders();
-  assert.equal(loaders.length, 6);
+  assert.equal(loaders.length, 8);
   const sources = loaders.map((load) => load.toString()).join('\n');
   for (const modName of [
     'AutoSyncWorkspace',
@@ -183,11 +183,13 @@ test('getOfflineShellWarmupLoaders returns the 6 pre-save landing and overlay ch
     'SaveLibraryDrawer',
     'BackupRestoreConfirmModal',
     'MobileMoreSheet',
+    'fmSaveImportRuntime',
+    'FmUploadProgressCard',
   ]) {
     assert.match(sources, new RegExp(modName));
   }
   const settled = await Promise.allSettled(loaders.map((load) => load()));
-  assert.equal(settled.length, 6);
+  assert.equal(settled.length, 8);
   assert.ok(settled.every((result) => result.status === 'fulfilled'));
 });
 
@@ -206,7 +208,7 @@ test('getCoreOfflineWorkspaceLoaders returns the 8 post-save workspace & detail 
   assert.ok(settled.every((result) => result.status === 'fulfilled'));
 });
 
-test('scheduleOfflineWorkspaceWarmup uses setTimeout fallback, yields per step, swallows errors, and prevents duplicates', async () => {
+test('scheduleOfflineWorkspaceWarmup uses setTimeout fallback, yields per step, resets failed tier to idle for non-forced retry, and prevents duplicates', async () => {
   resetOfflineWorkspaceWarmupForTests();
 
   const calls: string[] = [];
@@ -266,8 +268,48 @@ test('scheduleOfflineWorkspaceWarmup uses setTimeout fallback, yields per step, 
     }
   }
   assert.deepEqual(calls, ['squad', 'failing', 'tactics']);
-  assert.equal(getOfflineWorkspaceWarmupState('workspace'), 'completed');
+  assert.equal(getOfflineWorkspaceWarmupState('workspace'), 'idle');
   cancel();
+  assert.equal(getOfflineWorkspaceWarmupState('workspace'), 'idle');
+
+  // Subsequent non-forced call retries and reaches completed once all loaders succeed.
+  const retryCalls: string[] = [];
+  let markRetryDone: (() => void) | null = null;
+  const retryDone = new Promise<void>((resolve) => {
+    markRetryDone = resolve;
+  });
+  const cancelRetry = scheduleOfflineWorkspaceWarmup({
+    hasLoadedSave: true,
+    isShareRoute: false,
+    onLine: true,
+    connection: { saveData: false, effectiveType: '4g' },
+    fallbackDelayMs: 5,
+    loaders: [
+      async () => {
+        retryCalls.push('retry-ok');
+        markRetryDone?.();
+      },
+    ],
+  });
+  assert.equal(getOfflineWorkspaceWarmupState('workspace'), 'scheduled');
+
+  let retrySafetyTimer: ReturnType<typeof setTimeout> | null = null;
+  try {
+    await Promise.race([
+      retryDone,
+      new Promise<void>((resolve) => {
+        retrySafetyTimer = setTimeout(resolve, 2000);
+      }),
+    ]);
+    await new Promise((resolve) => setTimeout(resolve, 10));
+  } finally {
+    if (retrySafetyTimer !== null) {
+      clearTimeout(retrySafetyTimer);
+    }
+  }
+  assert.deepEqual(retryCalls, ['retry-ok']);
+  assert.equal(getOfflineWorkspaceWarmupState('workspace'), 'completed');
+  cancelRetry();
   assert.equal(getOfflineWorkspaceWarmupState('workspace'), 'completed');
 });
 
@@ -713,7 +755,7 @@ test('scheduleOfflineWorkspaceWarmup runs default two-tier warmup on direct load
       cancelPreSave();
       assert.equal(getOfflineWorkspaceWarmupState('shell'), 'idle');
 
-      // Direct loaded-save schedule finishes remaining 5 shell loaders + 8 workspace loaders = 13 turns.
+      // Direct loaded-save schedule finishes remaining 7 shell loaders + 8 workspace loaders = 15 turns.
       scheduledCbs.length = 0;
       const cancelLoaded = scheduleOfflineWorkspaceWarmup({
         hasLoadedSave: true,
@@ -728,10 +770,120 @@ test('scheduleOfflineWorkspaceWarmup runs default two-tier warmup on direct load
         scheduledCbs.shift()!();
         await new Promise((resolve) => setTimeout(resolve, 25));
       }
-      assert.equal(turns, 13);
+      assert.equal(turns, 15);
       assert.equal(getOfflineWorkspaceWarmupState('shell'), 'completed');
       assert.equal(getOfflineWorkspaceWarmupState('workspace'), 'completed');
       cancelLoaded();
+    },
+  );
+});
+
+test('scheduleOfflineWorkspaceWarmup keeps failed shell tier idle while workspace succeeds and deduplicates completed loaders on retry', async () => {
+  resetOfflineWorkspaceWarmupForTests();
+  const scheduledCbs: Array<() => void> = [];
+
+  await withMockedGlobals(
+    {
+      window: {
+        location: { pathname: '/', search: '' },
+        requestIdleCallback: (cb: () => void) => {
+          scheduledCbs.push(cb);
+          return scheduledCbs.length;
+        },
+        cancelIdleCallback: () => {},
+      },
+      navigator: {
+        onLine: true,
+        serviceWorker: { controller: {} },
+      },
+    },
+    async () => {
+      const calls: string[] = [];
+      let failShellSecond = true;
+
+      const shellLoaders = [
+        async () => {
+          calls.push('shell-0');
+        },
+        async () => {
+          calls.push('shell-1');
+          if (failShellSecond) {
+            throw new Error('shell transient chunk error');
+          }
+        },
+      ];
+      const workspaceLoaders = [
+        async () => {
+          calls.push('workspace-0');
+        },
+        async () => {
+          calls.push('workspace-1');
+        },
+      ];
+
+      const cancelFirst = scheduleOfflineWorkspaceWarmup({
+        hasLoadedSave: true,
+        onLine: true,
+        trackCompletion: true,
+        loadersByTier: {
+          shell: shellLoaders,
+          workspace: workspaceLoaders,
+        },
+      });
+      assert.equal(getOfflineWorkspaceWarmupState('shell'), 'scheduled');
+      assert.equal(getOfflineWorkspaceWarmupState('workspace'), 'scheduled');
+
+      // Step 1: shell-0 succeeds.
+      scheduledCbs.shift()!();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      assert.equal(getOfflineWorkspaceWarmupState('shell'), 'scheduled');
+      assert.equal(getOfflineWorkspaceWarmupState('workspace'), 'scheduled');
+
+      // Step 2: shell-1 rejects -> shell finishes in 'idle' and must NOT revert to 'scheduled' while workspace continues.
+      scheduledCbs.shift()!();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      assert.equal(getOfflineWorkspaceWarmupState('shell'), 'idle');
+      assert.equal(getOfflineWorkspaceWarmupState('workspace'), 'scheduled');
+
+      // Step 3: workspace-0 succeeds -> shell stays 'idle', workspace stays 'scheduled'.
+      scheduledCbs.shift()!();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      assert.equal(getOfflineWorkspaceWarmupState('shell'), 'idle');
+      assert.equal(getOfflineWorkspaceWarmupState('workspace'), 'scheduled');
+
+      // Step 4: workspace-1 succeeds -> workspace reaches 'completed', shell remains 'idle'.
+      scheduledCbs.shift()!();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      assert.equal(scheduledCbs.length, 0);
+      assert.equal(getOfflineWorkspaceWarmupState('shell'), 'idle');
+      assert.equal(getOfflineWorkspaceWarmupState('workspace'), 'completed');
+      assert.deepEqual(calls, ['shell-0', 'shell-1', 'workspace-0', 'workspace-1']);
+      cancelFirst();
+
+      // Reconnect retry without force: workspace is skipped (already completed), shell-0 is skipped
+      // via completedLoaderIndices, and only shell-1 runs before shell transitions to 'completed'.
+      failShellSecond = false;
+      calls.length = 0;
+      const cancelRetry = scheduleOfflineWorkspaceWarmup({
+        hasLoadedSave: true,
+        onLine: true,
+        trackCompletion: true,
+        loadersByTier: {
+          shell: shellLoaders,
+          workspace: workspaceLoaders,
+        },
+      });
+      assert.equal(getOfflineWorkspaceWarmupState('shell'), 'scheduled');
+      assert.equal(getOfflineWorkspaceWarmupState('workspace'), 'completed');
+      assert.equal(scheduledCbs.length, 1);
+
+      scheduledCbs.shift()!();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      assert.equal(scheduledCbs.length, 0);
+      assert.deepEqual(calls, ['shell-1']);
+      assert.equal(getOfflineWorkspaceWarmupState('shell'), 'completed');
+      assert.equal(getOfflineWorkspaceWarmupState('workspace'), 'completed');
+      cancelRetry();
     },
   );
 });

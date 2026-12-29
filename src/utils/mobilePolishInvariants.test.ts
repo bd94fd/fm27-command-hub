@@ -183,7 +183,10 @@ test('Zero <Suspense fallback={null}> boundaries remain anywhere in src/ and all
     'src/components/SaveChroniclePanel.tsx',
     'src/components/SaveSnapshotDiffPanel.tsx',
     'src/components/MatchLogArchive.tsx',
+    'src/components/MatchLogCard.tsx',
+    'src/components/recruitment/LazySelectionCompareDock.tsx',
     'src/components/recruitment/TransferDecisionsView.tsx',
+    'src/components/squad/SquadListView.tsx',
   ];
   for (const relPath of guardedSubViewFiles) {
     const fileSrc = readSrc(relPath);
@@ -225,6 +228,12 @@ test('Zero <Suspense fallback={null}> boundaries remain anywhere in src/ and all
     },
     { file: 'src/components/LeagueReportPanel.tsx', component: 'LeaguePlayerLeadersView' },
     { file: 'src/components/LeagueReportPanel.tsx', component: 'PlayerLeadersSummaryCard' },
+    { file: 'src/components/MatchLogCard.tsx', component: 'MatchLogDebriefPanel' },
+    {
+      file: 'src/components/recruitment/LazySelectionCompareDock.tsx',
+      component: 'SelectionCompareDock',
+    },
+    { file: 'src/components/squad/SquadListView.tsx', component: 'BulkSelectionBar' },
   ];
   for (const { file, component } of lazySubViewAssertions) {
     const fileSrc = readSrc(file);

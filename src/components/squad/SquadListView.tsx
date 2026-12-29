@@ -1,6 +1,7 @@
-import React, { Suspense, useMemo } from 'react';
+import React, { useMemo } from 'react';
 import type { Dispatch, SetStateAction } from 'react';
 import { createRetryableLazy } from '../../utils/lazyModuleCache';
+import { LazyBoundary } from '../LazyBoundary';
 import { RotateCcw } from 'lucide-react';
 import type { PlayerRecord, ShortlistRecord } from '../../types/fm27';
 import { PrimaryButton } from '../ui/PrimaryButton';
@@ -427,7 +428,10 @@ const SquadListViewInner: React.FC<SquadListViewProps> = ({
       </div>
 
       {selectedPlayers.length > 0 && (
-        <Suspense fallback={<span className="sr-only" aria-hidden="true" />}>
+        <LazyBoundary
+          scopeLabel="Bulk Selection Bar"
+          fallback={<span className="sr-only" aria-hidden="true" />}
+        >
           <BulkSelectionBar
             selectedCount={selectedPlayers.length}
             onClear={selection.clear}
@@ -448,7 +452,7 @@ const SquadListViewInner: React.FC<SquadListViewProps> = ({
             onBulkAddToCompare={handleBulkAddToCompare}
             onExportSelectedCsv={handleExportSelectedCsv}
           />
-        </Suspense>
+        </LazyBoundary>
       )}
     </div>
   );
