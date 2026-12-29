@@ -195,6 +195,23 @@ describe('R373: MentoringOptimizerCard inline editor & SquadProgressionView ment
     // Reassign Driven Kid (Det 16) into the Defenders group (Steady Mid, Det 12) to trigger slip guard
     const drivenSelect = screen.getByLabelText(/Reassign Driven Kid/i) as HTMLSelectElement;
     assert.ok(drivenSelect.className.includes('min-h-[44px]'));
+    // WCAG 2.2 SC 1.4.3: reassignment selects must omit conflicting text-slate-900 on bg-slate-900
+    const allReassignSelects = screen.getAllByLabelText(/^Reassign /i) as HTMLSelectElement[];
+    assert.ok(allReassignSelects.length >= 2, 'Expected mentor and mentee reassignment selects');
+    for (const sel of allReassignSelects) {
+      assert.ok(
+        sel.className.includes('bg-slate-900'),
+        `${sel.getAttribute('aria-label')} keeps dark bg`,
+      );
+      assert.equal(
+        /\btext-slate-900\b/.test(sel.className),
+        false,
+        `${sel.getAttribute('aria-label')} must not apply text-slate-900 on bg-slate-900`,
+      );
+    }
+    const mentorSelect = screen.getByLabelText(/Reassign Steady Mid/i) as HTMLSelectElement;
+    assert.match(mentorSelect.className, /\btext-emerald-200\b/);
+    assert.match(drivenSelect.className, /\btext-sky-200\b/);
     const otherGroupOption = Array.from(drivenSelect.options).find(
       (opt) => opt.value !== drivenSelect.value && opt.value !== 'unassigned',
     );

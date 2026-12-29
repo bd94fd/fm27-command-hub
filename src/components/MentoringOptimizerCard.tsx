@@ -1361,7 +1361,7 @@ export const MentoringOptimizerCard: React.FC<MentoringOptimizerCardProps> = ({
                                             onChange={(e) =>
                                               handleReassignPlayer(m.playerId, e.target.value, g.id)
                                             }
-                                            className={`min-h-[44px] desktop-shell:min-h-[36px] min-w-0 max-w-full desktop-shell:shrink-0 rounded-md border bg-slate-900 px-2 py-1 type-meta font-medium text-slate-900 ${sec.selectCls}`}
+                                            className={`min-h-[44px] desktop-shell:min-h-[36px] min-w-0 max-w-full desktop-shell:shrink-0 rounded-md border bg-slate-900 px-2 py-1 type-meta font-medium ${sec.selectCls}`}
                                           >
                                             {resolvedGroups.map((opt, optIdx) => (
                                               <option key={opt.id} value={opt.id}>

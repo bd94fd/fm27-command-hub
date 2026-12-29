@@ -12,8 +12,10 @@ import {
   render,
   screen,
   waitFor,
+  within,
   type ComponentTestHarness,
 } from '../../test/domTestHarness';
+import { buildProgressionSnapshot, saveProgressionArchive } from '../../utils/progressionDiff';
 import { activateAndAssertFocusPreserved } from '../../test/focusPreservation';
 import { resetActivationFunnelStateForTests } from '../../utils/activationFunnel';
 import {
@@ -24,6 +26,7 @@ import { initTelemetry, resetTelemetryStateForTests } from '../../utils/telemetr
 import { resetUsageSignalStateForTests, takeQueuedUsageSignals } from '../../utils/usageSignals';
 import { makeComponentPlayer } from '../../test/componentFixtures';
 import { CompareTrayProvider } from '../../context/CompareTrayContext';
+import { WorkspaceSessionProvider } from '../../context/WorkspaceSessionContext';
 import type { ShortlistRecord } from '../../types/fm27';
 import type { RecruitmentTarget } from '../../types/fmSave';
 import type {
@@ -2740,6 +2743,242 @@ describe('ShortlistView interactive DOM tests (R410)', () => {
     } finally {
       resetTelemetryStateForTests();
       resetUsageSignalStateForTests();
+    }
+  });
+
+  test('WCAG 2.2 SC 4.1.2 & 4.1.3: separates role="status" from banner buttons and links DisclosureButton controlsId to target panel IDs', async () => {
+    const longRationale =
+      'High-upside central midfielder with elite progressive passing, strong work rate, and reliable composure under pressure across all domestic fixtures.';
+    const activeTarget = makeTarget({
+      uid: 99101,
+      name: 'Lucas Bergvall',
+      primaryPosition: 'MC',
+      age: 20,
+      currentClub: 'Tottenham',
+      contractExpiryMonths: 24,
+      askingPrice: 12_000_000,
+    });
+    const hiddenAgreedTarget = makeTarget({
+      uid: 99102,
+      name: 'Hidden Agreed Striker',
+      primaryPosition: 'ST',
+      age: 23,
+      currentClub: 'Club Brugge',
+      hasAgreedFutureTransfer: true,
+      agreedTransferClub: 'Genk',
+      agreedTransferDate: '01/07/2027',
+    });
+    const dismissedTarget = makeTarget({
+      uid: 99103,
+      name: 'Recheck Wingback',
+      primaryPosition: 'DR',
+      age: 24,
+      currentClub: 'Anderlecht',
+      contractExpiryMonths: 6,
+      transferValue: 2_000_000,
+      transferValueState: 'ok',
+    });
+    const activeAdvice = makeAdvice(activeTarget, {
+      bucketCode: 'CM',
+      exactSlot: 'MC',
+      tier: 'direct_xi_upgrade',
+      tierLabel: 'Direct XI Upgrade',
+      isActionable: true,
+      howFitsNow: longRationale,
+    });
+    const hiddenAdvice = makeAdvice(hiddenAgreedTarget, {
+      bucketCode: 'ST',
+      exactSlot: 'STC',
+      tier: 'squad_depth',
+      tierLabel: 'Squad Depth',
+      isActionable: true,
+    });
+    const dismissedAdvice = makeAdvice(dismissedTarget, {
+      bucketCode: 'DR',
+      exactSlot: 'DR',
+      tier: 'direct_xi_upgrade',
+      tierLabel: 'Direct XI Upgrade',
+      isActionable: true,
+    });
+    const { squadPlayer } = buildFixtures();
+
+    const octSnap = buildProgressionSnapshot(
+      '2026-10-01',
+      'KVV Zelzate',
+      [squadPlayer],
+      '2026-10-01T10:00:00Z',
+      [
+        makeTarget({
+          uid: 99103,
+          name: 'Recheck Wingback',
+          primaryPosition: 'DR',
+          age: 24,
+          currentClub: 'Anderlecht',
+          contractExpiryMonths: 18,
+          transferValue: 8_000_000,
+          transferValueState: 'ok',
+        }),
+      ],
+    );
+    const marSnap = buildProgressionSnapshot(
+      '2027-03-01',
+      'KVV Zelzate',
+      [squadPlayer],
+      '2027-03-01T10:00:00Z',
+      [dismissedTarget],
+    );
+    saveProgressionArchive([octSnap, marSnap], harness.window.localStorage);
+
+    const audit: ShortlistAuditSummary = {
+      items: [activeAdvice, hiddenAdvice, dismissedAdvice],
+      totalTargets: 3,
+      actionableCount: 3,
+      unrealisticCount: 0,
+      directUpgradeCount: 2,
+      highPriorityCount: 1,
+      squadDepthCount: 1,
+      youngProspectCount: 0,
+      monitorCount: 0,
+      affordableCount: 3,
+      overpricedCount: 0,
+      byBucket: [],
+      summaryLine: '3 shortlist targets audited.',
+    };
+
+    const view = render(
+      <WorkspaceSessionProvider
+        isDemoMode={false}
+        clubKey="KVV Zelzate"
+        sessionResetNonce={0}
+        storage={harness.window.localStorage}
+      >
+        <CompareTrayProvider>
+          <ShortlistView
+            shortlistAudit={audit}
+            trackedTargets={[]}
+            shortlists={[]}
+            players={[squadPlayer]}
+            clubName="KVV Zelzate"
+            saveDate="01/03/2027"
+            fastSync={true}
+            onRequestFullSync={() => {}}
+            agentQuotes={{
+              '99103': {
+                targetUid: 99103,
+                interest: 'unsure',
+                dealType: 'permanent',
+                quotedWagePw: 15_000,
+                quotedFee: 8_000_000,
+                updatedAt: '2026-10-01T00:00:00.000Z',
+                dismissReason: 'too_expensive',
+                dismissedAt: '2026-10-01T00:00:00.000Z',
+                dismissedSaveDate: '2026-10-01',
+              },
+            }}
+            onSaveAgentQuote={() => {}}
+            handleAskAnalystCompareShortlist={() => {}}
+            handleOpenTargetCard={() => {}}
+            setCompareTarget={() => {}}
+            handleToggleTrack={() => {}}
+            handleToggleCompareTray={() => {}}
+            compareTrayTargets={[]}
+          />
+        </CompareTrayProvider>
+      </WorkspaceSessionProvider>,
+    );
+
+    try {
+      // 1. Desktop scouting rationale DisclosureButton is alwaysMounted with matching controlsId -> <p id>
+      const rationaleToggle = screen.getByRole('button', {
+        name: 'More scouting rationale for Lucas Bergvall',
+      });
+      assert.equal(rationaleToggle.getAttribute('aria-expanded'), 'false');
+      const rationaleControlsId = rationaleToggle.getAttribute('aria-controls');
+      assert.ok(
+        rationaleControlsId,
+        'Rationale DisclosureButton must expose aria-controls while collapsed',
+      );
+      const rationalePara = document.getElementById(rationaleControlsId);
+      assert.ok(
+        rationalePara && rationalePara.tagName === 'P',
+        'aria-controls must resolve to rationale <p>',
+      );
+      fireEvent.click(rationaleToggle);
+      assert.equal(rationaleToggle.getAttribute('aria-expanded'), 'true');
+      assert.equal(rationaleToggle.getAttribute('aria-controls'), rationaleControlsId);
+
+      // 2. Card Dismiss DisclosureButton omits aria-controls while collapsed and links panel id when expanded
+      const dismissBtn = screen.getByRole('button', {
+        name: 'Dismiss Lucas Bergvall from active shortlist',
+      });
+      assert.equal(dismissBtn.getAttribute('aria-expanded'), 'false');
+      assert.equal(
+        dismissBtn.getAttribute('aria-controls'),
+        null,
+        'Collapsed Dismiss button must omit aria-controls until panel mounts',
+      );
+      fireEvent.click(dismissBtn);
+      assert.equal(dismissBtn.getAttribute('aria-expanded'), 'true');
+      const dismissControlsId = dismissBtn.getAttribute('aria-controls');
+      assert.equal(dismissControlsId, 'shortlist-dismiss-menu-99101');
+      const dismissPanel = document.getElementById(dismissControlsId);
+      assert.ok(dismissPanel, 'Expanded Dismiss panel must exist with matching id');
+      assert.equal(dismissPanel.getAttribute('role'), 'group');
+
+      // 3. Worth Another Try DisclosureButton omits aria-controls while collapsed and links list id when expanded
+      act(() => {
+        harness.animationFrame.flush();
+      });
+      const recheckToggle = screen.getByRole('button', {
+        name: 'Expand Worth Another Try banner',
+      });
+      assert.equal(recheckToggle.getAttribute('aria-expanded'), 'false');
+      assert.equal(
+        recheckToggle.getAttribute('aria-controls'),
+        null,
+        'Collapsed Worth Another Try button must omit aria-controls until list mounts',
+      );
+      fireEvent.click(recheckToggle);
+      assert.equal(recheckToggle.getAttribute('aria-expanded'), 'true');
+      const recheckControlsId = recheckToggle.getAttribute('aria-controls');
+      assert.equal(recheckControlsId, 'shortlist-worth-another-try-list');
+      assert.ok(
+        document.getElementById(recheckControlsId),
+        'Expanded Worth Another Try list must exist with matching id',
+      );
+
+      // 4. Hidden-search recovery banner separates text-only role="status" from Show them button
+      const searchInput = screen.getByLabelText('Search shortlist targets');
+      fireEvent.change(searchInput, { target: { value: 'Recheck Wingback' } });
+      const recoveryBar = screen.getByTestId('shortlist-hidden-search-recovery');
+      assert.equal(recoveryBar.getAttribute('role'), null);
+      const recoveryStatus = recoveryBar.querySelector('[role="status"]');
+      assert.ok(recoveryStatus, 'Expected text-only role="status" inside recovery banner');
+      assert.equal(recoveryStatus.getAttribute('aria-live'), 'polite');
+      assert.equal(recoveryStatus.getAttribute('aria-atomic'), 'true');
+      assert.equal(recoveryStatus.querySelectorAll('button').length, 0);
+      const showThemBtn = within(recoveryBar).getByRole('button', { name: 'Show them' });
+      assert.equal(recoveryStatus.contains(showThemBtn), false);
+
+      // 5. Fast Sync empty-state banner separates text-only role="status" from action buttons
+      const expiringTab = screen.getAllByRole('button', { name: /Expiring/i })[0]!;
+      fireEvent.click(expiringTab);
+      const fastSyncHeading = screen.getByText('Market Scan Requires Full Sync');
+      const fastSyncStatus = fastSyncHeading.closest('[role="status"]');
+      assert.ok(
+        fastSyncStatus,
+        'Expected text-only role="status" wrapper around Fast Sync message',
+      );
+      assert.equal(fastSyncStatus.getAttribute('aria-live'), 'polite');
+      assert.equal(fastSyncStatus.getAttribute('aria-atomic'), 'true');
+      assert.equal(fastSyncStatus.querySelectorAll('button').length, 0);
+      const fullSyncCta = screen.getByRole('button', { name: /Import Save with Full Sync/i });
+      const viewInGameCta = screen.getByRole('button', { name: /View In-Game Shortlist/i });
+      assert.equal(fastSyncStatus.contains(fullSyncCta), false);
+      assert.equal(fastSyncStatus.contains(viewInGameCta), false);
+    } finally {
+      view.unmount();
+      harness.window.localStorage.clear();
     }
   });
 });

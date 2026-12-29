@@ -121,6 +121,40 @@ test('dark-mode muted slate text and placeholders stay at slate-400 or brighter'
   );
 });
 
+test('WCAG 2.2 SC 1.4.3: native <select> controls never pair dark slate backgrounds with dark slate text', () => {
+  const offenders: string[] = [];
+  const darkSlateBg = /(?:^|\s)bg-slate-(?:800|900|950)(?:\/\d+)?(?:\s|$)/;
+  const darkSlateText = /(?:^|\s)text-slate-(?:600|700|800|900|950)(?:\/\d+)?(?:\s|$)/;
+  const walk = (dir: string) => {
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      const full = path.join(dir, entry.name);
+      if (entry.isDirectory()) {
+        walk(full);
+        continue;
+      }
+      if (!entry.name.endsWith('.tsx') || entry.name.includes('.test.')) continue;
+      const src = read(full);
+      if (!src.includes('<select')) continue;
+      const selectMatches = src.matchAll(/<select\b[\s\S]*?>/g);
+      for (const m of selectMatches) {
+        const tagSrc = m[0];
+        const clsMatch = tagSrc.match(/className\s*=\s*(?:"([^"]*)"|\{`([^`]*)`\}|\{'([^']*)'\})/);
+        const cls = clsMatch?.[1] ?? clsMatch?.[2] ?? clsMatch?.[3] ?? '';
+        if (darkSlateBg.test(cls) && darkSlateText.test(cls)) {
+          const line = src.slice(0, m.index ?? 0).split('\n').length;
+          offenders.push(`${full}:${line}: ${cls.trim().slice(0, 120)}`);
+        }
+      }
+    }
+  };
+  walk('src');
+  assert.deepEqual(
+    offenders,
+    [],
+    'Dark slate <select> backgrounds (bg-slate-800/900/950) must not pair with dark slate text (text-slate-600..950)',
+  );
+});
+
 test('TSX components use Tailwind v4 placeholder:text-slate-* syntax instead of removed placeholder-slate-*', () => {
   const offenders: string[] = [];
   const legacyPlaceholder = /\b(?:dark:)?placeholder-slate-\d+\b/;
@@ -1799,6 +1833,7 @@ test('R880 WCAG 2.2 SC 2.4.3: all eight unmounting interactive panels adopt useI
     'src/components/squad/IndividualTrainingAuditPanel.tsx',
     'src/components/LeagueReportPanel.tsx',
     'src/components/AppErrorBoundaryFallback.tsx',
+    'src/components/InteractivePitchBuilder.tsx',
   ] as const;
 
   for (const relPath of guardedPanels) {
@@ -1852,4 +1887,220 @@ test('R880 WCAG 2.2 SC 2.4.3: all eight unmounting interactive panels adopt useI
     /data-testid="inline-error-status"/,
     'AppErrorBoundaryFallback must preserve R879 inline-error-status polite live region',
   );
+});
+
+test('WCAG 2.2 SC 4.1.3 & 2.4.3: InteractivePitchBuilder and PwaStatusBanners adopt StatusBanner and keep buttons outside live regions', async () => {
+  const pitchSrc = read('src/components/InteractivePitchBuilder.tsx');
+  assert.match(pitchSrc, /import\s*\{\s*StatusBanner\s*\}\s*from\s*'\.\/StatusBanner'/);
+  const pitchStatusBannerMatches =
+    pitchSrc.match(/<StatusBanner\b[\s\S]*?severity="status"/g) ?? [];
+  assert.ok(
+    pitchStatusBannerMatches.length >= 3,
+    `Expected at least 3 StatusBanner severity="status" banners in InteractivePitchBuilder.tsx, found ${pitchStatusBannerMatches.length}`,
+  );
+
+  const pwaSrc = read('src/components/PwaStatusBanners.tsx');
+  assert.match(pwaSrc, /import\s*\{\s*StatusBanner\s*\}\s*from\s*'\.\/StatusBanner'/);
+  assert.match(
+    pwaSrc,
+    /data-testid="storage-warning-banner"[\s\S]{0,120}<StatusBanner[\s\S]{0,80}severity="error"/,
+  );
+  assert.match(pwaSrc, /<StatusBanner[\s\S]{0,80}severity="status"/);
+
+  // Behavioral SSR check: PwaStatusBanners renders storage-full and update-ready actions outside live regions
+  const [{ renderToStaticMarkup }, { PwaStatusBanners }] = await Promise.all([
+    import('react-dom/server'),
+    import('../components/PwaStatusBanners'),
+  ]);
+  const html = renderToStaticMarkup(
+    React.createElement(PwaStatusBanners, {
+      isOnline: true,
+      clubName: 'KVV Zelzate',
+      hasLoadedSave: true,
+      showStorageWarning: true,
+      onExportBackup: () => {},
+      onDismissStorageWarning: () => {},
+      showUpdateBanner: true,
+      onApplyUpdate: () => {},
+      onDismissUpdate: () => {},
+      showInstallBanner: false,
+      canPromptInstall: false,
+      isIosSafari: false,
+      onPromptInstall: () => {},
+      onDismissInstall: () => {},
+    }),
+  );
+
+  assert.match(html, /data-testid="storage-warning-banner"/);
+  assert.match(html, /role="alert"[^>]*aria-live="assertive"[^>]*aria-atomic="true"/);
+  assert.match(html, /role="status"[^>]*aria-live="polite"[^>]*aria-atomic="true"/);
+  assert.doesNotMatch(
+    html,
+    /<div[^>]*role="(?:alert|status)"[^>]*>(?:(?!<\/div>\s*<div[^>]*>)[\s\S])*?<button\b/,
+    'No <button> may be rendered inside PwaStatusBanners role="alert" or role="status" live regions',
+  );
+});
+
+test('WCAG 2.2 SC 4.1.2 & 4.1.3: AST contract enforces DisclosureButton controlsId and forbids interactive descendants inside role="status"', async () => {
+  const { parseSync } = await import('oxc-parser');
+
+  const INTERACTIVE_TAGS = new Set([
+    'button',
+    'a',
+    'input',
+    'select',
+    'textarea',
+    'PrimaryButton',
+    'ActionButton',
+    'DisclosureButton',
+    'ToggleButton',
+    'IconButton',
+  ]);
+
+  // Explicit legacy allowlist for pre-existing untouched files only.
+  // InteractivePitchBuilder.tsx, PwaStatusBanners.tsx, and ShortlistView.tsx are strictly excluded.
+  const LEGACY_ROLE_STATUS_ALLOWLIST = new Set([
+    'src/components/FmUploadProgressCard.tsx',
+    'src/components/MentoringOptimizerCard.tsx',
+    'src/components/analyst/HubOnboardingCard.tsx',
+    'src/components/recruitment/WindowTransferPlannerPanel.tsx',
+    'src/components/shell/SaveLibraryDrawer.tsx',
+    'src/components/ui/FilteredEmptyState.tsx',
+    'src/components/ui/PartialSaveNotice.tsx',
+  ]);
+
+  const getTagName = (opening: Record<string, unknown> | undefined): string | null => {
+    const name = opening?.name as Record<string, unknown> | undefined;
+    return name?.type === 'JSXIdentifier' && typeof name.name === 'string' ? name.name : null;
+  };
+
+  const getAttr = (opening: Record<string, unknown> | undefined, attrName: string) => {
+    const attrs = (opening?.attributes ?? []) as Array<Record<string, unknown>>;
+    return attrs.find(
+      (a) =>
+        a.type === 'JSXAttribute' &&
+        (a.name as Record<string, unknown> | undefined)?.type === 'JSXIdentifier' &&
+        (a.name as Record<string, unknown>).name === attrName,
+    );
+  };
+
+  const getStringLiteralAttr = (attr: Record<string, unknown> | undefined): string | null => {
+    const value = attr?.value as Record<string, unknown> | undefined;
+    if (!value) return null;
+    if (value.type === 'Literal' && typeof value.value === 'string') return value.value;
+    if (value.type === 'JSXExpressionContainer') {
+      const expr = value.expression as Record<string, unknown> | undefined;
+      if (expr?.type === 'Literal' && typeof expr.value === 'string') return expr.value;
+    }
+    return null;
+  };
+
+  const hasNonEmptyProp = (attr: Record<string, unknown> | undefined): boolean => {
+    const value = attr?.value as Record<string, unknown> | undefined;
+    if (!value) return false;
+    if (value.type === 'Literal') {
+      return typeof value.value === 'string' && value.value.trim().length > 0;
+    }
+    if (value.type === 'JSXExpressionContainer') {
+      const expr = value.expression as Record<string, unknown> | undefined;
+      if (!expr || expr.type === 'JSXEmptyExpression') return false;
+      if (expr.type === 'Identifier' && expr.name === 'undefined') return false;
+      if (expr.type === 'Literal' && (expr.value === '' || expr.value === null)) return false;
+      return true;
+    }
+    return false;
+  };
+
+  const scanFile = (rel: string, src: string) => {
+    const parsed = parseSync(rel, src, { lang: 'tsx' });
+    const missingControls: string[] = [];
+    const statusInteractive: string[] = [];
+
+    const visit = (node: unknown, insideStatus: boolean) => {
+      if (!node || typeof node !== 'object') return;
+      if (Array.isArray(node)) {
+        for (const item of node) visit(item, insideStatus);
+        return;
+      }
+      const rec = node as Record<string, unknown>;
+      let nextInsideStatus = insideStatus;
+
+      if (rec.type === 'JSXElement') {
+        const opening = rec.openingElement as Record<string, unknown> | undefined;
+        const tag = getTagName(opening);
+        const start = typeof opening?.start === 'number' ? opening.start : 0;
+        const line = src.slice(0, start).split('\n').length;
+
+        if (tag === 'DisclosureButton' && !hasNonEmptyProp(getAttr(opening, 'controlsId'))) {
+          missingControls.push(`${rel}:${line}: <DisclosureButton> must specify controlsId`);
+        }
+
+        if (insideStatus && tag && INTERACTIVE_TAGS.has(tag)) {
+          statusInteractive.push(
+            `${rel}:${line}: <${tag}> must not sit inside a role="status" live region`,
+          );
+        }
+
+        if (getStringLiteralAttr(getAttr(opening, 'role')) === 'status') {
+          nextInsideStatus = true;
+        }
+      }
+
+      for (const key of Object.keys(rec)) {
+        if (key === 'type' || key === 'start' || key === 'end' || key === 'loc') continue;
+        if (rec[key] && typeof rec[key] === 'object') visit(rec[key], nextInsideStatus);
+      }
+    };
+
+    visit(parsed.program, false);
+    return { missingControls, statusInteractive };
+  };
+
+  // Synthetic positive & negative fixture self-checks
+  const synthetic = scanFile(
+    'synthetic-aria.tsx',
+    `export const Fixture = () => (
+      <>
+        <DisclosureButton expanded={false}>Missing controlsId</DisclosureButton>
+        <DisclosureButton expanded={false} controlsId="">Empty controlsId</DisclosureButton>
+        <DisclosureButton expanded={false} controlsId="panel-1">Valid</DisclosureButton>
+        <div role="status">
+          <span>Saved</span>
+          <button type="button">Undo</button>
+          <PrimaryButton>Retry</PrimaryButton>
+        </div>
+        <div>
+          <span role="status">Saved</span>
+          <button type="button">Undo</button>
+        </div>
+      </>
+    );`,
+  );
+  assert.equal(synthetic.missingControls.length, 2);
+  assert.equal(synthetic.statusInteractive.length, 2);
+
+  const repoMissingControls: string[] = [];
+  const repoStatusInteractive: string[] = [];
+  const scanDir = (dir: string) => {
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      const full = path.join(dir, entry.name);
+      if (entry.isDirectory()) {
+        scanDir(full);
+        continue;
+      }
+      if (!entry.name.endsWith('.tsx') || entry.name.includes('.test.')) continue;
+      const rel = full.replace(/\\/g, '/');
+      const src = read(rel);
+      if (!src.includes('DisclosureButton') && !src.includes('status')) continue;
+      const { missingControls, statusInteractive } = scanFile(rel, src);
+      repoMissingControls.push(...missingControls);
+      if (!LEGACY_ROLE_STATUS_ALLOWLIST.has(rel)) {
+        repoStatusInteractive.push(...statusInteractive);
+      }
+    }
+  };
+  scanDir('src/components');
+
+  assert.deepEqual(repoMissingControls, []);
+  assert.deepEqual(repoStatusInteractive, []);
 });
