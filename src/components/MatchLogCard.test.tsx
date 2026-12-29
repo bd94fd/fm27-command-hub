@@ -888,4 +888,138 @@ describe('MatchLogCard interactive handlers', () => {
       resetTelemetryStateForTests();
     }
   });
+
+  test('stacks manager note forms and strips vertically on mobile, uses single-column edit grid with min-w-0 labels, and wraps debrief header and audit cards', async () => {
+    const match = makeComponentMatch({
+      id: 'match-mobile-reflow',
+      managerNote:
+        'Switched to mid-block after 65m to protect the lead against counter-pressing transitions.',
+    });
+    const debrief = makeDebrief({
+      source: 'Tactical Playbook',
+      headlineVerdict: 'Controlled mid-block win',
+      primaryTacticalFlaws: ['Superlongunbrokenflawtokenoverridingnarrowcardwidth'],
+      subOptimalRoleCombinations: ['InvertedWingbackPlusMezzalaOverlap'],
+      inGameAdjustmentRecommendations: ['DropLineOfEngagementAndTightenRestDefense'],
+      sourceCitations: ['FM27 Tactical Playbook — Mid-Block Transitions'],
+    });
+
+    render(
+      <MatchLogCard
+        match={match}
+        seasonLabel="2026/27"
+        compBucket="league"
+        isDebriefOpen={true}
+        onToggleDebrief={() => {}}
+        debrief={debrief}
+        hasAiDebrief={false}
+        isLoadingAi={false}
+        onRequestAiDebrief={() => {}}
+        onUpdateMatch={() => {}}
+      />,
+    );
+
+    // 1. Read-state Manager Note strip stacks vertically on mobile and wraps text
+    const noteStrip = harness.document.querySelector('[data-purpose="manager-note-strip"]');
+    assert.ok(noteStrip, 'Expected manager-note-strip');
+    assert.match(noteStrip.className, /\bflex-col\b/);
+    assert.match(noteStrip.className, /\bsm:flex-row\b/);
+    const noteText = screen.getByText(match.managerNote ?? '');
+    assert.match(noteText.className, /\bbreak-words\b/);
+    assert.match(noteText.className, /\bsm:truncate\b/);
+    const editNoteBtn = screen.getByRole('button', { name: 'Edit Note' });
+    assert.match(editNoteBtn.className, /\bself-end\b/);
+    assert.match(editNoteBtn.className, /\bsm:self-auto\b/);
+    assert.match(editNoteBtn.className, /\bmin-h-\[44px\]/);
+
+    // 2. Inline quick-edit Manager Note form stacks input full-width with wrapping right-aligned actions
+    fireEvent.click(editNoteBtn);
+    const quickForm = harness.document.querySelector(
+      'form[data-purpose="inline-manager-note-form"]',
+    );
+    assert.ok(quickForm, 'Expected inline-manager-note-form');
+    assert.match(quickForm.className, /\bflex-col\b/);
+    assert.match(quickForm.className, /\bsm:flex-row\b/);
+    const quickInput = screen.getByRole('textbox', { name: 'Manager Note' });
+    assert.match(quickInput.className, /\bw-full\b/);
+    assert.match(quickInput.className, /\bsm:flex-1\b/);
+    assert.match(quickInput.className, /\bmin-w-0\b/);
+    const quickCancelBtn = screen.getByRole('button', { name: 'Cancel' });
+    const quickActionsRow = quickCancelBtn.parentElement;
+    assert.ok(quickActionsRow, 'Expected quick-note actions row');
+    assert.match(quickActionsRow.className, /\bflex-wrap\b/);
+    assert.match(quickActionsRow.className, /\bjustify-end\b/);
+    assert.match(quickActionsRow.className, /\bsm:shrink-0\b/);
+    assert.doesNotMatch(quickActionsRow.className, /(?<![a-z]:)shrink-0/);
+    fireEvent.click(quickCancelBtn);
+
+    // 3. Edit Match Details form uses single-column mobile grid, min-w-0 on all labels, and safe mobile spans
+    fireEvent.click(screen.getAllByRole('button', { name: 'Edit' })[0]);
+    const editPanel = harness.document.querySelector('form[data-purpose="inline-edit-panel"]');
+    assert.ok(editPanel, 'Expected inline-edit-panel');
+    const editGrid = editPanel.querySelector('div.grid');
+    assert.ok(editGrid, 'Expected edit fields grid');
+    assert.match(editGrid.className, /\bgrid-cols-1\b/);
+    assert.match(editGrid.className, /\bsm:grid-cols-3\b/);
+    assert.match(editGrid.className, /\blg:grid-cols-5\b/);
+    assert.doesNotMatch(editGrid.className, /\bgrid-cols-2\b/);
+
+    const labels = Array.from(editGrid.querySelectorAll('label'));
+    assert.equal(labels.length, 12, 'Expected 12 edit field labels');
+    for (const label of labels) {
+      assert.match(
+        label.className,
+        /\bmin-w-0\b/,
+        `Expected min-w-0 on edit label: ${label.textContent}`,
+      );
+      assert.doesNotMatch(
+        label.className,
+        /\bcol-span-2\b/,
+        'Mobile grid-cols-1 must not use col-span-2',
+      );
+    }
+    const formationLabel = labels.find((el) => el.textContent?.includes('Formation'));
+    assert.ok(formationLabel);
+    assert.match(formationLabel.className, /\bcol-span-1\b/);
+    const managerNoteLabel = labels.find((el) => el.textContent?.includes('Manager Note'));
+    assert.ok(managerNoteLabel);
+    assert.match(managerNoteLabel.className, /\bcol-span-1\b/);
+    assert.match(managerNoteLabel.className, /\bsm:col-span-3\b/);
+    assert.match(managerNoteLabel.className, /\blg:col-span-5\b/);
+
+    // 4. Expanded MatchLogDebriefPanel wraps header actions, button text, audit cards, and citations
+    const deepAiBtn = await screen.findByRole('button', { name: 'Deep AI Debrief' });
+    assert.match(deepAiBtn.className, /\bwhitespace-normal\b/);
+    assert.match(deepAiBtn.className, /\btext-center\b/);
+    assert.match(deepAiBtn.className, /\bmax-w-full\b/);
+    assert.doesNotMatch(deepAiBtn.className, /\bwhitespace-nowrap\b/);
+
+    const debriefActionRow = deepAiBtn.parentElement;
+    assert.ok(debriefActionRow, 'Expected debrief header action row');
+    assert.match(debriefActionRow.className, /\bflex-wrap\b/);
+    assert.match(debriefActionRow.className, /\bmin-w-0\b/);
+    assert.match(debriefActionRow.className, /\bmax-w-full\b/);
+    assert.doesNotMatch(debriefActionRow.className, /(?<![a-z]:)shrink-0/);
+
+    const sourceLabel = screen.getByText('Tactical Playbook');
+    assert.match(sourceLabel.className, /\bmin-w-0\b/);
+    assert.match(sourceLabel.className, /\bbreak-words\b/);
+
+    for (const heading of [
+      'Primary Tactical Flaws',
+      'Dual-Phase Role Audit',
+      'In-Game Adjustments',
+    ]) {
+      const card = screen.getByText(heading).parentElement;
+      assert.ok(card, `Expected audit card for ${heading}`);
+      assert.match(card.className, /\bmin-w-0\b/);
+      assert.match(card.className, /\bbreak-words\b/);
+    }
+
+    const citationChip = screen.getByText('FM27 Tactical Playbook — Mid-Block Transitions');
+    assert.match(citationChip.className, /\bmax-w-full\b/);
+    assert.match(citationChip.className, /\bbreak-words\b/);
+
+    await harness.flushMicrotasks(5);
+  });
 });

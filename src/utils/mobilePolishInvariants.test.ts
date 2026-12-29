@@ -385,3 +385,23 @@ test('InlineAiErrorBanner enforces role="alert", >= 44px mobile / >= 36px deskto
   assert.match(workspaceSrc, /Try Fast Sync/);
   assert.match(workspaceSrc, /compact-shell:min-h-\[44px\]/);
 });
+
+test('MatchLogDebriefPanel wraps header actions, Deep AI Debrief button, audit cards, and citation chips at 320px and 200% text scale', () => {
+  const debriefSrc = readSrc('src/components/MatchLogDebriefPanel.tsx');
+
+  // Header action container wraps without shrink-0
+  assert.match(debriefSrc, /className="flex flex-wrap items-center gap-2 min-w-0 max-w-full"/);
+  assert.doesNotMatch(debriefSrc, /className="flex items-center gap-2 shrink-0"/);
+
+  // Deep AI Debrief PrimaryButton allows wrapping instead of whitespace-nowrap
+  assert.match(debriefSrc, /className="whitespace-normal text-center max-w-full"/);
+  assert.doesNotMatch(debriefSrc, /\bwhitespace-nowrap\b/);
+
+  // All three audit cards enforce min-w-0 and break-words
+  const auditCards =
+    debriefSrc.match(
+      /className="rounded-lg border surface-elevated p-3 space-y-1 min-w-0 break-words"/g,
+    ) ?? [];
+  assert.equal(auditCards.length, 3, 'All three MatchLogDebriefPanel audit cards must wrap');
+  assert.match(debriefSrc, /max-w-full break-words/);
+});

@@ -350,7 +350,7 @@ export const RollingXgTrendChart: React.FC<RollingXgTrendChartProps> = ({
               <div
                 aria-live="polite"
                 aria-atomic="true"
-                className="flex flex-wrap items-center justify-between gap-2 min-w-0 flex-1"
+                className="flex flex-wrap items-center justify-between gap-2 min-w-[min(100%,12rem)] flex-1"
               >
                 <div className="min-w-0">
                   <span className="font-semibold text-white">
@@ -365,7 +365,7 @@ export const RollingXgTrendChart: React.FC<RollingXgTrendChartProps> = ({
                     {activePoint.matchXgAgainst.toFixed(2)}
                   </span>
                 </div>
-                <div className="font-mono tabular-nums text-slate-200 shrink-0">
+                <div className="font-mono tabular-nums text-slate-200 min-w-0 max-w-full">
                   {activePoint.windowCount}-gm avg:{' '}
                   <span className="text-emerald-300 font-semibold">
                     {activePoint.rollingXgFor.toFixed(2)}
@@ -388,7 +388,7 @@ export const RollingXgTrendChart: React.FC<RollingXgTrendChartProps> = ({
                   )
                 </div>
               </div>
-              <div className="flex items-center gap-1 shrink-0">
+              <div className="flex items-center gap-1 ml-auto shrink-0">
                 <button
                   type="button"
                   aria-label="Previous match"

@@ -36,10 +36,10 @@ export const MatchLogDebriefPanel: React.FC<MatchLogDebriefPanelProps> = React.m
     return (
       <div
         id={debriefPanelId}
-        className="rounded-xl border border-emerald-500/30 surface-recessed p-4 space-y-3 text-xs"
+        className="rounded-xl border border-emerald-500/30 surface-recessed p-4 space-y-3 text-xs min-w-0"
       >
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="min-w-0">
+          <div className="min-w-0 break-words">
             <div className="font-bold text-emerald-300">
               <AnalystInlineMarkdown text={debrief.headlineVerdict} inheritTone />
             </div>
@@ -47,14 +47,16 @@ export const MatchLogDebriefPanel: React.FC<MatchLogDebriefPanelProps> = React.m
               <AnalystInlineMarkdown text={debrief.xgAndExecutionAudit} inheritTone />
             </div>
           </div>
-          <div className="flex items-center gap-2 shrink-0">
-            <span className="type-meta font-mono text-slate-400">{debrief.source}</span>
+          <div className="flex flex-wrap items-center gap-2 min-w-0 max-w-full">
+            <span className="type-meta font-mono text-slate-400 min-w-0 break-words">
+              {debrief.source}
+            </span>
             {!hasAiDebrief && (
               <PrimaryButton
                 size="sm"
                 disabled={isLoadingAi}
                 onClick={onRequestAiDebriefClick}
-                className="whitespace-nowrap"
+                className="whitespace-normal text-center max-w-full"
               >
                 {isLoadingAi ? 'Analysing…' : 'Deep AI Debrief'}
               </PrimaryButton>
@@ -81,7 +83,7 @@ export const MatchLogDebriefPanel: React.FC<MatchLogDebriefPanelProps> = React.m
         )}
 
         <div className="grid grid-cols-1 md:grid-cols-3 gap-3 pt-1">
-          <div className="rounded-lg border surface-elevated p-3 space-y-1">
+          <div className="rounded-lg border surface-elevated p-3 space-y-1 min-w-0 break-words">
             <div className="type-label text-rose-300">Primary Tactical Flaws</div>
             <ul className="list-disc pl-4 space-y-1 type-meta text-slate-300">
               {(Array.isArray(debrief.primaryTacticalFlaws)
@@ -95,7 +97,7 @@ export const MatchLogDebriefPanel: React.FC<MatchLogDebriefPanelProps> = React.m
             </ul>
           </div>
 
-          <div className="rounded-lg border surface-elevated p-3 space-y-1">
+          <div className="rounded-lg border surface-elevated p-3 space-y-1 min-w-0 break-words">
             <div className="type-label text-sky-300">Dual-Phase Role Audit</div>
             <ul className="list-disc pl-4 space-y-1 type-meta text-slate-300">
               {(Array.isArray(debrief.subOptimalRoleCombinations)
@@ -109,7 +111,7 @@ export const MatchLogDebriefPanel: React.FC<MatchLogDebriefPanelProps> = React.m
             </ul>
           </div>
 
-          <div className="rounded-lg border surface-elevated p-3 space-y-1">
+          <div className="rounded-lg border surface-elevated p-3 space-y-1 min-w-0 break-words">
             <div className="type-label text-emerald-300">In-Game Adjustments</div>
             <ul className="list-disc pl-4 space-y-1 type-meta text-slate-300">
               {(Array.isArray(debrief.inGameAdjustmentRecommendations)
@@ -133,7 +135,7 @@ export const MatchLogDebriefPanel: React.FC<MatchLogDebriefPanelProps> = React.m
             {debriefCitations.map((citation) => (
               <span
                 key={citation}
-                className="rounded-md border border-slate-700 bg-slate-900 px-2 py-0.5 type-meta text-slate-300"
+                className="rounded-md border border-slate-700 bg-slate-900 px-2 py-0.5 type-meta text-slate-300 max-w-full break-words"
               >
                 {citation}
               </span>
