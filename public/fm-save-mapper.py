@@ -54,7 +54,7 @@ try:
 except (ImportError, AttributeError):
     _fmsave_adapter = None  # type: ignore[assignment]
 
-MAPPER_CACHE_BUSTER = "?v=107"
+MAPPER_CACHE_BUSTER = "?v=108"
 NEXT_OPPONENT_SCOUT_BUDGET_SEC = 2.5
 JOB_MARKET_BUDGET_SEC = 5.0
 STAFF_MARKET_SCAN_BUDGET_SEC = 4.0 if sys.platform != "emscripten" else 3.0
@@ -2435,6 +2435,9 @@ def step_open(
                 app_total = sum(
                     (_int(getattr(x, "fee", None), 0) or 0)
                     for x in (getattr(item, "appearance_fees", None) or ())
+                ) + sum(
+                    (_int(getattr(x, "fee", None), 0) or 0)
+                    for x in (getattr(item, "international_appearance_fees", None) or ())
                 )
                 active_offers_out.append({
                     "id": _int(getattr(item, "id", None), len(active_offers_out) + 1),
@@ -2538,8 +2541,7 @@ def _is_player_on_trial(
     chain = _accepted_contract_chain(contract_obj)
     resolved_club_uid = club_uid if club_uid is not None else _int(getattr(player_obj, "club_uid", None))
     if resolved_club_uid is not None and chain:
-        terms_uids = set(getattr(contract_obj, "chain_club_uids_with_terms", None) or ())
-        has_club_terms = resolved_club_uid in terms_uids or any(
+        has_club_terms = any(
             _int(getattr(ch, "club_uid", None)) == resolved_club_uid
             and bool(getattr(ch, "has_terms", False))
             for ch in chain
@@ -2563,9 +2565,11 @@ def _is_player_on_trial(
         return False
     if getattr(contract_obj, "squad_status", None) is not None:
         return False
-    if getattr(contract_obj, "chain_club_uids_with_terms", None):
-        return False
-    if any(bool(getattr(ch, "has_terms", False)) for ch in chain):
+    raw_chain = getattr(contract_obj, "chain", None)
+    if raw_chain is None:
+        if getattr(contract_obj, "chain_club_uids_with_terms", None):
+            return False
+    elif any(bool(getattr(ch, "has_terms", False)) for ch in chain):
         return False
     wage = _int(getattr(contract_obj, "wage", None), 0) or 0
     if wage > 0:

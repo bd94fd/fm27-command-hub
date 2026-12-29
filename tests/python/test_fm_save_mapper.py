@@ -1023,6 +1023,169 @@ class TestOnTrialPlayerDetection(unittest.TestCase):
         self.assertEqual(mapper._accepted_contract_chain(SimpleNamespace(chain="not-a-chain")), [])
         self.assertEqual(mapper._accepted_contract_chain(SimpleNamespace(chain=12345)), [])
 
+    def test_free_agent_trialist_with_open_offer_keeps_on_trial_status(self) -> None:
+        from datetime import date
+        from types import SimpleNamespace
+
+        open_status = SimpleNamespace(raw=1, label=SimpleNamespace(name="OPEN"), label_text="OPEN")
+        accepted_status = SimpleNamespace(
+            raw=2, label=SimpleNamespace(name="ACCEPTED"), label_text="ACCEPTED"
+        )
+
+        # Case 1: Free-agent trialist with an accepted unpaid trial registration and an OPEN offer
+        trial_with_open_offer = SimpleNamespace(
+            club_uid=18104898,
+            wage=0,
+            start=date(2027, 9, 12),
+            end=date(2027, 10, 17),
+            end_source="player_record",
+            squad_status=None,
+            kind=None,
+            on_loan=False,
+            chain=(
+                SimpleNamespace(
+                    club_uid=18104898,
+                    wage=0,
+                    has_terms=False,
+                    offer_status=accepted_status,
+                ),
+                SimpleNamespace(
+                    club_uid=18104898,
+                    wage=1200,
+                    has_terms=True,
+                    offer_status=open_status,
+                ),
+            ),
+            chain_club_uids_with_terms=(18104898,),
+            clauses=(),
+        )
+        player = SimpleNamespace(club_uid=18104898, on_loan=False, contract=trial_with_open_offer)
+        is_trial = mapper._is_player_on_trial(
+            player, trial_with_open_offer, date(2027, 9, 15), club_uid=18104898
+        )
+        self.assertTrue(is_trial)
+        details = mapper._extract_contract_details(
+            trial_with_open_offer, player, is_on_trial=is_trial
+        )
+        self.assertEqual(details["promisedPlayingTime"], "On Trial")
+
+        # Case 2: All chain entries are unaccepted offers (filtered chain is empty)
+        only_open_offer = SimpleNamespace(
+            club_uid=18104898,
+            wage=0,
+            start=date(2027, 9, 12),
+            end=date(2027, 10, 17),
+            end_source="player_record",
+            squad_status=None,
+            kind=None,
+            on_loan=False,
+            chain=(
+                SimpleNamespace(
+                    club_uid=18104898,
+                    wage=1200,
+                    has_terms=True,
+                    offer_status=open_status,
+                ),
+            ),
+            chain_club_uids_with_terms=(18104898,),
+            clauses=(),
+        )
+        self.assertTrue(
+            mapper._is_player_on_trial(
+                SimpleNamespace(club_uid=18104898, on_loan=False, contract=only_open_offer),
+                only_open_offer,
+                date(2027, 9, 15),
+                club_uid=18104898,
+            )
+        )
+
+        # Case 3: Legacy/mock contract with chain=None still respects chain_club_uids_with_terms
+        legacy_contract = SimpleNamespace(
+            club_uid=18104898,
+            wage=0,
+            start=date(2027, 9, 12),
+            end=date(2027, 10, 17),
+            end_source="player_record",
+            squad_status=None,
+            kind=None,
+            on_loan=False,
+            chain=None,
+            chain_club_uids_with_terms=(18104898,),
+            clauses=(),
+        )
+        self.assertFalse(
+            mapper._is_player_on_trial(
+                SimpleNamespace(club_uid=18104898, on_loan=False, contract=legacy_contract),
+                legacy_contract,
+                date(2027, 9, 15),
+                club_uid=18104898,
+            )
+        )
+
+    def test_contracted_trialist_with_not_accepted_offer_scrubs_parent_clauses(self) -> None:
+        from datetime import date
+        from types import SimpleNamespace
+
+        accepted_status = SimpleNamespace(
+            raw=2, label=SimpleNamespace(name="ACCEPTED"), label_text="ACCEPTED"
+        )
+        rejected_status = SimpleNamespace(
+            raw=3, label=SimpleNamespace(name="NOT_ACCEPTED"), label_text="NOT_ACCEPTED"
+        )
+        parent_clause = SimpleNamespace(
+            kind=SimpleNamespace(label="MINIMUM_FEE_RELEASE", raw=18),
+            parameter=None,
+            value=5_000_000,
+        )
+        contract = SimpleNamespace(
+            club_uid=13135380,
+            club_name="FC Lubumbashi Sport",
+            wage=851,
+            start=date(2027, 7, 16),
+            end=date(2029, 6, 30),
+            end_source="contract",
+            squad_status=SimpleNamespace(raw=2, label="IMPORTANT_PLAYER"),
+            kind=None,
+            on_loan=False,
+            chain=(
+                SimpleNamespace(
+                    club_uid=18104898,
+                    wage=0,
+                    has_terms=False,
+                    offer_status=accepted_status,
+                ),
+                SimpleNamespace(
+                    club_uid=13135380,
+                    wage=851,
+                    has_terms=True,
+                    offer_status=accepted_status,
+                ),
+                SimpleNamespace(
+                    club_uid=18104898,
+                    wage=1200,
+                    has_terms=True,
+                    offer_status=rejected_status,
+                ),
+            ),
+            # fmsave 0.26.0 populates chain_club_uids_with_terms for all has_terms=True entries
+            chain_club_uids_with_terms=(13135380, 18104898),
+            clauses=(parent_clause,),
+            appearance_fee=340,
+        )
+        player = SimpleNamespace(club_uid=18104898, on_loan=False, contract=contract)
+
+        is_trial = mapper._is_player_on_trial(
+            player, contract, date(2027, 10, 3), club_uid=18104898
+        )
+        self.assertTrue(is_trial)
+
+        details = mapper._extract_contract_details(contract, player, is_on_trial=is_trial)
+        self.assertEqual(details["promisedPlayingTime"], "On Trial")
+        self.assertEqual(details["releaseClauses"], [])
+        self.assertEqual(details["otherClauses"], [])
+        self.assertEqual(details["bonuses"], {})
+        self.assertEqual(details["optionalExtensionYears"], 0)
+
 
 class TestFmsave0150Upgrades(unittest.TestCase):
     def test_format_facility_rating_handles_named_and_numeric_coded_values(self):
