@@ -135,3 +135,22 @@ export function computeAttributeHighlight(va: number, vb: number): HeadToHeadSid
   if (diff <= -2) return 'right';
   return 'even';
 }
+
+/**
+ * Identify the clear attribute leader across 2+ players (default >= 2 points
+ * ahead of the runner-up on FM's 1–20 scale) among known values (> 0).
+ * Returns the winning player's index, or null on ties, gaps under minGap, or
+ * fewer than two known values.
+ */
+export function computeMultiAttributeLeader(values: readonly number[], minGap = 2): number | null {
+  const known: Array<{ index: number; value: number }> = [];
+  for (let index = 0; index < values.length; index += 1) {
+    const value = values[index];
+    if (Number.isFinite(value) && value > 0) {
+      known.push({ index, value });
+    }
+  }
+  if (known.length < 2) return null;
+  known.sort((a, b) => b.value - a.value);
+  return known[0].value - known[1].value >= minGap ? known[0].index : null;
+}

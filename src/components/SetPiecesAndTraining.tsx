@@ -226,6 +226,7 @@ export const SetPiecesAndTraining: React.FC<SetPiecesAndTrainingProps> = ({
     id: string | null;
     value: string;
   } | null>(null);
+  const [variantNameRevertNotice, setVariantNameRevertNotice] = useState<string | null>(null);
 
   const deleteVariantConfirm = useInlineConfirm<string>({
     armedMessage: `Confirm deleting variant "${activeRoutineName}". Activate Confirm Delete to remove it, or press Escape or Cancel.`,
@@ -270,6 +271,7 @@ export const SetPiecesAndTraining: React.FC<SetPiecesAndTrainingProps> = ({
 
   useEffect(() => {
     setVariantNameDraft(null);
+    setVariantNameRevertNotice(null);
   }, [activeRoutineId, activeRoutineName]);
 
   useEffect(() => {
@@ -1365,8 +1367,17 @@ export const SetPiecesAndTraining: React.FC<SetPiecesAndTrainingProps> = ({
                       type="text"
                       maxLength={MAX_ROUTINE_NAME_LENGTH}
                       value={displayedVariantName}
+                      aria-invalid={displayedVariantName.trim().length === 0 ? 'true' : undefined}
+                      aria-describedby={
+                        displayedVariantName.trim().length === 0
+                          ? 'set-piece-variant-name-error'
+                          : variantNameRevertNotice
+                            ? 'set-piece-variant-name-status'
+                            : undefined
+                      }
                       onChange={(e) => {
                         const nextName = e.target.value.slice(0, MAX_ROUTINE_NAME_LENGTH);
+                        setVariantNameRevertNotice(null);
                         if (nextName.trim().length > 0) {
                           variantNameDirtyRef.current = true;
                           setVariantNameDraft(null);
@@ -1380,6 +1391,15 @@ export const SetPiecesAndTraining: React.FC<SetPiecesAndTrainingProps> = ({
                         }
                       }}
                       onBlur={() => {
+                        if (
+                          variantNameDraft &&
+                          variantNameDraft.id === activeRoutineId &&
+                          variantNameDraft.value.trim().length === 0
+                        ) {
+                          setVariantNameRevertNotice(
+                            `Variant name cannot be blank — restored "${activeRoutineName}".`,
+                          );
+                        }
                         setVariantNameDraft(null);
                         if (variantNameDirtyRef.current && activeCategoryKey) {
                           variantNameDirtyRef.current = false;
@@ -1389,8 +1409,30 @@ export const SetPiecesAndTraining: React.FC<SetPiecesAndTrainingProps> = ({
                           });
                         }
                       }}
-                      className="w-full min-h-[44px] desktop-shell:min-h-[36px] px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-slate-100 text-xs font-semibold focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/40"
+                      className={`w-full min-h-[44px] desktop-shell:min-h-[36px] px-3 py-2 rounded-lg bg-slate-900 border text-slate-100 text-xs font-semibold focus:outline-none focus:ring-2 ${
+                        displayedVariantName.trim().length === 0
+                          ? 'border-rose-500/80 focus:border-rose-500 focus:ring-rose-500/40'
+                          : 'border-slate-700 focus:border-emerald-500 focus:ring-emerald-500/40'
+                      }`}
                     />
+                    {displayedVariantName.trim().length === 0 ? (
+                      <p
+                        id="set-piece-variant-name-error"
+                        role="alert"
+                        className="text-xs text-rose-400 leading-snug"
+                      >
+                        Enter a variant name. Leaving this blank restores &ldquo;{activeRoutineName}
+                        &rdquo;.
+                      </p>
+                    ) : variantNameRevertNotice ? (
+                      <p
+                        id="set-piece-variant-name-status"
+                        role="status"
+                        className="text-xs text-sky-300 leading-snug"
+                      >
+                        {variantNameRevertNotice}
+                      </p>
+                    ) : null}
                   </div>
 
                   {/* 2. Frequency Weight */}

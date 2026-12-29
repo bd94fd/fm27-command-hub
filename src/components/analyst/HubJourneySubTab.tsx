@@ -246,6 +246,7 @@ export const HubLeagueSubTab: React.FC<HubLeagueSubTabProps> = React.memo(
         }
         onAskAnalyst={onAskAnalyst}
         onRequestImport={onRequestImport}
+        isFastSync={Boolean(hydratedFmSave?.fastSync)}
         onRequestFullSync={onRequestFullSync}
         onTrySampleClub={onTrySampleClub}
         isLoadingSampleClub={isLoadingSampleClub}

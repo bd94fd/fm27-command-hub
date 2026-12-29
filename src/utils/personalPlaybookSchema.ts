@@ -23,6 +23,10 @@ export const BUILT_IN_PLAYBOOK_IDS: readonly string[] = [
 export const MAX_CUSTOM_PLAYBOOKS = 12;
 export const MAX_PLAYBOOK_NON_NEGOTIABLES = 8;
 export const MAX_PLAYBOOK_RULES = 12;
+export const MAX_PLAYBOOK_NAME_LENGTH = 80;
+export const MAX_PLAYBOOK_SHAPE_LENGTH = 48;
+export const MAX_PLAYBOOK_TEXTAREA_LENGTH = 360;
+export const MAX_PLAYBOOK_NON_NEGOTIABLE_LENGTH = 180;
 
 export interface PersonalPlaybookRule {
   id: string;
@@ -70,12 +74,12 @@ export function normalizePlaybookRule(raw: unknown, idx: number): PersonalPlaybo
 export function normalizeCustomPlaybook(raw: unknown): PersonalPlaybook | null {
   if (!isRecord(raw)) return null;
   const id = readCleanString(raw.id, '', 64);
-  const name = readCleanString(raw.name, '', 80);
+  const name = readCleanString(raw.name, '', MAX_PLAYBOOK_NAME_LENGTH);
   if (!id || !name) return null;
 
   const nonNegotiables = Array.isArray(raw.nonNegotiables)
     ? raw.nonNegotiables
-        .map((item) => readCleanString(item, '', 180))
+        .map((item) => readCleanString(item, '', MAX_PLAYBOOK_NON_NEGOTIABLE_LENGTH))
         .filter(Boolean)
         .slice(0, MAX_PLAYBOOK_NON_NEGOTIABLES)
     : [];
@@ -92,10 +96,14 @@ export function normalizeCustomPlaybook(raw: unknown): PersonalPlaybook | null {
     name,
     subtitle: readCleanString(raw.subtitle, 'Custom manager playbook', 200),
     source: 'custom',
-    preferredShape: readCleanString(raw.preferredShape, '4-3-3 DM Wide', 48),
-    playingStyle: readCleanString(raw.playingStyle, '', 360),
-    clubAims: readCleanString(raw.clubAims, '', 360),
-    recruitmentPhilosophy: readCleanString(raw.recruitmentPhilosophy, '', 360),
+    preferredShape: readCleanString(raw.preferredShape, '4-3-3 DM Wide', MAX_PLAYBOOK_SHAPE_LENGTH),
+    playingStyle: readCleanString(raw.playingStyle, '', MAX_PLAYBOOK_TEXTAREA_LENGTH),
+    clubAims: readCleanString(raw.clubAims, '', MAX_PLAYBOOK_TEXTAREA_LENGTH),
+    recruitmentPhilosophy: readCleanString(
+      raw.recruitmentPhilosophy,
+      '',
+      MAX_PLAYBOOK_TEXTAREA_LENGTH,
+    ),
     nonNegotiables,
     rules,
     updatedAt: readCleanString(raw.updatedAt, new Date().toISOString().slice(0, 10), 24),

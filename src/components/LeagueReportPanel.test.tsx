@@ -2403,6 +2403,7 @@ describe('R374 LeagueReportPanel & ClubBaselineStrip integration', () => {
           leagueStanding={null}
           divisionBenchmarks={null}
           shortlistOverlayTargets={[]}
+          isFastSync
           onRequestFullSync={() => {
             fullSyncCalls += 1;
           }}
@@ -2418,7 +2419,7 @@ describe('R374 LeagueReportPanel & ClubBaselineStrip integration', () => {
     fireEvent.click(within(fastSyncCard).getByRole('button', { name: /Run Full Sync/i }));
     assert.equal(fullSyncCalls, 1);
 
-    // Partial save: own-club minutes > 0, no external targets loaded
+    // Partial save (Fast Sync): own-club minutes > 0, no external targets loaded
     const ownWithMinutes: PlayerRecord[] = [
       {
         ...zeroMinSquad[0],
@@ -2427,6 +2428,115 @@ describe('R374 LeagueReportPanel & ClubBaselineStrip integration', () => {
         rating: 7.55,
         goals: 12,
         xG: 8.5,
+      },
+    ];
+    rerender(
+      <CurrencyProvider currencySymbol="£">
+        <LeagueReportPanel
+          clubName="Arsenal"
+          players={ownWithMinutes}
+          leagueStanding={null}
+          divisionBenchmarks={null}
+          shortlistOverlayTargets={[]}
+          isFastSync
+          onRequestFullSync={() => {
+            fullSyncCalls += 1;
+          }}
+        />
+      </CurrencyProvider>,
+    );
+
+    await waitFor(() => {
+      assert.ok(screen.getByTestId('player-leaders-table'));
+      assert.ok(screen.getByTestId('player-leaders-external-sync-notice'));
+      assert.ok(screen.getByTestId('player-leaders-summary-card'));
+    });
+
+    const externalNotice = screen.getByTestId('player-leaders-external-sync-notice');
+    fireEvent.click(within(externalNotice).getByRole('button', { name: /Run Full Sync/i }));
+    assert.equal(fullSyncCalls, 2);
+
+    const summaryCard = screen.getByTestId('player-leaders-summary-card');
+    assert.ok(within(summaryCard).getByTestId('player-leaders-summary-external-notice'));
+    assert.doesNotMatch(summaryCard.textContent ?? '', /100% share/i);
+    fireEvent.click(within(summaryCard).getByRole('button', { name: /Run Full Sync/i }));
+    assert.equal(fullSyncCalls, 3);
+  });
+
+  test('Player Leaders gates Full Sync CTA off for pre-season Full Sync and Demo Mode / missing external peers', async () => {
+    let fullSyncCalls = 0;
+    const zeroMinSquad: PlayerRecord[] = [
+      {
+        id: 'p-pre',
+        number: 9,
+        name: 'Preseason Striker',
+        age: 22,
+        position: 'ST (C)',
+        ability: 3.5,
+        potential: 4.5,
+        wagePw: 3000,
+        expires: '30/06/2029',
+        status: 'Starter',
+        apps: '0',
+        minutes: 0,
+        rating: 0,
+        goals: 0,
+        xG: 0,
+        xGPer90: 0,
+        assists: 0,
+        xA: 0,
+        xAPer90: 0,
+        drbPer90: 0,
+        prPassesPer90: 0,
+        hdrPct: 0,
+        intPer90: 0,
+        tckPct: 0,
+        personality: 'Balanced',
+        nation: 'ENG',
+        squadUnit: 'First Team',
+        ipRole: 'Advanced Forward',
+        oopRole: 'Pressing Forward',
+        notes: '',
+        attributes: { finishing: 15 },
+      },
+    ];
+
+    const { rerender } = render(
+      <CurrencyProvider currencySymbol="£">
+        <LeagueReportPanel
+          clubName="Arsenal"
+          players={zeroMinSquad}
+          leagueStanding={null}
+          divisionBenchmarks={null}
+          shortlistOverlayTargets={[]}
+          isFastSync={false}
+          onRequestFullSync={() => {
+            fullSyncCalls += 1;
+          }}
+        />
+      </CurrencyProvider>,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Player Leaders' }));
+
+    const preseasonCard = await screen.findByTestId('player-leaders-preseason-notice');
+    assert.equal(screen.queryByTestId('player-leaders-fast-sync-notice'), null);
+    assert.match(preseasonCard.textContent ?? '', /No competitive season minutes yet/i);
+    assert.equal(
+      within(preseasonCard).queryByRole('button', { name: /Run Full Sync/i }),
+      null,
+      'Pre-season Full Sync notice should not show a Run Full Sync CTA',
+    );
+
+    // Demo Mode / Full Sync without external peers (omitted isFastSync defaults to false)
+    const ownWithMinutes: PlayerRecord[] = [
+      {
+        ...zeroMinSquad[0],
+        apps: '12',
+        minutes: 1080,
+        rating: 7.4,
+        goals: 8,
+        xG: 6.2,
       },
     ];
     rerender(
@@ -2451,14 +2561,22 @@ describe('R374 LeagueReportPanel & ClubBaselineStrip integration', () => {
     });
 
     const externalNotice = screen.getByTestId('player-leaders-external-sync-notice');
-    fireEvent.click(within(externalNotice).getByRole('button', { name: /Run Full Sync/i }));
-    assert.equal(fullSyncCalls, 2);
+    assert.match(externalNotice.textContent ?? '', /Demo Mode/i);
+    assert.equal(
+      within(externalNotice).queryByRole('button', { name: /Run Full Sync/i }),
+      null,
+      'Non-Fast Sync external notice should not show a Run Full Sync CTA',
+    );
 
     const summaryCard = screen.getByTestId('player-leaders-summary-card');
-    assert.ok(within(summaryCard).getByTestId('player-leaders-summary-external-notice'));
-    assert.doesNotMatch(summaryCard.textContent ?? '', /100% share/i);
-    fireEvent.click(within(summaryCard).getByRole('button', { name: /Run Full Sync/i }));
-    assert.equal(fullSyncCalls, 3);
+    const summaryNotice = within(summaryCard).getByTestId('player-leaders-summary-external-notice');
+    assert.match(summaryNotice.textContent ?? '', /Demo Mode/i);
+    assert.equal(
+      within(summaryCard).queryByRole('button', { name: /Run Full Sync/i }),
+      null,
+      'Non-Fast Sync summary notice should not show a Run Full Sync CTA',
+    );
+    assert.equal(fullSyncCalls, 0);
   });
 
   test('R888: RivalSquadDrawer chunk rejection triggers OverlayBoundary, Close Overlay clears selectedRivalKey, and Reload View recovers', async () => {

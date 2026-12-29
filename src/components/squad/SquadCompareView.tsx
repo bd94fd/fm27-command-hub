@@ -40,6 +40,7 @@ import {
 import { buildMultiPlayerComparison } from '../../utils/playerComparisonEngine';
 import {
   computeAttributeHighlight,
+  computeMultiAttributeLeader,
   groupPlayersForComparePicker,
 } from '../../utils/headToHeadViewHelpers';
 import { captureEvent, type AnalystPromptSourceValue } from '../../utils/telemetry';
@@ -587,9 +588,12 @@ export const SquadCompareView: React.FC<SquadCompareViewProps> = ({
                           cellClassName: (row) => {
                             const va = Number(attributesA[row.key] ?? 0);
                             const vb = Number(attributesB[row.key] ?? 0);
-                            const highlight = computeAttributeHighlight(va, vb);
+                            const values = comparePlayerC
+                              ? [va, vb, Number(attributesC[row.key] ?? 0)]
+                              : [va, vb];
+                            const leaderIndex = computeMultiAttributeLeader(values);
                             return `font-semibold ${
-                              highlight === 'left'
+                              leaderIndex === 0
                                 ? 'text-emerald-300 bg-emerald-500/10 rounded-l'
                                 : 'text-slate-200'
                             }`;
@@ -610,9 +614,12 @@ export const SquadCompareView: React.FC<SquadCompareViewProps> = ({
                           cellClassName: (row) => {
                             const va = Number(attributesA[row.key] ?? 0);
                             const vb = Number(attributesB[row.key] ?? 0);
-                            const highlight = computeAttributeHighlight(va, vb);
+                            const values = comparePlayerC
+                              ? [va, vb, Number(attributesC[row.key] ?? 0)]
+                              : [va, vb];
+                            const leaderIndex = computeMultiAttributeLeader(values);
                             return `font-semibold ${
-                              highlight === 'right'
+                              leaderIndex === 1
                                 ? 'text-sky-300 bg-sky-500/10 rounded-r'
                                 : 'text-slate-200'
                             }`;
@@ -632,7 +639,17 @@ export const SquadCompareView: React.FC<SquadCompareViewProps> = ({
                                   </span>
                                 ),
                                 align: 'right' as const,
-                                cellClassName: 'text-amber-300 font-semibold',
+                                cellClassName: (row: (typeof attributeRows)[number]) => {
+                                  const va = Number(attributesA[row.key] ?? 0);
+                                  const vb = Number(attributesB[row.key] ?? 0);
+                                  const vc = Number(attributesC[row.key] ?? 0);
+                                  const leaderIndex = computeMultiAttributeLeader([va, vb, vc]);
+                                  return `font-semibold ${
+                                    leaderIndex === 2
+                                      ? 'text-amber-300 bg-amber-500/10 rounded-r'
+                                      : 'text-slate-200'
+                                  }`;
+                                },
                                 render: (row: (typeof attributeRows)[number]) => {
                                   const vc = Number(attributesC[row.key] ?? 0);
                                   return vc > 0 ? vc : '--';
