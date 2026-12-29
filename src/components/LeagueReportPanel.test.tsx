@@ -1270,21 +1270,35 @@ describe('R374 LeagueReportPanel & ClubBaselineStrip integration', () => {
       </CurrencyProvider>,
     );
 
-    // Default 'standings' view skips both simulateLeagueProjections and buildSeasonTrajectory
-    assert.equal(fixturesReadCount, 0, 'standings mount must not read fixtures for simulation');
+    // Default 'standings' view reads fixtures once for stat-cell match-evidence availability,
+    // while skipping both simulateLeagueProjections and buildSeasonTrajectory.
+    const readsAfterStandingsMount = fixturesReadCount;
+    assert.equal(
+      readsAfterStandingsMount,
+      1,
+      'standings mount should read fixtures once for match-evidence availability only',
+    );
     assert.equal(screen.queryByTestId('league-projections-table'), null);
     assert.equal(screen.queryByTestId('league-trajectory-chart'), null);
 
     // Switching to 'finances' and 'all' still skips simulation
     fireEvent.click(screen.getByRole('button', { name: 'Finances' }));
-    assert.equal(fixturesReadCount, 0, 'finances view must not run projections');
+    assert.equal(
+      fixturesReadCount,
+      readsAfterStandingsMount,
+      'finances view must not run projections',
+    );
 
     fireEvent.click(screen.getByRole('button', { name: 'All' }));
-    assert.equal(fixturesReadCount, 0, 'all-columns view must not run projections');
+    assert.equal(
+      fixturesReadCount,
+      readsAfterStandingsMount,
+      'all-columns view must not run projections',
+    );
 
     // Switching to 'projections' runs simulateLeagueProjections and renders the table
     fireEvent.click(screen.getByRole('button', { name: 'Projections' }));
-    assert.ok(fixturesReadCount > 0, 'projections view must run simulation');
+    assert.ok(fixturesReadCount > readsAfterStandingsMount, 'projections view must run simulation');
     const readsAfterProjections = fixturesReadCount;
     assert.ok(screen.getByTestId('league-projections-table'));
 
@@ -3284,5 +3298,264 @@ describe('R374 LeagueReportPanel & ClubBaselineStrip integration', () => {
     });
     assert.equal(resetClicked, true);
     viewEmpty.unmount();
+  });
+
+  test('inline match-evidence tray opens from W/D/L/GF/GA cells, switches filters, dismisses cleanly, and preserves rival drawer', async () => {
+    const rows = make16ClubRows().slice(0, 4);
+    // Make row 1 (Kingsport United, uid 102) have 0 draws so we also verify zero-count stays static
+    rows[1] = {
+      ...rows[1]!,
+      won: 2,
+      drawn: 0,
+      lost: 1,
+      goalsFor: 5,
+      goalsAgainst: 4,
+      goalDifference: 1,
+    };
+    // Add a row with clubUid: null to verify null-UID rows stay static
+    rows.push({
+      position: 5,
+      clubUid: null,
+      clubName: 'Unlinked FC',
+      played: 3,
+      won: 1,
+      drawn: 1,
+      lost: 1,
+      goalsFor: 3,
+      goalsAgainst: 3,
+      goalDifference: 0,
+      points: 4,
+      form: ['W', 'D', 'L'],
+    });
+
+    const fixtures = [
+      {
+        homeClubUid: 101,
+        awayClubUid: 102,
+        homeGoals: 2,
+        awayGoals: 1,
+        dateIso: '2026-12-14',
+        played: true,
+      },
+      {
+        homeClubUid: 102,
+        awayClubUid: 103,
+        homeGoals: 3,
+        awayGoals: 1,
+        dateIso: '2026-12-07',
+        played: true,
+      },
+      {
+        homeClubUid: 104,
+        awayClubUid: 102,
+        homeGoals: 1,
+        awayGoals: 1,
+        dateIso: '2026-11-28',
+        played: true,
+      },
+      {
+        homeClubUid: 101,
+        awayClubUid: 103,
+        homeGoals: 0,
+        awayGoals: 0,
+        dateIso: '2026-11-20',
+        played: true,
+      },
+      // Unplayed future fixture
+      {
+        homeClubUid: 102,
+        awayClubUid: 101,
+        homeGoals: null,
+        awayGoals: null,
+        dateIso: '2026-12-28',
+        played: false,
+      },
+    ];
+
+    const benchmarksWithRival: DivisionBenchmarks = {
+      ...SAMPLE_BENCHMARKS,
+      clubSummaries: [
+        {
+          clubUid: 102,
+          clubName: 'Kingsport United',
+          reputation: 7500,
+          squadValue: 80_000_000,
+          weeklyWageBill: 450_000,
+          avgAge: 25.1,
+          playerCount: 1,
+          roster: [
+            {
+              uid: 9001,
+              name: 'Rival Striker',
+              position: 'ST (C)',
+              positionGroup: 'FWD',
+              age: 24,
+              wagePw: 35_000,
+              contractEnd: '2028-06-30',
+              keyAttributes: [{ key: 'finishing', label: 'Finishing', value: 16 }],
+            },
+          ],
+        },
+      ],
+    };
+
+    const view = render(
+      <CurrencyProvider currencySymbol="£">
+        <LeagueReportPanel
+          clubName="Albion Rovers"
+          clubUid={101}
+          players={[makePlayer({ id: 'p1', name: 'Test GK', position: 'GK' })]}
+          leagueStanding={{
+            competitionName: 'Premier Division',
+            position: 1,
+            totalTeams: 5,
+            played: 12,
+            won: 9,
+            drawn: 2,
+            lost: 1,
+            goalsFor: 26,
+            goalsAgainst: 10,
+            goalDiff: 16,
+            points: 29,
+            nextOpponentStanding: null,
+            top5: [],
+            rows,
+            fixtures,
+          }}
+          divisionBenchmarks={benchmarksWithRival}
+          competitionRules={SAMPLE_RULES}
+        />
+      </CurrencyProvider>,
+    );
+
+    // Zero-count stat (Kingsport United 0 draws) and null-UID row (Unlinked FC) must NOT be buttons
+    assert.equal(
+      screen.queryByRole('button', { name: /draws for Kingsport United/i }) === null,
+      true,
+    );
+    assert.equal(screen.queryByRole('button', { name: /Unlinked FC/i }) === null, true);
+
+    // Click Kingsport United's GA cell (4 goals against)
+    const gaBtn = screen.getByRole('button', { name: '4 goals against for Kingsport United' });
+    assert.equal(gaBtn.getAttribute('aria-pressed'), 'false');
+    fireEvent.click(gaBtn);
+
+    const tray = await waitFor(() => screen.getByTestId('league-match-evidence-tray'));
+    assert.equal(gaBtn.getAttribute('aria-pressed'), 'true');
+    assert.ok(
+      within(tray).getByRole('heading', {
+        name: /Kingsport United · Goals Against \(4 in 3 matches\)/,
+      }),
+    );
+    assert.ok(within(tray).getByText('14 Dec'));
+    assert.ok(within(tray).getByText('Albion Rovers'));
+    assert.ok(within(tray).getByText('2\u20131'));
+
+    // Switch filter pills inside the tray without closing (All, GF, L, W)
+    fireEvent.click(within(tray).getByRole('button', { name: 'All (3)' }));
+    assert.ok(within(tray).getByRole('heading', { name: /Kingsport United · All Matches \(3\)/ }));
+
+    fireEvent.click(within(tray).getByRole('button', { name: 'GF (5)' }));
+    assert.ok(
+      within(tray).getByRole('heading', {
+        name: /Kingsport United · Goals For \(5 in 3 matches\)/,
+      }),
+    );
+
+    fireEvent.click(within(tray).getByRole('button', { name: 'L (1)' }));
+    assert.ok(within(tray).getByRole('heading', { name: /Kingsport United · Losses \(1\)/ }));
+
+    const winsPill = within(tray).getByRole('button', { name: 'W (1)' });
+    fireEvent.click(winsPill);
+    assert.equal(winsPill.getAttribute('aria-pressed'), 'true');
+    assert.ok(within(tray).getByRole('heading', { name: /Kingsport United · Wins \(1\)/ }));
+    assert.ok(within(tray).getByText('FC Northbridge'));
+    assert.equal(within(tray).queryByText('Albion Rovers') === null, true);
+
+    // Switch to another club's stat cell in place (Albion Rovers draws)
+    const albionDrawBtn = screen.getByRole('button', { name: '2 draws for Albion Rovers' });
+    fireEvent.click(albionDrawBtn);
+    assert.equal(albionDrawBtn.getAttribute('aria-pressed'), 'true');
+    assert.ok(within(tray).getByRole('heading', { name: /Albion Rovers · Draws \(1\)/ }));
+
+    // Empty filter inside tray (Albion Rovers has 0 losses in fixtures)
+    fireEvent.click(within(tray).getByRole('button', { name: 'L (0)' }));
+    assert.ok(
+      within(tray).getByText(/No played league matches found for Albion Rovers under Losses\./),
+    );
+
+    // Click Albion Rovers draws again so it's active, then click once more to toggle closed
+    fireEvent.click(albionDrawBtn);
+    assert.equal(albionDrawBtn.getAttribute('aria-pressed'), 'true');
+    fireEvent.click(albionDrawBtn);
+    assert.equal(screen.queryByTestId('league-match-evidence-tray') === null, true);
+    assert.equal(albionDrawBtn.getAttribute('aria-pressed'), 'false');
+
+    // Reopen and close via Escape key
+    fireEvent.click(gaBtn);
+    await waitFor(() => screen.getByTestId('league-match-evidence-tray'));
+    fireEvent.keyDown(window, { key: 'Escape' });
+    assert.equal(screen.queryByTestId('league-match-evidence-tray') === null, true);
+
+    // Reopen and close via tray close button
+    fireEvent.click(gaBtn);
+    const trayReopened = await waitFor(() => screen.getByTestId('league-match-evidence-tray'));
+    fireEvent.click(within(trayReopened).getByTestId('close-match-evidence-btn'));
+    assert.equal(screen.queryByTestId('league-match-evidence-tray') === null, true);
+
+    // Reopen, switch viewMode to 'All' (stays open), then to 'Finances' (dismisses)
+    fireEvent.click(gaBtn);
+    await waitFor(() => screen.getByTestId('league-match-evidence-tray'));
+    fireEvent.click(screen.getByRole('button', { name: 'All' }));
+    assert.equal(screen.queryByTestId('league-match-evidence-tray') !== null, true);
+    fireEvent.click(screen.getByRole('button', { name: 'Finances' }));
+    assert.equal(screen.queryByTestId('league-match-evidence-tray') === null, true);
+
+    // Switch back to Standings and confirm rival club-name button still opens RivalSquadDrawer
+    fireEvent.click(screen.getByRole('button', { name: 'Standings' }));
+    const rivalBtn = screen.getByRole('button', { name: 'Inspect Kingsport United rival squad' });
+    fireEvent.click(rivalBtn);
+    await waitFor(() => screen.getByText('Rival Striker'));
+
+    view.unmount();
+  });
+
+  test('W/D/L/GF/GA cells stay plain static text when leagueStanding.fixtures is missing or empty', () => {
+    const rows = make16ClubRows().slice(0, 3);
+    const view = render(
+      <CurrencyProvider currencySymbol="£">
+        <LeagueReportPanel
+          clubName="Albion Rovers"
+          clubUid={101}
+          players={[makePlayer({ id: 'p1', name: 'Test GK', position: 'GK' })]}
+          leagueStanding={{
+            competitionName: 'Premier Division',
+            position: 1,
+            totalTeams: 3,
+            played: 12,
+            won: 9,
+            drawn: 2,
+            lost: 1,
+            goalsFor: 26,
+            goalsAgainst: 10,
+            goalDiff: 16,
+            points: 29,
+            nextOpponentStanding: null,
+            top5: [],
+            rows,
+            fixtures: [],
+          }}
+          divisionBenchmarks={SAMPLE_BENCHMARKS}
+          competitionRules={SAMPLE_RULES}
+        />
+      </CurrencyProvider>,
+    );
+
+    assert.equal(
+      screen.queryByRole('button', { name: /(wins|draws|losses|goals for|goals against) for/i }) ===
+        null,
+      true,
+    );
+    view.unmount();
   });
 });

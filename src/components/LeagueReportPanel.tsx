@@ -68,6 +68,7 @@ import type { PositionGroupFilter } from '../utils/positionGroup';
 import { SectionHeading } from './ui/SectionHeading';
 import { StatusBadge } from './ui/StatusBadge';
 import { getStatusBadgeClass } from '../design/statusTokens';
+import type { MatchEvidenceFilter, MatchEvidenceStatFilter } from '../utils/leagueMatchEvidence';
 
 const RivalSquadDrawer = createRetryableLazy(
   () => import('./RivalSquadDrawer').then((m) => ({ default: m.RivalSquadDrawer })),
@@ -81,6 +82,18 @@ const LeaguePlayerLeadersView = createRetryableLazy(() =>
 const PlayerLeadersSummaryCard = createRetryableLazy(() =>
   import('./LeaguePlayerLeadersView').then((m) => ({ default: m.PlayerLeadersSummaryCard })),
 );
+
+const LeagueMatchEvidenceTray = createRetryableLazy(
+  () => import('./LeagueMatchEvidenceTray').then((m) => ({ default: m.LeagueMatchEvidenceTray })),
+  'LeagueMatchEvidenceTray',
+);
+
+interface MatchEvidenceSelection {
+  readonly clubUid: number;
+  readonly clubName: string;
+  readonly filter: MatchEvidenceFilter;
+  readonly triggerStat: MatchEvidenceStatFilter;
+}
 
 export interface LeagueReportPanelProps {
   clubName: string;
@@ -325,12 +338,80 @@ export const LeagueReportPanel: React.FC<LeagueReportPanelProps> = React.memo(
     const [projSortKey, setProjSortKey] = useState<ProjectionSortKey>('projectedPoints');
     const [projSortAsc, setProjSortAsc] = useState<boolean>(false);
     const [selectedRivalKey, setSelectedRivalKey] = useState<string | null>(null);
+    const [matchEvidence, setMatchEvidence] = useState<MatchEvidenceSelection | null>(null);
     const [bargainPosFilter, setBargainPosFilter] = useState<BargainPositionFilter>('ALL');
     const [bargainQuery, setBargainQuery] = useState<string>('');
     const [bargainSortKey, setBargainSortKey] = useState<BargainSortKey>('medianValueRatio');
     const [bargainSortAsc, setBargainSortAsc] = useState<boolean>(true);
     const [selectedBargainCompId, setSelectedBargainCompId] = useState<number | null>(null);
     const focusHandoff = useInlineFocusHandoff();
+
+    const clubsWithPlayedFixtures = useMemo(() => {
+      const uids = new Set<number>();
+      const fixtures = leagueStanding?.fixtures;
+      if (!fixtures || fixtures.length === 0) return uids;
+      for (let i = 0; i < fixtures.length; i += 1) {
+        const fx = fixtures[i];
+        if (
+          fx.played &&
+          typeof fx.homeGoals === 'number' &&
+          Number.isFinite(fx.homeGoals) &&
+          typeof fx.awayGoals === 'number' &&
+          Number.isFinite(fx.awayGoals) &&
+          fx.homeClubUid !== fx.awayClubUid
+        ) {
+          const homeUid = normalizeClubUid(fx.homeClubUid);
+          const awayUid = normalizeClubUid(fx.awayClubUid);
+          if (homeUid !== null) uids.add(homeUid);
+          if (awayUid !== null) uids.add(awayUid);
+        }
+      }
+      return uids;
+    }, [leagueStanding]);
+
+    const handleToggleMatchEvidence = useCallback(
+      (targetClubUid: number, targetClubName: string, stat: MatchEvidenceStatFilter) => {
+        setMatchEvidence((prev) => {
+          if (prev && prev.clubUid === targetClubUid && prev.filter === stat) {
+            return null;
+          }
+          return {
+            clubUid: targetClubUid,
+            clubName: targetClubName,
+            filter: stat,
+            triggerStat: stat,
+          };
+        });
+      },
+      [],
+    );
+
+    const handleCloseMatchEvidence = useCallback(() => {
+      if (matchEvidence) {
+        focusHandoff.requestFocus(`stat-${matchEvidence.clubUid}-${matchEvidence.triggerStat}`);
+      }
+      setMatchEvidence(null);
+    }, [matchEvidence, focusHandoff]);
+
+    useEffect(() => {
+      if (matchEvidence && !clubsWithPlayedFixtures.has(matchEvidence.clubUid)) {
+        setMatchEvidence(null);
+      }
+    }, [matchEvidence, clubsWithPlayedFixtures]);
+
+    useEffect(() => {
+      if (!matchEvidence || selectedRivalKey) return;
+      const handleKeyDown = (event: KeyboardEvent) => {
+        if (event.key === 'Escape') {
+          focusHandoff.requestFocus(`stat-${matchEvidence.clubUid}-${matchEvidence.triggerStat}`);
+          setMatchEvidence(null);
+        }
+      };
+      window.addEventListener('keydown', handleKeyDown);
+      return () => {
+        window.removeEventListener('keydown', handleKeyDown);
+      };
+    }, [matchEvidence, selectedRivalKey, focusHandoff]);
 
     const nextOpponentName =
       upcomingFixtures?.[0]?.opponent ?? leagueStanding?.nextOpponentStanding?.clubName ?? null;
@@ -631,6 +712,43 @@ export const LeagueReportPanel: React.FC<LeagueReportPanelProps> = React.memo(
         return 'bg-slate-900';
       };
 
+      const renderStatCell = (
+        row: NormalizedStandingRow,
+        stat: MatchEvidenceStatFilter,
+        statLabel: string,
+        value: number | null,
+      ): React.ReactNode => {
+        const uid = normalizeClubUid(row.clubUid);
+        const formatted = formatNullableInt(value);
+        if (
+          uid === null ||
+          value === null ||
+          !Number.isFinite(value) ||
+          value <= 0 ||
+          !clubsWithPlayedFixtures.has(uid)
+        ) {
+          return formatted;
+        }
+        const isActive =
+          matchEvidence !== null && matchEvidence.clubUid === uid && matchEvidence.filter === stat;
+        return (
+          <button
+            type="button"
+            ref={focusHandoff.registerTarget(`stat-${uid}-${stat}`)}
+            aria-pressed={isActive}
+            aria-label={`${formatted} ${statLabel} for ${row.clubName}`}
+            onClick={() => handleToggleMatchEvidence(uid, row.clubName, stat)}
+            className={`inline-flex items-center justify-end min-h-[44px] min-w-[44px] desktop-shell:min-h-[24px] desktop-shell:min-w-[24px] font-mono tabular-nums transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${
+              isActive
+                ? 'px-2 py-0.5 rounded-full border border-emerald-500/40 bg-emerald-500/15 text-emerald-300 font-semibold'
+                : 'px-1 rounded-md underline decoration-slate-600 underline-offset-2 hover:text-emerald-300 hover:decoration-emerald-400/60'
+            }`}
+          >
+            {formatted}
+          </button>
+        );
+      };
+
       return [
         {
           id: 'position',
@@ -759,11 +877,15 @@ export const LeagueReportPanel: React.FC<LeagueReportPanelProps> = React.memo(
           },
         },
         numCol('played', 'GP', (row) => row.played),
-        numCol('won', 'W', (row) => formatNullableInt(row.won)),
-        numCol('drawn', 'D', (row) => formatNullableInt(row.drawn)),
-        numCol('lost', 'L', (row) => formatNullableInt(row.lost)),
-        numCol('goalsFor', 'GF', (row) => formatNullableInt(row.goalsFor)),
-        numCol('goalsAgainst', 'GA', (row) => formatNullableInt(row.goalsAgainst)),
+        numCol('won', 'W', (row) => renderStatCell(row, 'won', 'wins', row.won)),
+        numCol('drawn', 'D', (row) => renderStatCell(row, 'drawn', 'draws', row.drawn)),
+        numCol('lost', 'L', (row) => renderStatCell(row, 'lost', 'losses', row.lost)),
+        numCol('goalsFor', 'GF', (row) =>
+          renderStatCell(row, 'goalsFor', 'goals for', row.goalsFor),
+        ),
+        numCol('goalsAgainst', 'GA', (row) =>
+          renderStatCell(row, 'goalsAgainst', 'goals against', row.goalsAgainst),
+        ),
         numCol('goalDifference', 'GD', (row) => (
           <span
             className={
@@ -833,7 +955,18 @@ export const LeagueReportPanel: React.FC<LeagueReportPanelProps> = React.memo(
             ),
         },
       ];
-    }, [isAllView, sortKey, sortAsc, handleSort, selectedRivalKey, currencySymbol]);
+    }, [
+      isAllView,
+      sortKey,
+      sortAsc,
+      handleSort,
+      selectedRivalKey,
+      currencySymbol,
+      clubsWithPlayedFixtures,
+      matchEvidence,
+      handleToggleMatchEvidence,
+      focusHandoff,
+    ]);
 
     const columns = useMemo(
       () =>
@@ -1415,6 +1548,9 @@ export const LeagueReportPanel: React.FC<LeagueReportPanelProps> = React.memo(
                     onClick={() => {
                       if (mode.id !== viewMode) {
                         setViewMode(mode.id);
+                        if (mode.id !== 'standings' && mode.id !== 'all') {
+                          setMatchEvidence(null);
+                        }
                         captureEvent('league_report_view_changed', { view_mode: mode.id });
                       }
                     }}
@@ -1792,31 +1928,64 @@ export const LeagueReportPanel: React.FC<LeagueReportPanelProps> = React.memo(
                 />
               </LazyBoundary>
             ) : sortedRows.length > 0 ? (
-              <div
-                data-surface="elevated"
-                className="surface-elevated border rounded-xl overflow-hidden"
-              >
-                <DataTable
-                  label={`${competitionName} standings table`}
-                  caption={`${competitionName} league table`}
-                  columns={columns}
-                  rows={sortedRows}
-                  dense
-                  getRowKey={(row) =>
-                    `${row.position}-${normalizeClubUid(row.clubUid) ?? row.clubName}`
-                  }
-                  containerClassName="overflow-x-auto"
-                  rowClassName={(row) => {
-                    const zoneCls = getZoneBorderClass(row.zone);
-                    if (row.isManagedClub) {
-                      return `${zoneCls} bg-emerald-500/15 transition-colors`;
+              <div className="space-y-3">
+                <div
+                  data-surface="elevated"
+                  className="surface-elevated border rounded-xl overflow-hidden"
+                >
+                  <DataTable
+                    label={`${competitionName} standings table`}
+                    caption={`${competitionName} league table`}
+                    columns={columns}
+                    rows={sortedRows}
+                    dense
+                    getRowKey={(row) =>
+                      `${row.position}-${normalizeClubUid(row.clubUid) ?? row.clubName}`
                     }
-                    if (row.isNextOpponent) {
-                      return `${zoneCls} bg-amber-500/10 transition-colors`;
-                    }
-                    return `${zoneCls} hover:bg-slate-800/70 transition-colors`;
-                  }}
-                />
+                    containerClassName="overflow-x-auto"
+                    rowClassName={(row) => {
+                      const zoneCls = getZoneBorderClass(row.zone);
+                      if (row.isManagedClub) {
+                        return `${zoneCls} bg-emerald-500/15 transition-colors`;
+                      }
+                      if (row.isNextOpponent) {
+                        return `${zoneCls} bg-amber-500/10 transition-colors`;
+                      }
+                      return `${zoneCls} hover:bg-slate-800/70 transition-colors`;
+                    }}
+                  />
+                </div>
+                {matchEvidence &&
+                  (viewMode === 'standings' || viewMode === 'all') &&
+                  leagueStanding?.fixtures && (
+                    <LazyBoundary
+                      scopeLabel="Match Evidence"
+                      fallback={
+                        <div
+                          role="status"
+                          aria-live="polite"
+                          data-surface="elevated"
+                          className="surface-elevated border rounded-xl p-4 text-xs text-slate-400"
+                        >
+                          Loading {matchEvidence.clubName} match evidence…
+                        </div>
+                      }
+                    >
+                      <LeagueMatchEvidenceTray
+                        clubUid={matchEvidence.clubUid}
+                        clubName={matchEvidence.clubName}
+                        activeFilter={matchEvidence.filter}
+                        fixtures={leagueStanding.fixtures}
+                        rows={leagueStanding.rows ?? []}
+                        onFilterChange={(nextFilter) =>
+                          setMatchEvidence((prev) =>
+                            prev ? { ...prev, filter: nextFilter } : null,
+                          )
+                        }
+                        onClose={handleCloseMatchEvidence}
+                      />
+                    </LazyBoundary>
+                  )}
               </div>
             ) : (
               <div
