@@ -213,7 +213,7 @@ describe('SquadTrainingView Individual Focus & Traits tab and OverviewTab sync (
     assert.equal(cells.length, 6);
 
     const playerBtn = within(cells[0]).getByRole('button', {
-      name: /Inspect Marcus Rashford individual training details/i,
+      name: /Marcus Rashford.*inspect individual training details/i,
     });
     fireEvent.click(playerBtn);
     assert.equal(selected.length, 1, 'Player button click must stop propagation and fire once');
@@ -595,9 +595,7 @@ describe('SquadTrainingView Individual Focus & Traits tab and OverviewTab sync (
     const table = screen.getByRole('table');
     const playerBtns = within(table)
       .getAllByRole('button')
-      .filter((btn) =>
-        (btn.getAttribute('aria-label') ?? '').includes('individual training details'),
-      );
+      .filter((btn) => (btn.textContent ?? '').includes('inspect individual training details'));
     assert.equal(playerBtns.length, players.length);
     for (const btn of playerBtns) {
       assert.ok(btn.classList.contains('min-h-[44px]'));
@@ -849,5 +847,48 @@ describe('SquadTrainingView Individual Focus & Traits tab and OverviewTab sync (
     fireEvent.click(screen.getByRole('button', { name: 'Show 5 more' }));
     assert.equal(getMobileCardCount(), 25);
     assert.equal(screen.queryByTestId('individual-training-audit-pagination'), null);
+  });
+
+  test('WCAG 2.2 SC 2.5.3: desktop row buttons preserve visible position, name, and role in accessible name without aria-label override', () => {
+    const players = makeAuditSquad();
+    render(
+      <IndividualTrainingAuditPanel
+        players={players}
+        activeInjuries={[]}
+        onSelectPlayer={() => {}}
+      />,
+    );
+
+    const table = screen.getByRole('table');
+    const bodyRows = within(table)
+      .getAllByRole('row')
+      .filter((tr) => tr.closest('tbody') !== null);
+    assert.equal(bodyRows.length, players.length);
+
+    for (const tr of bodyRows) {
+      const playerCell = within(tr).getAllByRole('cell')[0]!;
+      const playerBtn = within(playerCell).getByRole('button');
+      assert.equal(
+        playerBtn.getAttribute('aria-label'),
+        null,
+        'Desktop row button must not override visible text with aria-label',
+      );
+      const srOnly = playerBtn.querySelector('.sr-only');
+      assert.ok(srOnly, 'Expected trailing .sr-only action context inside desktop row button');
+      assert.equal(srOnly.textContent, ', inspect individual training details');
+
+      const visibleParts = Array.from(playerBtn.querySelectorAll('span:not(.sr-only), div'))
+        .filter((el) => el.children.length === 0)
+        .map((el) => (el.textContent ?? '').trim())
+        .filter(Boolean);
+      assert.equal(visibleParts.length, 3, 'Expected visible position code, player name, and role');
+      const fullName = (playerBtn.textContent ?? '').replace(/\s+/g, ' ').trim();
+      const expectedPrefix = visibleParts.join('');
+      assert.ok(
+        fullName.replace(/\s+/g, '').startsWith(expectedPrefix.replace(/\s+/g, '')),
+        `Expected accessible name "${fullName}" to start with visible label "${visibleParts.join(' ')}"`,
+      );
+      assert.ok(fullName.endsWith(', inspect individual training details'));
+    }
   });
 });

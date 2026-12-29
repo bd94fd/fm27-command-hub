@@ -207,6 +207,7 @@ interface ShortlistDesktopRationaleProps {
 
 const ShortlistDesktopRationale: React.FC<ShortlistDesktopRationaleProps> = memo(
   ({ text, playerName }) => {
+    const rationaleId = useId();
     const [expanded, setExpanded] = useState(false);
     const [isClamped, setIsClamped] = useState(false);
     const textRef = useRef<HTMLParagraphElement | null>(null);
@@ -235,6 +236,7 @@ const ShortlistDesktopRationale: React.FC<ShortlistDesktopRationaleProps> = memo
     return (
       <div className="hidden desktop-shell:block">
         <p
+          id={rationaleId}
           ref={textRef}
           title={text}
           className={`${expanded ? '' : 'desktop-shell:line-clamp-2 '}text-slate-300 leading-snug`}
@@ -244,6 +246,8 @@ const ShortlistDesktopRationale: React.FC<ShortlistDesktopRationaleProps> = memo
         {showToggle && (
           <DisclosureButton
             expanded={expanded}
+            controlsId={rationaleId}
+            alwaysMounted
             aria-label={
               expanded
                 ? `Less scouting rationale for ${playerName}`
@@ -640,9 +644,9 @@ const ShortlistTargetCard: React.FC<ShortlistTargetCardProps> = memo(
                       <span>Restore</span>
                     </button>
                   ) : hasSaveAgentQuote ? (
-                    <button
-                      type="button"
-                      aria-expanded={isDismissMenuOpen}
+                    <DisclosureButton
+                      expanded={isDismissMenuOpen}
+                      controlsId={`shortlist-dismiss-menu-${target.uid}`}
                       aria-label={`Dismiss ${target.name} from active shortlist`}
                       onClick={() => onToggleDismissMenu(target.uid)}
                       className={`min-h-[44px] desktop-shell:min-h-[32px] inline-flex items-center gap-1 rounded-lg border px-2 py-1 type-meta font-semibold transition cursor-pointer ${
@@ -653,7 +657,7 @@ const ShortlistTargetCard: React.FC<ShortlistTargetCardProps> = memo(
                     >
                       <X className="h-3 w-3 shrink-0" aria-hidden="true" />
                       <span>Dismiss</span>
-                    </button>
+                    </DisclosureButton>
                   ) : null}
                 </div>
               ) : undefined
@@ -737,6 +741,7 @@ const ShortlistTargetCard: React.FC<ShortlistTargetCardProps> = memo(
 
         {isDismissMenuOpen && hasSaveAgentQuote && (
           <div
+            id={`shortlist-dismiss-menu-${target.uid}`}
             role="group"
             aria-label={`Dismiss reason for ${target.name}`}
             className="relative z-10 surface-recessed rounded-lg p-2 space-y-1.5"
@@ -3034,11 +3039,10 @@ const ShortlistViewInner: React.FC<ShortlistViewProps> = ({
     const reasonText = reasons.length > 0 ? reasons.join(' and ') : 'active hidden filters';
     return (
       <div
-        role="status"
         data-testid="shortlist-hidden-search-recovery"
         className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs text-amber-200"
       >
-        <span>
+        <span role="status" aria-live="polite" aria-atomic="true">
           <strong>{summary.totalHiddenMatches}</strong> matching{' '}
           {summary.totalHiddenMatches === 1 ? 'player is' : 'players are'} hidden by {reasonText}.
         </span>
@@ -3336,6 +3340,7 @@ const ShortlistViewInner: React.FC<ShortlistViewProps> = ({
               )}
               <DisclosureButton
                 expanded={recheckBannerExpanded}
+                controlsId="shortlist-worth-another-try-list"
                 onClick={() => setRecheckBannerExpanded((prev) => !prev)}
                 aria-label={
                   recheckBannerExpanded
@@ -3349,7 +3354,7 @@ const ShortlistViewInner: React.FC<ShortlistViewProps> = ({
             </div>
           </div>
           {recheckBannerExpanded && (
-            <div className="divide-y divide-slate-800">
+            <div id="shortlist-worth-another-try-list" className="divide-y divide-slate-800">
               {recheckReport.items.map((item) => {
                 const matchedAdvice = adviceByKey.get(String(item.uid)) ?? null;
                 const ageText =
@@ -3731,22 +3736,21 @@ const ShortlistViewInner: React.FC<ShortlistViewProps> = ({
           {activeSourceItems.length === 0 ? (
             isMarketScanView ? (
               fastSync ? (
-                <div
-                  role="status"
-                  className="rounded-2xl border border-amber-500/35 bg-amber-500/10 p-6 text-center space-y-3 text-xs text-slate-200"
-                >
-                  <div className="flex justify-center">
-                    <StatusBadge tone="warning">Fast Sync Active</StatusBadge>
+                <div className="rounded-2xl border border-amber-500/35 bg-amber-500/10 p-6 text-center space-y-3 text-xs text-slate-200">
+                  <div role="status" aria-live="polite" aria-atomic="true" className="space-y-3">
+                    <div className="flex justify-center">
+                      <StatusBadge tone="warning">Fast Sync Active</StatusBadge>
+                    </div>
+                    <div className="text-sm font-bold text-slate-100">
+                      Market Scan Requires Full Sync
+                    </div>
+                    <p className="max-w-lg mx-auto text-slate-300">
+                      Fast Sync skips the full-save market scan so your save loads quickly.
+                      Re-import your .fm save with Full Sync enabled in Hub to populate Expiring,
+                      Release Clauses, and Surplus / League Pool cohorts. Your In-Game Shortlist
+                      remains available.
+                    </p>
                   </div>
-                  <div className="text-sm font-bold text-slate-100">
-                    Market Scan Requires Full Sync
-                  </div>
-                  <p className="max-w-lg mx-auto text-slate-300">
-                    Fast Sync skips the full-save market scan so your save loads quickly. Re-import
-                    your .fm save with Full Sync enabled in Hub to populate Expiring, Release
-                    Clauses, and Surplus / League Pool cohorts. Your In-Game Shortlist remains
-                    available.
-                  </p>
                   <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
                     {(onRequestFullSync || onRequestImport) && (
                       <PrimaryButton

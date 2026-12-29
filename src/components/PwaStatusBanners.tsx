@@ -218,49 +218,49 @@ export const PwaStatusBanners: React.FC<PwaStatusBannersProps> = ({
 
           {/* Storage Persistence Failure Banner */}
           {showStorageWarning && (
-            <section
-              role="alert"
-              aria-live="assertive"
-              data-testid="storage-warning-banner"
-              className="w-full rounded-xl border border-rose-500/40 bg-rose-950/60 px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-lg shadow-rose-950/20"
-            >
-              <div className="flex items-start sm:items-center gap-3 min-w-0">
-                <AlertTriangle
-                  aria-hidden="true"
-                  className="w-5 h-5 text-rose-400 shrink-0 mt-0.5 sm:mt-0"
-                />
-                <div className="text-xs leading-snug min-w-0">
-                  <p className="font-semibold text-rose-100">
-                    Autosave paused — browser storage is full
-                  </p>
-                  <p className="text-rose-200 mt-0.5">
-                    Your latest edits are only in memory. Export a backup before closing this tab.
-                  </p>
-                </div>
-              </div>
-              <div className="flex items-center gap-2 self-end sm:self-center shrink-0">
-                {onExportBackup && (
-                  <ActionButton
-                    variant="danger"
-                    size="sm"
-                    onClick={onExportBackup}
-                    className="shadow-sm whitespace-nowrap"
-                  >
-                    Export Backup
-                  </ActionButton>
-                )}
-                {onDismissStorageWarning && (
-                  <button
-                    type="button"
-                    aria-label="Dismiss warning banner"
-                    onClick={onDismissStorageWarning}
-                    className={`${ICON_DISMISS_BTN_CLS} text-rose-300 hover:text-rose-100 hover:bg-rose-900/50`}
-                  >
-                    <X className="w-4 h-4" aria-hidden="true" />
-                  </button>
-                )}
-              </div>
-            </section>
+            <div data-testid="storage-warning-banner">
+              <StatusBanner
+                severity="error"
+                className="w-full rounded-xl border border-rose-500/40 bg-rose-950/60 px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-lg shadow-rose-950/20"
+                bodyClassName="flex items-start sm:items-center gap-3 min-w-0"
+                actionsClassName="flex items-center gap-2 self-end sm:self-center shrink-0"
+                icon={<AlertTriangle className="w-5 h-5 text-rose-400 shrink-0 mt-0.5 sm:mt-0" />}
+                message={
+                  <div className="text-xs leading-snug min-w-0">
+                    <p className="font-semibold text-rose-100">
+                      Autosave paused — browser storage is full
+                    </p>
+                    <p className="text-rose-200 mt-0.5">
+                      Your latest edits are only in memory. Export a backup before closing this tab.
+                    </p>
+                  </div>
+                }
+                actions={
+                  <>
+                    {onExportBackup && (
+                      <ActionButton
+                        variant="danger"
+                        size="sm"
+                        onClick={onExportBackup}
+                        className="shadow-sm whitespace-nowrap"
+                      >
+                        Export Backup
+                      </ActionButton>
+                    )}
+                    {onDismissStorageWarning && (
+                      <button
+                        type="button"
+                        aria-label="Dismiss warning banner"
+                        onClick={onDismissStorageWarning}
+                        className={`${ICON_DISMISS_BTN_CLS} text-rose-300 hover:text-rose-100 hover:bg-rose-900/50`}
+                      >
+                        <X className="w-4 h-4" aria-hidden="true" />
+                      </button>
+                    )}
+                  </>
+                }
+              />
+            </div>
           )}
 
           {/* Offline Banner */}
@@ -284,32 +284,34 @@ export const PwaStatusBanners: React.FC<PwaStatusBannersProps> = ({
 
           {/* Safe Update Ready Banner (automatically held off while uploading/chatting) */}
           {showUpdateBanner && (
-            <div
-              role="status"
-              aria-live="polite"
+            <StatusBanner
+              severity="status"
               className="rounded-xl border border-emerald-500/40 bg-emerald-950/60 px-3.5 py-2.5 flex items-center justify-between gap-3 text-xs text-emerald-100"
-            >
-              <div className="flex items-center gap-2.5 min-w-0">
-                <RefreshCw className="w-4 h-4 text-emerald-400 shrink-0" />
+              bodyClassName="flex items-center gap-2.5 min-w-0"
+              actionsClassName="flex items-center gap-1.5 shrink-0"
+              icon={<RefreshCw className="w-4 h-4 text-emerald-400 shrink-0" />}
+              message={
                 <span className="leading-snug">
                   <strong className="font-semibold text-emerald-200">New version ready</strong> —
                   refresh when convenient to load the latest updates.
                 </span>
-              </div>
-              <div className="flex items-center gap-1.5 shrink-0">
-                <PrimaryButton size="sm" onClick={onApplyUpdate} className="whitespace-nowrap">
-                  Refresh
-                </PrimaryButton>
-                <button
-                  type="button"
-                  aria-label="Dismiss update notice"
-                  onClick={onDismissUpdate}
-                  className={`${ICON_DISMISS_BTN_CLS} text-emerald-300 hover:text-white hover:bg-emerald-900/60`}
-                >
-                  <X className="w-4 h-4" />
-                </button>
-              </div>
-            </div>
+              }
+              actions={
+                <>
+                  <PrimaryButton size="sm" onClick={onApplyUpdate} className="whitespace-nowrap">
+                    Refresh
+                  </PrimaryButton>
+                  <button
+                    type="button"
+                    aria-label="Dismiss update notice"
+                    onClick={onDismissUpdate}
+                    className={`${ICON_DISMISS_BTN_CLS} text-emerald-300 hover:text-white hover:bg-emerald-900/60`}
+                  >
+                    <X className="w-4 h-4" aria-hidden="true" />
+                  </button>
+                </>
+              }
+            />
           )}
         </div>
       )}

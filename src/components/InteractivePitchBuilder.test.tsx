@@ -1650,4 +1650,107 @@ describe('InteractivePitchBuilder interactive DOM tests (R410)', () => {
       resetUsageSignalStateForTests();
     }
   });
+
+  test('WCAG 2.2 SC 4.1.3 & 2.4.3: pitch banners keep buttons outside live regions and restore focus to surviving toolbar controls on action or dismiss', async () => {
+    const view = render(
+      <StatefulPitchBuilder
+        initialCustomSlots={[
+          {
+            slotId: 'ST',
+            ipRole: 'Channel Forward',
+            oopRole: 'Pressing Centre Forward',
+            playerId: 'mc-2',
+          },
+        ]}
+        onSnapshot={() => {}}
+      />,
+    );
+
+    const assertNoButtonsInsideStatus = () => {
+      const statusRegions = Array.from(document.querySelectorAll('[role="status"]'));
+      assert.ok(statusRegions.length > 0, 'Expected at least one role="status" live region');
+      for (const region of statusRegions) {
+        assert.equal(
+          region.querySelectorAll('button').length,
+          0,
+          `No <button> may sit inside role="status": "${region.textContent?.slice(0, 80)}"`,
+        );
+      }
+    };
+
+    const assertFocusOnEnabledToolbarButton = (label: string) => {
+      const active = document.activeElement as HTMLButtonElement | null;
+      assert.ok(active && active.tagName === 'BUTTON', `${label}: expected focus on a <button>`);
+      assert.equal(active.disabled, false, `${label}: focused toolbar button must be enabled`);
+      assert.notEqual(active, document.body, `${label}: focus must not drop to document.body`);
+    };
+
+    // Open Setup disclosure so lineup mode & Reset Slots toolbar controls are visible
+    fireEvent.click(screen.getByRole('button', { name: /Setup/i }));
+
+    // 1. Best XI preview banner -> Return to Custom XI
+    fireEvent.click(screen.getByRole('button', { name: /Best XI/i }));
+    assert.ok(screen.getByText(/Previewing Best XI/i));
+    assertNoButtonsInsideStatus();
+    const returnBtn = screen.getByRole('button', { name: 'Return to Custom XI' });
+    returnBtn.focus();
+    fireEvent.click(returnBtn);
+    assert.equal(Boolean(screen.queryByText(/Previewing Best XI/i)), false);
+    assertFocusOnEnabledToolbarButton('Return to Custom XI');
+
+    // 2. Best XI preview banner -> Apply Best XI to Custom
+    fireEvent.click(screen.getByRole('button', { name: /Best XI/i }));
+    assertNoButtonsInsideStatus();
+    const applyBtn = screen.getByRole('button', { name: 'Apply Best XI to Custom' });
+    applyBtn.focus();
+    fireEvent.click(applyBtn);
+    assert.equal(Boolean(screen.queryByText(/Previewing Best XI/i)), false);
+    assertFocusOnEnabledToolbarButton('Apply Best XI to Custom');
+
+    // 3. Reset Slots undo banner -> Undo
+    fireEvent.click(screen.getByRole('button', { name: /Reset Slots/i }));
+    assert.ok(screen.getByText(/Cleared 11 custom slots/i));
+    assertNoButtonsInsideStatus();
+    const undoResetBtn = screen.getByRole('button', { name: 'Undo' });
+    undoResetBtn.focus();
+    fireEvent.click(undoResetBtn);
+    assert.equal(Boolean(screen.queryByText(/Cleared 11 custom slots/i)), false);
+    assertFocusOnEnabledToolbarButton('Undo reset');
+
+    // 4. Reset Slots undo banner -> Dismiss reset notice (Reset Slots is disabled when customSlots === 0, so fallback skips it)
+    fireEvent.click(screen.getByRole('button', { name: /Reset Slots/i }));
+    assert.ok(screen.getByText(/Cleared 11 custom slots/i));
+    const dismissResetBtn = screen.getByRole('button', { name: 'Dismiss reset notice' });
+    dismissResetBtn.focus();
+    fireEvent.click(dismissResetBtn);
+    assert.equal(Boolean(screen.queryByText(/Cleared 11 custom slots/i)), false);
+    assertFocusOnEnabledToolbarButton('Dismiss reset notice');
+
+    // 5. Atomic pitch swap undo banner -> Undo Swap and Dismiss swap notice
+    const triggerSwap = () => {
+      fireEvent.click(screen.getByRole('button', { name: /Swap Players/i }));
+      assertNoButtonsInsideStatus();
+      fireEvent.click(getPitchTileBySlotPrefix(document, 'ST'));
+      fireEvent.click(getPitchTileBySlotPrefix(document, 'LW'));
+    };
+
+    triggerSwap();
+    assert.ok(screen.getByText(/IP\/OOP slot roles preserved/i));
+    assertNoButtonsInsideStatus();
+    const undoSwapBtn = screen.getByRole('button', { name: 'Undo Swap' });
+    undoSwapBtn.focus();
+    fireEvent.click(undoSwapBtn);
+    assert.equal(Boolean(screen.queryByText(/IP\/OOP slot roles preserved/i)), false);
+    assertFocusOnEnabledToolbarButton('Undo Swap');
+
+    triggerSwap();
+    assert.ok(screen.getByText(/IP\/OOP slot roles preserved/i));
+    const dismissSwapBtn = screen.getByRole('button', { name: 'Dismiss swap notice' });
+    dismissSwapBtn.focus();
+    fireEvent.click(dismissSwapBtn);
+    assert.equal(Boolean(screen.queryByText(/IP\/OOP slot roles preserved/i)), false);
+    assertFocusOnEnabledToolbarButton('Dismiss swap notice');
+
+    view.unmount();
+  });
 });

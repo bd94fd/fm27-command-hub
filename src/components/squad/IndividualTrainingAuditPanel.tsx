@@ -300,7 +300,6 @@ export const IndividualTrainingAuditPanel: React.FC<IndividualTrainingAuditPanel
                 {interactive ? (
                   <button
                     type="button"
-                    aria-label={`Inspect ${row.player.name} individual training details`}
                     onClick={(e) => {
                       e.stopPropagation();
                       onSelectPlayer?.(row.player);
@@ -308,6 +307,7 @@ export const IndividualTrainingAuditPanel: React.FC<IndividualTrainingAuditPanel
                     className="min-h-[44px] desktop-shell:min-h-[36px] py-1 flex items-center gap-2 text-left rounded-md cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
                   >
                     {playerIdentity}
+                    <span className="sr-only">, inspect individual training details</span>
                   </button>
                 ) : (
                   <div className="flex items-center gap-2">{playerIdentity}</div>

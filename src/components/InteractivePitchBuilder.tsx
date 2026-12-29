@@ -13,12 +13,14 @@ import React, {
   useState,
 } from 'react';
 import { useInlineConfirm } from '../hooks/useInlineConfirm';
+import { useInlineFocusHandoff } from '../hooks/useInlineFocusHandoff';
 import {
   computeAnchoredPopoverCoords,
   type AnchoredPopoverCoords,
 } from '../hooks/useAnchoredPopover';
 import { usePopoverDialog } from '../hooks/usePopoverDialog';
 import { DisclosureButton } from './DisclosureButton';
+import { StatusBanner } from './StatusBanner';
 import { CHART_COLORS } from '../design/chartTokens';
 import { MobileViewLensPicker } from './mobile/MobileViewLensPicker';
 import { ToggleButton } from './ToggleButton';
@@ -1817,6 +1819,7 @@ const InteractivePitchBuilderInner: React.FC<InteractivePitchBuilderProps> = ({
   const [swapSourceSlotId, setSwapSourceSlotId] = useState<string | null>(null);
   const [renamingPresetId, setRenamingPresetId] = useState<string | null>(null);
   const [renameDraft, setRenameDraft] = useState('');
+  const pitchBannerFocusHandoff = useInlineFocusHandoff();
 
   const hasSavedTactic =
     savedTactics.length > 0 &&
@@ -2530,6 +2533,13 @@ const InteractivePitchBuilderInner: React.FC<InteractivePitchBuilderProps> = ({
     ) {
       return;
     }
+    pitchBannerFocusHandoff.requestFocus([
+      'reset-slots',
+      'lineup-mode-save',
+      'lineup-mode-custom',
+      'lineup-mode-best',
+      'setup-toggle',
+    ]);
     onChangeCustomSlots(undoSwapDraft.slots);
     setUndoSwapDraft(null);
   };
@@ -2550,6 +2560,12 @@ const InteractivePitchBuilderInner: React.FC<InteractivePitchBuilderProps> = ({
       oopRole: slot.oopRole,
       playerId: slot.player?.id ?? null,
     }));
+    pitchBannerFocusHandoff.requestFocus([
+      'lineup-mode-save',
+      'lineup-mode-custom',
+      'lineup-mode-best',
+      'setup-toggle',
+    ]);
     setUndoResetDraft(null);
     setUndoSwapDraft(null);
     onChangeCustomSlots(applied);
@@ -2569,6 +2585,12 @@ const InteractivePitchBuilderInner: React.FC<InteractivePitchBuilderProps> = ({
   };
 
   const handleReturnToCustomXi = () => {
+    pitchBannerFocusHandoff.requestFocus([
+      'lineup-mode-save',
+      'lineup-mode-custom',
+      'lineup-mode-best',
+      'setup-toggle',
+    ]);
     setLineupMode(savedTacticLineup ? 'save' : 'custom');
   };
 
@@ -2594,6 +2616,13 @@ const InteractivePitchBuilderInner: React.FC<InteractivePitchBuilderProps> = ({
     ) {
       return;
     }
+    pitchBannerFocusHandoff.requestFocus([
+      'reset-slots',
+      'lineup-mode-save',
+      'lineup-mode-custom',
+      'lineup-mode-best',
+      'setup-toggle',
+    ]);
     onChangeCustomSlots(undoResetDraft.slots);
     setUndoResetDraft(null);
   };
@@ -2947,6 +2976,7 @@ const InteractivePitchBuilderInner: React.FC<InteractivePitchBuilderProps> = ({
           {/* Setup Drawer Toggle (collapsed by default, mutually exclusive with Fit & Retraining) */}
           <DisclosureButton
             alwaysMounted
+            ref={pitchBannerFocusHandoff.registerTarget('setup-toggle')}
             onClick={() => setActiveDrawer((prev) => (prev === 'setup' ? 'none' : 'setup'))}
             expanded={showSetup}
             controlsId={setupDrawerId}
@@ -3091,6 +3121,7 @@ const InteractivePitchBuilderInner: React.FC<InteractivePitchBuilderProps> = ({
             <div className="inline-flex items-center gap-0.5 p-0.5 rounded-lg surface-recessed">
               {savedTacticLineup ? (
                 <ToggleButton
+                  ref={pitchBannerFocusHandoff.registerTarget('lineup-mode-save')}
                   pressed={effectiveLineupMode === 'save'}
                   onClick={() => setLineupMode('save')}
                   className={`min-h-[44px] desktop-shell:min-h-[34px] px-3 py-1 rounded-md border text-xs font-semibold transition cursor-pointer ${
@@ -3103,6 +3134,7 @@ const InteractivePitchBuilderInner: React.FC<InteractivePitchBuilderProps> = ({
                 </ToggleButton>
               ) : customSlots.length > 0 ? (
                 <ToggleButton
+                  ref={pitchBannerFocusHandoff.registerTarget('lineup-mode-custom')}
                   pressed={effectiveLineupMode === 'custom'}
                   onClick={() => setLineupMode('custom')}
                   className={`min-h-[44px] desktop-shell:min-h-[34px] px-3 py-1 rounded-md border text-xs font-semibold transition cursor-pointer ${
@@ -3115,6 +3147,7 @@ const InteractivePitchBuilderInner: React.FC<InteractivePitchBuilderProps> = ({
                 </ToggleButton>
               ) : null}
               <ToggleButton
+                ref={pitchBannerFocusHandoff.registerTarget('lineup-mode-best')}
                 pressed={effectiveLineupMode === 'best'}
                 onClick={handlePreviewBestXi}
                 className={`inline-flex items-center gap-1 min-h-[44px] desktop-shell:min-h-[34px] px-3 py-1 rounded-md border text-xs font-semibold transition cursor-pointer ${
@@ -3155,6 +3188,7 @@ const InteractivePitchBuilderInner: React.FC<InteractivePitchBuilderProps> = ({
             )}
 
             <button
+              ref={pitchBannerFocusHandoff.registerTarget('reset-slots')}
               type="button"
               onClick={handleResetSlots}
               disabled={customSlots.length === 0}
@@ -3389,11 +3423,15 @@ const InteractivePitchBuilderInner: React.FC<InteractivePitchBuilderProps> = ({
       {/* Compact Amber Sandbox Draft Status Bar */}
       {applyToAnalystOnly && (
         <div
-          role="status"
           data-testid="sandbox-draft-bar"
           className="rounded-xl border border-amber-500/35 bg-amber-500/10 px-4 py-2 flex flex-wrap items-center justify-between gap-3"
         >
-          <div className="flex items-center gap-2 text-xs font-medium text-amber-200">
+          <div
+            role="status"
+            aria-live="polite"
+            aria-atomic="true"
+            className="flex items-center gap-2 text-xs font-medium text-amber-200"
+          >
             <span aria-hidden="true" className="w-2 h-2 rounded-full bg-amber-400 shrink-0" />
             <span>
               Sandbox Draft Active · {sandboxDraftChangeCount} unsaved{' '}
@@ -3427,96 +3465,129 @@ const InteractivePitchBuilderInner: React.FC<InteractivePitchBuilderProps> = ({
 
       {/* Slim Sky-Tinted Non-Destructive Best XI Preview Bar */}
       {effectiveLineupMode === 'best' && customSlots.length > 0 && (
-        <div
-          role="status"
+        <StatusBanner
+          severity="status"
           className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-lg bg-sky-500/10 border border-sky-500/35"
-        >
-          <p className="text-xs text-sky-300">
-            Previewing Best XI. Your {customSlots.length} custom{' '}
-            {customSlots.length === 1 ? 'slot' : 'slots'} for {activeShape} remain saved.
-          </p>
-          <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              onClick={handleApplyBestXiToCustom}
-              className="min-h-[44px] desktop-shell:min-h-[32px] px-3 py-1 rounded-md bg-sky-500/20 text-sky-200 border border-sky-500/35 text-xs font-semibold hover:bg-sky-500/30 transition cursor-pointer"
-            >
-              Apply Best XI to Custom
-            </button>
-            <button
-              type="button"
-              onClick={handleReturnToCustomXi}
-              className="min-h-[44px] desktop-shell:min-h-[32px] px-3 py-1 rounded-md bg-slate-800 text-slate-100 border border-slate-700 text-xs font-semibold hover:bg-slate-700 transition cursor-pointer"
-            >
-              Return to Custom XI
-            </button>
-          </div>
-        </div>
+          bodyClassName="min-w-0"
+          actionsClassName="flex flex-wrap items-center gap-2"
+          message={
+            <p className="text-xs text-sky-300">
+              Previewing Best XI. Your {customSlots.length} custom{' '}
+              {customSlots.length === 1 ? 'slot' : 'slots'} for {activeShape} remain saved.
+            </p>
+          }
+          actions={
+            <>
+              <button
+                type="button"
+                onClick={handleApplyBestXiToCustom}
+                className="min-h-[44px] desktop-shell:min-h-[32px] px-3 py-1 rounded-md bg-sky-500/20 text-sky-200 border border-sky-500/35 text-xs font-semibold hover:bg-sky-500/30 transition cursor-pointer"
+              >
+                Apply Best XI to Custom
+              </button>
+              <button
+                type="button"
+                onClick={handleReturnToCustomXi}
+                className="min-h-[44px] desktop-shell:min-h-[32px] px-3 py-1 rounded-md bg-slate-800 text-slate-100 border border-slate-700 text-xs font-semibold hover:bg-slate-700 transition cursor-pointer"
+              >
+                Return to Custom XI
+              </button>
+            </>
+          }
+        />
       )}
 
       {/* 1-Click Undo Banner after explicit Reset Slots */}
       {undoResetDraft &&
         undoResetDraft.shape === activeShape &&
         undoResetDraft.presetId === activeTacticPresetId && (
-          <div
-            role="status"
+          <StatusBanner
+            severity="status"
             className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-lg bg-amber-500/10 border border-amber-500/35"
-          >
-            <p className="text-xs text-amber-200">
-              Cleared {undoResetDraft.slots.length} custom{' '}
-              {undoResetDraft.slots.length === 1 ? 'slot' : 'slots'} for {undoResetDraft.shape}.
-            </p>
-            <div className="flex items-center gap-1.5">
-              <button
-                type="button"
-                onClick={handleUndoResetSlots}
-                className="inline-flex items-center gap-1 min-h-[44px] desktop-shell:min-h-[32px] px-3 py-1 rounded-md bg-amber-500/20 text-amber-100 border border-amber-500/40 text-xs font-semibold hover:bg-amber-500/30 transition cursor-pointer"
-              >
-                <Undo2 aria-hidden="true" className="w-3.5 h-3.5 shrink-0" />
-                <span>Undo</span>
-              </button>
-              <button
-                type="button"
-                aria-label="Dismiss reset notice"
-                onClick={() => setUndoResetDraft(null)}
-                className="inline-flex items-center justify-center min-h-[44px] min-w-[44px] desktop-shell:min-h-[32px] desktop-shell:min-w-[32px] rounded-md text-amber-300 hover:bg-amber-500/15 transition cursor-pointer"
-              >
-                <X aria-hidden="true" className="w-3.5 h-3.5" />
-              </button>
-            </div>
-          </div>
+            bodyClassName="min-w-0"
+            actionsClassName="flex items-center gap-1.5"
+            message={
+              <p className="text-xs text-amber-200">
+                Cleared {undoResetDraft.slots.length} custom{' '}
+                {undoResetDraft.slots.length === 1 ? 'slot' : 'slots'} for {undoResetDraft.shape}.
+              </p>
+            }
+            actions={
+              <>
+                <button
+                  type="button"
+                  onClick={handleUndoResetSlots}
+                  className="inline-flex items-center gap-1 min-h-[44px] desktop-shell:min-h-[32px] px-3 py-1 rounded-md bg-amber-500/20 text-amber-100 border border-amber-500/40 text-xs font-semibold hover:bg-amber-500/30 transition cursor-pointer"
+                >
+                  <Undo2 aria-hidden="true" className="w-3.5 h-3.5 shrink-0" />
+                  <span>Undo</span>
+                </button>
+                <button
+                  type="button"
+                  aria-label="Dismiss reset notice"
+                  onClick={() => {
+                    pitchBannerFocusHandoff.requestFocus([
+                      'reset-slots',
+                      'lineup-mode-save',
+                      'lineup-mode-custom',
+                      'lineup-mode-best',
+                      'setup-toggle',
+                    ]);
+                    setUndoResetDraft(null);
+                  }}
+                  className="inline-flex items-center justify-center min-h-[44px] min-w-[44px] desktop-shell:min-h-[32px] desktop-shell:min-w-[32px] rounded-md text-amber-300 hover:bg-amber-500/15 transition cursor-pointer"
+                >
+                  <X aria-hidden="true" className="w-3.5 h-3.5" />
+                </button>
+              </>
+            }
+          />
         )}
 
       {/* 1-Click Undo Banner after Atomic Pitch Swap */}
       {undoSwapDraft &&
         undoSwapDraft.shape === activeShape &&
         undoSwapDraft.presetId === activeTacticPresetId && (
-          <div
-            role="status"
+          <StatusBanner
+            severity="status"
             className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-lg bg-emerald-500/10 border border-emerald-500/35"
-          >
-            <p className="text-xs text-emerald-200">
-              Swapped <strong>{undoSwapDraft.summary}</strong> (IP/OOP slot roles preserved).
-            </p>
-            <div className="flex items-center gap-1.5">
-              <button
-                type="button"
-                onClick={handleUndoSwap}
-                className="inline-flex items-center gap-1 min-h-[44px] desktop-shell:min-h-[36px] px-3 py-1 rounded-md bg-emerald-500/20 text-emerald-100 border border-emerald-500/40 text-xs font-semibold hover:bg-emerald-500/30 transition cursor-pointer"
-              >
-                <Undo2 aria-hidden="true" className="w-3.5 h-3.5 shrink-0" />
-                <span>Undo Swap</span>
-              </button>
-              <button
-                type="button"
-                aria-label="Dismiss swap notice"
-                onClick={() => setUndoSwapDraft(null)}
-                className="inline-flex items-center justify-center min-h-[44px] min-w-[44px] desktop-shell:min-h-[36px] desktop-shell:min-w-[36px] rounded-md text-emerald-300 hover:bg-emerald-500/15 transition cursor-pointer"
-              >
-                <X aria-hidden="true" className="w-3.5 h-3.5" />
-              </button>
-            </div>
-          </div>
+            bodyClassName="min-w-0"
+            actionsClassName="flex items-center gap-1.5"
+            message={
+              <p className="text-xs text-emerald-200">
+                Swapped <strong>{undoSwapDraft.summary}</strong> (IP/OOP slot roles preserved).
+              </p>
+            }
+            actions={
+              <>
+                <button
+                  type="button"
+                  onClick={handleUndoSwap}
+                  className="inline-flex items-center gap-1 min-h-[44px] desktop-shell:min-h-[36px] px-3 py-1 rounded-md bg-emerald-500/20 text-emerald-100 border border-emerald-500/40 text-xs font-semibold hover:bg-emerald-500/30 transition cursor-pointer"
+                >
+                  <Undo2 aria-hidden="true" className="w-3.5 h-3.5 shrink-0" />
+                  <span>Undo Swap</span>
+                </button>
+                <button
+                  type="button"
+                  aria-label="Dismiss swap notice"
+                  onClick={() => {
+                    pitchBannerFocusHandoff.requestFocus([
+                      'reset-slots',
+                      'lineup-mode-save',
+                      'lineup-mode-custom',
+                      'lineup-mode-best',
+                      'setup-toggle',
+                    ]);
+                    setUndoSwapDraft(null);
+                  }}
+                  className="inline-flex items-center justify-center min-h-[44px] min-w-[44px] desktop-shell:min-h-[36px] desktop-shell:min-w-[36px] rounded-md text-emerald-300 hover:bg-emerald-500/15 transition cursor-pointer"
+                >
+                  <X aria-hidden="true" className="w-3.5 h-3.5" />
+                </button>
+              </>
+            }
+          />
         )}
 
       {/* Main Grid: Pitch Canvas + Selected Slot Inspector */}
@@ -3656,11 +3727,13 @@ const InteractivePitchBuilderInner: React.FC<InteractivePitchBuilderProps> = ({
 
           {/* Slim Swap Mode Status Banner */}
           {swapMode && (
-            <div
-              role="status"
-              className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-lg bg-amber-500/10 border border-amber-400/35 text-amber-200 text-xs"
-            >
-              <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-lg bg-amber-500/10 border border-amber-400/35 text-amber-200 text-xs">
+              <div
+                role="status"
+                aria-live="polite"
+                aria-atomic="true"
+                className="flex items-center gap-2"
+              >
                 <span className="w-2 h-2 rounded-full bg-amber-400 shrink-0" aria-hidden="true" />
                 <span>
                   {swapSourceSlotId ? (
