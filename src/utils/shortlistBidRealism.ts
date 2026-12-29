@@ -28,6 +28,7 @@ import {
 import type {
   ShortlistAuditSummary,
   ShortlistBudgetEvaluation,
+  ShortlistRecommendationTier,
   ShortlistTargetAdvice,
 } from './shortlistAdviceEngine';
 import type { PositionBucketCode, SquadTransferAuditSummary } from './transferAudit';
@@ -820,6 +821,44 @@ const DELEGATED_BASE_KEYS =
     >
   >;
 
+function withBudgetFeeLabel(
+  baseBudget: ShortlistBudgetEvaluation,
+  feeLabel: string,
+): ShortlistBudgetEvaluation {
+  const cloned: ShortlistBudgetEvaluation = {
+    passesBudgetGate: baseBudget.passesBudgetGate,
+    dealRoute: baseBudget.dealRoute,
+    estimatedFee: baseBudget.estimatedFee,
+    feeLabel,
+    expectedWagePw: baseBudget.expectedWagePw,
+    netWeeklyWageDelta: baseBudget.netWeeklyWageDelta,
+    budgetSummary: '',
+    whenViableNote: null,
+  };
+  const descriptors: PropertyDescriptorMap = {
+    budgetSummary: {
+      configurable: true,
+      enumerable: true,
+      get: () => baseBudget.budgetSummary,
+    },
+    whenViableNote: {
+      configurable: true,
+      enumerable: true,
+      get: () => baseBudget.whenViableNote,
+    },
+  };
+  if (baseBudget.pendingBidsExhaustBudget) {
+    cloned.pendingBidsExhaustBudget = true;
+    descriptors.pendingBidsWarning = {
+      configurable: true,
+      enumerable: true,
+      get: () => baseBudget.pendingBidsWarning,
+    };
+  }
+  Object.defineProperties(cloned, descriptors);
+  return cloned;
+}
+
 class LazyBidRealismAdvice {
   readonly _b: ShortlistTargetAdvice;
   private readonly _c: BidRealismRunContext;
@@ -877,7 +916,8 @@ class LazyBidRealismAdvice {
       } else if (baseBudget.dealRoute === 'cash_fee' && !feeLabel.startsWith('Clause ')) {
         feeLabel = this.bidEstimate.askingRangeLabel || feeLabel;
       }
-      this._bu = feeLabel === baseBudget.feeLabel ? baseBudget : { ...baseBudget, feeLabel };
+      this._bu =
+        feeLabel === baseBudget.feeLabel ? baseBudget : withBudgetFeeLabel(baseBudget, feeLabel);
     }
     return this._bu;
   }
@@ -918,6 +958,7 @@ class LazyBidRealismAdvice {
   toJSON(): ShortlistTargetAdvice {
     const out: ShortlistTargetAdvice = {
       ...this._b,
+      comparison: this._b.comparison,
       headline: this._b.headline,
       howFitsNow: this._b.howFitsNow,
       howFitsFuture: this._b.howFitsFuture,
@@ -954,12 +995,10 @@ function createLazyBidRealismAdvice(
   return new LazyBidRealismAdvice(item, ctx) as unknown as ShortlistTargetAdvice;
 }
 
-function prepareBidRealismRun(
-  summary: ShortlistAuditSummary,
-  options: AttachBidRealismOptions,
-):
-  | { cachedSummary: ShortlistAuditSummary }
-  | { cachedSummary: null; contextKey: string; runContext: BidRealismRunContext } {
+function createBidRealismRunContext(options: AttachBidRealismOptions): {
+  contextKey: string;
+  runContext: BidRealismRunContext;
+} {
   const {
     audit,
     transferBudgetRemaining = null,
@@ -990,10 +1029,6 @@ function prepareBidRealismRun(
   };
 
   const contextKey = `${currencySymbol}|${availableTransferCash}|${pendingCashAfterBids ?? ''}|${audit.clubProfile.isInDebt ? 1 : 0}|${managedClubReputation ?? ''}|${managedClubCountry ?? ''}|${gameDateIso ?? ''}|${loanBenchmarks.firstTeamStarterFloor}|${loanBenchmarks.firstTeamRotationFloor}`;
-  const cachedSummary = getCachedBidRealismEntry(BID_REALISM_SUMMARY_CACHE, summary, contextKey);
-  if (cachedSummary) {
-    return { cachedSummary };
-  }
 
   const preparedEligibility = prepareFifaEligibilityContext({
     managedClubCountry,
@@ -1019,6 +1054,20 @@ function prepareBidRealismRun(
     lb: loanBenchmarks,
   };
 
+  return { contextKey, runContext };
+}
+
+function prepareBidRealismRun(
+  summary: ShortlistAuditSummary,
+  options: AttachBidRealismOptions,
+):
+  | { cachedSummary: ShortlistAuditSummary }
+  | { cachedSummary: null; contextKey: string; runContext: BidRealismRunContext } {
+  const { contextKey, runContext } = createBidRealismRunContext(options);
+  const cachedSummary = getCachedBidRealismEntry(BID_REALISM_SUMMARY_CACHE, summary, contextKey);
+  if (cachedSummary) {
+    return { cachedSummary };
+  }
   return { cachedSummary: null, contextKey, runContext };
 }
 
@@ -1142,4 +1191,230 @@ export async function attachBidRealismToShortlistAuditAsync(
 
   if (signal?.aborted) return null;
   return finalizeEnrichedShortlistSummary(summary, contextKey, items, enrichedMap);
+}
+
+type ShortlistTierSummaryKey =
+  | 'directUpgrades'
+  | 'gapFillersNow'
+  | 'cheaperBackups'
+  | 'futureSuccessors'
+  | 'budgetBlocked'
+  | 'belowLevel';
+
+const TIER_TO_SUMMARY_KEY: Readonly<Record<ShortlistRecommendationTier, ShortlistTierSummaryKey>> =
+  {
+    direct_xi_upgrade: 'directUpgrades',
+    fills_gap_now: 'gapFillersNow',
+    cheaper_squad_upgrade: 'cheaperBackups',
+    future_succession: 'futureSuccessors',
+    monitor_budget_blocked: 'budgetBlocked',
+    below_squad_level: 'belowLevel',
+  };
+
+function findAdviceIndex(
+  list: readonly ShortlistTargetAdvice[],
+  targetItem: ShortlistTargetAdvice,
+): number {
+  const uid = targetItem.target.uid;
+  for (let i = 0; i < list.length; i++) {
+    if (list[i] === targetItem || list[i].target.uid === uid) return i;
+  }
+  return -1;
+}
+
+function removeAdviceFromList(
+  list: readonly ShortlistTargetAdvice[],
+  prevItem: ShortlistTargetAdvice,
+): ShortlistTargetAdvice[] {
+  const idx = findAdviceIndex(list, prevItem);
+  if (idx === -1) return list as ShortlistTargetAdvice[];
+  const next = new Array<ShortlistTargetAdvice>(list.length - 1);
+  for (let i = 0; i < idx; i++) next[i] = list[i];
+  for (let i = idx + 1; i < list.length; i++) next[i - 1] = list[i];
+  return next;
+}
+
+function upsertAdviceInPriorityOrder(
+  list: readonly ShortlistTargetAdvice[],
+  prevItem: ShortlistTargetAdvice | null,
+  nextItem: ShortlistTargetAdvice,
+  getOrderIndex: (uid: number) => number,
+): ShortlistTargetAdvice[] {
+  const prevIdx = prevItem ? findAdviceIndex(list, prevItem) : -1;
+  if (prevIdx !== -1 && prevItem && prevItem.priorityScore === nextItem.priorityScore) {
+    const next = list.slice();
+    next[prevIdx] = nextItem;
+    return next;
+  }
+
+  const base = prevIdx !== -1 ? removeAdviceFromList(list, prevItem!) : list;
+  const nextScore = nextItem.priorityScore;
+  let insertAt = base.length;
+  for (let i = 0; i < base.length; i++) {
+    const score = base[i].priorityScore;
+    if (score < nextScore) {
+      insertAt = i;
+      break;
+    }
+    if (score === nextScore) {
+      if (getOrderIndex(nextItem.target.uid) < getOrderIndex(base[i].target.uid)) {
+        insertAt = i;
+        break;
+      }
+    }
+  }
+  const next = new Array<ShortlistTargetAdvice>(base.length + 1);
+  for (let i = 0; i < insertAt; i++) next[i] = base[i];
+  next[insertAt] = nextItem;
+  for (let i = insertAt; i < base.length; i++) next[i + 1] = base[i];
+  return next;
+}
+
+function isLoanViableAdvice(item: ShortlistTargetAdvice): boolean {
+  return item.budget.passesBudgetGate && item.budget.dealRoute === 'loan_option';
+}
+
+/**
+ * Incrementally patches a single updated shortlist target inside a warm enriched
+ * `ShortlistAuditSummary`, updating only that target and its affected summary buckets
+ * (`items`, tier arrays, `actionableCount`, `bySquadPlayerId`, `byBucketCode`, and
+ * `loanViableTargets`) with output identical to a full `attachBidRealismToShortlistAudit` sweep.
+ */
+export function patchBidRealismTargetInShortlistAudit(
+  prevSummary: ShortlistAuditSummary,
+  prevItem: ShortlistTargetAdvice,
+  nextBaseItem: ShortlistTargetAdvice,
+  options: AttachBidRealismOptions,
+  shortlistTargets?: readonly RecruitmentTarget[],
+): ShortlistAuditSummary {
+  const { contextKey, runContext } = createBidRealismRunContext(options);
+  const nextItem = getOrCreateEnrichedAdvice(nextBaseItem, contextKey, runContext);
+
+  let targetOrderMap: Map<number, number> | null = null;
+  const getOrderIndex = (uid: number): number => {
+    if (!shortlistTargets) return Number.POSITIVE_INFINITY;
+    if (!targetOrderMap) {
+      targetOrderMap = new Map<number, number>();
+      for (let i = 0; i < shortlistTargets.length; i++) {
+        targetOrderMap.set(shortlistTargets[i].uid, i);
+      }
+    }
+    return targetOrderMap.get(uid) ?? Number.POSITIVE_INFINITY;
+  };
+
+  const items = upsertAdviceInPriorityOrder(prevSummary.items, prevItem, nextItem, getOrderIndex);
+
+  const prevTierKey = TIER_TO_SUMMARY_KEY[prevItem.tier];
+  const nextTierKey = TIER_TO_SUMMARY_KEY[nextItem.tier];
+  const tierPatch: Partial<Pick<ShortlistAuditSummary, ShortlistTierSummaryKey>> = {};
+  if (prevTierKey === nextTierKey) {
+    tierPatch[nextTierKey] = upsertAdviceInPriorityOrder(
+      prevSummary[nextTierKey],
+      prevItem,
+      nextItem,
+      getOrderIndex,
+    );
+  } else {
+    tierPatch[prevTierKey] = removeAdviceFromList(prevSummary[prevTierKey], prevItem);
+    tierPatch[nextTierKey] = upsertAdviceInPriorityOrder(
+      prevSummary[nextTierKey],
+      null,
+      nextItem,
+      getOrderIndex,
+    );
+  }
+
+  const actionableCount =
+    prevSummary.actionableCount + (nextItem.isActionable ? 1 : 0) - (prevItem.isActionable ? 1 : 0);
+
+  const byBucketCode: Record<PositionBucketCode, ShortlistTargetAdvice[]> = {
+    ...prevSummary.byBucketCode,
+  };
+  if (prevItem.bucketCode === nextItem.bucketCode) {
+    byBucketCode[nextItem.bucketCode] = upsertAdviceInPriorityOrder(
+      prevSummary.byBucketCode[nextItem.bucketCode],
+      prevItem,
+      nextItem,
+      getOrderIndex,
+    );
+  } else {
+    byBucketCode[prevItem.bucketCode] = removeAdviceFromList(
+      prevSummary.byBucketCode[prevItem.bucketCode],
+      prevItem,
+    );
+    byBucketCode[nextItem.bucketCode] = upsertAdviceInPriorityOrder(
+      prevSummary.byBucketCode[nextItem.bucketCode],
+      null,
+      nextItem,
+      getOrderIndex,
+    );
+  }
+
+  const prevSquadId =
+    prevItem.isActionable && prevItem.targetIncumbent ? prevItem.targetIncumbent.id : null;
+  const nextSquadId =
+    nextItem.isActionable && nextItem.targetIncumbent ? nextItem.targetIncumbent.id : null;
+  let bySquadPlayerId = prevSummary.bySquadPlayerId;
+  if (prevSquadId !== null || nextSquadId !== null) {
+    bySquadPlayerId = { ...prevSummary.bySquadPlayerId };
+    if (prevSquadId === nextSquadId && nextSquadId !== null) {
+      bySquadPlayerId[nextSquadId] = upsertAdviceInPriorityOrder(
+        prevSummary.bySquadPlayerId[nextSquadId] ?? [],
+        prevItem,
+        nextItem,
+        getOrderIndex,
+      );
+    } else {
+      if (prevSquadId !== null) {
+        const remaining = removeAdviceFromList(
+          prevSummary.bySquadPlayerId[prevSquadId] ?? [],
+          prevItem,
+        );
+        if (remaining.length === 0) {
+          delete bySquadPlayerId[prevSquadId];
+        } else {
+          bySquadPlayerId[prevSquadId] = remaining;
+        }
+      }
+      if (nextSquadId !== null) {
+        bySquadPlayerId[nextSquadId] = upsertAdviceInPriorityOrder(
+          prevSummary.bySquadPlayerId[nextSquadId] ?? [],
+          null,
+          nextItem,
+          getOrderIndex,
+        );
+      }
+    }
+  }
+
+  const prevLoan = isLoanViableAdvice(prevItem);
+  const nextLoan = isLoanViableAdvice(nextItem);
+  let loanViableTargets = prevSummary.loanViableTargets;
+  if (prevLoan && nextLoan) {
+    loanViableTargets = upsertAdviceInPriorityOrder(
+      prevSummary.loanViableTargets,
+      prevItem,
+      nextItem,
+      getOrderIndex,
+    );
+  } else if (prevLoan) {
+    loanViableTargets = removeAdviceFromList(prevSummary.loanViableTargets, prevItem);
+  } else if (nextLoan) {
+    loanViableTargets = upsertAdviceInPriorityOrder(
+      prevSummary.loanViableTargets,
+      null,
+      nextItem,
+      getOrderIndex,
+    );
+  }
+
+  return {
+    ...prevSummary,
+    ...tierPatch,
+    items,
+    actionableCount,
+    bySquadPlayerId,
+    byBucketCode,
+    loanViableTargets,
+  };
 }

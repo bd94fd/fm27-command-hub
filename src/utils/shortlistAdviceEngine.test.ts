@@ -2607,3 +2607,142 @@ test('shortlistAdviceEngine shares one prototype with enumerable narrative gette
   assert.equal(serialized.whyUpgradeOrHold, blockedItem.whyUpgradeOrHold);
   assert.equal(serialized.dealStructureAdvice, blockedItem.dealStructureAdvice);
 });
+
+test('R908: shortlistAdviceEngine defers budget formatting and comparison until accessed, preserves enumerable/configurable getters, and matches toJSON parity', () => {
+  const squad = [
+    makeSquadPlayer({
+      id: 'st-starter',
+      name: 'Current Striker',
+      position: 'STC',
+      age: 27,
+      wagePw: 1800,
+      ability: 3.0,
+      potential: 3.0,
+      attributes: {
+        finishing: 11,
+        pace: 12,
+        acceleration: 12,
+        composure: 11,
+        offTheBall: 11,
+        firstTouch: 11,
+        dribbling: 11,
+        passing: 10,
+        anticipation: 11,
+        decisions: 11,
+        stamina: 12,
+        workRate: 12,
+        determination: 12,
+        strength: 11,
+      },
+    }),
+  ];
+  const audit = buildSquadTransferAudit(squad, '2026-08-01', {
+    balanceNum: 5_000_000,
+    transferBudgetRemaining: 2_000_000,
+    wageBudgetWeekly: 40_000,
+    wagePayrollWeekly: 20_000,
+  });
+
+  const cashTarget = makeShortlistTarget({
+    uid: 908_001,
+    name: 'Pending Cash Striker',
+    primaryPosition: 'STC',
+    age: 23,
+    isFreeAgent: false,
+    contractExpiryMonths: 24,
+    transferValue: 900_000,
+    transferValueState: 'ok',
+    currentWagePw: 1200,
+    demandedWageEur: 1400,
+    attributes: {
+      finishing: 16,
+      pace: 16,
+      acceleration: 16,
+      composure: 15,
+      offTheBall: 16,
+      firstTouch: 15,
+      dribbling: 15,
+      passing: 14,
+      anticipation: 15,
+      decisions: 15,
+      stamina: 15,
+      workRate: 15,
+      determination: 16,
+      strength: 14,
+    },
+  });
+
+  const summary = evaluateInGameShortlist({
+    shortlistTargets: [cashTarget],
+    squadPlayers: squad,
+    audit,
+    transferBudgetRemaining: 2_000_000,
+    pendingBidsTransferBudgetRemaining: 100_000,
+    managedClubCountry: 'England',
+  });
+  const item = summary.items[0];
+  assert.ok(item);
+
+  // comparison is a shared prototype enumerable getter, not an own property
+  const proto = Object.getPrototypeOf(item);
+  assert.equal(Object.hasOwn(item, 'comparison'), false);
+  const compDesc = Object.getOwnPropertyDescriptor(proto, 'comparison');
+  assert.ok(compDesc && typeof compDesc.get === 'function');
+  assert.equal(compDesc.enumerable, true);
+  assert.equal(compDesc.configurable, true);
+
+  // budget string fields are configurable, enumerable lazy own getters
+  for (const key of [
+    'feeLabel',
+    'budgetSummary',
+    'whenViableNote',
+    'pendingBidsWarning',
+  ] as const) {
+    const desc = Object.getOwnPropertyDescriptor(item.budget, key);
+    assert.ok(desc && typeof desc.get === 'function', `Expected lazy getter for budget.${key}`);
+    assert.equal(desc.enumerable, true, `Expected enumerable budget.${key}`);
+    assert.equal(desc.configurable, true, `Expected configurable budget.${key}`);
+  }
+  assert.equal(item.budget.pendingBidsExhaustBudget, true);
+
+  // Reading headline via search haystack does not trigger budget string getters
+  let feeLabelReads = 0;
+  const origFeeDesc = Object.getOwnPropertyDescriptor(item.budget, 'feeLabel')!;
+  Object.defineProperty(item.budget, 'feeLabel', {
+    configurable: true,
+    enumerable: true,
+    get() {
+      feeLabelReads += 1;
+      return origFeeDesc.get!.call(this);
+    },
+  });
+  const haystack = buildShortlistSearchHaystack(item);
+  assert.ok(haystack.includes('pending cash striker'));
+  assert.equal(feeLabelReads, 0, 'Reading headline must not materialize budget.feeLabel');
+
+  // Materializing comparison caches the exact object and feeds attrEdgeText in detail narratives
+  const comp1 = item.comparison;
+  const comp2 = item.comparison;
+  assert.ok(comp1 !== null);
+  assert.equal(comp1, comp2, 'comparison getter must cache its result');
+  assert.ok(comp1.radarAxes.length > 0);
+  assert.ok(item.howFitsNow.includes(item.targetIncumbent!.name));
+
+  // Budget getters and spread / JSON.stringify preserve every public field
+  assert.match(item.budget.feeLabel, /Est\./);
+  assert.ok(item.budget.pendingBidsWarning && item.budget.pendingBidsWarning.includes('Open bids'));
+  const spreadBudget = { ...item.budget };
+  assert.equal(spreadBudget.feeLabel, item.budget.feeLabel);
+  assert.equal(spreadBudget.budgetSummary, item.budget.budgetSummary);
+  assert.equal(spreadBudget.whenViableNote, item.budget.whenViableNote);
+  assert.equal(spreadBudget.pendingBidsWarning, item.budget.pendingBidsWarning);
+
+  const parsed = JSON.parse(JSON.stringify(item)) as typeof item;
+  assert.deepEqual(parsed.comparison, item.comparison);
+  assert.equal(parsed.budget.feeLabel, item.budget.feeLabel);
+  assert.equal(parsed.budget.budgetSummary, item.budget.budgetSummary);
+  assert.equal(parsed.budget.pendingBidsWarning, item.budget.pendingBidsWarning);
+  assert.equal(parsed.headline, item.headline);
+  assert.equal(parsed.howFitsNow, item.howFitsNow);
+  assert.equal(parsed.dealStructureAdvice, item.dealStructureAdvice);
+});

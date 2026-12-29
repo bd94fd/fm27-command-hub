@@ -204,6 +204,136 @@ export function resolveIsGoalkeeperFromIndexedRatings(
   return isGoalkeeperPosition(position);
 }
 
+const MAX_POSITION_STRING_RATINGS_CACHE_SIZE = 512;
+const POSITION_STRING_RATINGS_CACHE = new Map<string, Readonly<Record<string, number>>>();
+const STRIKER_POSITION_CACHE = new Map<string, boolean>();
+
+function setBoundedCacheEntry<V>(cache: Map<string, V>, maxSize: number, key: string, value: V): V {
+  if (cache.size >= maxSize) {
+    const oldestKey = cache.keys().next().value;
+    if (oldestKey !== undefined) {
+      cache.delete(oldestKey);
+    }
+  }
+  cache.set(key, value);
+  return value;
+}
+
+function hasStrikerInRawPosition(raw: string | null | undefined): boolean {
+  if (!raw) return false;
+  const upper = raw.trim().toUpperCase();
+  if (!upper) return false;
+  const cached = STRIKER_POSITION_CACHE.get(upper);
+  if (cached !== undefined) return cached;
+  return setBoundedCacheEntry(
+    STRIKER_POSITION_CACHE,
+    MAX_POSITION_STRING_RATINGS_CACHE_SIZE,
+    upper,
+    parseFmPositions(upper).includes('ST'),
+  );
+}
+
+export function normalizePlayerPositionStringKey(
+  position: string | null | undefined,
+  secondaryPositions?: readonly string[] | null,
+): string {
+  const main = position ? position.trim().toUpperCase() : '';
+  if (!secondaryPositions || secondaryPositions.length === 0) return main;
+  let secKey = '';
+  for (let i = 0; i < secondaryPositions.length; i++) {
+    const raw = secondaryPositions[i];
+    if (!raw) continue;
+    const upper = raw.trim().toUpperCase();
+    if (!upper) continue;
+    secKey = secKey ? `${secKey}\u001f${upper}` : upper;
+  }
+  return secKey ? `${main}\u001e${secKey}` : main;
+}
+
+export function hasPopulatedPositionRatings(
+  ratings: Record<string, number> | null | undefined,
+): boolean {
+  if (!ratings) return false;
+  for (const k in ratings) {
+    if (!Object.hasOwn(ratings, k)) continue;
+    const v = ratings[k];
+    if (typeof v === 'number' && Number.isFinite(v) && v > 1 && k.trim().length > 0) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function resolveCachedPositionStringRatings(
+  position: string | null | undefined,
+  secondaryPositions?: readonly string[] | null,
+): Readonly<Record<string, number>> {
+  const key = normalizePlayerPositionStringKey(position, secondaryPositions);
+  const cached = POSITION_STRING_RATINGS_CACHE.get(key);
+  if (cached) return cached;
+
+  const map: Record<string, number> = {};
+  for (const code of parseFmPositions(position)) {
+    if (code === 'ST') {
+      map['STC'] = 20;
+      map['ST'] = 20;
+    } else {
+      map[code] = 20;
+    }
+  }
+  for (const sec of secondaryPositions ?? []) {
+    for (const code of parseFmPositions(sec)) {
+      if (code === 'ST') {
+        if (!('STC' in map)) map['STC'] = 15;
+        if (!('ST' in map)) map['ST'] = 15;
+      } else if (!(code in map)) {
+        map[code] = 15;
+      }
+    }
+  }
+  return setBoundedCacheEntry(
+    POSITION_STRING_RATINGS_CACHE,
+    MAX_POSITION_STRING_RATINGS_CACHE_SIZE,
+    key,
+    Object.freeze(map),
+  );
+}
+
+/**
+ * Internal read-only position-rating resolver with legacy striker (`ST`/`STC`) fallback.
+ * Returns a frozen cached object when derived strictly from position strings.
+ */
+export function resolvePlayerPositionRatingsReadonly(
+  player: Pick<PlayerRecord, 'position' | 'secondaryPositions' | 'positionRatings'>,
+  preReadPositionRatings?: Record<string, number> | null,
+): Readonly<Record<string, number>> {
+  const positionRatings =
+    preReadPositionRatings !== undefined ? preReadPositionRatings : player.positionRatings;
+  if (!hasPopulatedPositionRatings(positionRatings)) {
+    return resolveCachedPositionStringRatings(player.position, player.secondaryPositions);
+  }
+  const normalized = normalizePositionRatingsMap(positionRatings);
+  if (normalized) {
+    const map: Record<string, number> = Object.fromEntries(normalized);
+    if (!('ST' in map) && !('STC' in map)) {
+      if (hasStrikerInRawPosition(player.position)) {
+        map['ST'] = 20;
+        map['STC'] = 20;
+      } else {
+        for (const sec of player.secondaryPositions ?? []) {
+          if (hasStrikerInRawPosition(sec)) {
+            map['ST'] = 15;
+            map['STC'] = 15;
+            break;
+          }
+        }
+      }
+    }
+    return map;
+  }
+  return resolveCachedPositionStringRatings(player.position, player.secondaryPositions);
+}
+
 /**
  * Resolves a player's normalized position ratings map, applying the legacy
  * striker (`ST`/`STC`) fallback from `position` and `secondaryPositions` when a
@@ -214,44 +344,6 @@ export function resolveIsGoalkeeperFromIndexedRatings(
 export function resolvePlayerPositionRatingsWithLegacyStrikerFallback(
   player: Pick<PlayerRecord, 'position' | 'secondaryPositions' | 'positionRatings'>,
 ): Record<string, number> {
-  const normalized = normalizePositionRatingsMap(player.positionRatings);
-  if (normalized) {
-    const map: Record<string, number> = Object.fromEntries(normalized);
-    if (!('ST' in map) && !('STC' in map)) {
-      if (parseFmPositions(player.position).includes('ST')) {
-        map['ST'] = 20;
-        map['STC'] = 20;
-      } else {
-        for (const sec of player.secondaryPositions ?? []) {
-          if (parseFmPositions(sec).includes('ST')) {
-            map['ST'] = 15;
-            map['STC'] = 15;
-            break;
-          }
-        }
-      }
-    }
-    return map;
-  }
-
-  const map: Record<string, number> = {};
-  for (const code of parseFmPositions(player.position)) {
-    if (code === 'ST') {
-      map['STC'] = 20;
-      map['ST'] = 20;
-    } else {
-      map[code] = 20;
-    }
-  }
-  for (const sec of player.secondaryPositions ?? []) {
-    for (const code of parseFmPositions(sec)) {
-      if (code === 'ST') {
-        if (!('STC' in map)) map['STC'] = 15;
-        if (!('ST' in map)) map['ST'] = 15;
-      } else if (!(code in map)) {
-        map[code] = 15;
-      }
-    }
-  }
-  return map;
+  const resolved = resolvePlayerPositionRatingsReadonly(player);
+  return Object.isFrozen(resolved) ? { ...resolved } : (resolved as Record<string, number>);
 }

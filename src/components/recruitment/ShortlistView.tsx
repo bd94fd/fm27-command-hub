@@ -67,6 +67,8 @@ const RATIONALE_FALLBACK_CLAMP_CHARS = 115;
 const SHORTLIST_VIRTUALIZE_THRESHOLD = 30;
 const SHORTLIST_MD_QUERY = '(min-width: 768px)';
 const SHORTLIST_2XL_QUERY = '(min-width: 1536px)';
+const EMPTY_TRACKED_TARGETS: RecruitmentTarget[] = [];
+const EMPTY_TRACKED_TARGET_KEYS: ReadonlySet<string> = new Set();
 
 let sharedRationaleObserver: ResizeObserver | null = null;
 const sharedRationaleCallbacks = new WeakMap<Element, () => void>();
@@ -1636,6 +1638,9 @@ const ShortlistViewInner: React.FC<ShortlistViewProps> = ({
     });
   }, [agentQuotes, players, onClearAgentQuote]);
 
+  const agentQuotesRef = useRef(agentQuotes);
+  agentQuotesRef.current = agentQuotes;
+
   const handleToggleDismissMenu = useCallback((uid: number) => {
     setDismissMenuTargetUid((prev) => (prev === uid ? null : uid));
   }, []);
@@ -1643,7 +1648,7 @@ const ShortlistViewInner: React.FC<ShortlistViewProps> = ({
   const handleQuickDismissTarget = useCallback(
     (target: RecruitmentTarget, reason: AgentQuoteDismissReason) => {
       if (!onSaveAgentQuote) return;
-      const existing = agentQuotes[String(target.uid)] ?? null;
+      const existing = agentQuotesRef.current[String(target.uid)] ?? null;
       const today = new Date().toISOString().slice(0, 10);
       onSaveAgentQuote({
         targetUid: target.uid,
@@ -1666,12 +1671,12 @@ const ShortlistViewInner: React.FC<ShortlistViewProps> = ({
         `Dismissed ${target.name} (${AGENT_QUOTE_DISMISS_REASON_LABELS[reason]}) — use Hidden toggle to view`,
       );
     },
-    [onSaveAgentQuote, agentQuotes, activeSaveDate, clubName, wageBudgetWeekly],
+    [onSaveAgentQuote, activeSaveDate, clubName, wageBudgetWeekly],
   );
 
   const handleRestoreDismissedTargetByUid = useCallback(
     (uid: number, name: string) => {
-      const result = restoreDismissedAgentQuote(agentQuotes, uid);
+      const result = restoreDismissedAgentQuote(agentQuotesRef.current, uid);
       if (result.action === 'noop') return;
       if (result.action === 'removed' && onClearAgentQuote) {
         onClearAgentQuote(uid);
@@ -1681,7 +1686,7 @@ const ShortlistViewInner: React.FC<ShortlistViewProps> = ({
       setDismissMenuTargetUid(null);
       feedback.success(`Restored ${name} to active shortlist`);
     },
-    [agentQuotes, onClearAgentQuote, onSaveAgentQuote],
+    [onClearAgentQuote, onSaveAgentQuote],
   );
 
   const handleRestoreDismissedTarget = useCallback(
@@ -2400,10 +2405,16 @@ const ShortlistViewInner: React.FC<ShortlistViewProps> = ({
     });
   }, [activeSourceItems, agentQuotes, showUnavailableTargets]);
 
+  const filterTrackedTargets = tierFilter === 'PINNED' ? trackedTargets : EMPTY_TRACKED_TARGETS;
+  const filterTrackedTargetKeys =
+    tierFilter === 'PINNED' ? trackedTargetKeys : EMPTY_TRACKED_TARGET_KEYS;
+
   const filteredItems = useMemo(() => {
     const normalizedSearch = normalizedDeferredSearch;
     const matching = visibleSourceItems.filter((item) => {
-      if (!matchesShortlistTierFilter(item, tierFilter, trackedTargets, trackedTargetKeys)) {
+      if (
+        !matchesShortlistTierFilter(item, tierFilter, filterTrackedTargets, filterTrackedTargetKeys)
+      ) {
         return false;
       }
       if (posFilter !== 'ALL' && item.bucketCode !== posFilter) return false;
@@ -2424,8 +2435,8 @@ const ShortlistViewInner: React.FC<ShortlistViewProps> = ({
     posFilter,
     deferredSearch,
     normalizedDeferredSearch,
-    trackedTargets,
-    trackedTargetKeys,
+    filterTrackedTargets,
+    filterTrackedTargetKeys,
     advancedFilters,
     roleFitMaps,
     eligibilityContext,
@@ -2441,8 +2452,8 @@ const ShortlistViewInner: React.FC<ShortlistViewProps> = ({
         tierFilter,
         posFilter,
         search: deferredSearch,
-        trackedTargets,
-        trackedTargetKeys,
+        trackedTargets: filterTrackedTargets,
+        trackedTargetKeys: filterTrackedTargetKeys,
         agentQuotes,
         advancedFilters,
         ipRoleFitByKey: roleFitMaps.ipRoleFitByKey,
@@ -2457,8 +2468,8 @@ const ShortlistViewInner: React.FC<ShortlistViewProps> = ({
       tierFilter,
       posFilter,
       deferredSearch,
-      trackedTargets,
-      trackedTargetKeys,
+      filterTrackedTargets,
+      filterTrackedTargetKeys,
       agentQuotes,
       advancedFilters,
       roleFitMaps,

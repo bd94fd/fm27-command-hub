@@ -587,6 +587,61 @@ function computeMentorWeightedDet(
   return weightTotal > 0 ? Math.round((sum / weightTotal) * 10) / 10 : null;
 }
 
+function isSoloMentorSlipSafe(mentorMeta: PlayerSolverMeta, anchorMeta: PlayerSolverMeta): boolean {
+  const mentorIsGk = mentorMeta.unit === 'Goalkeepers';
+  const anchorIsGk = anchorMeta.unit === 'Goalkeepers';
+  if (mentorIsGk !== anchorIsGk) return false;
+  if (mentorMeta.det === null || anchorMeta.det === null) return true;
+  const mentorDet = Math.round(mentorMeta.det * 10) / 10;
+  return Math.round((anchorMeta.det - mentorDet) * 10) / 10 < 2;
+}
+
+function isPairMentorsSlipSafe(
+  m1Meta: PlayerSolverMeta,
+  m2Meta: PlayerSolverMeta,
+  anchorMeta: PlayerSolverMeta,
+): boolean {
+  const anchorIsGk = anchorMeta.unit === 'Goalkeepers';
+  if ((m1Meta.unit === 'Goalkeepers') !== anchorIsGk) return false;
+  if ((m2Meta.unit === 'Goalkeepers') !== anchorIsGk) return false;
+  if (anchorMeta.det === null) return true;
+  let sum = 0;
+  let weightTotal = 0;
+  if (m1Meta.det !== null) {
+    sum += m1Meta.det * m1Meta.leadershipWeight;
+    weightTotal += m1Meta.leadershipWeight;
+  }
+  if (m2Meta.det !== null) {
+    sum += m2Meta.det * m2Meta.leadershipWeight;
+    weightTotal += m2Meta.leadershipWeight;
+  }
+  if (weightTotal === 0) return true;
+  const mentorDet = Math.round((sum / weightTotal) * 10) / 10;
+  return Math.round((anchorMeta.det - mentorDet) * 10) / 10 < 2;
+}
+
+function hasAnyMaskIntersection(
+  pairSafeMasks: Uint32Array,
+  rowOffset: number,
+  activeMask: Uint32Array,
+  wordCount: number,
+): boolean {
+  if (wordCount === 1) {
+    return (pairSafeMasks[rowOffset]! & activeMask[0]!) !== 0;
+  }
+  if (wordCount === 2) {
+    return (
+      ((pairSafeMasks[rowOffset]! & activeMask[0]!) |
+        (pairSafeMasks[rowOffset + 1]! & activeMask[1]!)) !==
+      0
+    );
+  }
+  for (let w = 0; w < wordCount; w += 1) {
+    if ((pairSafeMasks[rowOffset + w]! & activeMask[w]!) !== 0) return true;
+  }
+  return false;
+}
+
 function isSlipSafeTrio(
   mentors: readonly PlayerRecord[],
   mentees: readonly PlayerRecord[],
@@ -771,6 +826,9 @@ function pickBestConstructiveTrio(
   shape: '1m2y' | '2m1y',
   cleanExistingSignatures: ReadonlySet<string>,
   metaById: ReadonlyMap<string, PlayerSolverMeta>,
+  mentorIndexById: ReadonlyMap<string, number>,
+  mentorMaskWordCount: number,
+  anchorMasksById: ReadonlyMap<string, AnchorMentorMasks>,
 ): SolverTrio | null {
   let bestTrio: SolverTrio | null = null;
   let bestScore = Number.NEGATIVE_INFINITY;
@@ -799,12 +857,45 @@ function pickBestConstructiveTrio(
   const partners = is12 ? remMentees : remMentors;
   if (anchors.length < 1 || partners.length < 2) return null;
 
+  let activeBaseMask: Uint32Array | null = null;
+  let activeSoloBaseMask: Uint32Array | null = null;
+  let synthPairMask: Uint32Array | null = null;
+  let partnerIndices: Int32Array | null = null;
+  let partnerMetas: PlayerSolverMeta[] | null = null;
+  let syntheticMeta: PlayerSolverMeta | null = null;
+
+  if (!is12 && mentorMaskWordCount > 0) {
+    activeBaseMask = new Uint32Array(mentorMaskWordCount);
+    activeSoloBaseMask = new Uint32Array(mentorMaskWordCount);
+    partnerIndices = new Int32Array(partners.length);
+    partnerMetas = new Array<PlayerSolverMeta>(partners.length);
+    for (let pIdx = 0; pIdx < partners.length; pIdx += 1) {
+      const m = partners[pIdx]!;
+      const meta = metaById.get(m.id)!;
+      partnerMetas[pIdx] = meta;
+      const baseIdx = mentorIndexById.get(m.id);
+      if (baseIdx !== undefined) {
+        partnerIndices[pIdx] = baseIdx;
+        activeBaseMask[baseIdx >>> 5]! |= 1 << (baseIdx & 31);
+      } else {
+        partnerIndices[pIdx] = -1;
+        syntheticMeta = meta;
+      }
+    }
+    if (syntheticMeta !== null) {
+      synthPairMask = new Uint32Array(mentorMaskWordCount);
+    }
+  }
+
   let evaluatedAnchors = 0;
   for (const anchor of anchors) {
     if (evaluatedAnchors >= 6) break;
-    const aUnit = metaById.get(anchor.id)!.unit;
+    const anchorMeta = metaById.get(anchor.id)!;
+    const aUnit = anchorMeta.unit;
     if (is12) {
-      const eligible = partners.filter((y) => isSlipSafeTrio([anchor], [y, y], metaById));
+      const eligible = partners.filter((y) =>
+        isSoloMentorSlipSafe(anchorMeta, metaById.get(y.id)!),
+      );
       if (eligible.length < 2) continue;
       evaluatedAnchors += 1;
       const shortlist = buildShortlist(
@@ -817,31 +908,124 @@ function pickBestConstructiveTrio(
         }
       }
     } else {
-      const soloSafe = partners.filter((m) => isSlipSafeTrio([m], [anchor, anchor], metaById));
-      if (soloSafe.length === 0) continue;
-      const soloSafeIds = new Set(soloSafe.map((m) => m.id));
-      const eligible = partners.filter((m) => {
-        const candidates = soloSafeIds.has(m.id) ? partners : soloSafe;
-        return candidates.some(
-          (other) => other.id !== m.id && isSlipSafeTrio([m, other], [anchor], metaById),
+      const anchorMasks = anchorMasksById.get(anchor.id);
+      if (
+        anchorMasks &&
+        activeBaseMask &&
+        activeSoloBaseMask &&
+        partnerIndices &&
+        partnerMetas &&
+        mentorMaskWordCount > 0
+      ) {
+        let hasSoloBase = false;
+        for (let w = 0; w < mentorMaskWordCount; w += 1) {
+          const masked = activeBaseMask[w]! & anchorMasks.soloSafeMask[w]!;
+          activeSoloBaseMask[w] = masked;
+          if (masked !== 0) hasSoloBase = true;
+        }
+        const synthSoloSafe =
+          syntheticMeta !== null && isSoloMentorSlipSafe(syntheticMeta, anchorMeta);
+        if (!hasSoloBase && !synthSoloSafe) continue;
+
+        let synthHasBasePartner = false;
+        if (syntheticMeta !== null && synthPairMask !== null) {
+          synthPairMask.fill(0);
+          for (let pIdx = 0; pIdx < partners.length; pIdx += 1) {
+            const baseIdx = partnerIndices[pIdx]!;
+            if (baseIdx === -1) continue;
+            if (isPairMentorsSlipSafe(syntheticMeta, partnerMetas[pIdx]!, anchorMeta)) {
+              const w = baseIdx >>> 5;
+              const bit = 1 << (baseIdx & 31);
+              synthPairMask[w]! |= bit;
+              if (synthSoloSafe || (activeSoloBaseMask[w]! & bit) !== 0) {
+                synthHasBasePartner = true;
+              }
+            }
+          }
+        }
+
+        const eligible: PlayerRecord[] = [];
+        const sameUnitSoloSafe: PlayerRecord[] = [];
+        const otherUnitSoloSafe: PlayerRecord[] = [];
+        const sameUnitEligible: PlayerRecord[] = [];
+
+        for (let pIdx = 0; pIdx < partners.length; pIdx += 1) {
+          const m = partners[pIdx]!;
+          const baseIdx = partnerIndices[pIdx]!;
+          let isSolo: boolean;
+          let isElig: boolean;
+          if (baseIdx === -1) {
+            isSolo = synthSoloSafe;
+            isElig = synthHasBasePartner;
+          } else {
+            const w = baseIdx >>> 5;
+            const bit = 1 << (baseIdx & 31);
+            isSolo = (activeSoloBaseMask[w]! & bit) !== 0;
+            const candidatesMask = isSolo ? activeBaseMask : activeSoloBaseMask;
+            isElig =
+              hasAnyMaskIntersection(
+                anchorMasks.pairSafeMasks,
+                baseIdx * mentorMaskWordCount,
+                candidatesMask,
+                mentorMaskWordCount,
+              ) ||
+              (synthPairMask !== null &&
+                (isSolo || synthSoloSafe) &&
+                (synthPairMask[w]! & bit) !== 0);
+          }
+          if (!isElig) continue;
+          eligible.push(m);
+          const sameUnit = partnerMetas[pIdx]!.unit === aUnit;
+          if (isSolo) {
+            if (sameUnit) sameUnitSoloSafe.push(m);
+            else otherUnitSoloSafe.push(m);
+          }
+          if (sameUnit) sameUnitEligible.push(m);
+        }
+
+        if (eligible.length < 2) continue;
+        evaluatedAnchors += 1;
+        const shortlist = buildShortlist(
+          [...sameUnitSoloSafe, ...otherUnitSoloSafe],
+          [...sameUnitEligible, ...eligible],
         );
-      });
-      if (eligible.length < 2) continue;
-      evaluatedAnchors += 1;
-      const sameUnitSoloSafe = eligible.filter(
-        (p) => soloSafeIds.has(p.id) && metaById.get(p.id)!.unit === aUnit,
-      );
-      const otherUnitSoloSafe = eligible.filter(
-        (p) => soloSafeIds.has(p.id) && metaById.get(p.id)!.unit !== aUnit,
-      );
-      const sameUnitEligible = eligible.filter((p) => metaById.get(p.id)!.unit === aUnit);
-      const shortlist = buildShortlist(
-        [...sameUnitSoloSafe, ...otherUnitSoloSafe],
-        [...sameUnitEligible, ...eligible],
-      );
-      for (let i = 0; i < shortlist.length; i += 1) {
-        for (let j = i + 1; j < shortlist.length; j += 1) {
-          consider([shortlist[i]!, shortlist[j]!], [anchor]);
+        for (let i = 0; i < shortlist.length; i += 1) {
+          for (let j = i + 1; j < shortlist.length; j += 1) {
+            consider([shortlist[i]!, shortlist[j]!], [anchor]);
+          }
+        }
+      } else {
+        const soloSafe = partners.filter((m) =>
+          isSoloMentorSlipSafe(metaById.get(m.id)!, anchorMeta),
+        );
+        if (soloSafe.length === 0) continue;
+        const soloSafeIds = new Set(soloSafe.map((m) => m.id));
+        const eligible = partners.filter((m) => {
+          const mMeta = metaById.get(m.id)!;
+          const candidates = soloSafeIds.has(m.id) ? partners : soloSafe;
+          return candidates.some(
+            (other) =>
+              other.id !== m.id &&
+              isPairMentorsSlipSafe(mMeta, metaById.get(other.id)!, anchorMeta),
+          );
+        });
+        if (eligible.length < 2) continue;
+        evaluatedAnchors += 1;
+        const sameUnitSoloSafe = eligible.filter(
+          (p) => soloSafeIds.has(p.id) && metaById.get(p.id)!.unit === aUnit,
+        );
+        const otherUnitSoloSafe = eligible.filter(
+          (p) => soloSafeIds.has(p.id) && metaById.get(p.id)!.unit !== aUnit,
+        );
+        const sameUnitEligible = eligible.filter((p) => metaById.get(p.id)!.unit === aUnit);
+        const shortlist = buildShortlist(
+          [...sameUnitSoloSafe, ...otherUnitSoloSafe],
+          [...sameUnitEligible, ...eligible],
+        );
+        for (let i = 0; i < shortlist.length; i += 1) {
+          for (let j = i + 1; j < shortlist.length; j += 1) {
+            consider([shortlist[i]!, shortlist[j]!], [anchor]);
+          }
         }
       }
     }
@@ -865,6 +1049,11 @@ export function hasMentoringBadInfluences(players: readonly PlayerRecord[]): boo
   return false;
 }
 
+export interface AnchorMentorMasks {
+  readonly soloSafeMask: Uint32Array;
+  readonly pairSafeMasks: Uint32Array;
+}
+
 export interface MentoringSolverContext {
   readonly players: readonly PlayerRecord[];
   readonly existingGroups: readonly DecodedMentoringGroup[];
@@ -874,9 +1063,12 @@ export interface MentoringSolverContext {
   readonly youthPool: readonly PlayerRecord[];
   readonly mentorCandidates: readonly PlayerRecord[];
   readonly mentorIdSet: ReadonlySet<string>;
+  readonly mentorIndexById: ReadonlyMap<string, number>;
+  readonly mentorMaskWordCount: number;
   readonly menteeCandidates: readonly PlayerRecord[];
   readonly menteeIdSet: ReadonlySet<string>;
   readonly metaById: ReadonlyMap<string, PlayerSolverMeta>;
+  readonly anchorMasksById: ReadonlyMap<string, AnchorMentorMasks>;
   readonly seededTrios: readonly SolverTrio[];
   readonly seededUsedPlayerIds: ReadonlySet<string>;
   readonly cleanExistingSignatures: ReadonlySet<string>;
@@ -1012,6 +1204,57 @@ export function prepareMentoringSolverContext(
     for (const p of resolved) seededUsedPlayerIds.add(p.id);
   }
 
+  const mentorIndexById = new Map<string, number>();
+  const mentorCount = mentorCandidates.length;
+  const mentorMaskWordCount = Math.ceil(mentorCount / 32);
+  const mentorMetas = new Array<PlayerSolverMeta>(mentorCount);
+  for (let i = 0; i < mentorCount; i += 1) {
+    const m = mentorCandidates[i]!;
+    mentorIndexById.set(m.id, i);
+    mentorMetas[i] = metaById.get(m.id)!;
+  }
+
+  const anchorMasksById = new Map<string, AnchorMentorMasks>();
+  if (mentorMaskWordCount > 0 && menteeCandidates.length > 0) {
+    const compatibleIndices = new Int32Array(mentorCount);
+    for (let aIdx = 0; aIdx < menteeCandidates.length; aIdx += 1) {
+      const anchor = menteeCandidates[aIdx]!;
+      const anchorMeta = metaById.get(anchor.id)!;
+      const anchorIsGk = anchorMeta.unit === 'Goalkeepers';
+      const soloSafeMask = new Uint32Array(mentorMaskWordCount);
+      const pairSafeMasks = new Uint32Array(mentorCount * mentorMaskWordCount);
+      let compatibleCount = 0;
+
+      for (let i = 0; i < mentorCount; i += 1) {
+        const mMeta = mentorMetas[i]!;
+        if ((mMeta.unit === 'Goalkeepers') !== anchorIsGk) continue;
+        compatibleIndices[compatibleCount] = i;
+        compatibleCount += 1;
+        if (isSoloMentorSlipSafe(mMeta, anchorMeta)) {
+          soloSafeMask[i >>> 5]! |= 1 << (i & 31);
+        }
+      }
+
+      const anchorDetIsNull = anchorMeta.det === null;
+      for (let ai = 0; ai < compatibleCount; ai += 1) {
+        const i = compatibleIndices[ai]!;
+        const mIMeta = mentorMetas[i]!;
+        const rowI = i * mentorMaskWordCount;
+        const wordI = i >>> 5;
+        const bitI = 1 << (i & 31);
+        for (let bi = ai + 1; bi < compatibleCount; bi += 1) {
+          const j = compatibleIndices[bi]!;
+          if (anchorDetIsNull || isPairMentorsSlipSafe(mIMeta, mentorMetas[j]!, anchorMeta)) {
+            pairSafeMasks[rowI + (j >>> 5)]! |= 1 << (j & 31);
+            pairSafeMasks[j * mentorMaskWordCount + wordI]! |= bitI;
+          }
+        }
+      }
+
+      anchorMasksById.set(anchor.id, { soloSafeMask, pairSafeMasks });
+    }
+  }
+
   return {
     players,
     existingGroups,
@@ -1021,9 +1264,12 @@ export function prepareMentoringSolverContext(
     youthPool,
     mentorCandidates,
     mentorIdSet,
+    mentorIndexById,
+    mentorMaskWordCount,
     menteeCandidates,
     menteeIdSet,
     metaById,
+    anchorMasksById,
     seededTrios,
     seededUsedPlayerIds,
     cleanExistingSignatures,
@@ -1046,6 +1292,9 @@ function solveMentoringTrios(
 ): SolvedMentoringTriosResult {
   const {
     menteeCandidates,
+    mentorIndexById,
+    mentorMaskWordCount,
+    anchorMasksById,
     seededTrios,
     seededUsedPlayerIds,
     cleanExistingSignatures,
@@ -1084,7 +1333,16 @@ function solveMentoringTrios(
 
     let chosen: SolverTrio | null = null;
     const tryPick = (shape: '1m2y' | '2m1y') =>
-      pickBestConstructiveTrio(remMentors, remMentees, shape, cleanExistingSignatures, metaById);
+      pickBestConstructiveTrio(
+        remMentors,
+        remMentees,
+        shape,
+        cleanExistingSignatures,
+        metaById,
+        mentorIndexById,
+        mentorMaskWordCount,
+        anchorMasksById,
+      );
     if (cap12 > cap21) {
       chosen = tryPick('1m2y') ?? (can21 ? tryPick('2m1y') : null);
     } else if (cap21 > cap12) {

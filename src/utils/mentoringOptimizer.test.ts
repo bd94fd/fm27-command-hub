@@ -12,8 +12,10 @@ import {
   isFirstTeamPool,
   MAX_LOCAL_SEARCH_ITERATIONS,
   normalizeName,
+  prepareMentoringSolverContext,
   scoreMentoringTrioBase,
   scoreVisiblePersonality,
+  simulateMentorMarketCandidate,
   toMemberSlot,
   type MentoringTrioScoringMember,
 } from './mentoringOptimizer.ts';
@@ -2026,4 +2028,169 @@ test('R903: existingGroupAudits flags mixed GK+outfield groups as incompatible_u
   assert.equal(chosenMenteeIds.includes('r903-undecoded-20'), false);
   assert.equal(chosenMenteeIds.includes('r903-out-kid-a'), true);
   assert.equal(chosenMenteeIds.includes('r903-out-kid-b'), true);
+});
+
+test('R908: precomputed mentor pair masks maintain 100% parity across 30/50/80/110-player squads and >32 / >64 mentor word boundaries', () => {
+  const positions = ['GK', 'DC', 'DL', 'DR', 'DM', 'MC', 'AMR', 'AML', 'AMC', 'STC'];
+  const mentorPersonalities = [
+    'Model Citizen',
+    'Model Professional',
+    'Professional',
+    'Resolute',
+    'Spirited',
+    'Driven',
+  ];
+
+  const makeSquad = (size: number, mentorRatio = 0.6): PlayerRecord[] => {
+    const squad: PlayerRecord[] = [];
+    const mentorCount = Math.floor(size * mentorRatio);
+    for (let i = 0; i < size; i += 1) {
+      const isMentor = i < mentorCount;
+      const isGk = i % 10 === 0;
+      const pos = isGk ? 'GK' : positions[1 + (i % (positions.length - 1))]!;
+      const det = i % 11 === 0 ? 0 : isMentor ? 10 + (i % 9) : 11 + (i % 8);
+      const lead = 6 + (i % 13);
+      squad.push(
+        mkPlayer({
+          id: `r908-s${size}-p${i}`,
+          name: `Squad${size} Player ${i}`,
+          position: pos,
+          age: isMentor ? 25 + (i % 9) : 17 + (i % 5),
+          ability: isMentor ? 3.5 : 2.0,
+          potential: isMentor ? 3.5 : 3.5 + (i % 3) * 0.5,
+          personality: isMentor ? mentorPersonalities[i % mentorPersonalities.length]! : 'Balanced',
+          attributes: {
+            ...mkPlayer().attributes,
+            determination: det,
+            leadership: lead,
+          },
+        }),
+      );
+    }
+    return squad;
+  };
+
+  // 1. Parity across 30, 50, 80, and 110-player squads (with GK, null Det, existing groups, and synthetic market mentor)
+  for (const size of [30, 50, 80, 110]) {
+    const squad = makeSquad(size);
+    const existingGroups = [
+      {
+        groupNumber: 1,
+        label: 'Existing Group 1',
+        members: [squad[1]!.name, squad[size - 2]!.name, squad[size - 1]!.name],
+      },
+    ];
+    const ctx = prepareMentoringSolverContext(squad, existingGroups);
+    assert.equal(ctx.mentorIndexById.size, ctx.mentorCandidates.length);
+    assert.equal(ctx.mentorMaskWordCount, Math.ceil(ctx.mentorCandidates.length / 32));
+    assert.equal(ctx.anchorMasksById.size, ctx.menteeCandidates.length);
+
+    const syntheticCandidate = mkPlayer({
+      id: `r908-synth-${size}`,
+      name: `Synthetic Market Mentor ${size}`,
+      position: 'MC',
+      age: 30,
+      ability: 3.5,
+      potential: 3.5,
+      personality: 'Model Citizen',
+      attributes: {
+        ...mkPlayer().attributes,
+        determination: 18,
+        leadership: 17,
+      },
+    });
+
+    const sim = simulateMentorMarketCandidate(ctx, syntheticCandidate);
+    const fullPlan = buildMentoringOptimizationPlan([...squad, syntheticCandidate], existingGroups);
+    assert.equal(sim.groupCount, fullPlan.recommendedGroups.length);
+
+    // Every recommended group must be slip-safe and GK-isolated
+    for (const group of fullPlan.recommendedGroups) {
+      assert.equal(group.health.isValid, true);
+      assert.equal(group.health.determinationSlipRisks.length, 0);
+    }
+
+    // Verify existing-group name match fallback path also matches full plan
+    const matchingNameCandidate = mkPlayer({
+      ...syntheticCandidate,
+      id: `r908-synth-match-${size}`,
+      name: squad[1]!.name,
+    });
+    const fallbackSim = simulateMentorMarketCandidate(ctx, matchingNameCandidate);
+    const fallbackPlan = buildMentoringOptimizationPlan(
+      [...squad, matchingNameCandidate],
+      existingGroups,
+    );
+    assert.equal(fallbackSim.groupCount, fallbackPlan.recommendedGroups.length);
+  }
+
+  // 2. Boundary test for >32 and >64 mentors (wordCount === 2 and wordCount === 3)
+  for (const targetMentors of [40, 72]) {
+    const squad: PlayerRecord[] = [];
+    for (let i = 0; i < targetMentors; i += 1) {
+      // Only mentors at boundary indices have high Det (16) so 2m1y must cross word boundaries (at least 6 mentors for 3 trios)
+      const isBoundaryMentor =
+        i === 0 ||
+        i === 1 ||
+        i === 31 ||
+        i === 32 ||
+        i === 33 ||
+        i === 63 ||
+        i === 64 ||
+        i === targetMentors - 1;
+      squad.push(
+        mkPlayer({
+          id: `r908-b${targetMentors}-m${i}`,
+          name: `Boundary Mentor ${targetMentors} ${i}`,
+          position: 'MC',
+          age: 28,
+          ability: 3.5,
+          potential: 3.5,
+          personality: 'Model Professional',
+          attributes: {
+            ...mkPlayer().attributes,
+            determination: isBoundaryMentor ? 16 : 6,
+            leadership: isBoundaryMentor ? 18 : 8,
+          },
+        }),
+      );
+    }
+    // Add 3 mentees with Det 17 so only pairs with weighted Det > 15.0 (i.e. boundary mentors) are slip-safe
+    for (let y = 0; y < 3; y += 1) {
+      squad.push(
+        mkPlayer({
+          id: `r908-b${targetMentors}-y${y}`,
+          name: `Boundary Mentee ${targetMentors} ${y}`,
+          position: 'MC',
+          age: 18,
+          ability: 2.0,
+          potential: 4.5,
+          personality: 'Balanced',
+          attributes: {
+            ...mkPlayer().attributes,
+            determination: 17,
+            leadership: 8,
+          },
+        }),
+      );
+    }
+
+    const ctx = prepareMentoringSolverContext(squad);
+    assert.equal(ctx.mentorCandidates.length, targetMentors);
+    assert.equal(ctx.mentorMaskWordCount, Math.ceil(targetMentors / 32));
+    assert.ok(ctx.mentorMaskWordCount >= (targetMentors > 64 ? 3 : 2));
+
+    const plan = buildMentoringOptimizationPlan(squad);
+    assert.equal(
+      plan.recommendedGroups.length,
+      3,
+      `Expected 3 2m1y trios for ${targetMentors} mentors`,
+    );
+    for (const group of plan.recommendedGroups) {
+      assert.equal(group.mentors.length, 2);
+      assert.equal(group.mentees.length, 1);
+      assert.equal(group.health.isValid, true);
+      assert.equal(group.health.determinationSlipRisks.length, 0);
+    }
+  }
 });
