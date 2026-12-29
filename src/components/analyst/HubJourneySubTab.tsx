@@ -122,6 +122,7 @@ export const HubJourneySubTab: React.FC<HubJourneySubTabProps> = ({
           divisionBenchmarks={
             hydratedFmSave?.divisionBenchmarks ?? decodedSavePayload?.divisionBenchmarks ?? null
           }
+          competitionRules={hydratedFmSave?.competitionRules ?? null}
           runwayLabel={runwayLabel}
           tacticFormation={hydratedFmSave?.lastMatchTactic?.inPossessionFormation ?? null}
           isDemoMode={effectiveIsDemoMode}

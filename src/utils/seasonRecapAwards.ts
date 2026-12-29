@@ -13,6 +13,7 @@ import type {
   ClubGovernanceState,
   DecodedLoanedOutPlayer,
   DivisionBenchmarks,
+  DivisionFixture,
   LeagueTableRow,
 } from '../types/fmSave';
 import {
@@ -78,6 +79,7 @@ export interface SeasonRecapLeagueSnapshot {
   points: number;
   goalDiff: number;
   rows?: ReadonlyArray<LeagueTableRow>;
+  fixtures?: ReadonlyArray<DivisionFixture>;
 }
 
 export type SeasonGradeLetter = 'S' | 'A' | 'B' | 'C' | 'D' | 'F';

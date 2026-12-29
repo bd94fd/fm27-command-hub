@@ -130,7 +130,7 @@
           "id": "journey",
           "label": "Journey",
           "internalViewId": "journey",
-          "description": "Save snapshot timeline, progression diffs, 7-tab SeasonRecapAwardsCard (Overview, Manager Report Card, Data Graphics, Best XI, Squad Grades, Loaned Out, Player Spotlight & PNG card export), Best XI pitch & export (R716), Former Players tracker (R716), All-Clubs Save Chronicle & Road to Here strip (R883), and AI Journey reports."
+          "description": "Save snapshot timeline, progression diffs, 8-tab SeasonRecapAwardsCard (Overview, Manager Report Card, Data Graphics, Turning Points, Best XI, Squad Grades, Loaned Out, Player Spotlight & PNG card export), Best XI pitch & export (R716), Former Players tracker (R716), All-Clubs Save Chronicle & Road to Here strip (R883), and AI Journey reports."
         },
         {
           "id": "quality",
@@ -677,6 +677,7 @@
         "overview",
         "manager_card",
         "data_graphics",
+        "turning_points",
         "best_xi",
         "squad_grades",
         "loaned_out",
@@ -685,10 +686,11 @@
       "extras": [
         "ManagerReportCardPanel",
         "SeasonDataGraphicsPanel",
+        "SeasonTurningPointsPanel",
         "BestXiPitchCard",
         "Single-player PNG card export (R884)"
       ],
-      "description": "7 Season Recap tabs covering Overview, Manager Report Card (R799), Data Graphics (R799), Best XI pitch & export (R716), Squad Grades (R767), Loaned Out (R767), and Player Spotlight (R884)."
+      "description": "8 Season Recap tabs covering Overview, Manager Report Card (R799), Data Graphics (R799), Turning Points simulator, Best XI pitch & export (R716), Squad Grades (R767), Loaned Out (R767), and Player Spotlight (R884)."
     },
     {
       "parent": "sync/journey",
