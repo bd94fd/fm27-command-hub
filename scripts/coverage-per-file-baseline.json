@@ -16,9 +16,6 @@
     "src/components/InlineAiErrorBanner.tsx": {
       "functions": 75
     },
-    "src/components/PwaStatusBanners.tsx": {
-      "branches": 74
-    },
     "src/components/charts/OutputPercentilePizzaChart.tsx": {
       "functions": 73
     },

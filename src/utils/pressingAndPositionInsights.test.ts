@@ -284,3 +284,62 @@ test('R113: summarizeRecentMatchPositions aggregates real positions and returns 
   assert.equal(summary.totalWithPosition, 4);
   assert.equal(summary.label, 'Played recently: ST ×3, AMR');
 });
+
+test('R113: buildSquadPressingLeaderboard handles missing completion counts, zero minutes, tie-breakers, and fallback position', () => {
+  const players = [
+    mkPlayer({
+      id: 'z1',
+      name: 'Zeno',
+      position: '',
+      minutes: 0,
+      pressuresAttempted: 20,
+      pressuresPer90: 8.0,
+      attributes: undefined as unknown as PlayerRecord['attributes'],
+    }),
+    mkPlayer({
+      id: 'a1',
+      name: 'Aron',
+      position: 'CM',
+      minutes: Number.NaN,
+      pressuresAttempted: 20,
+      pressuresPer90: 8.0,
+    }),
+    mkPlayer({
+      id: 'b1',
+      name: 'Bram',
+      position: 'DM',
+      minutes: 0,
+      pressuresAttempted: 30,
+      pressuresPer90: 8.0,
+    }),
+  ];
+
+  const board = buildSquadPressingLeaderboard(players);
+  assert.equal(board.totalPlayersWithData, 3);
+  assert.equal(board.teamAvgPressuresPer90, 8);
+  assert.equal(board.teamAvgSuccessPct, null);
+  assert.equal(board.rows[0].name, 'Bram');
+  assert.equal(board.rows[1].name, 'Aron');
+  assert.equal(board.rows[2].name, 'Zeno');
+  assert.equal(board.rows[2].position, '--');
+  assert.equal(board.rows[2].workRate, 0);
+  assert.match(board.headline, /Bram leads the press at 8\.0\/90 · Outfield avg 8\.0\/90 across 3/);
+
+  const analystLine = formatSquadPressingForAnalyst(board);
+  assert.ok(analystLine);
+  assert.match(analystLine, /PRESSING LEADERS \(3 outfielders · avg 8\.0\/90\): 1\. Bram/);
+
+  // Computed successPct fallback when pressureSuccessPct is omitted but pressuresCompleted is present
+  const derivedBoard = buildSquadPressingLeaderboard([
+    mkPlayer({
+      id: 'd1',
+      name: 'Daan',
+      minutes: 180,
+      pressuresAttempted: 20,
+      pressuresCompleted: 11,
+      pressuresPer90: 10.0,
+    }),
+  ]);
+  assert.equal(derivedBoard.rows[0].pressureSuccessPct, 55);
+  assert.equal(derivedBoard.teamAvgSuccessPct, 55);
+});
