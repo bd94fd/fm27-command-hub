@@ -7,7 +7,7 @@ import { ToggleButton } from './ToggleButton';
 import { ChartStackSkeleton } from './WorkspaceSkeletons';
 import { hubAuthFetch } from '../utils/hubAuth';
 import { useInnerTabSwipe } from '../hooks/useMobileSwipeNav';
-import { useInlineFocusHandoff } from '../hooks/useInlineFocusHandoff';
+import { resolveNeighborFocusKeys, useInlineFocusHandoff } from '../hooks/useInlineFocusHandoff';
 import { useIsMobileViewport } from '../hooks/useIsMobileViewport';
 import { getTabPanelProps } from '../hooks/useRovingTablist';
 import { useCurrency } from '../context/CurrencyContext';
@@ -979,9 +979,12 @@ const MatchLogArchiveInner: React.FC<MatchLogArchiveProps> = ({
   const handleClearOpponentFilter = (
     source: Exclude<ConquestDexFilterSourceValue, 'table_row' | 'nemesis_spotlight'>,
     visibleCountOverride?: number,
+    skipFocusRequest = false,
   ) => {
     const clearedKey = effectiveOpponentFilter;
-    requestOpponentFilterFocus('conquest-dex-toggle');
+    if (!skipFocusRequest) {
+      requestOpponentFilterFocus(['conquest-dex-toggle', 'match-filter-comp-all']);
+    }
     setOpponentFilter(null);
     if (!clearedKey) return;
     emitOpponentFilterTelemetry(
@@ -1716,6 +1719,11 @@ const MatchLogArchiveInner: React.FC<MatchLogArchiveProps> = ({
                   ).map((c) => (
                     <ToggleButton
                       key={c.id}
+                      ref={
+                        c.id === 'all'
+                          ? registerOpponentFilterFocusTarget('match-filter-comp-all')
+                          : undefined
+                      }
                       pressed={activeCompFilter === c.id}
                       onClick={() => setCompFilter(c.id)}
                       className={`min-h-[44px] desktop-shell:min-h-[30px] rounded-lg px-3 py-1 text-xs font-semibold border transition cursor-pointer whitespace-nowrap shrink-0 ${
@@ -1879,64 +1887,107 @@ const MatchLogArchiveInner: React.FC<MatchLogArchiveProps> = ({
               </div>
             ) : filteredMatches.length === 0 ? (
               <div className="py-6">
-                <FilteredEmptyState
-                  title="No matches match these filters"
-                  description="Try clearing one of the active filters or reset all filters to view your loaded matches."
-                  activeFilters={(
-                    [
-                      activeSeason && activeSeason !== 'ALL'
-                        ? {
-                            label: `Season: ${activeSeason}`,
-                            tone: 'sky' as const,
-                            onRemove:
-                              seasons.length > 1 && activeSeason !== currentSeason
-                                ? () => handleSelectSeason(currentSeason)
-                                : undefined,
-                          }
-                        : null,
-                      activeCompFilter !== 'all'
-                        ? {
-                            label: `Competition: ${formatCompetitionFilterLabel(activeCompFilter)}`,
-                            tone: 'emerald' as const,
-                            onRemove: () => setCompFilter('all'),
-                          }
-                        : null,
-                      venueFilter !== 'all'
-                        ? {
-                            label: `Venue: ${venueFilter === 'H' ? 'Home' : 'Away'}`,
-                            tone: 'amber' as const,
-                            onRemove: () => setVenueFilter('all'),
-                          }
-                        : null,
-                      effectiveFormationFilter !== 'all'
-                        ? {
-                            label: `Formation: ${effectiveFormationFilter}`,
-                            tone: 'slate' as const,
-                            onRemove: () => setFormationFilter('all'),
-                          }
-                        : null,
-                      activeOpponentRow
-                        ? {
-                            label: `Opponent: ${activeOpponentRow.opponent}`,
-                            tone: 'emerald' as const,
-                            onRemove: () => handleClearOpponentFilter('empty_state_badge'),
-                          }
-                        : null,
-                    ] as Array<FilteredEmptyStateBadge | null>
-                  ).filter((b): b is FilteredEmptyStateBadge => b !== null)}
-                  onReset={() => {
-                    const resetVisibleCount =
-                      currentSeason === 'ALL'
-                        ? matches.length
-                        : matches.filter((m) => getFootballSeasonLabel(m.date) === currentSeason)
-                            .length;
-                    handleSelectSeason(currentSeason);
-                    setCompFilter('all');
-                    setVenueFilter('all');
-                    setFormationFilter('all');
-                    handleClearOpponentFilter('empty_state_reset', resetVisibleCount);
-                  }}
-                />
+                {(() => {
+                  const chipDefs: Array<{
+                    key: string;
+                    label: string;
+                    tone: 'sky' | 'emerald' | 'amber' | 'slate';
+                    onRemove?: () => void;
+                  }> = [];
+                  if (activeSeason && activeSeason !== 'ALL') {
+                    chipDefs.push({
+                      key: 'empty-chip:season',
+                      label: `Season: ${activeSeason}`,
+                      tone: 'sky',
+                      onRemove:
+                        seasons.length > 1 && activeSeason !== currentSeason
+                          ? () => handleSelectSeason(currentSeason)
+                          : undefined,
+                    });
+                  }
+                  if (activeCompFilter !== 'all') {
+                    chipDefs.push({
+                      key: 'empty-chip:comp',
+                      label: `Competition: ${formatCompetitionFilterLabel(activeCompFilter)}`,
+                      tone: 'emerald',
+                      onRemove: () => setCompFilter('all'),
+                    });
+                  }
+                  if (venueFilter !== 'all') {
+                    chipDefs.push({
+                      key: 'empty-chip:venue',
+                      label: `Venue: ${venueFilter === 'H' ? 'Home' : 'Away'}`,
+                      tone: 'amber',
+                      onRemove: () => setVenueFilter('all'),
+                    });
+                  }
+                  if (effectiveFormationFilter !== 'all') {
+                    chipDefs.push({
+                      key: 'empty-chip:formation',
+                      label: `Formation: ${effectiveFormationFilter}`,
+                      tone: 'slate',
+                      onRemove: () => setFormationFilter('all'),
+                    });
+                  }
+                  if (activeOpponentRow) {
+                    chipDefs.push({
+                      key: 'empty-chip:opponent',
+                      label: `Opponent: ${activeOpponentRow.opponent}`,
+                      tone: 'emerald',
+                      onRemove: () =>
+                        handleClearOpponentFilter('empty_state_badge', undefined, true),
+                    });
+                  }
+                  const removableChipKeys = chipDefs
+                    .filter((chip) => Boolean(chip.onRemove))
+                    .map((chip) => chip.key);
+                  const activeFilterBadges: FilteredEmptyStateBadge[] = chipDefs.map((chip) => {
+                    const removeFn = chip.onRemove;
+                    if (!removeFn) {
+                      return { label: chip.label, tone: chip.tone };
+                    }
+                    return {
+                      label: chip.label,
+                      tone: chip.tone,
+                      buttonRef: registerOpponentFilterFocusTarget(chip.key),
+                      onRemove: () => {
+                        const neighborKeys = resolveNeighborFocusKeys(removableChipKeys, chip.key);
+                        requestOpponentFilterFocus([
+                          ...neighborKeys,
+                          'empty-reset-btn',
+                          'match-filter-comp-all',
+                          'conquest-dex-toggle',
+                        ]);
+                        removeFn();
+                      },
+                    };
+                  });
+                  return (
+                    <FilteredEmptyState
+                      title="No matches match these filters"
+                      description="Try clearing one of the active filters or reset all filters to view your loaded matches."
+                      activeFilters={activeFilterBadges}
+                      resetButtonRef={registerOpponentFilterFocusTarget('empty-reset-btn')}
+                      onReset={() => {
+                        const resetVisibleCount =
+                          currentSeason === 'ALL'
+                            ? matches.length
+                            : matches.filter(
+                                (m) => getFootballSeasonLabel(m.date) === currentSeason,
+                              ).length;
+                        requestOpponentFilterFocus([
+                          'match-filter-comp-all',
+                          'conquest-dex-toggle',
+                        ]);
+                        handleSelectSeason(currentSeason);
+                        setCompFilter('all');
+                        setVenueFilter('all');
+                        setFormationFilter('all');
+                        handleClearOpponentFilter('empty_state_reset', resetVisibleCount, true);
+                      }}
+                    />
+                  );
+                })()}
               </div>
             ) : (
               <div className="space-y-3" data-purpose="match-log-cards">
@@ -1963,43 +2014,64 @@ const MatchLogArchiveInner: React.FC<MatchLogArchiveProps> = ({
                       onUpdateMatch={onUpdateMatch}
                       onDeleteMatch={onDeleteMatch}
                       formationSuggestions={allFormationSuggestions}
+                      cardFocusRef={registerOpponentFilterFocusTarget(`match-card:${m.id}`)}
                     />
                   );
                 })}
-                {filteredMatches.length > visibleMatches.length && (
-                  <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-800">
-                    <span className="type-meta text-slate-400">
-                      Showing {visibleMatches.length} of {filteredMatches.length} matches
-                    </span>
-                    <div className="flex items-center gap-2">
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setVisibleMatchLimit((prev) =>
-                            nextWindowLimit(prev, MATCH_ROW_PAGE_SIZE, filteredMatches.length),
-                          )
-                        }
-                        className="min-h-[44px] desktop-shell:min-h-[32px] px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-800 text-slate-200 hover:bg-slate-700 cursor-pointer transition"
-                      >
-                        Show{' '}
-                        {Math.min(
-                          MATCH_ROW_PAGE_SIZE,
-                          filteredMatches.length - visibleMatches.length,
-                        )}{' '}
-                        More
-                      </button>
-                      {filteredMatches.length - visibleMatches.length > MATCH_ROW_PAGE_SIZE && (
-                        <button
-                          type="button"
-                          onClick={() => setVisibleMatchLimit(filteredMatches.length)}
-                          className="min-h-[44px] desktop-shell:min-h-[32px] px-3 py-1.5 rounded-lg text-xs font-semibold bg-emerald-600/15 text-emerald-300 border border-emerald-500/30 hover:bg-emerald-600/25 cursor-pointer transition"
-                        >
-                          Show All ({filteredMatches.length})
-                        </button>
-                      )}
-                    </div>
-                  </div>
-                )}
+                {filteredMatches.length > visibleMatches.length &&
+                  (() => {
+                    const expandMatchesWindow = (nextLimit: number) => {
+                      const firstRevealed = filteredMatches[visibleMatches.length];
+                      requestOpponentFilterFocus(
+                        firstRevealed
+                          ? [
+                              `match-card:${firstRevealed.id}`,
+                              'match-filter-comp-all',
+                              'conquest-dex-toggle',
+                            ]
+                          : ['match-filter-comp-all', 'conquest-dex-toggle'],
+                      );
+                      setVisibleMatchLimit(nextLimit);
+                    };
+                    return (
+                      <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-800">
+                        <span className="type-meta text-slate-400">
+                          Showing {visibleMatches.length} of {filteredMatches.length} matches
+                        </span>
+                        <div className="flex items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              expandMatchesWindow(
+                                nextWindowLimit(
+                                  visibleMatchLimit,
+                                  MATCH_ROW_PAGE_SIZE,
+                                  filteredMatches.length,
+                                ),
+                              )
+                            }
+                            className="min-h-[44px] desktop-shell:min-h-[32px] px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-800 text-slate-200 hover:bg-slate-700 cursor-pointer transition"
+                          >
+                            Show{' '}
+                            {Math.min(
+                              MATCH_ROW_PAGE_SIZE,
+                              filteredMatches.length - visibleMatches.length,
+                            )}{' '}
+                            More
+                          </button>
+                          {filteredMatches.length - visibleMatches.length > MATCH_ROW_PAGE_SIZE && (
+                            <button
+                              type="button"
+                              onClick={() => expandMatchesWindow(filteredMatches.length)}
+                              className="min-h-[44px] desktop-shell:min-h-[32px] px-3 py-1.5 rounded-lg text-xs font-semibold bg-emerald-600/15 text-emerald-300 border border-emerald-500/30 hover:bg-emerald-600/25 cursor-pointer transition"
+                            >
+                              Show All ({filteredMatches.length})
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })()}
               </div>
             )}
           </div>

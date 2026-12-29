@@ -76,6 +76,7 @@ interface MatchLogCardProps {
   onUpdateMatch?: (updatedMatch: MatchLogEntry) => void;
   onDeleteMatch?: (matchId: string) => void;
   formationSuggestions?: string[];
+  cardFocusRef?: React.Ref<HTMLButtonElement>;
 }
 
 const EMPTY_FORMATION_SUGGESTIONS: string[] = [];
@@ -156,6 +157,7 @@ const MatchLogCardInner: React.FC<MatchLogCardProps> = ({
   onUpdateMatch,
   onDeleteMatch,
   formationSuggestions = EMPTY_FORMATION_SUGGESTIONS,
+  cardFocusRef,
 }) => {
   const handleToggleDebriefClick = () => onToggleDebrief(m.id);
   const handleRequestAiDebriefClick = () => onRequestAiDebrief(m);
@@ -183,6 +185,20 @@ const MatchLogCardInner: React.FC<MatchLogCardProps> = ({
     () => registerNoteFocusTarget('edit-note-btn'),
     [registerNoteFocusTarget],
   );
+  const editDesktopButtonRef = useMemo(
+    () => registerNoteFocusTarget('edit-btn-desktop'),
+    [registerNoteFocusTarget],
+  );
+  const editMobileButtonRef = useMemo(
+    () => registerNoteFocusTarget('edit-btn-mobile'),
+    [registerNoteFocusTarget],
+  );
+  const lastEditTriggerKeyRef = useRef<'edit-btn-desktop' | 'edit-btn-mobile'>('edit-btn-desktop');
+  const requestEditButtonFocus = () => {
+    const primary = lastEditTriggerKeyRef.current;
+    const secondary = primary === 'edit-btn-desktop' ? 'edit-btn-mobile' : 'edit-btn-desktop';
+    requestNoteFocus([primary, secondary]);
+  };
   const initialDraft = useMemo(() => createDraftFromMatch(m), [m]);
   const isDraftDirty = useMemo(() => isMatchDraftDirty(draft, initialDraft), [draft, initialDraft]);
   const discardConfirm = useInlineConfirm<boolean>({
@@ -228,7 +244,8 @@ const MatchLogCardInner: React.FC<MatchLogCardProps> = ({
     }
   }, [isDemoMode, sessionResetNonce, m, cancelDiscardConfirm]);
 
-  const handleOpenEdit = () => {
+  const handleOpenEdit = (triggerKey: 'edit-btn-desktop' | 'edit-btn-mobile') => {
+    lastEditTriggerKeyRef.current = triggerKey;
     if (isEditing) {
       if (isDraftDirty) {
         discardConfirm.arm(true);
@@ -249,12 +266,14 @@ const MatchLogCardInner: React.FC<MatchLogCardProps> = ({
       return;
     }
     discardConfirm.cancel({ restoreFocus: false, silent: true });
+    requestEditButtonFocus();
     setDraft(createDraftFromMatch(m));
     setIsEditing(false);
   };
 
   const handleConfirmDiscard = () => {
     discardConfirm.complete('Unsaved match edits discarded.');
+    requestEditButtonFocus();
     setDraft(createDraftFromMatch(m));
     setIsEditing(false);
   };
@@ -295,6 +314,7 @@ const MatchLogCardInner: React.FC<MatchLogCardProps> = ({
     }
     emitManagerNoteUpdated(m.managerNote, normalizedNote, 'edit_form');
     discardConfirm.cancel({ restoreFocus: false, silent: true });
+    requestEditButtonFocus();
     onUpdateMatch(nextMatch);
     announceSaveStatus(`Saved match edits for ${trimmedOpponent}.`);
     setIsEditing(false);
@@ -481,9 +501,10 @@ const MatchLogCardInner: React.FC<MatchLogCardProps> = ({
             <div className="flex flex-wrap items-center gap-1.5 min-w-0 max-w-full">
               {onUpdateMatch && (
                 <DisclosureButton
+                  ref={editMobileButtonRef}
                   expanded={isEditing}
                   controlsId={editPanelId}
-                  onClick={handleOpenEdit}
+                  onClick={() => handleOpenEdit('edit-btn-mobile')}
                   className={`min-h-[44px] inline-flex items-center justify-center gap-1 rounded-lg border px-3 py-1 type-meta font-semibold transition cursor-pointer whitespace-nowrap ${
                     isEditing
                       ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/40'
@@ -570,9 +591,10 @@ const MatchLogCardInner: React.FC<MatchLogCardProps> = ({
           <div className="desktop-shell:hidden flex items-center gap-1.5 shrink-0">
             {onUpdateMatch && (
               <DisclosureButton
+                ref={editMobileButtonRef}
                 expanded={isEditing}
                 controlsId={editPanelId}
-                onClick={handleOpenEdit}
+                onClick={() => handleOpenEdit('edit-btn-mobile')}
                 className="min-h-[44px] inline-flex items-center gap-1 rounded-lg border border-slate-700 bg-slate-900/70 px-3 py-1 type-meta font-semibold text-slate-200 cursor-pointer"
               >
                 <Pencil className="w-3 h-3 shrink-0" aria-hidden="true" />
@@ -605,9 +627,10 @@ const MatchLogCardInner: React.FC<MatchLogCardProps> = ({
       <div className="hidden desktop-shell:flex items-center justify-end gap-2 pt-0.5">
         {onUpdateMatch && (
           <DisclosureButton
+            ref={editDesktopButtonRef}
             expanded={isEditing}
             controlsId={editPanelId}
-            onClick={handleOpenEdit}
+            onClick={() => handleOpenEdit('edit-btn-desktop')}
             className={`min-h-[36px] inline-flex items-center justify-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold transition cursor-pointer whitespace-nowrap ${
               isEditing
                 ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/40'
@@ -629,6 +652,7 @@ const MatchLogCardInner: React.FC<MatchLogCardProps> = ({
           </button>
         )}
         <DisclosureButton
+          ref={cardFocusRef}
           expanded={isDebriefOpen}
           controlsId={debrief ? debriefPanelId : undefined}
           onClick={handleToggleDebriefClick}

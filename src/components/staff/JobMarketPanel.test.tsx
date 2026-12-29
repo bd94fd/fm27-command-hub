@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { act, createComponentTestHarness, fireEvent, render } from '../../test/domTestHarness';
+import { activateAndAssertFocusPreserved } from '../../test/focusPreservation';
 import { JobMarketPanel } from './JobMarketPanel';
 import type { JobVacancyEntry } from '../../types/fmSave';
 
@@ -489,5 +490,68 @@ describe('JobMarketPanel', () => {
       fireEvent.click(mobileView.getByRole('button', { name: /Show 10 more/i }));
     });
     assert.match(mobileStatus.textContent ?? '', /Showing 20 of 28 open manager jobs/i);
+  });
+
+  test('WCAG 2.2 SC 2.4.3: preserves focus when job-market-pagination Show more / Show all unmounts on desktop and mobile', () => {
+    const makePagedJobs = (count: number): JobVacancyEntry[] =>
+      Array.from({ length: count }, (_, i) => ({
+        clubUid: 800 + i,
+        club: `Vacancy Club ${i + 1}`,
+        league: 'Premier League',
+        role: 'Manager',
+        roleCode: 16,
+        teamSlot: 0,
+        leaguePosition: (i % 18) + 1,
+        advertisedDate: '2027-03-13',
+        clubReputation: 9000 - i * 10,
+        reputationDelta: 200 - i * 5,
+        isStepUp: i < 10,
+        realismTier: i < 10 ? 'Step-Up' : 'Realistic',
+        balance: 30_000_000,
+        transferBudget: 15_000_000,
+        wageBudgetWeekly: 900_000,
+        visibleSquadStrength: 13.5,
+        verifiedOpenManager: true,
+      }));
+
+    // 1. Desktop: Show more (final page) hands focus to first newly revealed table row
+    const desktopMore = render(
+      <JobMarketPanel jobVacancies={makePagedJobs(28)} currentClub={currentClub} />,
+    );
+    const showMoreBtn = desktopMore.getByRole('button', { name: 'Show 3 more' });
+    activateAndAssertFocusPreserved(showMoreBtn, {
+      label: 'JobMarketPanel desktop Show more (final page)',
+      expectTarget: (el) => el.textContent?.includes('Vacancy Club 26') ?? false,
+      expectedDescription: 'first newly revealed desktop job row (Vacancy Club 26)',
+    });
+    assert.equal(desktopMore.queryByTestId('job-market-pagination') === null, true);
+    desktopMore.unmount();
+
+    // 2. Desktop: Show all hands focus to first newly revealed table row
+    const desktopAll = render(
+      <JobMarketPanel jobVacancies={makePagedJobs(55)} currentClub={currentClub} />,
+    );
+    const showAllBtn = desktopAll.getByRole('button', { name: 'Show all (55)' });
+    activateAndAssertFocusPreserved(showAllBtn, {
+      label: 'JobMarketPanel desktop Show all',
+      expectTarget: (el) => el.textContent?.includes('Vacancy Club 26') ?? false,
+      expectedDescription: 'first newly revealed desktop job row (Vacancy Club 26)',
+    });
+    assert.equal(desktopAll.queryByTestId('job-market-pagination') === null, true);
+    desktopAll.unmount();
+
+    // 3. Mobile: Show more (final page) hands focus to first newly revealed job card
+    harness.matchMedia.setMatches(() => true);
+    const mobileMore = render(
+      <JobMarketPanel jobVacancies={makePagedJobs(15)} currentClub={currentClub} />,
+    );
+    const mobileShowMoreBtn = mobileMore.getByRole('button', { name: 'Show 5 more' });
+    activateAndAssertFocusPreserved(mobileShowMoreBtn, {
+      label: 'JobMarketPanel mobile Show more (final page)',
+      expectTarget: (el) => el.textContent?.includes('Vacancy Club 11') ?? false,
+      expectedDescription: 'first newly revealed mobile job card (Vacancy Club 11)',
+    });
+    assert.equal(mobileMore.queryByTestId('job-market-pagination') === null, true);
+    mobileMore.unmount();
   });
 });

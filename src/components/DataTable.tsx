@@ -34,6 +34,7 @@ export interface DataTableProps<T> {
   onRowClick?: (row: T, index: number) => void;
   onRowKeyDown?: (event: React.KeyboardEvent<HTMLTableRowElement>, row: T, index: number) => void;
   rowClassName?: string | ((row: T, index: number) => string);
+  getRowRef?: (row: T, index: number) => React.Ref<HTMLTableRowElement> | undefined;
   rowTabIndex?: number;
   rowAriaHasPopup?: React.AriaAttributes['aria-haspopup'];
   rowAriaCurrent?:
@@ -59,6 +60,7 @@ export function DataTable<T>({
   onRowClick,
   onRowKeyDown,
   rowClassName,
+  getRowRef,
   rowTabIndex,
   rowAriaHasPopup,
   rowAriaCurrent,
@@ -162,6 +164,7 @@ export function DataTable<T>({
           return (
             <tr
               key={getRowKey(row, rowIndex)}
+              ref={getRowRef ? getRowRef(row, rowIndex) : undefined}
               tabIndex={rowTabIndex}
               aria-haspopup={rowAriaHasPopup}
               aria-current={resolvedRowAriaCurrent}

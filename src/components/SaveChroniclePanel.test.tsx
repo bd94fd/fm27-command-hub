@@ -16,6 +16,7 @@ import {
   within,
   type ComponentTestHarness,
 } from '../test/domTestHarness';
+import { activateAndAssertFocusPreserved } from '../test/focusPreservation';
 import type { MatchLogEntry, PlayerRecord } from '../types/fm27';
 import {
   CHRONICLE_CHAPTERS_CLUB_INDEX,
@@ -4252,5 +4253,99 @@ describe('R370 SaveChroniclePanel, SeasonRecapAwardsCard, and ShareReportModal D
     await waitFor(() => {
       assert.match(statusRegion.textContent ?? '', /Showing 1 chapter for /i);
     });
+  });
+
+  test('WCAG 2.2 SC 2.4.3: preserves keyboard focus when Show all spells unmounts', async () => {
+    const ch1: ChronicleChapter = {
+      id: 'ch-focus-1',
+      clubScope: 'arsenal',
+      kicker: 'Chapter 1',
+      title: 'North London Era',
+      startDate: '01/08/2026',
+      endDate: '31/05/2027',
+      pullQuote: '',
+      body: 'Title run',
+      sortOrder: 0,
+      createdAt: '2026-08-01T10:00:00.000Z',
+      updatedAt: '2026-08-01T10:00:00.000Z',
+    };
+    const ch2: ChronicleChapter = {
+      id: 'ch-focus-2',
+      clubScope: 'ajax',
+      kicker: 'Chapter 2',
+      title: 'Amsterdam Chapter',
+      startDate: '01/08/2025',
+      endDate: '31/05/2026',
+      pullQuote: '',
+      body: 'Eredivisie stint',
+      sortOrder: 1,
+      createdAt: '2025-08-01T10:00:00.000Z',
+      updatedAt: '2025-08-01T10:00:00.000Z',
+    };
+    const snaps: SaveHistoryPoint[] = [
+      {
+        ...createSaveHistoryPoint({
+          saveName: 'ajax_1.fm',
+          inGameDate: '20/05/2026',
+          clubName: 'Ajax',
+          divisionName: 'Eredivisie',
+          seasonLabel: '2025/26',
+          leaguePosition: 1,
+          points: 82,
+          balanceNum: 45_000_000,
+          players: [makePlayer({ uid: 101, name: 'Ajax Star', ability: 4.0 })],
+        }),
+        capturedAt: '2026-05-20T10:00:00.000Z',
+      },
+      {
+        ...createSaveHistoryPoint({
+          saveName: 'arsenal_1.fm',
+          inGameDate: '20/05/2027',
+          clubName: 'Arsenal',
+          divisionName: 'Premier League',
+          seasonLabel: '2026/27',
+          leaguePosition: 2,
+          points: 84,
+          balanceNum: 120_000_000,
+          players: [makePlayer({ uid: 202, name: 'Arsenal Star', ability: 4.5 })],
+        }),
+        capturedAt: '2027-05-20T10:00:00.000Z',
+      },
+    ];
+    restoreDb = installInMemoryChronicleDb([ch1, ch2], snaps);
+
+    render(
+      <WorkspaceSessionProvider isDemoMode={false} clubKey="club:arsenal" sessionResetNonce={1}>
+        <SaveChroniclePanel
+          clubName="Arsenal"
+          saveDate="20/05/2027"
+          players={[makePlayer()]}
+          matches={[makeMatch()]}
+          refreshToken="a11y-focus-show-all-spells"
+        />
+      </WorkspaceSessionProvider>,
+    );
+
+    const spellsGroup = await waitFor(() =>
+      screen.getByRole('group', { name: 'Career spells filter' }),
+    );
+    const spellButtons = Array.from(
+      spellsGroup.querySelectorAll('button[aria-pressed]'),
+    ) as HTMLButtonElement[];
+    assert.equal(spellButtons.length, 2);
+
+    // Filter to first spell so "Show all spells" button mounts
+    fireEvent.click(spellButtons[0]!);
+    const showAllSpellsBtn = await waitFor(() =>
+      screen.getByRole('button', { name: 'Show all spells' }),
+    );
+
+    activateAndAssertFocusPreserved(showAllSpellsBtn, {
+      label: 'SaveChroniclePanel Show all spells',
+      expectTarget: (el) =>
+        el === spellButtons[0] || el.textContent?.includes('All Clubs') === true,
+      expectedDescription: 'previously active spell pill or All Clubs scope button',
+    });
+    assert.equal(screen.queryByRole('button', { name: 'Show all spells' }) === null, true);
   });
 });

@@ -60,6 +60,7 @@ export const SavedMatchTablesBar: React.FC<SavedMatchTablesBarProps> = ({
 
   const { registerTarget, requestFocus } = useInlineFocusHandoff();
   const saveTriggerRef = useMemo(() => registerTarget('save-current-view-btn'), [registerTarget]);
+  const disclosureToggleRef = useMemo(() => registerTarget('disclosure-toggle'), [registerTarget]);
 
   const deleteConfirm = useInlineConfirm<string>({
     armedMessage: (tableId) => {
@@ -125,7 +126,7 @@ export const SavedMatchTablesBar: React.FC<SavedMatchTablesBarProps> = ({
     }
     const savedName = createDraft.trim() || 'Saved record table';
     announceAction(`Saved record table "${savedName}".`);
-    requestFocus('save-current-view-btn');
+    requestFocus(['save-current-view-btn', 'apply-latest', 'apply-first', 'disclosure-toggle']);
     setIsCreating(false);
     setCreateError(null);
     setCreateDraft('');
@@ -220,6 +221,7 @@ export const SavedMatchTablesBar: React.FC<SavedMatchTablesBarProps> = ({
       </div>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <DisclosureButton
+          ref={disclosureToggleRef}
           expanded={expanded}
           controlsId={panelId}
           onClick={() => setExpanded((prev) => !prev)}
@@ -313,7 +315,7 @@ export const SavedMatchTablesBar: React.FC<SavedMatchTablesBarProps> = ({
             </p>
           ) : (
             <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-              {summaries.map(({ table, record }) => {
+              {summaries.map(({ table, record }, index) => {
                 const isActive = doesSavedTableMatchFilters(table, activeFilters);
                 const isRenaming = editingId === table.id;
                 const isConfirmingDelete = deleteConfirm.isArmed(table.id);
@@ -383,6 +385,15 @@ export const SavedMatchTablesBar: React.FC<SavedMatchTablesBarProps> = ({
                       <div className="space-y-2">
                         <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-2">
                           <button
+                            ref={(node) => {
+                              registerTarget(`apply-${table.id}`)(node);
+                              if (index === 0) {
+                                registerTarget('apply-first')(node);
+                              }
+                              if (index === summaries.length - 1) {
+                                registerTarget('apply-latest')(node);
+                              }
+                            }}
                             type="button"
                             aria-pressed={isActive}
                             onClick={() => handleApplyTableClick(table)}

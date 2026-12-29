@@ -3041,4 +3041,252 @@ describe('ShortlistView interactive DOM tests (R410)', () => {
       harness.window.localStorage.clear();
     }
   });
+
+  test('WCAG 2.2 SC 2.4.3: ShortlistView preserves focus across pagination, quick dismiss, restore, Worth Another Try, Clear Slot Filter, and Near Misses relax', () => {
+    const squadPlayer = makeComponentPlayer({ id: 'sq-focus-1', uid: 1, name: 'Squad Starter' });
+
+    // 1. Pagination Show More (final page) & Show All on in-game shortlist (page size 10)
+    const makePagedAudit = (count: number): ShortlistAuditSummary =>
+      makeAudit(
+        Array.from({ length: count }, (_, idx) =>
+          makeAdvice(
+            makeTarget({
+              uid: 91000 + idx,
+              name: `Shortlist Prospect ${idx + 1}`,
+              currentClub: 'Gent',
+              primaryPosition: 'ST',
+            }),
+          ),
+        ),
+      );
+
+    const moreView = render(
+      <CompareTrayProvider>
+        <ShortlistView
+          shortlistAudit={makePagedAudit(13)}
+          trackedTargets={[]}
+          clubName="KVV Zelzate"
+          handleAskAnalystCompareShortlist={() => {}}
+          handleOpenTargetCard={() => {}}
+          setCompareTarget={() => {}}
+          handleToggleTrack={() => {}}
+          handleToggleCompareTray={() => {}}
+          compareTrayTargets={[]}
+          shortlists={[]}
+          players={[squadPlayer]}
+        />
+      </CompareTrayProvider>,
+    );
+    const showMoreBtn = screen.getByRole('button', { name: 'Show 3 More' });
+    activateAndAssertFocusPreserved(showMoreBtn, {
+      label: 'ShortlistView Show 3 More (final page)',
+      expectTarget: (el) => el.tagName === 'BUTTON' && el.isConnected,
+      expectedDescription: 'first newly revealed shortlist card button',
+    });
+    assert.equal(screen.queryByRole('button', { name: 'Show 3 More' }) === null, true);
+    moreView.unmount();
+
+    const allView = render(
+      <CompareTrayProvider>
+        <ShortlistView
+          shortlistAudit={makePagedAudit(25)}
+          trackedTargets={[]}
+          clubName="KVV Zelzate"
+          handleAskAnalystCompareShortlist={() => {}}
+          handleOpenTargetCard={() => {}}
+          setCompareTarget={() => {}}
+          handleToggleTrack={() => {}}
+          handleToggleCompareTray={() => {}}
+          compareTrayTargets={[]}
+          shortlists={[]}
+          players={[squadPlayer]}
+        />
+      </CompareTrayProvider>,
+    );
+    const showAllBtn = screen.getByRole('button', { name: 'Show All (25)' });
+    activateAndAssertFocusPreserved(showAllBtn, {
+      label: 'ShortlistView Show All (25)',
+      expectTarget: (el) => el.tagName === 'BUTTON' && el.isConnected,
+      expectedDescription: 'first newly revealed shortlist card button',
+    });
+    assert.equal(screen.queryByRole('button', { name: 'Show All (25)' }) === null, true);
+    allView.unmount();
+
+    // 2. Quick dismiss, Restore, and Worth Another Try (Restore & Keep Hidden)
+    const targetA = makeTarget({
+      uid: 92001,
+      name: 'Alpha Target',
+      currentClub: 'Gent',
+      primaryPosition: 'ST',
+    });
+    const targetB = makeTarget({
+      uid: 92002,
+      name: 'Beta Target',
+      currentClub: 'Genk',
+      primaryPosition: 'MC',
+    });
+    const targetC = makeTarget({
+      uid: 92003,
+      name: 'Gamma Recheck',
+      currentClub: 'Anderlecht',
+      primaryPosition: 'DC',
+      askingPrice: 500_000,
+    });
+    const quotesAudit = makeAudit([makeAdvice(targetA), makeAdvice(targetB), makeAdvice(targetC)]);
+
+    let currentQuotes: Record<
+      string,
+      {
+        targetUid: number;
+        interest: 'very_interested' | 'interested' | 'unsure' | 'not_interested';
+        dealType: 'free' | 'pre_contract' | 'loan_1yr' | 'permanent';
+        quotedWagePw: number | null;
+        quotedFee: number | null;
+        notes?: string;
+        dismissReason?: string;
+        dismissedAtPrice?: number | null;
+        updatedAt: string;
+      }
+    > = {
+      '92003': {
+        targetUid: 92003,
+        interest: 'not_interested',
+        dealType: 'permanent',
+        quotedWagePw: null,
+        quotedFee: 5_000_000,
+        dismissReason: 'too_expensive',
+        dismissedAtPrice: 5_000_000,
+        updatedAt: '2026-09-01T00:00:00.000Z',
+      },
+    };
+
+    const renderWithQuotes = () => (
+      <CompareTrayProvider>
+        <ShortlistView
+          shortlistAudit={quotesAudit}
+          trackedTargets={[]}
+          clubName="KVV Zelzate"
+          saveDate="01/03/2027"
+          agentQuotes={currentQuotes}
+          onSaveAgentQuote={(q) => {
+            currentQuotes = { ...currentQuotes, [String(q.targetUid)]: q };
+            dismissView.rerender(renderWithQuotes());
+          }}
+          onClearAgentQuote={(uid) => {
+            const next = { ...currentQuotes };
+            delete next[String(uid)];
+            currentQuotes = next;
+            dismissView.rerender(renderWithQuotes());
+          }}
+          handleAskAnalystCompareShortlist={() => {}}
+          handleOpenTargetCard={() => {}}
+          setCompareTarget={() => {}}
+          handleToggleTrack={() => {}}
+          handleToggleCompareTray={() => {}}
+          compareTrayTargets={[]}
+          shortlists={[]}
+          players={[squadPlayer]}
+        />
+      </CompareTrayProvider>
+    );
+
+    const dismissView = render(renderWithQuotes());
+
+    // Quick dismiss Alpha Target -> opens dismiss menu, then activates a reason -> hands focus to Beta Target card or search input
+    const dismissAlphaToggle = screen.getByRole('button', {
+      name: 'Dismiss Alpha Target from active shortlist',
+    });
+    fireEvent.click(dismissAlphaToggle);
+    const dismissMenu = document.getElementById('shortlist-dismiss-menu-92001');
+    assert.ok(dismissMenu, 'Expected dismiss menu for Alpha Target');
+    const dismissReasonBtn = within(dismissMenu).getAllByRole('button')[0]!;
+    activateAndAssertFocusPreserved(dismissReasonBtn, {
+      label: 'ShortlistView quick dismiss',
+      expectTarget: (el) => el.isConnected && el !== document.body,
+      expectedDescription: 'neighbor shortlist card or search input',
+    });
+
+    // Worth Another Try section: expand if collapsed and click Restore on Gamma Recheck
+    const recheckToggle = screen.queryByRole('button', { name: /Worth Another Try/i });
+    if (recheckToggle && recheckToggle.getAttribute('aria-expanded') === 'false') {
+      fireEvent.click(recheckToggle);
+    }
+    const recheckRestoreBtn = screen.queryByRole('button', { name: /^Restore$/i });
+    if (recheckRestoreBtn) {
+      activateAndAssertFocusPreserved(recheckRestoreBtn, {
+        label: 'ShortlistView Worth Another Try Restore',
+        expectTarget: (el) => el.isConnected && el !== document.body,
+        expectedDescription: 'recheck toggle or search input',
+      });
+    }
+    dismissView.unmount();
+
+    // 3. Clear Slot Filter button when drilldown slot filter is active
+    const slotView = render(
+      <CompareTrayProvider>
+        <ShortlistView
+          shortlistAudit={makeAudit([makeAdvice(targetA)])}
+          trackedTargets={[]}
+          clubName="KVV Zelzate"
+          drilldown={{ slotLabel: 'GK', positionGroup: 'GK', nonce: 1 }}
+          handleAskAnalystCompareShortlist={() => {}}
+          handleOpenTargetCard={() => {}}
+          setCompareTarget={() => {}}
+          handleToggleTrack={() => {}}
+          handleToggleCompareTray={() => {}}
+          compareTrayTargets={[]}
+          shortlists={[]}
+          players={[squadPlayer]}
+        />
+      </CompareTrayProvider>,
+    );
+    const clearSlotBtn = screen.getByRole('button', { name: 'Clear Slot Filter' });
+    const searchInputSlot = screen.getByLabelText('Search shortlist targets');
+    activateAndAssertFocusPreserved(clearSlotBtn, {
+      label: 'ShortlistView Clear Slot Filter',
+      expectTarget: (el) => el === searchInputSlot,
+      expectedDescription: 'shortlist search input',
+    });
+    slotView.unmount();
+
+    // 4. Near Misses relax button when a single filter produces 0 results
+    const nearMissTarget = makeTarget({
+      uid: 93001,
+      name: 'Older Striker',
+      currentClub: 'Gent',
+      primaryPosition: 'ST',
+      age: 24,
+    });
+    const nearMissView = render(
+      <CompareTrayProvider>
+        <ShortlistView
+          shortlistAudit={makeAudit([makeAdvice(nearMissTarget)])}
+          trackedTargets={[]}
+          clubName="KVV Zelzate"
+          handleAskAnalystCompareShortlist={() => {}}
+          handleOpenTargetCard={() => {}}
+          setCompareTarget={() => {}}
+          handleToggleTrack={() => {}}
+          handleToggleCompareTray={() => {}}
+          compareTrayTargets={[]}
+          shortlists={[]}
+          players={[squadPlayer]}
+        />
+      </CompareTrayProvider>,
+    );
+    fireEvent.change(screen.getByLabelText('Filter shortlist by position'), {
+      target: { value: 'GK' },
+    });
+    const nearMissesRegion = screen.getByLabelText('Closest shortlist near misses');
+    const relaxBtn = within(nearMissesRegion)
+      .getAllByRole('button')
+      .find((b) => !b.textContent?.includes('Older Striker'));
+    assert.ok(relaxBtn, 'Expected Near Misses relax button');
+    activateAndAssertFocusPreserved(relaxBtn, {
+      label: 'ShortlistView Near Misses relax button',
+      expectTarget: (el) => el.isConnected && el !== document.body,
+      expectedDescription: 'shortlist search input or neighbor relax button',
+    });
+    nearMissView.unmount();
+  });
 });
