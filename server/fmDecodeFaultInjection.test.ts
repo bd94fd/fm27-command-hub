@@ -9,6 +9,7 @@ import { EventEmitter } from 'node:events';
 import { PassThrough, Readable, Writable } from 'node:stream';
 import type { ChildProcess } from 'node:child_process';
 import express from 'express';
+import { flushMicrotasks, waitForCondition, yieldToEventLoop } from '../src/testUtils/asyncSync.ts';
 import {
   acquireUploadFileHandle,
   cleanupAllPendingUploadsAndJobs,
@@ -119,7 +120,7 @@ async function pollUntilTerminal(baseUrl: string, jobId: string) {
     if (body.status === 'done' || body.status === 'error') {
       return { httpStatus: res.status, body };
     }
-    await new Promise((r) => setTimeout(r, 15));
+    await yieldToEventLoop();
   }
   throw new Error(`Timed out waiting for terminal status on job ${jobId}`);
 }
@@ -322,7 +323,8 @@ describe('server/routes/fmDecodeRoutes fault injection & recovery', () => {
       drainEntry.inFlightWrites = 1;
 
       const drainClose = closeUploadHandle(drainEntry);
-      await new Promise((r) => setTimeout(r, 15));
+      await flushMicrotasks(8);
+      await yieldToEventLoop();
       assert.equal(drainedCloseCalled, false, 'must wait for in-flight writes to drain');
 
       drainEntry.inFlightWrites = 0;
@@ -360,7 +362,12 @@ describe('server/routes/fmDecodeRoutes fault injection & recovery', () => {
         assert.match(terminal.body.error || '', /exceeded 0s timeout/i);
         assert.equal(childRef.current?.killed, true);
 
-        await new Promise((r) => setTimeout(r, 25));
+        await waitForCondition(
+          () =>
+            !fs.existsSync(filePath) &&
+            !fs.existsSync(path.resolve(os.tmpdir(), `fm27-out-${jobId}.json`)),
+          { message: 'Expected timeout temp files to be unlinked' },
+        );
         assert.equal(fs.existsSync(filePath), false);
         assert.equal(fs.existsSync(path.resolve(os.tmpdir(), `fm27-out-${jobId}.json`)), false);
       } finally {
@@ -397,7 +404,12 @@ describe('server/routes/fmDecodeRoutes fault injection & recovery', () => {
         assert.match(terminal.body.error || '', /exceeded maximum allowed size/i);
         assert.equal(childRef.current?.killed, true);
 
-        await new Promise((r) => setTimeout(r, 25));
+        await waitForCondition(
+          () =>
+            !fs.existsSync(filePath) &&
+            !fs.existsSync(path.resolve(os.tmpdir(), `fm27-out-${jobId}.json`)),
+          { message: 'Expected stdout overflow temp files to be unlinked' },
+        );
         assert.equal(fs.existsSync(filePath), false);
         assert.equal(fs.existsSync(path.resolve(os.tmpdir(), `fm27-out-${jobId}.json`)), false);
       } finally {
@@ -433,7 +445,9 @@ describe('server/routes/fmDecodeRoutes fault injection & recovery', () => {
         assert.equal(terminal.body.status, 'error');
         assert.match(terminal.body.error || '', /Server \.fm decode failed/i);
 
-        await new Promise((r) => setTimeout(r, 25));
+        await waitForCondition(() => !fs.existsSync(filePath), {
+          message: 'Expected spawn failure input file to be unlinked',
+        });
         assert.equal(fs.existsSync(filePath), false);
       } finally {
         await srv.close();
@@ -512,7 +526,12 @@ describe('server/routes/fmDecodeRoutes fault injection & recovery', () => {
         assert.equal(terminal.body.status, 'error');
         assert.match(terminal.body.error || '', /exceeded maximum allowed size/i);
 
-        await new Promise((r) => setTimeout(r, 25));
+        await waitForCondition(
+          () =>
+            !fs.existsSync(filePath) &&
+            !fs.existsSync(path.resolve(os.tmpdir(), `fm27-out-${jobId}.json`)),
+          { message: 'Expected oversized output temp files to be unlinked' },
+        );
         assert.equal(fs.existsSync(filePath), false);
         assert.equal(fs.existsSync(path.resolve(os.tmpdir(), `fm27-out-${jobId}.json`)), false);
       } finally {
@@ -541,7 +560,12 @@ describe('server/routes/fmDecodeRoutes fault injection & recovery', () => {
         assert.equal(terminal.body.status, 'error');
         assert.match(terminal.body.error || '', /Server \.fm decode failed/i);
 
-        await new Promise((r) => setTimeout(r, 25));
+        await waitForCondition(
+          () =>
+            !fs.existsSync(filePath) &&
+            !fs.existsSync(path.resolve(os.tmpdir(), `fm27-out-${jobId}.json`)),
+          { message: 'Expected error decode temp files to be unlinked' },
+        );
         assert.equal(fs.existsSync(filePath), false);
         assert.equal(fs.existsSync(path.resolve(os.tmpdir(), `fm27-out-${jobId}.json`)), false);
       } finally {
@@ -573,7 +597,10 @@ describe('server/routes/fmDecodeRoutes fault injection & recovery', () => {
         const terminal = await pollUntilTerminal(emptySrv.baseUrl, jobId);
         assert.equal(terminal.body.status, 'error');
         assert.equal(terminal.body.error, 'Native Python decoder returned empty output.');
-        await new Promise((r) => setTimeout(r, 25));
+        await waitForCondition(
+          () => !fs.existsSync(path.resolve(os.tmpdir(), `fm27-out-${jobId}.json`)),
+          { message: 'Expected empty output temp file to be unlinked' },
+        );
         assert.equal(fs.existsSync(path.resolve(os.tmpdir(), `fm27-out-${jobId}.json`)), false);
       } finally {
         await emptySrv.close();
@@ -593,7 +620,7 @@ describe('server/routes/fmDecodeRoutes fault injection & recovery', () => {
           const child = createFakeChild(0);
           setImmediate(() => {
             child.stdout.write('{"ok":true}');
-            setTimeout(() => child.emit('close', 0, null), 20);
+            setImmediate(() => child.emit('close', 0, null));
           });
           return child as unknown as ChildProcess;
         }) as unknown as typeof import('child_process').spawn,
@@ -639,7 +666,7 @@ describe('server/routes/fmDecodeRoutes fault injection & recovery', () => {
           setImmediate(() => {
             child.stdout.write('{"ok":true,"bp":1}');
             child.stdout.end();
-            setTimeout(() => child.emit('close', 0, null), 20);
+            setImmediate(() => child.emit('close', 0, null));
           });
           return child as unknown as ChildProcess;
         }) as unknown as typeof import('child_process').spawn,
@@ -694,13 +721,23 @@ describe('server/routes/fmDecodeRoutes fault injection & recovery', () => {
         const { jobId } = (await finishRes.json()) as { jobId: string };
         const outPath = path.resolve(os.tmpdir(), `fm27-out-${jobId}.json`);
 
-        // Wait until output file exists and job is done
-        await new Promise((r) => setTimeout(r, 40));
-        await assert.rejects(async () => {
-          const r = await fetch(`${doneErrSrv.baseUrl}/api/fm27/decode-save/job/${jobId}`);
-          await r.text();
+        // Wait until output file exists and job triggers broken readStream
+        await waitForCondition(
+          async () => {
+            if (!fs.existsSync(outPath)) return false;
+            try {
+              const r = await fetch(`${doneErrSrv.baseUrl}/api/fm27/decode-save/job/${jobId}`);
+              await r.text();
+              return false;
+            } catch {
+              return true;
+            }
+          },
+          { message: 'Expected done payload readStream error to reject response' },
+        );
+        await waitForCondition(() => !fs.existsSync(outPath), {
+          message: 'output file must be unlinked on readStream error',
         });
-        await new Promise((r) => setTimeout(r, 30));
         assert.equal(
           fs.existsSync(outPath),
           false,
@@ -745,12 +782,22 @@ describe('server/routes/fmDecodeRoutes fault injection & recovery', () => {
         });
         const { jobId } = (await finishRes.json()) as { jobId: string };
 
-        await new Promise((r) => setTimeout(r, 60));
-        await assert.rejects(async () => {
-          const r = await fetch(`${cpErrSrv.baseUrl}/api/fm27/decode-save/job/${jobId}`);
-          await r.text();
+        await waitForCondition(
+          async () => {
+            if (!cpFilePath || !fs.existsSync(cpFilePath)) return false;
+            try {
+              const r = await fetch(`${cpErrSrv.baseUrl}/api/fm27/decode-save/job/${jobId}`);
+              await r.text();
+              return false;
+            } catch {
+              return true;
+            }
+          },
+          { message: 'Expected checkpoint readStream error to reject response' },
+        );
+        await waitForCondition(() => !fs.existsSync(cpFilePath), {
+          message: 'checkpoint file must be unlinked on readStream error',
         });
-        await new Promise((r) => setTimeout(r, 30));
         assert.equal(
           fs.existsSync(cpFilePath),
           false,
@@ -1076,7 +1123,12 @@ describe('server/routes/fmDecodeRoutes fault injection & recovery', () => {
         const delPromise = fetch(`${writeErrSrv.baseUrl}/api/fm27/decode-save/upload/${uploadId}`, {
           method: 'DELETE',
         });
-        await new Promise((r) => setTimeout(r, 15));
+        await waitForCondition(
+          async () =>
+            (await fetch(`${writeErrSrv.baseUrl}/api/fm27/decode-save/upload/${uploadId}/status`))
+              .status === 404,
+          { message: 'Expected DELETE to remove upload entry before releasing slow write' },
+        );
         releaseSlowWrite();
 
         const [chunkRes, delRes] = await Promise.all([chunkPromise, delPromise]);
@@ -1213,21 +1265,47 @@ describe('server/routes/fmDecodeRoutes fault injection & recovery', () => {
           body: JSON.stringify({ uploadId: u1.uploadId, filename: 'job1.fm' }),
         });
         const { jobId: job1 } = (await f1.json()) as { jobId: string };
-        await new Promise((r) => setTimeout(r, 40));
+        const job1OutPath = path.resolve(os.tmpdir(), `fm27-out-${job1}.json`);
+        const initAndUploadWhenSlotFree = async () => {
+          let uploadId = '';
+          await waitForCondition(
+            async () => {
+              const initRes = await fetch(`${srv.baseUrl}/api/fm27/decode-save/init`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({}),
+              });
+              if (initRes.status === 503) return false;
+              assert.equal(initRes.status, 200);
+              uploadId = ((await initRes.json()) as { uploadId: string }).uploadId;
+              return true;
+            },
+            { message: 'Expected decode slot to become available for next upload' },
+          );
+          const bytes = Buffer.from('fake-fm-save-data');
+          const chunkRes = await fetch(`${srv.baseUrl}/api/fm27/decode-save/chunk`, {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/octet-stream',
+              'x-fm-upload-id': uploadId,
+              'x-fm-chunk-offset': '0',
+              'x-fm-chunk-length': String(bytes.byteLength),
+            },
+            body: new Uint8Array(bytes),
+          });
+          assert.equal(chunkRes.status, 200);
+          return { uploadId, filePath: path.resolve(os.tmpdir(), `fm27-save-${uploadId}.fm`) };
+        };
 
-        const u2 = await initAndUploadSmallSave(srv.baseUrl);
+        const u2 = await initAndUploadWhenSlotFree();
         const f2 = await fetch(`${srv.baseUrl}/api/fm27/decode-save/finish`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ uploadId: u2.uploadId, filename: 'job2.fm' }),
         });
         const { jobId: job2 } = (await f2.json()) as { jobId: string };
-        await new Promise((r) => setTimeout(r, 40));
-
-        const job1OutPath = path.resolve(os.tmpdir(), `fm27-out-${job1}.json`);
+        const u3 = await initAndUploadWhenSlotFree();
         assert.equal(fs.existsSync(job1OutPath), true);
-
-        const u3 = await initAndUploadSmallSave(srv.baseUrl);
         const f3 = await fetch(`${srv.baseUrl}/api/fm27/decode-save/finish`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
@@ -1332,7 +1410,9 @@ describe('server/routes/fmDecodeRoutes fault injection & recovery', () => {
         assert.equal(terminal.body.status, 'done');
         assert.equal(terminal.body.payload?.autoTry, true);
 
-        await new Promise((r) => setTimeout(r, 30));
+        await waitForCondition(() => !fs.existsSync(capturedAutoTryDir), {
+          message: 'Expected capturedAutoTryDir to be cleaned up',
+        });
         assert.equal(
           fs.existsSync(capturedAutoTryDir),
           false,
@@ -1373,9 +1453,9 @@ describe('server/routes/fmDecodeRoutes fault injection & recovery', () => {
           setImmediate(() => {
             fs.writeFileSync(stagingPath, '{"partial":true}', 'utf8');
             child.stdout.write('{"partial":');
-            setTimeout(() => {
+            setImmediate(() => {
               child.emit('error', new Error('worker crashed mid-stream'));
-            }, 15);
+            });
           });
           return child as unknown as ChildProcess;
         }) as unknown as typeof import('child_process').spawn,
@@ -1403,7 +1483,11 @@ describe('server/routes/fmDecodeRoutes fault injection & recovery', () => {
 
           const outPath = path.resolve(os.tmpdir(), `fm27-out-${jobId}.json`);
           const stagingPath = `${outPath}.tmp`;
-          await new Promise((r) => setTimeout(r, 30));
+          await waitForCondition(
+            () =>
+              !fs.existsSync(filePath) && !fs.existsSync(outPath) && !fs.existsSync(stagingPath),
+            { message: 'Expected mid-stream crash temp files to be cleaned up' },
+          );
           assert.equal(fs.existsSync(filePath), false);
           assert.equal(fs.existsSync(outPath), false);
           assert.equal(fs.existsSync(stagingPath), false);
@@ -1454,7 +1538,15 @@ describe('server/routes/fmDecodeRoutes fault injection & recovery', () => {
         assert.equal(terminal.body.status, 'error');
         assert.match(terminal.body.error || '', /Server \.fm decode failed/i);
 
-        await new Promise((r) => setTimeout(r, 30));
+        await waitForCondition(
+          () =>
+            createdAutoTryDir.length > 0 &&
+            !fs.existsSync(createdAutoTryDir) &&
+            !fs.existsSync(createdStagingPath) &&
+            !fs.existsSync(filePath) &&
+            !fs.existsSync(path.resolve(os.tmpdir(), `fm27-out-${jobId}.json`)),
+          { message: 'Expected spawn failure autoTry temp files to be cleaned up' },
+        );
         assert.ok(createdAutoTryDir.length > 0);
         assert.equal(fs.existsSync(createdAutoTryDir), false);
         assert.equal(fs.existsSync(createdStagingPath), false);
@@ -1531,7 +1623,9 @@ describe('server/routes/fmDecodeRoutes fault injection & recovery', () => {
         const { jobId } = (await finishRes.json()) as { jobId: string };
 
         // Wait for timeout finalizeError to settle
-        await new Promise((r) => setTimeout(r, 110));
+        await waitForCondition(() => Boolean(childRef.current?.killed) && destroyCalls >= 1, {
+          message: 'Expected timeout finalizeError to kill child and destroy open outStream',
+        });
 
         // Emit late events after settlement — finalizeError must ignore repeat settlement calls
         childRef.current?.stdout.write('late-ignored-chunk');
@@ -1546,7 +1640,15 @@ describe('server/routes/fmDecodeRoutes fault injection & recovery', () => {
         assert.equal(childRef.current?.killed, true);
         assert.ok(destroyCalls >= 1, 'open outStream must be destroyed on timeout');
 
-        await new Promise((r) => setTimeout(r, 30));
+        await waitForCondition(
+          () =>
+            !fs.existsSync(cpFilePath) &&
+            !fs.existsSync(autoTryDir) &&
+            !fs.existsSync(stagingPath) &&
+            !fs.existsSync(filePath) &&
+            !fs.existsSync(path.resolve(os.tmpdir(), `fm27-out-${jobId}.json`)),
+          { message: 'Expected timeout temp files to be cleaned up' },
+        );
         assert.equal(
           fs.existsSync(cpFilePath),
           false,
@@ -1738,12 +1840,15 @@ describe('server/routes/fmDecodeRoutes fault injection & recovery', () => {
         // 1. Legacy fallback: stage-specific file missing (ENOENT) -> falls back to baseCpPath
         await fs.promises.writeFile(baseCpPath, '{"stage":"legacy_base"}', 'utf8');
         child.stderr.write('CHECKPOINT:   \n');
-        await new Promise((r) => setTimeout(r, 40));
+        await flushMicrotasks(8);
+        await yieldToEventLoop();
 
         // 2. Replacement: newer valid stage_2 checkpoint replaces and unlinks previous baseCpPath
         await fs.promises.writeFile(stage2CpPath, '{"stage":"stage_2_replaced"}', 'utf8');
         child.stderr.write('CHECKPOINT: stage_2_club_core\n');
-        await new Promise((r) => setTimeout(r, 40));
+        await waitForCondition(() => !fs.existsSync(baseCpPath), {
+          message: 'Superseded legacy checkpoint must be unlinked',
+        });
         assert.equal(
           fs.existsSync(baseCpPath),
           false,
@@ -1754,7 +1859,10 @@ describe('server/routes/fmDecodeRoutes fault injection & recovery', () => {
         await fs.promises.writeFile(stage3BadCpPath, '{invalid-json', 'utf8');
         await fs.promises.writeFile(stage3BadTmpPath, '{partial', 'utf8');
         child.stderr.write('CHECKPOINT: stage_3_bad\n');
-        await new Promise((r) => setTimeout(r, 40));
+        await waitForCondition(
+          () => !fs.existsSync(stage3BadCpPath) && !fs.existsSync(stage3BadTmpPath),
+          { message: 'Invalid checkpoint files must be unlinked' },
+        );
         assert.equal(
           fs.existsSync(stage3BadCpPath),
           false,
@@ -1788,7 +1896,9 @@ describe('server/routes/fmDecodeRoutes fault injection & recovery', () => {
         assert.equal(terminal.body.status, 'done');
         assert.deepEqual(terminal.body.payload, { final: true });
 
-        await new Promise((r) => setTimeout(r, 40));
+        await waitForCondition(() => !fs.existsSync(lateStageCpPath), {
+          message: 'Post-settlement checkpoint must be unlinked',
+        });
         assert.equal(
           fs.existsSync(lateStageCpPath),
           false,
@@ -1850,17 +1960,29 @@ describe('server/routes/fmDecodeRoutes fault injection & recovery', () => {
           if (mode === 'checkpoint-stream-error') {
             await fs.promises.writeFile(capturedCpPath, '{"cp":true}', 'utf8');
             child.stderr.write('CHECKPOINT: stage_2_club_core\n');
-            await new Promise((r) => setTimeout(r, 40));
           } else {
             await fs.promises.writeFile(capturedOutPath, '{"done":true}', 'utf8');
             child.emit('close', 0, null);
-            await new Promise((r) => setTimeout(r, 40));
           }
 
-          await assert.rejects(() =>
-            fetch(`${srv.baseUrl}/api/fm27/decode-save/job/${jobId}`).then((r) => r.text()),
+          await waitForCondition(
+            async () => {
+              try {
+                await fetch(`${srv.baseUrl}/api/fm27/decode-save/job/${jobId}`).then((r) =>
+                  r.text(),
+                );
+                return false;
+              } catch {
+                return true;
+              }
+            },
+            { message: `Expected ${mode} response to reject` },
           );
-          await new Promise((r) => setTimeout(r, 40));
+          const expectedUnlinked =
+            mode === 'checkpoint-stream-error' ? capturedCpPath : capturedOutPath;
+          await waitForCondition(() => !fs.existsSync(expectedUnlinked), {
+            message: `Expected temp file to be unlinked on ${mode}`,
+          });
           if (mode === 'checkpoint-stream-error') {
             assert.equal(fs.existsSync(capturedCpPath), false);
           } else {
@@ -1882,6 +2004,7 @@ describe('server/routes/fmDecodeRoutes fault injection & recovery', () => {
         let capturedCpPath = '';
         let capturedOutPath = '';
         let streamDestroyed = false;
+        let readStreamCreated = false;
 
         const srv = await startRouterServer({
           decodeTimeoutMs: 5_000,
@@ -1896,6 +2019,7 @@ describe('server/routes/fmDecodeRoutes fault injection & recovery', () => {
             return child as unknown as ChildProcess;
           }) as unknown as typeof import('child_process').spawn,
           createReadStream: (() => {
+            readStreamCreated = true;
             const slowStream = new PassThrough();
             const origDestroy = slowStream.destroy.bind(slowStream);
             slowStream.destroy = ((...args: Parameters<typeof slowStream.destroy>) => {
@@ -1922,24 +2046,42 @@ describe('server/routes/fmDecodeRoutes fault injection & recovery', () => {
           if (mode === 'checkpoint-disconnect') {
             await fs.promises.writeFile(capturedCpPath, '{"cp":true}', 'utf8');
             child.stderr.write('CHECKPOINT: stage_2_club_core\n');
-            await new Promise((r) => setTimeout(r, 40));
           } else {
             await fs.promises.writeFile(capturedOutPath, '{"done":true}', 'utf8');
             child.emit('close', 0, null);
-            await new Promise((r) => setTimeout(r, 40));
           }
 
-          await new Promise<void>((resolve) => {
-            const req = http.get(`${srv.baseUrl}/api/fm27/decode-save/job/${jobId}`, (res) => {
-              res.once('data', () => {
-                req.destroy();
-                resolve();
+          let disconnected = false;
+          await waitForCondition(
+            async () => {
+              await new Promise<void>((resolve) => {
+                const req = http.get(`${srv.baseUrl}/api/fm27/decode-save/job/${jobId}`, (res) => {
+                  res.once('data', () => {
+                    if (readStreamCreated) {
+                      disconnected = true;
+                      req.destroy();
+                      resolve();
+                    } else {
+                      res.resume();
+                      res.once('end', () => resolve());
+                    }
+                  });
+                  res.once('end', () => resolve());
+                });
+                req.on('error', () => resolve());
               });
-            });
-            req.on('error', () => resolve());
+              return disconnected;
+            },
+            { message: `Expected partial stream chunk to trigger disconnect on ${mode}` },
+          );
+          await waitForCondition(() => streamDestroyed, {
+            message: `Expected readStream to be destroyed on ${mode}`,
           });
-
-          await new Promise((r) => setTimeout(r, 50));
+          const expectedUnlinked =
+            mode === 'checkpoint-disconnect' ? capturedCpPath : capturedOutPath;
+          await waitForCondition(() => !fs.existsSync(expectedUnlinked), {
+            message: `Expected temp file to be unlinked on ${mode}`,
+          });
           assert.equal(streamDestroyed, true, `Expected readStream to be destroyed on ${mode}`);
           if (mode === 'checkpoint-disconnect') {
             assert.equal(fs.existsSync(capturedCpPath), false);

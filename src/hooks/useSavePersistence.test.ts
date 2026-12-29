@@ -1,6 +1,13 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import React from 'react';
+import { flushMicrotasks, yieldToEventLoop } from '../testUtils/asyncSync.ts';
+
+async function flushAsync(): Promise<void> {
+  await flushMicrotasks(12);
+  await yieldToEventLoop();
+  await flushMicrotasks(12);
+}
 import {
   DEFAULT_PERSIST_FAILED_REASON,
   hasPersistableContent,
@@ -375,7 +382,7 @@ test('R228: cold-start IndexedDB restore over compacted localStorage triggers ze
     renderHook({ ...baseHandlers, snapshot: currentSnapshot });
 
     // Wait for IDB restore + gate unlock microtasks to settle.
-    await new Promise((resolve) => setTimeout(resolve, 25));
+    await flushAsync();
     assert.equal(restoredSnapshots.length, 2, 'should restore localStorage then upgrade from IDB');
     assert.ok(currentSnapshot.hydratedFmSave, 'restored snapshot must include IDB hydratedFmSave');
 
@@ -397,7 +404,7 @@ test('R228: cold-start IndexedDB restore over compacted localStorage triggers ze
     renderHook({ ...baseHandlers, snapshot: editedSnapshot });
     assert.equal(scheduledTimers.size, 1, 'real user edit must schedule autosave');
     for (const cb of scheduledTimers.values()) cb();
-    await new Promise((resolve) => setTimeout(resolve, 25));
+    await flushAsync();
     assert.equal(localWriteCount, 1);
     assert.equal(idbPutCount, 1, 'unchanged hydratedFmSave ref must only write FM27_STORAGE_KEY');
   } finally {
@@ -769,7 +776,7 @@ test('R420: useSavePersistence pagehide abort keeps rev 1 intact across reload a
       onPersisted: () => {},
     };
     session1.render({ ...baseProps1, snapshot: empty() });
-    await new Promise((r) => setTimeout(r, 20));
+    await flushAsync();
     assert.equal(restored1.length, 2);
     const hydratedRestored = restored1[1];
     assert.ok(hydratedRestored?.hydratedFmSave);
@@ -794,7 +801,7 @@ test('R420: useSavePersistence pagehide abort keeps rev 1 intact across reload a
       env1.getIdbPutCount() > putBeforePageHide,
       'pagehide must submit store.put synchronously before returning',
     );
-    await new Promise((r) => setTimeout(r, 10));
+    await flushAsync();
 
     // Unload aborted IDB: localStorage must STILL be at rev 1.
     const rawAfterPageHide = JSON.parse(
@@ -809,7 +816,7 @@ test('R420: useSavePersistence pagehide abort keeps rev 1 intact across reload a
     const diskIdbAtTabClose = new Map(idbStore);
     session1.unmount();
     while (pendingAborts.length > 0) pendingAborts.shift()?.();
-    await new Promise((r) => setTimeout(r, 15));
+    await flushAsync();
 
     // Session 2: reload in a fresh tab from the exact on-disk state captured at tab close.
     abortIdbWrites = false;
@@ -827,7 +834,7 @@ test('R420: useSavePersistence pagehide abort keeps rev 1 intact across reload a
       onPersisted: () => {},
     };
     session2.render({ ...baseProps2, snapshot: empty() });
-    await new Promise((r) => setTimeout(r, 20));
+    await flushAsync();
     assert.equal(restored2.length, 2);
     assert.ok(restored2[1]?.hydratedFmSave, 'Session 2 must restore hydratedFmSave from rev 1');
 
@@ -838,7 +845,7 @@ test('R420: useSavePersistence pagehide abort keeps rev 1 intact across reload a
       snapshot: { ...editable2, nextFixture: 'vs Committed Session 2' },
     });
     env2.flushTimers();
-    await new Promise((r) => setTimeout(r, 20));
+    await flushAsync();
 
     assert.equal(
       deletedIdbKeys.includes(FM27_HYDRATED_SAVE_KEY),
@@ -873,7 +880,7 @@ test('R420: useSavePersistence pagehide abort keeps rev 1 intact across reload a
       onJourneyReport: () => {},
       onPersisted: () => {},
     });
-    await new Promise((r) => setTimeout(r, 20));
+    await flushAsync();
     assert.equal(
       restored3.length,
       2,
@@ -1130,7 +1137,7 @@ test('R425: loadLatestFromStorage rehydrates saved campaign on Demo Mode exit, h
 
     // Cold start restores the saved campaign and opens autosaveGateRef.
     let api = runner.render({ ...baseHandlers, snapshot: currentSnapshot, isDemoMode: false });
-    await new Promise((r) => setTimeout(r, 20));
+    await flushAsync();
     api = runner.render({ ...baseHandlers, snapshot: currentSnapshot, isDemoMode: false });
     assert.equal(restored.length, 1);
 
@@ -1198,7 +1205,7 @@ test('R425: loadLatestFromStorage rehydrates saved campaign on Demo Mode exit, h
     deferIdbRead = true;
     api.pauseAutosave();
     const pendingReentry = api.loadLatestFromStorage({ fromDemoExit: true });
-    await new Promise((r) => setTimeout(r, 5));
+    await flushAsync();
     // User re-enters Demo Mode while IndexedDB read is still pending.
     api = runner.render({
       ...baseHandlers,
@@ -1216,7 +1223,7 @@ test('R425: loadLatestFromStorage rehydrates saved campaign on Demo Mode exit, h
     api = runner.render({ ...baseHandlers, snapshot: empty(), isDemoMode: false });
     api.pauseAutosave();
     const pendingImportRace = api.loadLatestFromStorage({ fromDemoExit: true });
-    await new Promise((r) => setTimeout(r, 5));
+    await flushAsync();
     api.cancelPendingRestore();
     while (deferredIdbGets.length > 0) deferredIdbGets.shift()?.();
     const importRaceResult = await pendingImportRace;
@@ -1426,7 +1433,7 @@ test('R439: onColdStartSettled fires once per cold start across empty, dual-stor
       onPersisted: () => {},
       onPersistFailed: () => {},
     });
-    await new Promise((r) => setTimeout(r, 20));
+    await flushAsync();
     assert.deepEqual(emptyCalls, [false]);
     emptyRunner.unmount();
 
@@ -1449,7 +1456,7 @@ test('R439: onColdStartSettled fires once per cold start across empty, dual-stor
       onPersisted: () => {},
       onPersistFailed: () => {},
     });
-    await new Promise((r) => setTimeout(r, 20));
+    await flushAsync();
     assert.equal(restoreCount, 2, 'both localStorage and IndexedDB should restore');
     assert.deepEqual(dualCalls, [true], 'onColdStartSettled must fire once');
     dualRunner.unmount();
@@ -1468,7 +1475,7 @@ test('R439: onColdStartSettled fires once per cold start across empty, dual-stor
       onPersisted: () => {},
       onPersistFailed: () => {},
     });
-    await new Promise((r) => setTimeout(r, 20));
+    await flushAsync();
     assert.deepEqual(errCalls, [false]);
     errRunner.unmount();
   } finally {
@@ -1795,7 +1802,7 @@ test('R483: rapid two-edit sequence with deferred IndexedDB write avoids false n
 
     // Cold start from rev 1
     runner.render({ ...handlers, snapshot: currentSnapshot });
-    await new Promise((r) => setTimeout(r, 20));
+    await flushAsync();
     runner.render({ ...handlers, snapshot: currentSnapshot });
     assert.equal(scheduledTimers.size, 0);
 
@@ -1804,7 +1811,7 @@ test('R483: rapid two-edit sequence with deferred IndexedDB write avoids false n
     const edit1: PersistableSnapshot = { ...currentSnapshot, nextFixture: 'vs Edit 1' };
     runner.render({ ...handlers, snapshot: edit1 });
     flushTimers();
-    await new Promise((r) => setTimeout(r, 15));
+    await flushAsync();
     assert.ok(releaseDeferredPut, 'Edit 1 IDB write should be in flight');
 
     // Edit 2 arrives while Edit 1 is in flight -> cancels Edit 1's effect
@@ -1815,7 +1822,7 @@ test('R483: rapid two-edit sequence with deferred IndexedDB write avoids false n
     // Edit 1's IDB write finishes and writes rev 2 to localStorage
     (releaseDeferredPut as () => void)();
     releaseDeferredPut = null;
-    await new Promise((r) => setTimeout(r, 20));
+    await flushAsync();
 
     assert.equal(readStoredCampaignRevision().revision, 2);
     assert.equal(persistedCount, 0, 'cancelled Edit 1 must not invoke onPersisted');
@@ -1823,7 +1830,7 @@ test('R483: rapid two-edit sequence with deferred IndexedDB write avoids false n
 
     // Edit 2 flushes -> knownRevisionRef was synced to 2, so rev 3 succeeds cleanly
     flushTimers();
-    await new Promise((r) => setTimeout(r, 20));
+    await flushAsync();
     assert.equal(readStoredCampaignRevision().revision, 3);
     assert.equal(persistedCount, 1);
     assert.equal(conflicts.filter(Boolean).length, 0);
@@ -1834,7 +1841,7 @@ test('R483: rapid two-edit sequence with deferred IndexedDB write avoids false n
     const edit3: PersistableSnapshot = { ...currentSnapshot, nextFixture: 'vs Edit 3' };
     runner.render({ ...handlers, snapshot: edit3 });
     flushTimers();
-    await new Promise((r) => setTimeout(r, 15));
+    await flushAsync();
     assert.ok(releaseDeferredPut);
 
     const edit4: PersistableSnapshot = { ...currentSnapshot, nextFixture: 'vs Edit 4' };
@@ -1843,7 +1850,7 @@ test('R483: rapid two-edit sequence with deferred IndexedDB write avoids false n
     // Edit 3 commits rev 4
     (releaseDeferredPut as () => void)();
     releaseDeferredPut = null;
-    await new Promise((r) => setTimeout(r, 20));
+    await flushAsync();
     assert.equal(readStoredCampaignRevision().revision, 4);
 
     // Simulate another tab writing rev 5 before Edit 4 flushes (and before knownRevisionRef could advance past 4)
@@ -1860,7 +1867,7 @@ test('R483: rapid two-edit sequence with deferred IndexedDB write avoids false n
 
     // Edit 4 flushes with knownRevisionRef at 4 (flushExpectedRevision + 1), NOT 5
     flushTimers();
-    await new Promise((r) => setTimeout(r, 20));
+    await flushAsync();
     const detected = conflicts.filter((c): c is CrossTabConflict => c !== null);
     assert.equal(
       detected.length,
@@ -2052,7 +2059,7 @@ test('R495: isColdStartHydrated starts false, flips true on settle or cancelPend
     assert.deepEqual(settledCalls, [false]);
 
     // Stale IndexedDB snapshot resolves afterward — must NOT apply over user action or double-fire settled
-    await new Promise((r) => setTimeout(r, 10));
+    await flushAsync();
     const finishIdbGet = releaseIdbGet as ((record: unknown) => void) | null;
     finishIdbGet?.({
       version: 1,
@@ -2070,7 +2077,7 @@ test('R495: isColdStartHydrated starts false, flips true on settle or cancelPend
       shortlists: [],
       hydratedFmSave: null,
     });
-    await new Promise((r) => setTimeout(r, 10));
+    await flushAsync();
 
     assert.equal(restored.length, 0, 'cancelled restore must block stale IndexedDB apply');
     assert.deepEqual(settledCalls, [false], 'onColdStartSettled must still fire exactly once');
@@ -2336,7 +2343,7 @@ test('cold-start cross-tab clear race: queued clear event and missed-event stora
       assert.equal(currentSnapshot.players.length, 1);
 
       // Let dynamic import('../services/crossTabSync') resolve while IDB get is still pending.
-      await new Promise((r) => setTimeout(r, 15));
+      await flushAsync();
       assert.ok(pendingIdbGets.length >= 1, 'cold-start IDB read should still be in flight');
 
       // 2. Peer tab wipes localStorage (and optionally delivers a storage clear event while gated).
@@ -2351,7 +2358,7 @@ test('cold-start cross-tab clear race: queued clear event and missed-event stora
       // 3. Release cold-start IDB reads (empty) and any follow-up reconciliation IDB reads.
       while (pendingIdbGets.length > 0) {
         pendingIdbGets.shift()?.(undefined);
-        await new Promise((r) => setTimeout(r, 15));
+        await flushAsync();
       }
 
       assert.equal(
@@ -2418,7 +2425,7 @@ test('R565: loadColdStartJourneyReport reports dynamic import and listSaveHistor
       },
     });
 
-    await new Promise((resolve) => setTimeout(resolve, 10));
+    await flushAsync();
     assert.equal(unhandled.length, 0);
     assert.equal(captured.length, 2);
     assert.equal(captured[0].error, chunkErr);
@@ -2661,7 +2668,7 @@ test('R574: overlapping single-tab flushes with hydratedFmSave=null and deferred
 
     // Cold start from rev 1 (hydratedFmSave === null)
     runner.render({ ...handlers, snapshot: currentSnapshot });
-    await new Promise((r) => setTimeout(r, 20));
+    await flushAsync();
     runner.render({ ...handlers, snapshot: currentSnapshot });
 
     // Edit 1 starts flushing; non-hydrated branch commits rev 2 to localStorage synchronously before deferred IDB put finishes
@@ -2669,7 +2676,7 @@ test('R574: overlapping single-tab flushes with hydratedFmSave=null and deferred
     const edit1: PersistableSnapshot = { ...currentSnapshot, nextFixture: 'vs Edit 1' };
     runner.render({ ...handlers, snapshot: edit1 });
     flushTimers();
-    await new Promise((r) => setTimeout(r, 15));
+    await flushAsync();
     assert.ok(releaseDeferredPut, 'Edit 1 IDB put should still be pending');
     assert.equal(readStoredCampaignRevision().revision, 2);
 
@@ -2678,12 +2685,12 @@ test('R574: overlapping single-tab flushes with hydratedFmSave=null and deferred
     runner.render({ ...handlers, snapshot: edit2 });
     docVisibility = 'hidden';
     for (const listener of visibilityListeners) listener();
-    await new Promise((r) => setTimeout(r, 15));
+    await flushAsync();
 
     // Release Edit 1's deferred IDB put and let Edit 2 drain
     (releaseDeferredPut as () => void)();
     releaseDeferredPut = null;
-    await new Promise((r) => setTimeout(r, 30));
+    await flushAsync();
 
     assert.equal(
       conflicts.filter(Boolean).length,
@@ -2945,14 +2952,14 @@ test('R574: IndexedDB-only autosave, forceKeepLocal, and cross-tab listener stay
 
     // Cold start hydrates rev 1 from IndexedDB while localStorage is empty/quota-full
     let api = runner.render({ ...handlers, snapshot: currentSnapshot });
-    await new Promise((r) => setTimeout(r, 25));
+    await flushAsync();
     api = runner.render({ ...handlers, snapshot: currentSnapshot });
 
     // Edit 1 saves cleanly to IndexedDB (rev 2) without storage_cleared
     const edit1: PersistableSnapshot = { ...currentSnapshot, nextFixture: 'vs IDB Edit 1' };
     api = runner.render({ ...handlers, snapshot: edit1 });
     flushTimers();
-    await new Promise((r) => setTimeout(r, 25));
+    await flushAsync();
     assert.equal((idbStore.get(FM27_STORAGE_KEY) as FmHubPersistedState).syncRevision, 2);
     assert.equal(conflicts.filter(Boolean).length, 0);
 
@@ -2960,7 +2967,7 @@ test('R574: IndexedDB-only autosave, forceKeepLocal, and cross-tab listener stay
     const edit2: PersistableSnapshot = { ...currentSnapshot, nextFixture: 'vs IDB Edit 2' };
     api = runner.render({ ...handlers, snapshot: edit2 });
     flushTimers();
-    await new Promise((r) => setTimeout(r, 25));
+    await flushAsync();
     assert.equal((idbStore.get(FM27_STORAGE_KEY) as FmHubPersistedState).syncRevision, 3);
     assert.equal(conflicts.filter(Boolean).length, 0);
 
@@ -2976,7 +2983,7 @@ test('R574: IndexedDB-only autosave, forceKeepLocal, and cross-tab listener stay
         },
       });
     }
-    await new Promise((r) => setTimeout(r, 25));
+    await flushAsync();
     assert.equal(externalClearCount, 0);
 
     // forceKeepLocal advances IndexedDB to rev 4 and updates knownRevisionRef so Edit 3 saves at rev 5
@@ -2987,7 +2994,7 @@ test('R574: IndexedDB-only autosave, forceKeepLocal, and cross-tab listener stay
     const edit3: PersistableSnapshot = { ...currentSnapshot, nextFixture: 'vs IDB Edit 3' };
     runner.render({ ...handlers, snapshot: edit3 });
     flushTimers();
-    await new Promise((r) => setTimeout(r, 25));
+    await flushAsync();
     assert.equal((idbStore.get(FM27_STORAGE_KEY) as FmHubPersistedState).syncRevision, 5);
     assert.equal(conflicts.filter(Boolean).length, 0);
   } finally {
@@ -3227,7 +3234,7 @@ test('R576: early edits during cold-start hydration flush automatically after ID
       const duringHydration = runner.render({ ...baseHandlers, snapshot: earlyEdit });
       assert.equal(scheduledTimers.size, 0, 'autosave must wait while hydrating');
 
-      await new Promise((r) => setTimeout(r, 10));
+      await flushAsync();
 
       if (mode === 'cancel') {
         duringHydration.cancelPendingRestore();
@@ -3257,14 +3264,14 @@ test('R576: early edits during cold-start hydration flush automatically after ID
             hydratedFmSave: null,
           },
         });
-        await new Promise((r) => setTimeout(r, 10));
+        await flushAsync();
         assert.equal(restored.length, 0, 'late IDB snapshot must not overwrite after cancel');
       } else {
         (releaseIdb as ((o: { record?: unknown; fail?: boolean }) => void) | null)?.({
           record: undefined,
           fail: mode === 'reject',
         });
-        await new Promise((r) => setTimeout(r, 15));
+        await flushAsync();
         const afterSettle = runner.render({ ...baseHandlers, snapshot: earlyEdit });
         assert.equal(afterSettle.isColdStartHydrated, true);
         assert.equal(
@@ -3276,7 +3283,7 @@ test('R576: early edits during cold-start hydration flush automatically after ID
 
       for (const cb of [...scheduledTimers.values()]) cb();
       scheduledTimers.clear();
-      await new Promise((r) => setTimeout(r, 20));
+      await flushAsync();
       assert.equal(persistedCount, 1, `early edit must persist in mode=${mode}`);
       assert.equal(settled.length, 1, `onColdStartSettled must fire once in mode=${mode}`);
     } finally {
@@ -3475,7 +3482,7 @@ test('R576: cross-tab sync passes replaceNullableFields so sibling tabs clear st
 
     render({ ...handlers, snapshot: currentSnapshot });
     render({ ...handlers, snapshot: currentSnapshot });
-    await new Promise((r) => setTimeout(r, 25));
+    await flushAsync();
 
     // Sibling tab writes rev 2 with cleared hydratedFmSave and importedTrainingSchedule
     const updatedPersisted: FmHubPersistedState = {
@@ -3497,7 +3504,7 @@ test('R576: cross-tab sync passes replaceNullableFields so sibling tabs clear st
         },
       });
     }
-    await new Promise((r) => setTimeout(r, 25));
+    await flushAsync();
 
     const crossTabRestore = restoreCalls.at(-1);
     assert.ok(crossTabRestore, 'expected cross-tab onRestore call');
@@ -3647,7 +3654,7 @@ test('R577: resumeAutosave({ flush: true }) schedules and persists the current s
 
     // Cold start settles with empty storage
     let api = renderHook({ ...handlers, snapshot: empty() });
-    await new Promise((r) => setTimeout(r, 20));
+    await flushAsync();
 
     // Pause autosave and apply a partial recovery snapshot — nothing should be scheduled
     api.pauseAutosave();
@@ -3667,7 +3674,7 @@ test('R577: resumeAutosave({ flush: true }) schedules and persists the current s
       scheduledTimers.delete(id);
       cb();
     }
-    await new Promise((r) => setTimeout(r, 20));
+    await flushAsync();
     assert.equal(persistedCount, 1);
     const savedRaw = memStore.get(FM27_STORAGE_KEY);
     assert.ok(
@@ -3958,7 +3965,7 @@ test('R624: early cold-start edit over a compacted shell merges idbSaved.hydrate
       assert.equal(currentSnapshot.hydratedFmSave, null);
 
       // 2. User makes an early edit while cold-start IndexedDB hydration is still in flight.
-      await new Promise((r) => setTimeout(r, 10));
+      await flushAsync();
       const editedSnapshot: PersistableSnapshot = {
         ...currentSnapshot,
         nextFixture: 'vs Early Cold-Start Edit',
@@ -3971,7 +3978,7 @@ test('R624: early cold-start edit over a compacted shell merges idbSaved.hydrate
         (releaseColdStartGet as () => void)();
         releaseColdStartGet = null;
       }
-      await new Promise((r) => setTimeout(r, 25));
+      await flushAsync();
 
       // Re-render after coldStartPhase transitions to 'ready'.
       const api = runner.render({ ...handlers, snapshot: currentSnapshot });
@@ -3991,7 +3998,7 @@ test('R624: early cold-start edit over a compacted shell merges idbSaved.hydrate
           idbPutCount > putBefore,
           'immediate pagehide must submit store.put synchronously before listener returns',
         );
-        await new Promise((r) => setTimeout(r, 25));
+        await flushAsync();
 
         const idbState = idbStore.get(FM27_STORAGE_KEY) as FmHubPersistedState;
         assert.equal(idbState.nextFixture, 'vs Early Cold-Start Edit');
@@ -4014,7 +4021,7 @@ test('R624: early cold-start edit over a compacted shell merges idbSaved.hydrate
           scheduledTimers.delete(id);
           cb();
         }
-        await new Promise((r) => setTimeout(r, 25));
+        await flushAsync();
         assert.equal(
           idbStore.has(FM27_HYDRATED_SAVE_KEY),
           false,
@@ -4026,7 +4033,7 @@ test('R624: early cold-start edit over a compacted shell merges idbSaved.hydrate
           scheduledTimers.delete(id);
           cb();
         }
-        await new Promise((r) => setTimeout(r, 25));
+        await flushAsync();
 
         const idbState = idbStore.get(FM27_STORAGE_KEY) as FmHubPersistedState;
         const localState = JSON.parse(
@@ -4318,7 +4325,7 @@ test('R624: overlapping single-tab hydrated flushes with deferred IndexedDB comm
 
     // Cold start from rev 1 with non-null hydratedFmSave in IndexedDB
     runner.render({ ...handlers, snapshot: currentSnapshot });
-    await new Promise((r) => setTimeout(r, 25));
+    await flushAsync();
     runner.render({ ...handlers, snapshot: currentSnapshot });
     assert.ok(currentSnapshot.hydratedFmSave, 'cold start must restore hydratedFmSave');
 
@@ -4327,7 +4334,7 @@ test('R624: overlapping single-tab hydrated flushes with deferred IndexedDB comm
     const edit1: PersistableSnapshot = { ...currentSnapshot, nextFixture: 'vs Hydrated Edit 1' };
     runner.render({ ...handlers, snapshot: edit1 });
     flushTimers();
-    await new Promise((r) => setTimeout(r, 15));
+    await flushAsync();
     assert.ok(releaseDeferredPut, 'Edit 1 IDB put must still be pending');
     assert.equal(
       readStoredCampaignRevision().revision,
@@ -4340,12 +4347,12 @@ test('R624: overlapping single-tab hydrated flushes with deferred IndexedDB comm
     runner.render({ ...handlers, snapshot: edit2 });
     docVisibility = 'hidden';
     for (const listener of visibilityListeners) listener();
-    await new Promise((r) => setTimeout(r, 15));
+    await flushAsync();
 
     // Release Edit 1's deferred IDB put and let Edit 2 drain
     (releaseDeferredPut as () => void)();
     releaseDeferredPut = null;
-    await new Promise((r) => setTimeout(r, 35));
+    await flushAsync();
 
     assert.equal(
       conflicts.filter(Boolean).length,
@@ -4367,7 +4374,7 @@ test('R624: overlapping single-tab hydrated flushes with deferred IndexedDB comm
     const edit3: PersistableSnapshot = { ...currentSnapshot, nextFixture: 'vs Hydrated Edit 3' };
     runner.render({ ...handlers, snapshot: edit3 });
     flushTimers();
-    await new Promise((r) => setTimeout(r, 25));
+    await flushAsync();
     assert.equal(conflicts.filter(Boolean).length, 0);
     assert.equal(readStoredCampaignRevision().revision, 4);
 
@@ -4383,7 +4390,7 @@ test('R624: overlapping single-tab hydrated flushes with deferred IndexedDB comm
     const edit4: PersistableSnapshot = { ...currentSnapshot, nextFixture: 'vs Stale Edit 4' };
     runner.render({ ...handlers, snapshot: edit4 });
     flushTimers();
-    await new Promise((r) => setTimeout(r, 25));
+    await flushAsync();
 
     const detected = conflicts.filter((c): c is CrossTabConflict => c !== null);
     assert.equal(detected.length, 1);
@@ -4663,7 +4670,7 @@ test('R625: superseded cross-tab rehydrateFromStorage rollback and empty-storage
     };
 
     let api = runner.render({ ...handlers, snapshot: currentSnapshot });
-    await new Promise((r) => setTimeout(r, 25));
+    await flushAsync();
     api = runner.render({ ...handlers, snapshot: currentSnapshot });
     assert.equal(currentSnapshot.nextFixture, 'vs Initial Rev 3');
     assert.ok(channels.length >= 1, 'cross-tab BroadcastChannel must be subscribed');
@@ -4692,7 +4699,7 @@ test('R625: superseded cross-tab rehydrateFromStorage rollback and empty-storage
       revision: 1,
       syncedAt: staleRollbackRev1.lastSyncedAt,
     });
-    await new Promise((r) => setTimeout(r, 20));
+    await flushAsync();
     assert.ok(deferredGetRelease, 'rollback rehydrateFromStorage read must be deferred in flight');
     const releaseStaleRollback = deferredGetRelease;
     deferredGetRelease = null;
@@ -4702,14 +4709,14 @@ test('R625: superseded cross-tab rehydrateFromStorage rollback and empty-storage
     localMap.set(FM27_STORAGE_KEY, JSON.stringify(newerRev4));
     idbStore.set(FM27_STORAGE_KEY, newerRev4);
     broadcastCampaign({ action: 'update', revision: 4, syncedAt: newerRev4.lastSyncedAt });
-    await new Promise((r) => setTimeout(r, 25));
+    await flushAsync();
     api = runner.render({ ...handlers, snapshot: currentSnapshot });
     assert.equal(currentSnapshot.nextFixture, 'vs Newer Save Rev 4');
     assert.deepEqual(externalSyncRevisions, [4]);
 
     // Now release the superseded rollback read: it must be ignored completely
     (releaseStaleRollback as () => void)();
-    await new Promise((r) => setTimeout(r, 25));
+    await flushAsync();
     assert.equal(
       currentSnapshot.nextFixture,
       'vs Newer Save Rev 4',
@@ -4733,7 +4740,7 @@ test('R625: superseded cross-tab rehydrateFromStorage rollback and empty-storage
     };
     api = runner.render({ ...handlers, snapshot: localEditRev5 });
     flushTimers();
-    await new Promise((r) => setTimeout(r, 25));
+    await flushAsync();
     assert.equal(conflicts.filter(Boolean).length, 0);
     assert.equal(readStoredCampaignRevision().revision, 5);
 
@@ -4744,7 +4751,7 @@ test('R625: superseded cross-tab rehydrateFromStorage rollback and empty-storage
     deferStateGetCountdown = 2;
 
     broadcastCampaign({ revision: 0, syncedAt: null });
-    await new Promise((r) => setTimeout(r, 20));
+    await flushAsync();
     assert.ok(deferredGetRelease, 'empty-storage rehydrateFromStorage read must be deferred');
     const releaseStaleEmptyClean = deferredGetRelease;
     deferredGetRelease = null;
@@ -4755,7 +4762,7 @@ test('R625: superseded cross-tab rehydrateFromStorage rollback and empty-storage
     api.syncKnownRevision(6);
 
     (releaseStaleEmptyClean as () => void)();
-    await new Promise((r) => setTimeout(r, 25));
+    await flushAsync();
     assert.equal(externalClears, 0, 'stale empty read must not call applyExternalClear');
     assert.equal(conflicts.filter(Boolean).length, 0, 'stale empty read must not raise conflict');
 
@@ -4766,7 +4773,7 @@ test('R625: superseded cross-tab rehydrateFromStorage rollback and empty-storage
     deferStateGetCountdown = 2;
 
     broadcastCampaign({ revision: 0, syncedAt: null });
-    await new Promise((r) => setTimeout(r, 20));
+    await flushAsync();
     assert.ok(
       deferredGetRelease,
       'second empty-storage rehydrateFromStorage read must be deferred',
@@ -4783,7 +4790,7 @@ test('R625: superseded cross-tab rehydrateFromStorage rollback and empty-storage
     assert.equal(forcedOk, true);
 
     (releaseStaleEmptyDirty as () => void)();
-    await new Promise((r) => setTimeout(r, 25));
+    await flushAsync();
     assert.equal(externalClears, 0, 'superseded empty read after forceKeepLocal must not clear');
     assert.equal(
       conflicts.filter(Boolean).length,
@@ -4945,26 +4952,26 @@ test('R654: syncKnownRevision resets autosave failure alert latch so a new failu
   console.warn = () => {};
   try {
     let api = render({ ...handlers, snapshot: empty() });
-    await new Promise((r) => setTimeout(r, 15));
+    await flushAsync();
     api = render({ ...handlers, snapshot: empty() });
 
     // Failure 1 notifies once
     api = render({ ...handlers, snapshot: makeSnap('vs Fail 1') });
     flushTimers();
-    await new Promise((r) => setTimeout(r, 15));
+    await flushAsync();
     assert.equal(persistFailures.length, 1);
 
     // Consecutive failure 2 is deduplicated
     api = render({ ...handlers, snapshot: makeSnap('vs Fail 2') });
     flushTimers();
-    await new Promise((r) => setTimeout(r, 15));
+    await flushAsync();
     assert.equal(persistFailures.length, 1);
 
     // syncKnownRevision resets the latch so failure 3 notifies again
     api.syncKnownRevision(0);
     api = render({ ...handlers, snapshot: makeSnap('vs Fail 3') });
     flushTimers();
-    await new Promise((r) => setTimeout(r, 15));
+    await flushAsync();
     assert.equal(persistFailures.length, 2);
   } finally {
     console.warn = origWarn;
@@ -5166,7 +5173,7 @@ test('R656: cross-tab campaign rehydration resumes autosave when tab was paused 
     };
 
     let api = runner.render({ ...handlers, snapshot: baseState });
-    await new Promise((r) => setTimeout(r, 25));
+    await flushAsync();
     api = runner.render({ ...handlers, snapshot: baseState });
 
     // Pause autosave as partial recovery does
@@ -5191,7 +5198,7 @@ test('R656: cross-tab campaign rehydration resumes autosave when tab was paused 
     );
     const ev = { key: FM27_STORAGE_KEY, newValue: rev3Raw } as StorageEvent;
     for (const fn of storageListeners) fn(ev);
-    await new Promise((r) => setTimeout(r, 30));
+    await flushAsync();
     assert.equal(externalSyncs, 1);
     assert.equal((restored as FmHubPersistedState | null)?.nextFixture, 'vs Remote Rev 3');
 
@@ -5203,7 +5210,7 @@ test('R656: cross-tab campaign rehydration resumes autosave when tab was paused 
     };
     api = runner.render({ ...handlers, snapshot: editedAfterSync });
     flushTimers();
-    await new Promise((r) => setTimeout(r, 30));
+    await flushAsync();
 
     assert.equal(persistedCount, 1, 'autosave must resume after cross-tab rehydration');
     assert.equal(publishCrossTabUpdate('campaign', { revision: 4 }).revision, 4);
@@ -5386,7 +5393,7 @@ test('R671: cold-start hydration performs zero snapshot_history IndexedDB reads 
       },
       onPersisted: () => {},
     });
-    await new Promise((resolve) => setTimeout(resolve, 40));
+    await flushAsync();
 
     assert.equal(
       snapshotHistoryReads,
@@ -5661,7 +5668,7 @@ test('R692: stale non-rollback campaign message does not cancel in-flight rollba
         externalSyncRevisions.push(info.revision);
       },
     });
-    await new Promise((r) => setTimeout(r, 30));
+    await flushAsync();
     assert.equal(readStoredCampaignRevision().revision, 5);
 
     // Other tab rolls back to rev 3; defer the rollback IndexedDB lookup in flight
@@ -5679,7 +5686,7 @@ test('R692: stale non-rollback campaign message does not cancel in-flight rollba
         },
       });
     }
-    await new Promise((r) => setTimeout(r, 15));
+    await flushAsync();
     assert.ok(deferredGetRelease, 'rollback lookup must be in flight');
 
     // A stale non-rollback message at rev 3 (different syncedAt to bypass dedupe) arrives while rollback is in flight
@@ -5696,7 +5703,7 @@ test('R692: stale non-rollback campaign message does not cancel in-flight rollba
 
     // Release the in-flight rollback lookup -> must STILL complete and rehydrate rev 3!
     (deferredGetRelease as () => void)();
-    await new Promise((r) => setTimeout(r, 30));
+    await flushAsync();
 
     assert.ok(
       restoredFixtures.includes('vs Rolled Back Rev 3'),
@@ -5947,7 +5954,7 @@ test('R692: cross-tab snapshotHistory Journey refresh uses full cached history f
       },
       onPersisted: () => {},
     });
-    await new Promise((r) => setTimeout(r, 30));
+    await flushAsync();
 
     // 1. Interleaved multi-career history (Arsenal Sep, Barcelona Aug, Arsenal Aug)
     seededSnapshots = [
@@ -5956,7 +5963,7 @@ test('R692: cross-tab snapshotHistory Journey refresh uses full cached history f
       makeSnap('Arsenal', '01/08/2026', '2026-08-01T10:00:00.000Z', 'ars-aug.fm'),
     ];
     emitSnapshotRefresh(1);
-    await new Promise((r) => setTimeout(r, 30));
+    await flushAsync();
     assert.equal(reports.length, 1);
     assert.ok(reports[0], 'Interleaved multi-career history must resolve Arsenal Journey report');
     assert.equal(reports[0]?.fromDate, '01/08/2026');
@@ -5970,7 +5977,7 @@ test('R692: cross-tab snapshotHistory Journey refresh uses full cached history f
       makeSnap('Arsenal', '01/08/2026', '2026-08-01T10:00:00.000Z', 'ars-aug.fm'),
     ];
     emitSnapshotRefresh(2);
-    await new Promise((r) => setTimeout(r, 30));
+    await flushAsync();
     assert.equal(reports.length, 2);
     assert.equal(
       reports[1]?.timeline.length,
@@ -5987,7 +5994,7 @@ test('R692: cross-tab snapshotHistory Journey refresh uses full cached history f
       makeSnap('Arsenal', '01/09/2026', '2026-09-01T10:00:00.000Z', 'ars-sep.fm'),
     ];
     emitSnapshotRefresh(3);
-    await new Promise((r) => setTimeout(r, 30));
+    await flushAsync();
     assert.equal(reports.length, 3);
     assert.equal(reports[2]?.fromDate, '01/09/2026');
     assert.equal(reports[2]?.toDate, '01/10/2026');
@@ -6119,7 +6126,7 @@ test('R888: useSavePersistence handles crossTabSync dynamic import rejection sil
       }
     }
 
-    await new Promise((r) => setTimeout(r, 30));
+    await flushAsync();
     assert.equal(typeof api.syncKnownRevision, 'function');
     assert.deepEqual(unhandled, []);
   } finally {
@@ -6378,7 +6385,7 @@ test('R907: pagehide and visibilitychange flush non-hydrated localStorage and ca
   try {
     // 1. Cold start opens and caches the IDB handle.
     runner.render({ ...handlers, snapshot: currentSnapshot });
-    await new Promise((r) => setTimeout(r, 20));
+    await flushAsync();
     runner.render({ ...handlers, snapshot: currentSnapshot });
     assert.equal(openCalls, 1);
 
@@ -6405,7 +6412,7 @@ test('R907: pagehide and visibilitychange flush non-hydrated localStorage and ca
       'pagehide must call store.put synchronously before returning',
     );
     assert.equal(openCalls, 1, 'pagehide must reuse cached IDB handle without reopening');
-    await new Promise((r) => setTimeout(r, 10));
+    await flushAsync();
 
     // 3. visibilitychange (hidden) with InvalidStateError on cached handle evicts and falls back cleanly without throwing.
     throwInvalidStateOnNextReadwrite = true;
@@ -6424,7 +6431,7 @@ test('R907: pagehide and visibilitychange flush non-hydrated localStorage and ca
       setItemBeforeVis + 1,
       'visibilitychange hidden must still commit localStorage synchronously even when cached IDB handle throws InvalidStateError',
     );
-    await new Promise((r) => setTimeout(r, 20));
+    await flushAsync();
     assert.equal(openCalls, 2, 'stale handle must be evicted and reopened on fallback');
     assert.equal(
       (idbStore.get(FM27_STORAGE_KEY) as FmHubPersistedState).nextFixture,
@@ -6447,7 +6454,7 @@ test('R907: pagehide and visibilitychange flush non-hydrated localStorage and ca
       scheduledTimers.delete(id);
       cb();
     }
-    await new Promise((r) => setTimeout(r, 20));
+    await flushAsync();
     const detected = conflicts.filter(Boolean);
     assert.equal(
       detected.length,

@@ -2362,14 +2362,15 @@ test('R508: verify-gate.mjs parses --browser=ci, deduplicates --browser=ui, comp
   );
 });
 
-test('R508: verify-gate runs 17 offline steps, workflows deduplicate licenses:check and smoke:analyst-eval, and lint/format cover wired skill scripts', () => {
+test('R508: verify-gate runs 18 offline steps, workflows deduplicate licenses:check and smoke:analyst-eval, and lint/format cover wired skill scripts', () => {
   const verifyGate = read('scripts/verify-gate.mjs');
   assert.match(
     verifyGate,
-    /const totalSteps = 17 \+ browserSteps\.length;/,
-    'verify-gate.mjs must count 17 unconditional offline steps',
+    /const totalSteps = 18 \+ browserSteps\.length;/,
+    'verify-gate.mjs must count 18 unconditional offline steps',
   );
   assert.match(verifyGate, /'check:typography'/);
+  assert.match(verifyGate, /'check:test-determinism'/);
   assert.match(verifyGate, /'check:app-map'/);
   assert.match(verifyGate, /'licenses:check'/);
   assert.match(verifyGate, /'smoke:analyst-eval'/);
@@ -2459,8 +2460,9 @@ test('R508: verify-gate runs 17 offline steps, workflows deduplicate licenses:ch
 
   // docs/release-process.md parity
   const releaseDoc = read('docs/release-process.md');
-  assert.match(releaseDoc, /all 17 non-browser checks/);
+  assert.match(releaseDoc, /all 18 non-browser checks/);
   assert.match(releaseDoc, /check:typography/);
+  assert.match(releaseDoc, /check:test-determinism/);
   assert.match(releaseDoc, /check:app-map/);
   assert.match(releaseDoc, /--browser=ci/);
   assert.match(releaseDoc, /browser-audits/);
@@ -2638,8 +2640,8 @@ test('R569: dist-server is excluded from static analysis/formatting and verify-g
   const verifyGate = read('scripts/verify-gate.mjs');
   assert.match(
     verifyGate,
-    /const totalSteps = 17 \+ browserSteps\.length;/,
-    'verify-gate.mjs must count 17 unconditional offline steps',
+    /const totalSteps = 18 \+ browserSteps\.length;/,
+    'verify-gate.mjs must count 18 unconditional offline steps',
   );
   const buildIdx = verifyGate.indexOf("['run', 'build']");
   const buildServerIdx = verifyGate.indexOf("['run', 'build:server']");
@@ -2726,8 +2728,9 @@ test('R569: dist-server is excluded from static analysis/formatting and verify-g
   );
 
   const agentsDoc = read('AGENTS.md');
-  assert.match(agentsDoc, /all 17 non-browser checks/);
+  assert.match(agentsDoc, /all 18 non-browser checks/);
   assert.match(agentsDoc, /check:typography/);
+  assert.match(agentsDoc, /check:test-determinism/);
   assert.match(agentsDoc, /check:app-map/);
   assert.match(agentsDoc, /build:server/);
   assert.match(agentsDoc, /dist-server\/server\.mjs/);
@@ -2743,8 +2746,9 @@ test('R569: dist-server is excluded from static analysis/formatting and verify-g
   assert.match(agentsDoc, /build-browser-bundle/);
 
   const releaseDoc = read('docs/release-process.md');
-  assert.match(releaseDoc, /all 17 non-browser checks/);
+  assert.match(releaseDoc, /all 18 non-browser checks/);
   assert.match(releaseDoc, /check:typography/);
+  assert.match(releaseDoc, /check:test-determinism/);
   assert.match(releaseDoc, /check:app-map/);
   assert.match(releaseDoc, /npm run build:server/);
   assert.match(releaseDoc, /node dist-server\/server\.mjs/);

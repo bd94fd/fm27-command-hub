@@ -26,6 +26,7 @@ import {
   within,
   type ComponentTestHarness,
 } from './test/domTestHarness';
+import { yieldToEventLoop } from './testUtils/asyncSync';
 import {
   FM27_STORAGE_KEY,
   FM27_STORAGE_META_KEY,
@@ -494,7 +495,10 @@ describe('R590 CommandHubApp recovery, conflict, and persistence tests', () => {
         },
         { timeout: 5000 },
       );
-      await new Promise((r) => setTimeout(r, 30));
+      await act(async () => {
+        await harness.flushMicrotasks(10);
+        await yieldToEventLoop();
+      });
 
       // 1. External sync from another tab
       const newerState = makePersistedState('Club Beta', {
@@ -568,7 +572,10 @@ describe('R590 CommandHubApp recovery, conflict, and persistence tests', () => {
         },
         { timeout: 5000 },
       );
-      await new Promise((r) => setTimeout(r, 30));
+      await act(async () => {
+        await harness.flushMicrotasks(10);
+        await yieldToEventLoop();
+      });
 
       const quickInput = harness.document.getElementById(
         'header-quick-fm-upload',
@@ -917,7 +924,7 @@ describe('R590 CommandHubApp recovery, conflict, and persistence tests', () => {
     try {
       await act(async () => {
         await harness.flushMicrotasks(10);
-        await new Promise((r) => setTimeout(r, 30));
+        await yieldToEventLoop();
       });
       const backupInput = harness.document.getElementById(
         'header-backup-restore-upload',
@@ -940,7 +947,7 @@ describe('R590 CommandHubApp recovery, conflict, and persistence tests', () => {
       );
       await act(async () => {
         await harness.flushMicrotasks(10);
-        await new Promise((r) => setTimeout(r, 20));
+        await yieldToEventLoop();
       });
       assert.equal(Boolean(screen.queryByTestId('storage-warning-banner')), false);
 
@@ -1014,7 +1021,7 @@ describe('R590 CommandHubApp recovery, conflict, and persistence tests', () => {
         );
         await act(async () => {
           await harness.flushMicrotasks(10);
-          await new Promise((r) => setTimeout(r, 20));
+          await yieldToEventLoop();
         });
       } finally {
         restoreStorage();
@@ -1028,7 +1035,7 @@ describe('R590 CommandHubApp recovery, conflict, and persistence tests', () => {
       try {
         await act(async () => {
           await harness.flushMicrotasks(10);
-          await new Promise((r) => setTimeout(r, 30));
+          await yieldToEventLoop();
         });
         const validBackupInput = harness.document.getElementById(
           'header-backup-restore-upload',
@@ -1058,7 +1065,7 @@ describe('R590 CommandHubApp recovery, conflict, and persistence tests', () => {
         );
         await act(async () => {
           await harness.flushMicrotasks(10);
-          await new Promise((r) => setTimeout(r, 40));
+          await yieldToEventLoop();
         });
 
         // Navigate to Hub -> Journey to confirm async selectJourneyPair + buildDeepJourneyReport populated
@@ -1845,7 +1852,10 @@ describe('R590 CommandHubApp recovery, conflict, and persistence tests', () => {
         },
         { timeout: 5000 },
       );
-      await new Promise((r) => setTimeout(r, 30));
+      await act(async () => {
+        await harness.flushMicrotasks(10);
+        await yieldToEventLoop();
+      });
 
       // Make a local unsaved edit so this tab becomes dirty
       const quickInput = harness.document.getElementById(
@@ -2446,7 +2456,7 @@ describe('R590 CommandHubApp recovery, conflict, and persistence tests', () => {
       );
       await act(async () => {
         await harness.flushMicrotasks(10);
-        await new Promise((r) => setTimeout(r, 30));
+        await yieldToEventLoop();
       });
 
       assert.equal(
@@ -2568,7 +2578,7 @@ describe('R590 CommandHubApp recovery, conflict, and persistence tests', () => {
       deferred.reject(new Error('Stale sample club network failure'));
       await act(async () => {
         await harness.flushMicrotasks(10);
-        await new Promise((r) => setTimeout(r, 30));
+        await yieldToEventLoop();
       });
 
       assert.equal(
@@ -2693,7 +2703,7 @@ describe('R590 CommandHubApp recovery, conflict, and persistence tests', () => {
 
       await act(async () => {
         await harness.flushMicrotasks(10);
-        await new Promise((r) => setTimeout(r, 30));
+        await yieldToEventLoop();
       });
       assert.deepEqual(unhandled, []);
     } finally {

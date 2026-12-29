@@ -4640,3 +4640,116 @@ test('FM_EXPORT merged squad is used in live context, offline briefing, pre-merg
     globalThis.fetch = originalFetch;
   }
 });
+
+test('pre-fetch abort during buildLiveTacticalAnalystContextAsync returns aborted without calling fetch', async () => {
+  const captured: ChatTurnPayload[] = [];
+  const analystAbortRef: { current: AbortController | null } = { current: null };
+  let fetchCalled = false;
+  const originalFetch = globalThis.fetch;
+
+  globalThis.fetch = (async () => {
+    fetchCalled = true;
+    return new Response('{}', { status: 200, headers: { 'Content-Type': 'application/json' } });
+  }) as typeof fetch;
+
+  try {
+    const dispatch = useAnalystDispatch(
+      makeOptions(captured, {
+        analystAbortRef,
+        players: makeComponentSquad(),
+        setIsSending: (sending) => {
+          if (sending) {
+            // Abort right as dispatch enters pre-fetch context building
+            queueMicrotask(() => analystAbortRef.current?.abort());
+          }
+        },
+      }),
+    );
+
+    const outcome = await dispatch({
+      promptText: 'Audit my midfield press and rotation plan',
+      imagesToSend: [],
+      fmFilesToSend: [],
+    });
+
+    assert.equal(outcome.status, 'aborted');
+    assert.equal(fetchCalled, false, 'fetch must not be called when aborted before live request');
+    assert.deepEqual(captured, [], 'pending user turn must be removed on pre-fetch abort');
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test('offline fallback abort during buildOfflineTacticalBriefingAsync returns null and aborts cleanly', async () => {
+  const captured: ChatTurnPayload[] = [];
+  const analystAbortRef: { current: AbortController | null } = { current: null };
+  const originalFetch = globalThis.fetch;
+  const navDescriptor = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
+
+  // Case 1: Abort triggered synchronously during fallback notice before buildOfflineTacticalBriefingAsync
+  Object.defineProperty(globalThis, 'navigator', {
+    value: { onLine: false },
+    configurable: true,
+  });
+
+  try {
+    const dispatchImmediateAbort = useAnalystDispatch(
+      makeOptions(captured, {
+        analystAbortRef,
+        players: makeComponentSquad(),
+        hydratedFmSave: makeHydratedSave(),
+        setChatFallbackNotice: (notice) => {
+          if (notice) {
+            analystAbortRef.current?.abort();
+          }
+        },
+      }),
+    );
+
+    const immediateOutcome = await dispatchImmediateAbort({
+      promptText: 'Give me an offline tactical briefing',
+      imagesToSend: [],
+      fmFilesToSend: [],
+    });
+
+    assert.equal(immediateOutcome.status, 'aborted');
+    assert.deepEqual(
+      captured,
+      [],
+      'no user or offline assistant turn should remain after offline fallback abort',
+    );
+
+    // Case 2: Abort triggered mid-slice inside buildOfflineTacticalBriefingAsync after async import yield
+    const capturedMidSlice: ChatTurnPayload[] = [];
+    const dispatchMidSliceAbort = useAnalystDispatch(
+      makeOptions(capturedMidSlice, {
+        analystAbortRef,
+        players: makeComponentSquad(),
+        hydratedFmSave: makeHydratedSave(),
+        setChatFallbackNotice: (notice) => {
+          if (notice) {
+            const controller = analystAbortRef.current;
+            queueMicrotask(() => controller?.abort());
+          }
+        },
+      }),
+    );
+
+    const midSliceOutcome = await dispatchMidSliceAbort({
+      promptText: 'Review my season recap offline',
+      imagesToSend: [],
+      fmFilesToSend: [],
+    });
+
+    assert.equal(midSliceOutcome.status, 'aborted');
+    assert.deepEqual(
+      capturedMidSlice,
+      [],
+      'mid-slice abort during buildOfflineTacticalBriefingAsync must clean up pending turns',
+    );
+  } finally {
+    globalThis.fetch = originalFetch;
+    if (navDescriptor) Object.defineProperty(globalThis, 'navigator', navDescriptor);
+    else delete (globalThis as { navigator?: Navigator }).navigator;
+  }
+});

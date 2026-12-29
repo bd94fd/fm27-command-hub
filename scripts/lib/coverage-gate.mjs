@@ -5,9 +5,9 @@
  * Tiered Node coverage evaluator, unloaded-file ratchet, and per-file
  * line/branch/function floor ratchet (R316/R415/R513/R592/R724).
  * Partitions merged V8 coverage summaries into four independent tiers:
- *   - Core TS (src .ts): 98% lines / 88% branches / 96% functions (per-file 80% / 75% / 80%)
- *   - Server (server .ts + server.ts): 98% lines / 91% branches / 94% functions (per-file 85% / 85% / 80%)
- *   - React UI (src .tsx): 96% lines / 86% branches / 88% functions (per-file 70% / 65% / 70%)
+ *   - Core TS (src .ts): 98% lines / 88% branches / 96% functions (per-file 85% / 80% / 85%)
+ *   - Server (server .ts + server.ts): 98% lines / 91% branches / 94% functions (per-file 90% / 88% / 85%)
+ *   - React UI (src .tsx): 96% lines / 86% branches / 88% functions (per-file 80% / 75% / 80%)
  *   - Worker (public/fm-save-worker.js): 98% lines / 91% branches / 98% functions (per-file 95% / 90% / 95%)
  *
  * Scans the filesystem for all runtime `.ts`, `.tsx`, and worker `.js` source
@@ -30,27 +30,27 @@ export const COVERAGE_TIERS = [
     label: 'Core TS',
     scope: 'src/**/*.ts',
     thresholds: { lines: 98, branches: 88, functions: 96 },
-    perFileMinLines: 80,
-    perFileMinBranches: 75,
-    perFileMinFunctions: 80,
+    perFileMinLines: 85,
+    perFileMinBranches: 80,
+    perFileMinFunctions: 85,
   },
   {
     id: 'server',
     label: 'Server',
     scope: 'server/**/*.ts, server.ts',
     thresholds: { lines: 98, branches: 91, functions: 94 },
-    perFileMinLines: 85,
-    perFileMinBranches: 85,
-    perFileMinFunctions: 80,
+    perFileMinLines: 90,
+    perFileMinBranches: 88,
+    perFileMinFunctions: 85,
   },
   {
     id: 'react',
     label: 'React UI',
     scope: 'src/**/*.tsx',
     thresholds: { lines: 96, branches: 86, functions: 88 },
-    perFileMinLines: 70,
-    perFileMinBranches: 65,
-    perFileMinFunctions: 70,
+    perFileMinLines: 80,
+    perFileMinBranches: 75,
+    perFileMinFunctions: 80,
   },
   {
     id: 'worker',

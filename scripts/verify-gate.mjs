@@ -344,7 +344,7 @@ async function main() {
   const savePath = args.browser === 'ci' ? null : findNewestSave(args.save, { baseDir: REPO_ROOT });
   const browserSteps = buildBrowserSteps(args.browser, savePath);
 
-  const totalSteps = 17 + browserSteps.length;
+  const totalSteps = 18 + browserSteps.length;
   let step = 0;
   const pythonBin = resolvePythonBin();
 
@@ -377,6 +377,14 @@ async function main() {
     'static typography audit',
     'npm',
     ['run', 'check:typography'],
+    (out) => lastNonEmptyLine(out),
+  );
+  runSyncStep(
+    ++step,
+    totalSteps,
+    'static test determinism audit',
+    'npm',
+    ['run', 'check:test-determinism'],
     (out) => lastNonEmptyLine(out),
   );
   runSyncStep(++step, totalSteps, 'check:formatting', 'npm', ['run', 'check:formatting'], (out) =>
