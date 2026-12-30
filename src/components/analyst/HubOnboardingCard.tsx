@@ -23,12 +23,16 @@ import {
   type ViewportClass,
 } from '../../utils/activationFunnel';
 import { captureEvent } from '../../utils/telemetry';
+import { useInlineFocusHandoff } from '../../hooks/useInlineFocusHandoff';
 import { VERIFIED_FM27_PATCH_LABEL } from '../../data/fm27PatchVersion';
 import { SectionHeading, type SectionHeadingLevel } from '../ui/SectionHeading';
 import { StatusBadge } from '../ui/StatusBadge';
 import { PrimaryButton } from '../ui/PrimaryButton';
 import { InlineAiErrorBanner } from '../InlineAiErrorBanner';
 import { StatusBanner } from '../StatusBanner';
+
+const OPTIONS_SUMMARY_CLASS =
+  'flex min-h-[44px] list-none cursor-pointer items-center justify-between gap-2 px-4 text-xs font-semibold text-slate-200 [&::-webkit-details-marker]:hidden';
 
 export const SquadViewExportGuideBody: React.FC<{
   inline?: boolean;
@@ -125,6 +129,9 @@ export const HubOnboardingCard: React.FC<HubOnboardingCardProps> = ({
   const needsServerWarning = needsOfflineWarning || needsServerUnavailableWarning;
   const [isOptionsOpen, setIsOptionsOpen] = useState<boolean>(() => needsOfflineWarning);
   const wasOptionsOpenRef = useRef<boolean>(needsOfflineWarning);
+  const focusHandoff = useInlineFocusHandoff({
+    enabled: isVisible && isColdStartHydrated && mobileHubView === 'chat',
+  });
 
   useEffect(() => {
     if (!isColdStartHydrated || isLoadingSampleClub || !isVisible || mobileHubView !== 'chat') {
@@ -340,7 +347,10 @@ export const HubOnboardingCard: React.FC<HubOnboardingCardProps> = ({
           }}
           className="group text-left rounded-xl border border-slate-700 bg-slate-900/70"
         >
-          <summary className="flex min-h-[44px] list-none cursor-pointer items-center justify-between gap-2 px-4 text-xs font-semibold text-slate-200 [&::-webkit-details-marker]:hidden">
+          <summary
+            ref={focusHandoff.registerTarget('options-summary')}
+            className={OPTIONS_SUMMARY_CLASS}
+          >
             <span>Import &amp; privacy options</span>
             <span className="flex items-center gap-2 min-w-0 type-meta font-medium text-slate-400">
               <span className="truncate">{activeDecodeSummary}</span>
@@ -361,6 +371,7 @@ export const HubOnboardingCard: React.FC<HubOnboardingCardProps> = ({
               ).map(([target, label]) => (
                 <button
                   key={target}
+                  ref={target === 'local' ? focusHandoff.registerTarget('decode-local') : undefined}
                   type="button"
                   aria-pressed={decodeTarget === target}
                   onClick={() => {
@@ -411,6 +422,7 @@ export const HubOnboardingCard: React.FC<HubOnboardingCardProps> = ({
                         viewport_class: viewportClass,
                         decode_target: 'local',
                       });
+                      focusHandoff.requestFocus(['decode-local', 'options-summary']);
                       onChangeDecodeTarget('local');
                     }}
                   >

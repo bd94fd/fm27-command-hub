@@ -14,6 +14,7 @@ import {
   waitFor,
   type ComponentTestHarness,
 } from '../test/domTestHarness';
+import { activateAndAssertFocusPreserved } from '../test/focusPreservation';
 import { injectLazyModuleFault, resetLazyModuleFaults } from '../utils/lazyModuleCache';
 import type { StaffRecord } from '../types/fm27';
 import { EMPTY_STATES, PARTIAL_IMPORT_EMPTY_STATES } from '../utils/emptyStateCopy';
@@ -801,5 +802,142 @@ describe('StaffDirectory hook stability and state transition tests', () => {
     assert.match(upgradeBtn.className, /\bflex-wrap\b/);
     assert.match(upgradeBtn.className, /\bmin-w-0\b/);
     assert.match(upgradeBtn.className, /\btext-center\b/);
+  });
+
+  test('WCAG 2.2 SC 2.4.3: FilteredEmptyState controls and mobile/desktop pagination preserve keyboard focus', () => {
+    const makeLargeStaff = (count: number): StaffRecord[] =>
+      Array.from({ length: count }, (_, idx) =>
+        makeStaff({
+          id: `focus-staff-${idx + 1}`,
+          name: `Staff Member ${String(idx + 1).padStart(2, '0')}`,
+          role: 'Coach',
+          wagePw: 1000 + idx * 50,
+          expires: '30/06/2029',
+        }),
+      );
+
+    // 1. FilteredEmptyState badge removal and Reset filters move focus to search input
+    const emptyFilterRender = render(
+      <StaffDirectory
+        staff={SAMPLE_STAFF}
+        clubName="FC Northbridge"
+        saveDate="14/03/2027"
+        onSelectStaff={() => {}}
+      />,
+    );
+    const searchInput = screen.getByLabelText('Filter staff name or role') as HTMLInputElement;
+    fireEvent.change(searchInput, { target: { value: 'zzzz-no-match' } });
+
+    const removeSearchBadge = screen.getByRole('button', {
+      name: /Remove Search: "zzzz-no-match"/i,
+    });
+    activateAndAssertFocusPreserved(removeSearchBadge, {
+      label: 'FilteredEmptyState search badge removal',
+      expectTarget: (active) => active === searchInput,
+      expectedDescription: 'StaffDirectory search input',
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: /^Medical/i }));
+    const removeDeptBadge = screen.getByRole('button', { name: /Remove Filter: Medical/i });
+    activateAndAssertFocusPreserved(removeDeptBadge, {
+      label: 'FilteredEmptyState department filter badge removal',
+      expectTarget: (active) => active === searchInput,
+      expectedDescription: 'StaffDirectory search input',
+    });
+
+    fireEvent.change(searchInput, { target: { value: 'zzzz-no-match' } });
+    const resetFiltersBtn = screen.getByRole('button', { name: /Reset filters/i });
+    activateAndAssertFocusPreserved(resetFiltersBtn, {
+      label: 'FilteredEmptyState Reset filters',
+      expectTarget: (active) => active === searchInput,
+      expectedDescription: 'StaffDirectory search input',
+    });
+    emptyFilterRender.unmount();
+
+    // 2. Desktop pagination: Show more (final page) and Show All focus first newly revealed row
+    const desktop30Render = render(
+      <StaffDirectory
+        staff={makeLargeStaff(30)}
+        clubName="FC Northbridge"
+        saveDate="14/03/2027"
+        onSelectStaff={() => {}}
+      />,
+    );
+    const getDesktopRows = () =>
+      Array.from(screen.getByRole('table').querySelectorAll('tbody tr')) as HTMLTableRowElement[];
+
+    activateAndAssertFocusPreserved(screen.getByRole('button', { name: 'Show 5 More' }), {
+      label: 'desktop final Show More in StaffDirectory',
+      expectTarget: (active) => active === getDesktopRows()[25],
+      expectedDescription: 'first newly revealed desktop staff row (row 26)',
+    });
+    assert.equal(screen.queryByRole('button', { name: /Show .* More/i }), null);
+    desktop30Render.unmount();
+
+    const desktop60Render = render(
+      <StaffDirectory
+        staff={makeLargeStaff(60)}
+        clubName="FC Northbridge"
+        saveDate="14/03/2027"
+        onSelectStaff={() => {}}
+      />,
+    );
+    activateAndAssertFocusPreserved(screen.getByRole('button', { name: 'Show All (60)' }), {
+      label: 'desktop Show All in StaffDirectory',
+      expectTarget: (active) => active === getDesktopRows()[25],
+      expectedDescription: 'first newly revealed desktop staff row (row 26)',
+    });
+    assert.equal(screen.queryByRole('button', { name: /Show All/i }), null);
+    desktop60Render.unmount();
+
+    // 3. Mobile pagination: Show more (final page) and Show all focus first newly revealed mobile card button
+    harness.cleanup();
+    harness = createComponentTestHarness({ width: 390, height: 844 });
+    harness.window.matchMedia = ((query: string) => ({
+      matches: query.includes('max-width'),
+      media: query,
+      onchange: null,
+      addListener: () => {},
+      removeListener: () => {},
+      addEventListener: () => {},
+      removeEventListener: () => {},
+      dispatchEvent: () => false,
+    })) as unknown as typeof harness.window.matchMedia;
+
+    const mobile12Render = render(
+      <StaffDirectory
+        staff={makeLargeStaff(12)}
+        clubName="FC Northbridge"
+        saveDate="14/03/2027"
+        onSelectStaff={() => {}}
+      />,
+    );
+    const getMobileStaffCardButtons = () =>
+      Array.from(harness.window.document.querySelectorAll('button')).filter((btn) =>
+        /Staff Member \d+/.test(btn.textContent ?? ''),
+      );
+
+    activateAndAssertFocusPreserved(screen.getByRole('button', { name: 'Show 4 more' }), {
+      label: 'mobile final Show more in StaffDirectory',
+      expectTarget: (active) => active === getMobileStaffCardButtons()[8],
+      expectedDescription: 'first newly revealed mobile staff card button (card 9)',
+    });
+    assert.equal(screen.queryByRole('button', { name: /Show .* more/i }), null);
+    mobile12Render.unmount();
+
+    render(
+      <StaffDirectory
+        staff={makeLargeStaff(20)}
+        clubName="FC Northbridge"
+        saveDate="14/03/2027"
+        onSelectStaff={() => {}}
+      />,
+    );
+    activateAndAssertFocusPreserved(screen.getByRole('button', { name: 'Show all' }), {
+      label: 'mobile Show all in StaffDirectory',
+      expectTarget: (active) => active === getMobileStaffCardButtons()[8],
+      expectedDescription: 'first newly revealed mobile staff card button (card 9)',
+    });
+    assert.equal(screen.queryByRole('button', { name: 'Show all' }), null);
   });
 });

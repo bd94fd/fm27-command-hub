@@ -19,6 +19,7 @@ import {
   recalculateTurningPointsStandings,
   type TurningPointOutcome,
 } from '../utils/seasonTurningPoints';
+import { useInlineFocusHandoff } from '../hooks/useInlineFocusHandoff';
 import { ScrollableTableRegion } from './ScrollableTableRegion';
 import { ToggleButton } from './ToggleButton';
 import { PartialSaveNotice } from './ui/PartialSaveNotice';
@@ -132,6 +133,7 @@ export const SeasonTurningPointsPanel: React.FC<SeasonTurningPointsPanelProps> =
 
   // Ephemeral React state only — never persisted to localStorage, sessionStorage, or IndexedDB.
   const [overrides, setOverrides] = useState<Record<string, TurningPointOutcome>>({});
+  const focusHandoff = useInlineFocusHandoff();
 
   const validOverrides = useMemo(() => {
     const validIds = new Set(report.turningPoints.map((tp) => tp.id));
@@ -274,6 +276,13 @@ export const SeasonTurningPointsPanel: React.FC<SeasonTurningPointsPanelProps> =
   };
 
   const handleResetFlips = () => {
+    const firstMatch = report.turningPoints[0];
+    if (firstMatch) {
+      focusHandoff.requestFocus([
+        `outcome:${firstMatch.id}:${firstMatch.actualOutcome}`,
+        ...OUTCOME_OPTIONS.map((opt) => `outcome:${firstMatch.id}:${opt.value}`),
+      ]);
+    }
     setOverrides({});
   };
 
@@ -361,6 +370,7 @@ export const SeasonTurningPointsPanel: React.FC<SeasonTurningPointsPanelProps> =
                     return (
                       <ToggleButton
                         key={opt.value}
+                        ref={focusHandoff.registerTarget(`outcome:${match.id}:${opt.value}`)}
                         pressed={isSelected}
                         onClick={() =>
                           handleOutcomeSelect(match.id, match.actualOutcome, opt.value)
