@@ -32,7 +32,11 @@ import {
   filterMatchesForActiveSeason,
 } from './matchScopeHelpers';
 import { isAgeAtMost, readValidAge } from './ageValidity';
-import { isActiveClubPlayer, resolveClubWeeklyWageShare } from './loanSemantics';
+import {
+  isActiveClubPlayer,
+  isLoanedOutSquadPlayer,
+  resolveClubWeeklyWageShare,
+} from './loanSemantics';
 import { classifyPositionGroup } from './positionGroup';
 import {
   compareBestXiFormations,
@@ -444,7 +448,9 @@ export function buildSeasonRecapReport(input: SeasonRecapInput): SeasonRecapRepo
     aggregateCompetitiveMatchRecord(competitive, { preferAwayWinOnMarginTie: true });
 
   const minMinutesThreshold = played >= 6 ? 270 : 90;
-  const activePlayers = input.players.filter((p) => isActiveClubPlayer(p));
+  const activePlayers = input.players.filter(
+    (p) => isActiveClubPlayer(p) && !isLoanedOutSquadPlayer(p),
+  );
   const ratedPlayers = activePlayers.filter(
     (p) => typeof p.rating === 'number' && p.rating > 0 && p.minutes >= minMinutesThreshold,
   );

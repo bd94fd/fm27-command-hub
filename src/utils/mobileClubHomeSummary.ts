@@ -26,6 +26,7 @@ import { classifyMatchEntryBucket } from './matchScopeHelpers';
 import { DEFAULT_CURRENCY_SYMBOL, resolveCurrencySymbol, type CurrencySymbol } from './formatting';
 import { countMissingNonBoardStaffRoles } from './staffStandardRoles';
 import { CANONICAL_LABELS } from './sectionLabels';
+import { isLoanedOutSquadPlayer } from './loanSemantics';
 
 export interface HomeRecentFormItem {
   id: string;
@@ -142,7 +143,10 @@ export function buildMobileClubHomeSummary({
   const topPerformers: HomeTopPerformer[] = players
     .filter(
       (p) =>
+        p.onTrial !== true &&
+        !isLoanedOutSquadPlayer(p) &&
         typeof p.rating === 'number' &&
+        Number.isFinite(p.rating) &&
         p.rating > 0 &&
         (p.minutes > 0 || p.goals > 0 || p.assists > 0),
     )

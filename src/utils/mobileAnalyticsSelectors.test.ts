@@ -947,3 +947,140 @@ test('R903: buildSquadWageReview caps stars_fallback depth at 11 Rotation player
   assert.equal(loanedRow.roleBucket, 'Out on Loan');
   assert.equal(loanedRow.wagePw, 15_000);
 });
+
+test('mobile analytics selectors exclude trialists and loaned-out players while keeping incoming loans', () => {
+  const permanent = makePlayer({
+    id: 'perm-st',
+    name: 'Club Striker',
+    position: 'ST',
+    age: 26,
+    ability: 3.5,
+    wagePw: 1_000,
+    rating: 7.2,
+    minutes: 900,
+    goals: 6,
+    xG: 4.5,
+    assists: 2,
+    xA: 1.5,
+  });
+  const incomingLoan = makePlayer({
+    id: 'loan-in-cm',
+    name: 'Borrowed Midfielder',
+    position: 'MC',
+    age: 22,
+    ability: 3.5,
+    wagePw: 4_000,
+    rating: 7.3,
+    minutes: 600,
+    goals: 3,
+    xG: 2.0,
+    assists: 4,
+    xA: 2.5,
+    onLoan: true,
+    loanDetails: {
+      parentClub: 'Parent FC',
+      parentClubUid: 101,
+      loanStart: '2027-08-01',
+      loanEnd: '2028-06-30',
+      loanMonthsLeft: 6,
+      parentWagePw: 4_000,
+      borrowerWagePw: 1_000,
+      wageSharePct: 25,
+    },
+  });
+  const trialist = makePlayer({
+    id: 'trial-st',
+    name: 'Trialist Finisher',
+    position: 'ST',
+    age: 19,
+    ability: 4.5,
+    wagePw: 100,
+    rating: 8.2,
+    minutes: 1_200,
+    goals: 15,
+    xG: 6.0,
+    assists: 8,
+    xA: 3.0,
+    onTrial: true,
+  });
+  const loanedOutExplicit = {
+    ...makePlayer({
+      id: 'loan-out-explicit',
+      name: 'Loaned Out Explicit',
+      position: 'ST',
+      age: 20,
+      ability: 4.5,
+      wagePw: 1_000,
+      rating: 8.1,
+      minutes: 1_100,
+      goals: 14,
+      xG: 7.0,
+      assists: 7,
+      xA: 4.0,
+      onLoan: true,
+      loanDetails: {
+        parentClub: null,
+        parentClubUid: null,
+        loanStart: '2027-08-01',
+        loanEnd: '2028-06-30',
+        loanMonthsLeft: 6,
+        parentWagePw: 1_000,
+        borrowerWagePw: 900,
+        wageSharePct: 90,
+      },
+    }),
+    isLoanedOut: true,
+  } as PlayerRecord;
+  const loanedOutInferred = makePlayer({
+    id: 'loan-out-inferred',
+    name: 'Loaned Out Inferred',
+    position: 'DC',
+    age: 30,
+    ability: 4.0,
+    wagePw: 800,
+    rating: 7.9,
+    minutes: 1_000,
+    goals: 4,
+    xG: 1.2,
+    assists: 3,
+    xA: 1.0,
+    onLoan: true,
+    ownerTeamType: 0,
+    teamType: 1,
+  });
+
+  const squad = [permanent, incomingLoan, trialist, loanedOutExplicit, loanedOutInferred];
+  const excludedIds = new Set(['trial-st', 'loan-out-explicit', 'loan-out-inferred']);
+
+  // 1. buildPitchZoneHeatmap
+  const heatmap = buildPitchZoneHeatmap(squad);
+  const byCode = new Map(heatmap.map((z) => [z.code, z]));
+  assert.deepEqual(
+    byCode.get('ST')?.players.map((p) => p.id),
+    ['perm-st'],
+  );
+  assert.deepEqual(
+    byCode.get('CM')?.players.map((p) => p.id),
+    ['loan-in-cm'],
+  );
+  assert.equal(byCode.get('CB')?.count, 0);
+  assert.ok(heatmap.every((z) => z.players.every((p) => !excludedIds.has(p.id))));
+
+  // 2. buildFinishingDumbbellRows (goals & assists)
+  const goalRows = buildFinishingDumbbellRows(squad, 'goals');
+  assert.deepEqual(goalRows.map((r) => r.player.id).sort(), ['loan-in-cm', 'perm-st']);
+  const assistRows = buildFinishingDumbbellRows(squad, 'assists');
+  assert.deepEqual(assistRows.map((r) => r.player.id).sort(), ['loan-in-cm', 'perm-st']);
+
+  // 3. buildAgeMinutesProfile
+  const ageProfile = buildAgeMinutesProfile(squad);
+  assert.equal(ageProfile.totalPlayers, 2);
+  assert.equal(ageProfile.totalMinutes, 1_500);
+  assert.equal(ageProfile.averageAge, 24);
+  assert.ok(ageProfile.bands.every((b) => b.players.every((p) => !excludedIds.has(p.id))));
+
+  // 4. buildWageValueRows (small £100/wk retained share on loanedOutExplicit must not inflate valueScore)
+  const wageRows = buildWageValueRows(squad);
+  assert.deepEqual(wageRows.map((r) => r.player.id).sort(), ['loan-in-cm', 'perm-st']);
+  assert.ok(wageRows.every((r) => !excludedIds.has(r.player.id)));
+});

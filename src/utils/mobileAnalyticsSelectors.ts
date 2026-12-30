@@ -9,10 +9,10 @@
 import type { MatchLogEntry, PlayerRecord } from '../types/fm27';
 import type { LastMatchTacticBlueprint, SquadPlannerSlot } from '../types/fmSave';
 import { isAgeAtMost, readValidAge } from './ageValidity';
-import { resolveClubWeeklyWageShare } from './loanSemantics';
+import { isLoanedOutSquadPlayer, resolveClubWeeklyWageShare } from './loanSemantics';
 import { classifyMatchEntryBucket, sortMatchesChronologically } from './matchScopeHelpers';
 import { classifyPositionGroup, type PositionGroup } from './positionGroup';
-import { isFirstTeamPlayer, isLoanedOutSquadPlayer } from './squadPoolSummary';
+import { isFirstTeamPlayer } from './squadPoolSummary';
 import type { PositionBucketCode, SquadTransferAuditSummary } from './transferAudit';
 
 export type AnalyticsDeckTabId = 'pitch' | 'finishing' | 'pressing' | 'age' | 'depth';
@@ -187,10 +187,10 @@ function collectPlayerFmPositionKeys(player: PlayerRecord): Set<string> {
 /**
  * Builds a full 14-zone vertical FM27 pitch strength heatmap directly from decoded
  * squad players (zero fake data, zero raw CA/PA — relative stars and real depth only,
- * excluding temporary trialists).
+ * excluding temporary trialists and loaned-out players).
  */
 export function buildPitchZoneHeatmap(players: readonly PlayerRecord[]): PitchZoneSummary[] {
-  const clubPlayers = players.filter((p) => !p.onTrial);
+  const clubPlayers = players.filter((p) => p.onTrial !== true && !isLoanedOutSquadPlayer(p));
   const playerKeys = clubPlayers.map((p) => ({
     player: p,
     keys: collectPlayerFmPositionKeys(p),
@@ -258,6 +258,7 @@ export function buildFinishingDumbbellRows(
   const rows: FinishingDumbbellRow[] = [];
 
   for (const player of players) {
+    if (player.onTrial === true || isLoanedOutSquadPlayer(player)) continue;
     const rawActual = mode === 'goals' ? player.goals : player.assists;
     const rawExpected = mode === 'goals' ? player.xG : player.xA;
     const actual =
@@ -331,7 +332,12 @@ const AGE_BAND_META: ReadonlyArray<{
  */
 export function buildAgeMinutesProfile(players: readonly PlayerRecord[]): AgeMinutesProfile {
   const validPlayers = players.filter(
-    (p) => typeof p.age === 'number' && Number.isFinite(p.age) && p.age > 0,
+    (p) =>
+      p.onTrial !== true &&
+      !isLoanedOutSquadPlayer(p) &&
+      typeof p.age === 'number' &&
+      Number.isFinite(p.age) &&
+      p.age > 0,
   );
 
   const totalPlayers = validPlayers.length;
@@ -428,7 +434,7 @@ export function buildWageValueRows(players: readonly PlayerRecord[]): WageValueR
   const scored: Array<Omit<WageValueRow, 'tier'>> = [];
 
   for (const player of players) {
-    if (player.onTrial) continue;
+    if (player.onTrial === true || isLoanedOutSquadPlayer(player)) continue;
     const wagePw = resolveClubWeeklyWageShare(player);
     if (wagePw === null || wagePw <= 0) {
       continue;
