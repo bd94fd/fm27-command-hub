@@ -981,3 +981,156 @@ test('buildDivisionComparison computes clubMedianWeeklyWage from resolveClubWeek
   assert.equal(def.clubMedianWeeklyWage, null);
   assert.equal(def.wageDelta, null);
 });
+
+test('selectCohortPlayers handles empty pool, Set startingXiIds, and >11 ranking with GK inclusion', () => {
+  assert.deepEqual(selectCohortPlayers([], 'firstTeam'), []);
+
+  // 12 outfield players + 1 GK ranked last by minutes/status -> GK must be promoted into top 11
+  const outfield = Array.from({ length: 12 }, (_, idx) =>
+    makePlayer({
+      id: `out-${idx}`,
+      name: `Outfield ${String.fromCharCode(65 + idx)}`,
+      position: 'MC',
+      status: idx < 6 ? 'Starter' : 'Rotation',
+      minutes: idx < 6 ? 900 : 500,
+      ability: idx % 2 === 0 ? 4.0 : 3.5,
+    }),
+  );
+  const lateGk = makePlayer({
+    id: 'gk-late',
+    name: 'Late Keeper',
+    position: 'GK',
+    status: 'Rotation',
+    minutes: 90,
+    ability: 3.0,
+  });
+
+  const xiWithGk = selectCohortPlayers([...outfield, lateGk], 'startingXI');
+  assert.equal(xiWithGk.length, 11);
+  assert.equal(xiWithGk[0].id, 'gk-late');
+
+  // When no GK exists at all in a >11 squad, returns top 11 ranked outfielders
+  const xiNoGk = selectCohortPlayers(outfield, 'startingXI');
+  assert.equal(xiNoGk.length, 11);
+
+  // Explicit Set startingXiIds with non-matching IDs falls through to ranking; matching Set returns slice
+  const xiFromSet = selectCohortPlayers(
+    [...outfield, lateGk],
+    'startingXI',
+    new Set(['gk-late', 'out-0']),
+  );
+  assert.deepEqual(
+    xiFromSet.map((p) => p.id),
+    ['out-0', 'gk-late'],
+  );
+  const xiUnmatchedSet = selectCohortPlayers(
+    [outfield[0], lateGk],
+    'startingXI',
+    new Set(['missing-id']),
+  );
+  assert.equal(xiUnmatchedSet.length, 2);
+});
+
+test('buildDivisionComparison handles extra benchmark attributes, missing group data, and prompt fallbacks', () => {
+  const sparseBenchmarks: DivisionBenchmarks = {
+    competitionName: 'Regional League',
+    scope: 'division',
+    clubCount: 12,
+    byPositionGroup: {
+      GK: {
+        sampleSize: 10,
+        medianWeeklyWage: 0,
+        medianAttributes: {
+          reflexes: 12.0,
+          bravery: 11.5,
+          unknownAttr: 14.0,
+          outOfRange: 99,
+        } as Record<string, number>,
+      },
+      DEF: {
+        sampleSize: 0,
+        medianWeeklyWage: 0,
+        medianAttributes: { tackling: 12.5 },
+      },
+      MID: {
+        sampleSize: 20,
+        medianWeeklyWage: 5_000,
+        medianAttributes: { passing: 13.0 },
+      },
+      FWD: {
+        sampleSize: 15,
+        medianWeeklyWage: 6_000,
+        medianAttributes: { finishing: 13.5 },
+      },
+    },
+  };
+
+  const gkWithNoAttrs = makePlayer({
+    id: 'gk-empty',
+    name: 'Empty Attr GK',
+    position: 'GK',
+    attributes: {},
+  });
+  const report = buildDivisionComparison([gkWithNoAttrs], sparseBenchmarks, 'startingXI', {
+    maxAttributesPerGroup: 4,
+  });
+  assert.ok(report);
+  const gk = report.groups.find((g) => g.group === 'GK');
+  assert.ok(gk);
+  assert.equal(gk.divisionMedianWeeklyWage, null);
+  assert.equal(gk.wageDelta, null);
+  assert.deepEqual(
+    gk.attributes.map((a) => a.key),
+    ['reflexes', 'bravery'],
+  );
+  assert.equal(gk.attributes[0].clubAvg, null);
+  assert.equal(gk.attributes[0].delta, null);
+
+  assert.deepEqual(normalizeStandingRows({ leagueStanding: null }), {
+    rows: [],
+    isFallbackTop5: false,
+    totalTeams: 0,
+  });
+  assert.deepEqual(
+    normalizeStandingRows({
+      leagueStanding: {
+        competitionName: 'Regional League',
+        position: 1,
+        totalTeams: 12,
+        played: 0,
+        won: 0,
+        drawn: 0,
+        lost: 0,
+        goalsFor: 0,
+        goalsAgainst: 0,
+        goalDiff: 0,
+        points: 0,
+        nextOpponentStanding: null,
+        top5: [],
+      },
+    }),
+    { rows: [], isFallbackTop5: false, totalTeams: 12 },
+  );
+
+  const promptWithoutStanding = buildLeagueReportAnalystPrompt({
+    clubName: 'Test FC',
+    report,
+    leagueStanding: null,
+  });
+  assert.match(promptWithoutStanding, /Review Test FC's squad benchmarks against Regional League/);
+
+  const rivalPromptMinimal = buildRivalClubAnalystPrompt({
+    managedClubName: 'Test FC',
+    rival: {
+      clubUid: 42,
+      clubName: 'Minimal Rival',
+      playerCount: 0,
+      reputation: null,
+      squadValue: null,
+      weeklyWageBill: null,
+      avgAge: null,
+      roster: [],
+    },
+  });
+  assert.match(rivalPromptMinimal, /Scout division rival Minimal Rival for Test FC/);
+});
