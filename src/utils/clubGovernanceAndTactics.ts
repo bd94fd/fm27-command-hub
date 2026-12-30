@@ -53,6 +53,8 @@ import {
 } from './fm27RoleMatcher';
 import { parseFmDate } from './fmDate';
 import { normalizeCanonicalPositionCode, type CanonicalFmPositionCode } from './fmPositionParser';
+import { isActiveClubPlayer } from './loanSemantics';
+import { isFirstTeamPlayer, isLoanedOutSquadPlayer } from './squadPoolSummary';
 
 export interface PromiseAuditStatusDisplay {
   label: string;
@@ -350,12 +352,14 @@ export function buildClubGovernanceState(
   );
   const totalPossibleTeamMinutes = Math.max(90, playedCount * 90);
   const isFastSync = Boolean(decoded?.fastSync || decoded?.meta?.fastSync);
-  const hasDecodedSeasonMinutes = players.some((p) => (Number(p.minutes) || 0) > 0);
+  const hasDecodedSeasonMinutes = players.some(
+    (p) => isActiveClubPlayer(p) && !isLoanedOutSquadPlayer(p) && (Number(p.minutes) || 0) > 0,
+  );
   const seasonStatsAvailable = !(isFastSync && !hasDecodedSeasonMinutes);
   const playerPromiseAudits: PlayerPromiseAudit[] = [];
 
   for (const p of players) {
-    if (p.onTrial === true) continue;
+    if (!isActiveClubPlayer(p) || isLoanedOutSquadPlayer(p)) continue;
     const promised = (p.contractDetails?.promisedPlayingTime || '').trim();
     if (
       !promised ||
@@ -363,7 +367,7 @@ export function buildClubGovernanceState(
     ) {
       continue;
     }
-    const isSenior = p.teamSlot === undefined || p.teamSlot === 0;
+    const isSenior = isFirstTeamPlayer(p);
     const rule = PROMISED_MINUTES_SHARE_MIN.find((r) => r.pattern.test(promised));
     if (!rule) continue;
     // Only audit reserve/U21/U18 players if they explicitly hold a Regular Starter+ first-team promise
@@ -604,8 +608,8 @@ const VERIFIED_FM27_MORALE_LABELS: Record<number, string> = {
 };
 
 /**
- * Shared FM27 morale formatter from fmsave 0.17.0 verified `moraleLabel` or `raw_morale` (2–20 scale).
- * Returns null when absent so callers never invent a morale value.
+ * Shared FM27 morale formatter from fmsave 0.17.0 verified `moraleLabel` or `raw_morale` (1–20 scale).
+ * Returns null when absent or outside 1–20 so callers never invent a morale value.
  */
 export function formatPlayerMoraleLabel(
   rawMorale: number | null | undefined,
@@ -624,12 +628,8 @@ export function formatPlayerMoraleLabel(
   }
   if (typeof rawMorale !== 'number' || !Number.isFinite(rawMorale)) return null;
   const rounded = Math.round(rawMorale);
-  if (VERIFIED_FM27_MORALE_LABELS[rounded]) {
-    return VERIFIED_FM27_MORALE_LABELS[rounded];
-  }
-  if (rounded > 20) return 'Perfect';
-  if (rounded >= 0) return 'Abysmal';
-  return null;
+  if (rounded < 1 || rounded > 20) return null;
+  return rounded === 1 ? 'Abysmal' : VERIFIED_FM27_MORALE_LABELS[rounded];
 }
 
 function normalizeFacilityDisplayValue(val: string | number | null | undefined): string | null {

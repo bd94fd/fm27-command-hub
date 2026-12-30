@@ -1352,6 +1352,143 @@ test('R589: decodeGovernanceFromDictionary covers u32_le probes, u8_scale_0_20, 
   assert.equal(scoreToFm27LetterGrade(5), 'F');
 });
 
+test('R920: decodeGovernanceFromDictionary validates job_security encoding bounds, rejects unsupported encodings, scales u8_grade_0_12, and falls back to later valid rules', () => {
+  const storage = installMemoryStorage();
+
+  const makeForensics = (u8Values: number[]): BinaryForensicsSnapshot => ({
+    fmBuild: '27.1.0',
+    sections: [],
+    governanceProbes: [
+      {
+        id: 'probe-sec',
+        section: 'club',
+        anchorLabel: 'sec_block',
+        anchorOffset: 0,
+        windowStart: 0,
+        u8Values,
+        bytesHex: u8Values.map((b) => b.toString(16).padStart(2, '0')).join(' '),
+        candidateDates: [],
+      },
+    ],
+    promiseCandidates: [],
+    managerContractProbes: [],
+  });
+
+  // 1. Out-of-range sentinel / boundary bytes across all three u8 encodings and unsupported u16_le / u32_le
+  const invalidCases: Array<{
+    encoding: 'u8_scale_0_20' | 'u8_percent_0_100' | 'u8_grade_0_12' | 'u16_le' | 'u32_le';
+    bytes: number[];
+  }> = [
+    { encoding: 'u8_scale_0_20', bytes: [21] },
+    { encoding: 'u8_scale_0_20', bytes: [255] },
+    { encoding: 'u8_percent_0_100', bytes: [101] },
+    { encoding: 'u8_percent_0_100', bytes: [255] },
+    { encoding: 'u8_grade_0_12', bytes: [14] },
+    { encoding: 'u8_grade_0_12', bytes: [255] },
+    { encoding: 'u16_le', bytes: [50, 0] },
+    { encoding: 'u32_le', bytes: [50, 0, 0, 0] },
+  ];
+
+  for (const { encoding, bytes } of invalidCases) {
+    const dict = upsertGovernanceOffsetRule(
+      resetFm27BinaryDictionary('27.1.0', storage),
+      {
+        targetField: 'job_security',
+        section: 'club',
+        anchorLabel: 'sec_block',
+        relOffset: 0,
+        encoding,
+      },
+      storage,
+    );
+    const res = decodeGovernanceFromDictionary(dict, makeForensics(bytes));
+    assert.equal(
+      res.jobSecurity,
+      null,
+      `Expected null jobSecurity for ${encoding} with bytes [${bytes.join(', ')}]`,
+    );
+    assert.deepEqual(
+      res.appliedRuleIds,
+      [],
+      `Expected invalid ${encoding} rule to stay out of appliedRuleIds`,
+    );
+  }
+
+  // 2. Valid u8_grade_0_12 values scale cleanly to 0..100%
+  const gradeCases: Array<{ raw: number; expected: string }> = [
+    { raw: 0, expected: 'Insecure (0%)' },
+    { raw: 10, expected: 'Very Secure (77%)' },
+    { raw: 13, expected: 'Untouchable (100%)' },
+  ];
+  for (const { raw, expected } of gradeCases) {
+    const dict = upsertGovernanceOffsetRule(
+      resetFm27BinaryDictionary('27.1.0', storage),
+      {
+        targetField: 'job_security',
+        section: 'club',
+        anchorLabel: 'sec_block',
+        relOffset: 0,
+        encoding: 'u8_grade_0_12',
+      },
+      storage,
+    );
+    const res = decodeGovernanceFromDictionary(dict, makeForensics([raw]));
+    assert.equal(res.jobSecurity, expected);
+    assert.equal(res.appliedRuleIds.length, 1);
+  }
+
+  // 3. Earlier invalid sentinel rule leaves result.jobSecurity null so a later valid rule matches
+  let fallbackDict = resetFm27BinaryDictionary('27.1.0', storage);
+  fallbackDict = upsertGovernanceOffsetRule(
+    fallbackDict,
+    {
+      targetField: 'job_security',
+      section: 'club',
+      anchorLabel: 'sec_block',
+      relOffset: 0, // byte 255 -> rejected
+      encoding: 'u8_scale_0_20',
+    },
+    storage,
+  );
+  fallbackDict = upsertGovernanceOffsetRule(
+    fallbackDict,
+    {
+      targetField: 'job_security',
+      section: 'club',
+      anchorLabel: 'sec_block',
+      relOffset: 1, // byte 16 -> 80% Untouchable
+      encoding: 'u8_scale_0_20',
+    },
+    storage,
+  );
+  const fallbackRes = decodeGovernanceFromDictionary(fallbackDict, makeForensics([255, 16]));
+  assert.equal(fallbackRes.jobSecurity, 'Untouchable (80%)');
+  assert.deepEqual(fallbackRes.appliedRuleIds, ['job_security::club::sec_block::+1']);
+
+  // 4. buildClubGovernanceState must not mark managerContract.available=true from a sentinel job_security byte
+  const sentinelOnlyDict = upsertGovernanceOffsetRule(
+    resetFm27BinaryDictionary('27.1.0', storage),
+    {
+      targetField: 'job_security',
+      section: 'club',
+      anchorLabel: 'sec_block',
+      relOffset: 0,
+      encoding: 'u8_scale_0_20',
+    },
+    storage,
+  );
+  const gov = buildClubGovernanceState(
+    {
+      meta: { clubName: 'KVV Zelzate', managerName: 'Bobby Dean', gameDateDmy: '15/11/2027' },
+      binaryForensics: makeForensics([255]),
+    } as unknown as DecodedFmSavePayload,
+    [],
+    sentinelOnlyDict,
+  );
+  assert.equal(gov.managerContract.jobSecurity, null);
+  assert.equal(gov.managerContract.available, false);
+});
+
 test('R589: computeFmBinaryDiff emits removed setting-unit diffs, sorts governanceByteDiffs by plausibility/delta, and tracks promise deltas', () => {
   const removedUnit = {
     index: 0,

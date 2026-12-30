@@ -717,36 +717,34 @@ function readProbeValue(
   return null;
 }
 
+function decodeGovernancePercentageFromValue(
+  rawVal: number,
+  encoding: GovernanceValueEncoding,
+): number | null {
+  if (encoding === 'u8_percent_0_100') {
+    if (rawVal < 0 || rawVal > 100) return null;
+    return rawVal;
+  }
+  if (encoding === 'u8_scale_0_20') {
+    if (rawVal < 0 || rawVal > 20) return null;
+    return Math.round((rawVal / 20) * 100);
+  }
+  if (encoding === 'u8_grade_0_12') {
+    if (rawVal < 0 || rawVal >= GRADE_SCALE_0_12.length) return null;
+    return Math.round((rawVal / (GRADE_SCALE_0_12.length - 1)) * 100);
+  }
+  return null;
+}
+
 function formatGovernanceRatingFromValue(
   rawVal: number,
   encoding: GovernanceValueEncoding,
   ruleId: string,
 ): GovernanceConfidenceGrade | null {
-  if (encoding === 'u8_percent_0_100') {
-    if (rawVal < 0 || rawVal > 100) return null;
-    return {
-      available: true,
-      grade: scoreToFm27LetterGrade(rawVal),
-      score: rawVal,
-      summary: `Decoded from .fm binary (${rawVal}/100)`,
-      sourceNote: `Binary rule ${ruleId}`,
-    };
-  }
-  if (encoding === 'u8_scale_0_20') {
-    if (rawVal < 0 || rawVal > 20) return null;
-    const pct = Math.round((rawVal / 20) * 100);
-    return {
-      available: true,
-      grade: scoreToFm27LetterGrade(pct),
-      score: pct,
-      summary: `Decoded from .fm binary (${rawVal}/20)`,
-      sourceNote: `Binary rule ${ruleId}`,
-    };
-  }
+  const pct = decodeGovernancePercentageFromValue(rawVal, encoding);
+  if (pct === null) return null;
   if (encoding === 'u8_grade_0_12') {
-    if (rawVal < 0 || rawVal >= GRADE_SCALE_0_12.length) return null;
     const grade = GRADE_SCALE_0_12[rawVal];
-    const pct = Math.round((rawVal / (GRADE_SCALE_0_12.length - 1)) * 100);
     return {
       available: true,
       grade,
@@ -755,7 +753,16 @@ function formatGovernanceRatingFromValue(
       sourceNote: `Binary rule ${ruleId}`,
     };
   }
-  return null;
+  return {
+    available: true,
+    grade: scoreToFm27LetterGrade(pct),
+    score: pct,
+    summary:
+      encoding === 'u8_scale_0_20'
+        ? `Decoded from .fm binary (${rawVal}/20)`
+        : `Decoded from .fm binary (${rawVal}/100)`,
+    sourceNote: `Binary rule ${ruleId}`,
+  };
 }
 
 export function decodeGovernanceFromDictionary(
@@ -805,22 +812,21 @@ export function decodeGovernanceFromDictionary(
         result.appliedRuleIds.push(rule.id);
       }
     } else if (rule.targetField === 'job_security' && !result.jobSecurity) {
-      const pct =
-        rule.encoding === 'u8_scale_0_20'
-          ? Math.round((val / 20) * 100)
-          : Math.min(100, Math.max(0, val));
-      const label =
-        pct >= 80
-          ? 'Untouchable'
-          : pct >= 65
-            ? 'Very Secure'
-            : pct >= 50
-              ? 'Secure'
-              : pct >= 35
-                ? 'Stable'
-                : 'Insecure';
-      result.jobSecurity = `${label} (${pct}%)`;
-      result.appliedRuleIds.push(rule.id);
+      const pct = decodeGovernancePercentageFromValue(val, rule.encoding);
+      if (pct !== null) {
+        const label =
+          pct >= 80
+            ? 'Untouchable'
+            : pct >= 65
+              ? 'Very Secure'
+              : pct >= 50
+                ? 'Secure'
+                : pct >= 35
+                  ? 'Stable'
+                  : 'Insecure';
+        result.jobSecurity = `${label} (${pct}%)`;
+        result.appliedRuleIds.push(rule.id);
+      }
     } else if (rule.targetField === 'manager_wage_pw' && result.managerWagePw === null) {
       if (val > 0 && val <= 500_000) {
         result.managerWagePw = val;

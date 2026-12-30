@@ -662,6 +662,209 @@ test('R687: buildClubGovernanceState audits core-starter reserve/U21 and early-s
   assert.equal(squadAudit.status, 'preseason');
 });
 
+test('R920: buildClubGovernanceState excludes loaned-out players from promise audits and Fast Sync minutes while retaining incoming loans and canonical first-team classification', () => {
+  const tenMatchDecoded = {
+    meta: { clubName: 'KVV Zelzate', managerName: 'Bobby Dean', gameDateDmy: '15/11/2027' },
+    leagueStanding: { played: 10, position: 3, totalTeams: 16 },
+    playedMatches: Array.from({ length: 10 }, (_, idx) => ({
+      dateIso: `2027-09-${String(idx + 1).padStart(2, '0')}`,
+      dateDmy: `${String(idx + 1).padStart(2, '0')}/09/2027`,
+      competition: 'Challenger Pro League',
+      opponent: `Opp ${idx + 1}`,
+      score: '2-0',
+    })),
+  } as unknown as DecodedFmSavePayload;
+
+  const makeContract = (promisedPlayingTime: string) => ({
+    promisedPlayingTime,
+    releaseClauses: [],
+    optionalExtensionYears: 0,
+    bonuses: {},
+    loanWageContributionPct: null,
+  });
+
+  const players: PlayerRecord[] = [
+    // Explicit loaned-out senior starter with 0 club minutes -> must be excluded
+    Object.assign(
+      makePlayer({
+        id: 'loan-out-explicit',
+        uid: 801,
+        name: 'Loaned Out Explicit',
+        onLoan: true,
+        minutes: 0,
+        teamSlot: 0,
+        teamType: 0,
+        ownerTeamType: 0,
+        contractDetails: makeContract('Regular Starter'),
+      }),
+      { isLoanedOut: true },
+    ),
+    // Legacy loaned-out snapshot (onLoan: true, no parentClub, ownerTeamType !== teamType) -> must be excluded
+    makePlayer({
+      id: 'loan-out-legacy',
+      uid: 802,
+      name: 'Loaned Out Legacy',
+      onLoan: true,
+      minutes: 0,
+      teamSlot: 0,
+      teamType: 1,
+      ownerTeamType: 0,
+      contractDetails: makeContract('Star Player'),
+    }),
+    // Incoming borrowed player with parentClub -> must stay audited
+    makePlayer({
+      id: 'loan-in-parent',
+      uid: 803,
+      name: 'Incoming Loan Starter',
+      onLoan: true,
+      minutes: 0,
+      teamSlot: 0,
+      teamType: 0,
+      loanDetails: {
+        parentClub: 'KAA Gent',
+        parentClubUid: 9001,
+        loanStart: null,
+        loanEnd: '30/06/2028',
+        loanMonthsLeft: 7,
+        parentWagePw: 2000,
+        borrowerWagePw: 1000,
+        wageSharePct: 50,
+      },
+      contractDetails: makeContract('Regular Starter'),
+    }),
+    // Trialist -> must stay excluded
+    makePlayer({
+      id: 'trialist-1',
+      uid: 804,
+      name: 'Trialist Starter',
+      onTrial: true,
+      minutes: 0,
+      teamSlot: 0,
+      contractDetails: makeContract('Star Player'),
+    }),
+    // Reserve Squad Player with decoded teamType=1 (even if teamSlot is 0) -> excluded via isFirstTeamPlayer
+    makePlayer({
+      id: 'reserve-squad-typed',
+      uid: 805,
+      name: 'Reserve Typed Squad Player',
+      minutes: 0,
+      teamSlot: 0,
+      teamType: 1,
+      contractDetails: makeContract('Squad Player'),
+    }),
+    // Reserve core starter with decoded teamType=1 -> still audited
+    makePlayer({
+      id: 'reserve-core-typed',
+      uid: 806,
+      name: 'Reserve Typed Core Starter',
+      minutes: 0,
+      teamSlot: 0,
+      teamType: 1,
+      contractDetails: makeContract('Important Player'),
+    }),
+    // Permanent first-team starter meeting target
+    makePlayer({
+      id: 'perm-first-team',
+      uid: 807,
+      name: 'Permanent First Team',
+      minutes: 810,
+      teamSlot: 0,
+      teamType: 0,
+      contractDetails: makeContract('Regular Starter'),
+    }),
+  ];
+
+  const gov = buildClubGovernanceState(tenMatchDecoded, players, createSeedFm27BinaryDictionary());
+  const auditedIds = new Set(gov.playerPromiseAudits.map((a) => a.playerId));
+
+  assert.equal(
+    auditedIds.has('loan-out-explicit'),
+    false,
+    'Explicit loaned-out player must be excluded',
+  );
+  assert.equal(
+    auditedIds.has('loan-out-legacy'),
+    false,
+    'Legacy loaned-out player must be excluded',
+  );
+  assert.equal(auditedIds.has('trialist-1'), false, 'Trialist must remain excluded');
+  assert.equal(
+    auditedIds.has('reserve-squad-typed'),
+    false,
+    'Reserve Squad Player (teamType=1) must be excluded by isFirstTeamPlayer',
+  );
+  assert.equal(
+    auditedIds.has('loan-in-parent'),
+    true,
+    'Incoming loan with parentClub must be audited',
+  );
+  assert.equal(
+    auditedIds.has('reserve-core-typed'),
+    true,
+    'Reserve core starter must remain audited',
+  );
+  assert.equal(
+    auditedIds.has('perm-first-team'),
+    true,
+    'Permanent first-team player must be audited',
+  );
+
+  assert.equal(
+    gov.clubPromises.some(
+      (pr) => pr.id === 'pt_loan-out-explicit' || pr.id === 'pt_loan-out-legacy',
+    ),
+    false,
+    'Loaned-out players must never enter clubPromises',
+  );
+  // Only loan-in-parent and reserve-core-typed are breached (perm-first-team is met)
+  assert.equal(gov.promisesAtRiskCount, 2);
+
+  // Fast Sync: minutes on loaned-out or trialist players must NOT flip hasDecodedSeasonMinutes to true
+  const fastSyncDecoded = {
+    ...tenMatchDecoded,
+    fastSync: true,
+  } as unknown as DecodedFmSavePayload;
+  const fastSyncPlayers: PlayerRecord[] = [
+    Object.assign(
+      makePlayer({
+        id: 'fs-loan-out',
+        uid: 811,
+        name: 'Loaned Out With Loan Club Mins',
+        minutes: 720,
+        contractDetails: makeContract('Regular Starter'),
+      }),
+      { isLoanedOut: true },
+    ),
+    makePlayer({
+      id: 'fs-trialist',
+      uid: 812,
+      name: 'Trialist With Old Mins',
+      onTrial: true,
+      minutes: 450,
+      contractDetails: makeContract('Regular Starter'),
+    }),
+    makePlayer({
+      id: 'fs-active',
+      uid: 813,
+      name: 'Active Starter',
+      minutes: 0,
+      teamType: 0,
+      contractDetails: makeContract('Star Player'),
+    }),
+  ];
+
+  const fastSyncGov = buildClubGovernanceState(
+    fastSyncDecoded,
+    fastSyncPlayers,
+    createSeedFm27BinaryDictionary(),
+  );
+  assert.equal(fastSyncGov.seasonStatsAvailable, false);
+  assert.equal(fastSyncGov.promisesAtRiskCount, 0);
+  assert.equal(fastSyncGov.playerPromiseAudits.length, 1);
+  assert.equal(fastSyncGov.playerPromiseAudits[0].playerId, 'fs-active');
+  assert.equal(fastSyncGov.playerPromiseAudits[0].status, 'unverified');
+});
+
 test('R687: buildLastMatchTacticBlueprint normalizes standard position aliases to match canonical tacticalEffectivenessScore', () => {
   const xiSpecs: Array<{
     uid: number;
