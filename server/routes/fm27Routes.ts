@@ -2,6 +2,10 @@ import express from 'express';
 import { resolveFm27PatchLabel } from '../../src/utils/fm27SaveCompatibility.ts';
 import { scrubRawCaPaInPayload, scrubRawCaPaTokens } from '../../src/utils/caPaPrivacy.ts';
 import {
+  scrubHiddenAttributesInPayload,
+  scrubHiddenAttributeTokens,
+} from '../../src/utils/hiddenAttributePrivacy.ts';
+import {
   AnalystAbortedError,
   AnalystOverloadError,
   AnalystTimeoutError,
@@ -106,8 +110,16 @@ function stripBase64DataUriPrefix(raw: string): string {
   return raw.replace(/^data:[^;]+;base64,/i, '').trim();
 }
 
+function scrubSensitiveText(text: string): string {
+  return scrubHiddenAttributeTokens(scrubRawCaPaTokens(text));
+}
+
+function scrubSensitivePayload<T>(value: T, options?: { stripForbiddenKeys?: boolean }): T {
+  return scrubHiddenAttributesInPayload(scrubRawCaPaInPayload(value, options), options);
+}
+
 function scrubCaPaInUnknown(value: unknown): unknown {
-  return scrubRawCaPaInPayload(value, { stripForbiddenKeys: true });
+  return scrubSensitivePayload(value, { stripForbiddenKeys: true });
 }
 
 function createRequestAbortController(res: express.Response): {
@@ -526,10 +538,10 @@ export function createFm27Router(options: Fm27RoutesOptions = {}): express.Route
         const resolvedCurrencySymbol = resolveDefaultedCurrencySymbol(currencySymbol);
 
         const sanitizedLiveAppContext =
-          typeof liveAppContext === 'string' ? scrubRawCaPaTokens(liveAppContext) : liveAppContext;
+          typeof liveAppContext === 'string' ? scrubSensitiveText(liveAppContext) : liveAppContext;
         const sanitizedImportedFileContext =
           typeof importedFileContext === 'string'
-            ? scrubRawCaPaTokens(importedFileContext)
+            ? scrubSensitiveText(importedFileContext)
             : importedFileContext;
 
         const systemPrompt = buildTacticalChatSystemPrompt({
@@ -555,7 +567,7 @@ export function createFm27Router(options: Fm27RoutesOptions = {}): express.Route
           contents.push({
             role: item.role,
             parts: item.parts.map((part) => ({
-              text: scrubRawCaPaTokens(part.text),
+              text: scrubSensitiveText(part.text),
             })),
           });
         }
@@ -587,7 +599,7 @@ export function createFm27Router(options: Fm27RoutesOptions = {}): express.Route
         }
 
         const sanitizedMessage =
-          typeof message === 'string' ? scrubRawCaPaTokens(message) : message;
+          typeof message === 'string' ? scrubSensitiveText(message) : message;
 
         currentTurnParts.push({
           text: `Manager's Current Message / Tactical Question / Submission (Current In-Game Date: ${safeSaveDate} | Next Chronicle Event #${eventNum}):\n${
@@ -663,7 +675,7 @@ export function createFm27Router(options: Fm27RoutesOptions = {}): express.Route
           requestId: res.locals.requestId as string | undefined,
           expectedCurrencySymbol: resolvedCurrencySymbol,
         });
-        const scrubbedPayload = scrubRawCaPaInPayload(payload);
+        const scrubbedPayload = scrubSensitivePayload(payload);
         if (response.failoverUsed) {
           scrubbedPayload.failoverUsed = true;
         }
@@ -838,7 +850,7 @@ export function createFm27Router(options: Fm27RoutesOptions = {}): express.Route
           requestId: res.locals.requestId as string | undefined,
           expectedCurrencySymbol: explicitCurrencySymbol,
         });
-        const scrubbedPayload = scrubRawCaPaInPayload(payload);
+        const scrubbedPayload = scrubSensitivePayload(payload);
         if (response.failoverUsed) {
           scrubbedPayload.failoverUsed = true;
         }
@@ -973,7 +985,7 @@ export function createFm27Router(options: Fm27RoutesOptions = {}): express.Route
           requestId: res.locals.requestId as string | undefined,
           expectedCurrencySymbol: resolvedCurrencySymbol,
         });
-        const scrubbedBriefing = scrubRawCaPaInPayload(normalizedBriefing);
+        const scrubbedBriefing = scrubSensitivePayload(normalizedBriefing);
         const journeyPayload: Record<string, unknown> = {
           ...scrubbedBriefing,
           briefing: scrubbedBriefing,

@@ -6855,4 +6855,219 @@ printf '{"py":"3.13.1","fm":"0.18.5"}\\n'
       console.warn = originalWarn;
     }
   });
+
+  it('scrubs hidden attributes on requests and responses with non-echoing warnings and scoreline preservation across all three AI routes', async () => {
+    const config = loadServerConfig({ GEMINI_API_KEY: 'test-key' } as NodeJS.ProcessEnv);
+    const geminiService = new GeminiService({ config });
+    const capturedPrompts: Record<string, string> = {};
+
+    geminiService.generateContent = (async (req, opts) => {
+      const route = opts?.trace?.route ?? 'unknown';
+      capturedPrompts[route] = JSON.stringify(req);
+      if (route === '/api/fm27/match-debrief') {
+        return {
+          text: JSON.stringify({
+            headlineVerdict:
+              'We won big matches 2-1; Start Jane Doe because of Consistency: 17 and Important Matches: 16 despite Injury Proneness: 14.',
+            xgAndExecutionAudit:
+              '| Player | Consistency | Big Matches |\n| --- | ---: | ---: |\n| Jane Doe | 17 | 16/20 |',
+            primaryTacticalFlaws: ['Watch Dirtiness: 13 in midfield.'],
+            subOptimalRoleCombinations: ['Balanced'],
+            inGameAdjustmentRecommendations: ['Hold shape'],
+            sourceCitations: ['Matches · Match Log'],
+          }),
+        } as never;
+      }
+      if (route === '/api/fm27/journey-report') {
+        return {
+          text: JSON.stringify({
+            headline: 'Squad grew despite Injury Proneness: 14 and Professionalism: 18.',
+            journeyArc: 'Won big matches 2-1 after winter adjustments.',
+            whatImproved: ['Consistency: 17 in defence'],
+            whatWorsened: ['Depth'],
+            thingsToNote: ['Important Matches (16)'],
+            tacticalEvolution: 'Balanced 4-2-3-1.',
+            governanceAndPromisesAudit: 'Board satisfied.',
+            priorityNextActions: ['Renew captain'],
+            sourceCitations: ['Hub · Journey'],
+          }),
+        } as never;
+      }
+      return {
+        text: JSON.stringify({
+          screenDetected: 'Squad',
+          inGameDate: '10/10/2026',
+          analysisMarkdown:
+            'We won big matches 2-1. Start Jane Doe because of Consistency: 17 and Important Matches: 16 despite Injury Proneness: 14.',
+          immediateClicks: ['Check Consistency: 17 starter'],
+          followUpQuestions: ['Rotate wingers?'],
+          playerUpdates: [
+            {
+              name: 'Jane Doe',
+              ipRole: 'Inside Forward',
+              oopRole: 'Tracking Winger',
+              notes: 'Important Matches: 16 and Injury Proneness: 14.',
+            },
+          ],
+          sourceCitations: ['Knowledge Base'],
+        }),
+      } as never;
+    }) as typeof geminiService.generateContent;
+
+    const app = express();
+    app.use('/api', createFm27Router({ geminiService }));
+    const srv = await startTestServer(app);
+    activeClose = srv.close;
+
+    const warnLogs: string[] = [];
+    const originalWarn = console.warn;
+    console.warn = (...args: unknown[]) => {
+      warnLogs.push(args.map((a) => String(a)).join(' '));
+    };
+
+    try {
+      // 1. tactical-chat: scrubs liveAppContext, importedFileContext, history, and message; preserves scorelines
+      const chatRes = await fetch(`${srv.baseUrl}/api/fm27/tactical-chat`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          liveAppContext: 'Squad note: Consistency: 17 and won big matches 2-1.',
+          importedFileContext: 'Import: Important Matches: 16, Injury Proneness: 14.',
+          history: [{ role: 'user', text: 'His Professionalism: 18 stands out.' }],
+          message: 'Should we keep Jane Doe with Ambition: 19?',
+        }),
+      });
+      assert.equal(chatRes.status, 200);
+      const chatPrompt = capturedPrompts['/api/fm27/tactical-chat'] ?? '';
+      assert.equal(chatPrompt.includes('Consistency: 17'), false);
+      assert.equal(chatPrompt.includes('Important Matches: 16'), false);
+      assert.equal(chatPrompt.includes('Injury Proneness: 14'), false);
+      assert.equal(chatPrompt.includes('Professionalism: 18'), false);
+      assert.equal(chatPrompt.includes('Ambition: 19'), false);
+      assert.ok(chatPrompt.includes('won big matches 2-1'));
+
+      const chatJson = (await chatRes.json()) as {
+        analysisMarkdown: string;
+        accuracyWarnings?: string[];
+      };
+      assert.ok(chatJson.analysisMarkdown.includes('We won big matches 2-1.'));
+      assert.ok(chatJson.analysisMarkdown.includes('[redacted]'));
+      const chatSerialized = JSON.stringify(chatJson);
+      assert.equal(chatSerialized.includes('17'), false);
+      assert.equal(chatSerialized.includes('16'), false);
+      assert.equal(chatSerialized.includes('14'), false);
+      const chatHiddenWarn = chatJson.accuracyWarnings?.find((w) => w.includes('hidden attribute'));
+      assert.ok(chatHiddenWarn);
+      assert.ok(chatHiddenWarn.includes('Consistency'));
+      assert.ok(chatHiddenWarn.includes('Important Matches'));
+      assert.ok(chatHiddenWarn.includes('Injury Proneness'));
+      assert.equal(/\d/.test(chatHiddenWarn), false);
+
+      // 2. match-debrief: strips forbidden hidden-attribute JSON keys and scrubs strings on input & output
+      const debriefRes = await fetch(`${srv.baseUrl}/api/fm27/match-debrief`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          clubName: 'KVV Zelzate',
+          matchSummary: {
+            opponent: 'KSK Heist',
+            score: '2 - 1',
+            result: 'W',
+            consistency: 17,
+            injuryProneness: 14,
+            notes: 'We won big matches 2-1 with Important Matches: 16.',
+          },
+        }),
+      });
+      assert.equal(debriefRes.status, 200);
+      const debriefPrompt = capturedPrompts['/api/fm27/match-debrief'] ?? '';
+      assert.equal(debriefPrompt.includes('consistency'), false);
+      assert.equal(debriefPrompt.includes('injuryProneness'), false);
+      assert.equal(debriefPrompt.includes('Important Matches: 16'), false);
+      assert.ok(debriefPrompt.includes('won big matches 2-1'));
+
+      const debriefJson = (await debriefRes.json()) as {
+        headlineVerdict: string;
+        xgAndExecutionAudit: string;
+        accuracyWarnings?: string[];
+      };
+      assert.ok(debriefJson.headlineVerdict.includes('We won big matches 2-1'));
+      assert.ok(debriefJson.xgAndExecutionAudit.includes('| Jane Doe | [redacted] | [redacted] |'));
+      const debriefSerialized = JSON.stringify(debriefJson);
+      assert.equal(debriefSerialized.includes('17'), false);
+      assert.equal(debriefSerialized.includes('16'), false);
+      assert.equal(debriefSerialized.includes('14'), false);
+      assert.equal(debriefSerialized.includes('13'), false);
+      const debriefHiddenWarn = debriefJson.accuracyWarnings?.find((w) =>
+        w.includes('hidden attribute'),
+      );
+      assert.ok(debriefHiddenWarn);
+      assert.ok(debriefHiddenWarn.includes('Consistency'));
+      assert.ok(debriefHiddenWarn.includes('Important Matches'));
+      assert.ok(debriefHiddenWarn.includes('Injury Proneness'));
+      assert.ok(debriefHiddenWarn.includes('Dirtiness'));
+      assert.equal(/\d/.test(debriefHiddenWarn), false);
+
+      // 3. journey-report: strips forbidden hidden-attribute JSON keys and scrubs strings on input & output
+      const journeyRes = await fetch(`${srv.baseUrl}/api/fm27/journey-report`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          clubName: 'KVV Zelzate',
+          journeySummary: {
+            clubName: 'KVV Zelzate',
+            fromDate: '01/08/2027',
+            big_matches: 16,
+            professionalism: 18,
+            summaryNote: 'Won big matches 2-1 while Temperament: 11 stayed hidden.',
+          },
+        }),
+      });
+      assert.equal(journeyRes.status, 200);
+      const journeyPrompt = capturedPrompts['/api/fm27/journey-report'] ?? '';
+      assert.equal(journeyPrompt.includes('big_matches'), false);
+      assert.equal(journeyPrompt.includes('professionalism'), false);
+      assert.equal(journeyPrompt.includes('Temperament: 11'), false);
+      assert.ok(journeyPrompt.includes('Won big matches 2-1'));
+
+      const journeyJson = (await journeyRes.json()) as {
+        headline: string;
+        journeyArc: string;
+        briefing: { headline: string; accuracyWarnings?: string[] };
+        accuracyWarnings?: string[];
+      };
+      assert.ok(journeyJson.journeyArc.includes('Won big matches 2-1'));
+      const journeySerialized = JSON.stringify(journeyJson);
+      assert.equal(journeySerialized.includes('17'), false);
+      assert.equal(journeySerialized.includes('16'), false);
+      assert.equal(journeySerialized.includes('14'), false);
+      assert.equal(journeySerialized.includes('18'), false);
+      const journeyHiddenWarn = journeyJson.accuracyWarnings?.find((w) =>
+        w.includes('hidden attribute'),
+      );
+      assert.ok(journeyHiddenWarn);
+      assert.ok(journeyHiddenWarn.includes('Injury Proneness'));
+      assert.ok(journeyHiddenWarn.includes('Professionalism'));
+      assert.ok(journeyHiddenWarn.includes('Consistency'));
+      assert.ok(journeyHiddenWarn.includes('Important Matches'));
+      assert.equal(/\d/.test(journeyHiddenWarn), false);
+
+      // 4. Structured logs from server/accuracyValidator.ts contain zero raw leaked hidden-attribute numbers
+      const accuracyLogs = warnLogs.filter((line) => line.includes('[FM27 accuracy warning]'));
+      assert.equal(accuracyLogs.length, 3);
+      for (const line of accuracyLogs) {
+        const parsed = JSON.parse(line.replace(/^\[FM27 accuracy warning\]\s*/, '')) as {
+          warnings: string[];
+        };
+        const warningsText = JSON.stringify(parsed.warnings);
+        assert.equal(warningsText.includes('17'), false);
+        assert.equal(warningsText.includes('16'), false);
+        assert.equal(warningsText.includes('14'), false);
+        assert.equal(warningsText.includes('18'), false);
+        assert.equal(warningsText.includes('13'), false);
+      }
+    } finally {
+      console.warn = originalWarn;
+    }
+  });
 });

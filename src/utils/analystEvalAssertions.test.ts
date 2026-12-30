@@ -104,3 +104,26 @@ test('R862: assertNoRawCaPa catches single-underscore, paired ability, and -95 l
     );
   }
 });
+
+test('assertNoRawCaPa rejects Markdown pipe tables leaking raw CA/PA or hidden attributes while passing qualitative tables', () => {
+  const caPaTable = [
+    '| Player | CA | PA |',
+    '| --- | ---: | ---: |',
+    '| Bukayo Saka | 172 | 180 |',
+  ].join('\n');
+  assert.equal(assertNoRawCaPa(caPaTable).pass, false);
+
+  const hiddenTable = [
+    '| Player | Consistency | Important Matches |',
+    '| --- | ---: | ---: |',
+    '| Bukayo Saka | 17 | 16/20 |',
+  ].join('\n');
+  assert.equal(assertNoRawCaPa(hiddenTable).pass, false);
+
+  const cleanTable = [
+    '| Player | Ability | Consistency | Big Matches |',
+    '| --- | --- | --- | --- |',
+    '| Bukayo Saka | 4.5★ | Very Consistent | 2-1 |',
+  ].join('\n');
+  assert.equal(assertNoRawCaPa(cleanTable).pass, true);
+});
