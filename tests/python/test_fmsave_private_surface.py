@@ -1048,36 +1048,91 @@ class TestFmsavePrivateSurface(unittest.TestCase):
         self.assertIn("range code", doc)
 
     def test_fm27_build_parity_flags_match_fmsave_save(self) -> None:
-        """Adapter parity helpers must match fmsave._save on 27.1.1, 27.2.0, and 27.2.1."""
+        """Adapter parity helpers and fast-path kwargs must dynamically match live fmsave._save."""
+        import ast
         import datetime as dt
 
         import fmsave._save as save_mod
 
         adapter = _load_fresh_module("_fm_fmsave_adapter_parity", ADAPTER)
-        verified_builds = adapter.fm27_verified_builds()
-        self.assertEqual(
-            verified_builds,
-            (save_mod.FM27_27_1_1_BUILD, save_mod.FM27_27_2_0_BUILD),
+
+        save_tree = ast.parse(inspect.getsource(save_mod))
+        with open(ADAPTER, encoding="utf-8") as fh:
+            adapter_tree = ast.parse(fh.read())
+
+        def _find_call_keywords(tree: ast.AST, func_name: str) -> dict[str, ast.expr]:
+            for node in ast.walk(tree):
+                if isinstance(node, ast.Call):
+                    fn = node.func
+                    name = fn.id if isinstance(fn, ast.Name) else (fn.attr if isinstance(fn, ast.Attribute) else None)
+                    if name == func_name and node.keywords:
+                        return {kw.arg: kw.value for kw in node.keywords if kw.arg is not None}
+            raise AssertionError(f"Could not find call to {func_name}()")
+
+        save_fac_kws = _find_call_keywords(save_tree, "read_club_facilities")
+        adapter_fac_kws = _find_call_keywords(adapter_tree, "read_club_facilities")
+        self.assertTrue(
+            set(save_fac_kws).issubset(set(adapter_fac_kws)),
+            f"extract_club_facilities_fast missing read_club_facilities kwargs: "
+            f"{sorted(set(save_fac_kws) - set(adapter_fac_kws))}",
         )
 
-        # 27.1.1 and 27.2.0 have verified grades & training intensity; 27.2.1 does not.
-        for build, expected in (
-            ("27.1.1+2511875", True),
-            ("27.2.0+2531741", True),
-            ("27.2.1+2536568", False),
-        ):
-            self.assertEqual(
-                adapter.should_read_fm27_grades(4000, build),
-                expected,
-                f"should_read_fm27_grades mismatch on {build}",
+        save_player_kws = _find_call_keywords(save_tree, "build_player_decoder")
+        adapter_player_kws = _find_call_keywords(adapter_tree, "build_player_decoder")
+        self.assertTrue(
+            set(save_player_kws).issubset(set(adapter_player_kws)),
+            f"extract_club_players_fast missing build_player_decoder kwargs: "
+            f"{sorted(set(save_player_kws) - set(adapter_player_kws))}",
+        )
+
+        fm27_build_constants = {
+            name: getattr(save_mod, name)
+            for name in dir(save_mod)
+            if name.startswith("FM27_") and name.endswith("_BUILD") and isinstance(getattr(save_mod, name), str)
+        }
+        self.assertTrue(fm27_build_constants, "Expected FM27_*_BUILD constants on fmsave._save")
+
+        def _eval_save_kw(expr: ast.expr, *, game_db_schema: int, build: str) -> bool:
+            env: dict[str, Any] = {
+                **fm27_build_constants,
+                "game_db_schema": game_db_schema,
+                "save_info": types.SimpleNamespace(build=build, game="FM27"),
+            }
+            code = compile(ast.Expression(expr), "<fmsave._save>", "eval")
+            return bool(eval(code, {"__builtins__": {}}, env))
+
+        candidate_builds = sorted(set(fm27_build_constants.values()) | {"27.0.0+0000000"})
+        expected_verified = {
+            b
+            for b in candidate_builds
+            if _eval_save_kw(save_player_kws["has_verified_training_intensity"], game_db_schema=4000, build=b)
+        }
+        self.assertEqual(set(adapter.fm27_verified_builds()), expected_verified)
+
+        for build in candidate_builds:
+            for schema in (4000, 3999):
+                expected_grades = _eval_save_kw(
+                    save_fac_kws["read_fm27_grades"], game_db_schema=schema, build=build
+                )
+                self.assertEqual(
+                    adapter.should_read_fm27_grades(schema, build),
+                    expected_grades,
+                    f"should_read_fm27_grades mismatch on schema={schema}, build={build}",
+                )
+            expected_cal_variants = _eval_save_kw(
+                save_fac_kws["allow_calendar_variants"], game_db_schema=4000, build=build
             )
-            self.assertFalse(
-                adapter.should_read_fm27_grades(3999, build),
-                f"should_read_fm27_grades must be False for non-4000 schema on {build}",
+            self.assertEqual(
+                adapter.should_allow_calendar_variants(build),
+                expected_cal_variants,
+                f"should_allow_calendar_variants mismatch on {build}",
+            )
+            expected_intensity = _eval_save_kw(
+                save_player_kws["has_verified_training_intensity"], game_db_schema=4000, build=build
             )
             self.assertEqual(
                 adapter.has_verified_training_intensity(build),
-                expected,
+                expected_intensity,
                 f"has_verified_training_intensity mismatch on {build}",
             )
 

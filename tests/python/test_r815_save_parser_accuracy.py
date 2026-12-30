@@ -651,6 +651,212 @@ class TestR815MatchStatsEdgeAndParity(unittest.TestCase):
         self.assertEqual(pm["shotsFor"], "0 (0)")
         self.assertEqual(pm["shotsAgainst"], "18 (7)")
 
+    def test_step_team_match_stats_blocks_cross_date_opponent_fallback_and_enforces_one_to_one(
+        self,
+    ) -> None:
+        # 1. Repeat home fixture against Arsenal: newer FA Cup loss lacks a report;
+        # older league win has a report. Must NOT bleed league xG into cup fixture or overwrite league score.
+        mapper._STATE["club_uid"] = 50
+        mapper._STATE["first_team_id"] = 500
+        mapper._STATE["club_name_by_team_id"] = {600: "Arsenal"}
+        mapper._STATE["played_matches"] = [
+            {
+                "matchId": "cup-2026-11-18",
+                "dateIso": "2026-11-18",
+                "opponent": "Arsenal",
+                "venue": "H",
+                "score": "0 - 2",
+                "xGFor": None,
+                "xGAgainst": None,
+                "possession": None,
+                "passCompletion": None,
+                "shotsFor": None,
+                "shotsAgainst": None,
+                "cccFor": None,
+                "cccAgainst": None,
+                "distanceKm": None,
+            },
+            {
+                "matchId": "league-2026-10-10",
+                "dateIso": "2026-10-10",
+                "opponent": "Arsenal",
+                "venue": "H",
+                "score": "3 - 1",
+                "xGFor": None,
+                "xGAgainst": None,
+                "possession": None,
+                "passCompletion": None,
+                "shotsFor": None,
+                "shotsAgainst": None,
+                "cccFor": None,
+                "cccAgainst": None,
+                "distanceKm": None,
+            },
+        ]
+        league_report = types.SimpleNamespace(
+            home_team_id=500,
+            away_team_id=600,
+            team_id=500,
+            date=date(2026, 10, 10),
+            shots=14,
+            shots_on_target=6,
+            expected_goals=2.45,
+            possession_percent=58.0,
+        )
+        mapper._STATE["save"] = types.SimpleNamespace(
+            team_match_stats=lambda: [league_report]
+        )
+        with mock.patch.object(mapper, "_extract_club_team_match_stats_fast", return_value=None):
+            res = json.loads(mapper.step_team_match_stats(fast_sync=False))
+
+        self.assertFalse(res["skipped"])
+        cup_pm, league_pm = mapper._STATE["played_matches"]
+        self.assertIsNone(cup_pm["xGFor"])
+        self.assertIsNone(cup_pm["shotsFor"])
+        self.assertEqual(league_pm["xGFor"], 2.45)
+        self.assertEqual(league_pm["shotsFor"], "14 (6)")
+        self.assertEqual(mapper._STATE["team_match_stats"][0]["goalsFor"], 3)
+        self.assertEqual(mapper._STATE["team_match_stats"][0]["goalsAgainst"], 1)
+
+    def test_step_team_match_stats_repeat_fixtures_both_have_reports(self) -> None:
+        mapper._STATE["club_uid"] = 50
+        mapper._STATE["first_team_id"] = 500
+        mapper._STATE["club_name_by_team_id"] = {600: "Arsenal"}
+        mapper._STATE["played_matches"] = [
+            {
+                "matchId": "cup-2026-11-18",
+                "dateIso": "2026-11-18",
+                "opponent": "Arsenal",
+                "venue": "H",
+                "score": "0 - 2",
+                "xGFor": None,
+                "xGAgainst": None,
+                "possession": None,
+                "passCompletion": None,
+                "shotsFor": None,
+                "shotsAgainst": None,
+                "cccFor": None,
+                "cccAgainst": None,
+                "distanceKm": None,
+            },
+            {
+                "matchId": "league-2026-10-10",
+                "dateIso": "2026-10-10",
+                "opponent": "Arsenal",
+                "venue": "H",
+                "score": "3 - 1",
+                "xGFor": None,
+                "xGAgainst": None,
+                "possession": None,
+                "passCompletion": None,
+                "shotsFor": None,
+                "shotsAgainst": None,
+                "cccFor": None,
+                "cccAgainst": None,
+                "distanceKm": None,
+            },
+        ]
+        rep_oct = types.SimpleNamespace(
+            home_team_id=500,
+            away_team_id=600,
+            team_id=500,
+            date=date(2026, 10, 10),
+            expected_goals=2.45,
+        )
+        rep_nov = types.SimpleNamespace(
+            home_team_id=500,
+            away_team_id=600,
+            team_id=500,
+            date=date(2026, 11, 18),
+            expected_goals=0.62,
+        )
+        mapper._STATE["save"] = types.SimpleNamespace(
+            team_match_stats=lambda: [rep_oct, rep_nov]
+        )
+        with mock.patch.object(mapper, "_extract_club_team_match_stats_fast", return_value=None):
+            mapper.step_team_match_stats(fast_sync=False)
+
+        cup_pm, league_pm = mapper._STATE["played_matches"]
+        self.assertEqual(cup_pm["xGFor"], 0.62)
+        self.assertEqual(league_pm["xGFor"], 2.45)
+        by_date = {e["date"]: e for e in mapper._STATE["team_match_stats"]}
+        self.assertEqual((by_date["2026-11-18"]["goalsFor"], by_date["2026-11-18"]["goalsAgainst"]), (0, 2))
+        self.assertEqual((by_date["2026-10-10"]["goalsFor"], by_date["2026-10-10"]["goalsAgainst"]), (3, 1))
+
+    def test_step_team_match_stats_dateless_fallback_unique_vs_ambiguous(self) -> None:
+        # Case A: dateless fixture with one unambiguous unclaimed report -> matches
+        mapper._STATE["club_uid"] = 50
+        mapper._STATE["first_team_id"] = 500
+        mapper._STATE["club_name_by_team_id"] = {600: "Arsenal"}
+        mapper._STATE["played_matches"] = [
+            {
+                "matchId": "",
+                "dateIso": "",
+                "opponent": "Arsenal",
+                "venue": "H",
+                "score": "2 - 0",
+                "xGFor": None,
+                "xGAgainst": None,
+                "possession": None,
+                "passCompletion": None,
+                "shotsFor": None,
+                "shotsAgainst": None,
+                "cccFor": None,
+                "cccAgainst": None,
+                "distanceKm": None,
+            }
+        ]
+        only_report = types.SimpleNamespace(
+            home_team_id=500,
+            away_team_id=600,
+            team_id=500,
+            date=date(2026, 10, 10),
+            expected_goals=1.85,
+        )
+        mapper._STATE["save"] = types.SimpleNamespace(team_match_stats=lambda: [only_report])
+        with mock.patch.object(mapper, "_extract_club_team_match_stats_fast", return_value=None):
+            mapper.step_team_match_stats(fast_sync=False)
+
+        self.assertEqual(mapper._STATE["played_matches"][0]["xGFor"], 1.85)
+        self.assertEqual(mapper._STATE["team_match_stats"][0]["goalsFor"], 2)
+        self.assertEqual(mapper._STATE["team_match_stats"][0]["goalsAgainst"], 0)
+
+        # Case B: dateless fixture with two unclaimed reports for same opponent & venue -> stays unenriched
+        mapper.step_close()
+        mapper._STATE["club_uid"] = 50
+        mapper._STATE["first_team_id"] = 500
+        mapper._STATE["club_name_by_team_id"] = {600: "Arsenal"}
+        mapper._STATE["played_matches"] = [
+            {
+                "matchId": "",
+                "dateIso": "",
+                "opponent": "Arsenal",
+                "venue": "H",
+                "score": "1 - 1",
+                "xGFor": None,
+                "xGAgainst": None,
+                "possession": None,
+                "passCompletion": None,
+                "shotsFor": None,
+                "shotsAgainst": None,
+                "cccFor": None,
+                "cccAgainst": None,
+                "distanceKm": None,
+            }
+        ]
+        rep_1 = types.SimpleNamespace(
+            home_team_id=500, away_team_id=600, team_id=500, date=date(2026, 10, 10), expected_goals=1.85
+        )
+        rep_2 = types.SimpleNamespace(
+            home_team_id=500, away_team_id=600, team_id=500, date=date(2026, 11, 18), expected_goals=0.75
+        )
+        mapper._STATE["save"] = types.SimpleNamespace(team_match_stats=lambda: [rep_1, rep_2])
+        with mock.patch.object(mapper, "_extract_club_team_match_stats_fast", return_value=None):
+            mapper.step_team_match_stats(fast_sync=False)
+
+        self.assertIsNone(mapper._STATE["played_matches"][0]["xGFor"])
+        self.assertTrue(all(e["goalsFor"] is None for e in mapper._STATE["team_match_stats"]))
+
     def test_competitive_match_filter_parity_and_missing_reference(self) -> None:
         comp_map = {11: "Premier League", 88: "Club Friendly", 99: "Reserve League"}
         cases = [

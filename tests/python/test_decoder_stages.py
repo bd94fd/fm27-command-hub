@@ -1409,6 +1409,107 @@ class TestStage4PipelinesAndBenchmarks(_MapperStateMixin):
         self.assertEqual(mapper._STATE["players_out"][1]["suspensionsCount"], 1)
         self.assertTrue(any("contracts_primary_scan" in w for w in mapper._STATE["warnings"]))
 
+    def test_step_players_served_only_bans_reset_count_and_preserve_full_sync_skip(self) -> None:
+        served_only = types.SimpleNamespace(
+            uid=42,
+            name="Served Only",
+            club_uid=20,
+            suspensions=[
+                types.SimpleNamespace(matches_remaining=0, is_served=True),
+                types.SimpleNamespace(matches_remaining=2, is_served=True),
+            ],
+        )
+        mixed_bans = types.SimpleNamespace(
+            uid=43,
+            name="Mixed Bans",
+            club_uid=20,
+            suspensions=[
+                types.SimpleNamespace(matches_remaining=0, is_served=True),
+                types.SimpleNamespace(matches_remaining=2, is_served=False, competition_name="Eredivisie"),
+            ],
+        )
+        suspensions_called = False
+
+        def _fail_suspensions() -> list[Any]:
+            nonlocal suspensions_called
+            suspensions_called = True
+            return []
+
+        mapper._STATE["club_uid"] = 20
+        mapper._STATE["club_name"] = "Test FC"
+        mapper._STATE["game_date"] = date(2027, 3, 15)
+        mapper._STATE["save"] = types.SimpleNamespace(
+            players=lambda: [served_only, mixed_bans],
+            nations=lambda: [],
+            teams=lambda: [],
+            suspensions=_fail_suspensions,
+        )
+
+        with mock.patch.object(
+            mapper, "_extract_club_players_fast", return_value=[served_only, mixed_bans]
+        ):
+            mapper.step_players()
+
+        by_uid = {p["uid"]: p for p in mapper._STATE["players_out"]}
+        self.assertEqual(by_uid[42]["activeSuspensions"], [])
+        self.assertEqual(by_uid[42]["suspensionsCount"], 0)
+        self.assertEqual(len(by_uid[43]["activeSuspensions"]), 1)
+        self.assertEqual(by_uid[43]["suspensionsCount"], 1)
+        self.assertEqual(mapper._STATE["suspensions_hint_uids"], set())
+
+        # Full Sync must take the fast-path skip without invoking save.suspensions()
+        mapper._STATE["players_fast_decoded"] = True
+        res = json.loads(mapper.step_4_4_contracts_and_suspensions(fast_sync=False))
+        self.assertFalse(suspensions_called)
+        self.assertEqual(res["suspensionsCount"], 1)
+
+    def test_step_players_unparsed_suspension_container_queues_hint_with_zero_count(self) -> None:
+        opaque_player = types.SimpleNamespace(
+            uid=77,
+            name="Opaque Container",
+            club_uid=20,
+            suspensions=types.SimpleNamespace(matches_remaining=1),
+        )
+        suspensions_called = False
+
+        def _scan_suspensions() -> list[Any]:
+            nonlocal suspensions_called
+            suspensions_called = True
+            return [
+                types.SimpleNamespace(
+                    player_uid=77,
+                    matches_remaining=1,
+                    competition_name="Eredivisie",
+                    reason="Yellow Cards",
+                )
+            ]
+
+        mapper._STATE["club_uid"] = 20
+        mapper._STATE["club_name"] = "Test FC"
+        mapper._STATE["game_date"] = date(2027, 3, 15)
+        mapper._STATE["save"] = types.SimpleNamespace(
+            players=lambda: [opaque_player],
+            nations=lambda: [],
+            teams=lambda: [],
+            contracts=lambda: [],
+            suspensions=_scan_suspensions,
+        )
+
+        with mock.patch.object(mapper, "_extract_club_players_fast", return_value=[opaque_player]):
+            mapper.step_players()
+
+        rec = mapper._STATE["players_out"][0]
+        self.assertEqual(rec["activeSuspensions"], [])
+        self.assertEqual(rec["suspensionsCount"], 0)
+        self.assertEqual(mapper._STATE["suspensions_hint_uids"], {77})
+
+        # Unparsed container hint must force Full Sync to fall back to save.suspensions()
+        mapper._STATE["players_fast_decoded"] = True
+        res = json.loads(mapper.step_4_4_contracts_and_suspensions(fast_sync=False))
+        self.assertTrue(suspensions_called)
+        self.assertEqual(res["suspensionsCount"], 1)
+        self.assertEqual(mapper._STATE["players_out"][0]["suspensionsCount"], 1)
+
     def test_compute_division_benchmarks_and_iter_division_players(self) -> None:
         # 1. Unsupported scope / empty clubs -> None
         self.assertIsNone(

@@ -582,8 +582,8 @@ test('Autonomous fmsave Runtime Patcher & Mapper: CodedValue tactic bitmasks, 4-
   );
   assert.match(decodeRoutesSrc, /router\.delete\('\/fm27\/decode-save\/upload\/:uploadId'/);
   assert.match(saveReaderSrc, /\/api\/fm27\/decode-save\/upload\//);
-  assert.match(workerSrc, /\/fm_layout_patcher\.py\?v=109/);
-  assert.match(workerSrc, /\/fm_fmsave_adapter\.py\?v=109/);
+  assert.match(workerSrc, /\/fm_layout_patcher\.py\?v=110/);
+  assert.match(workerSrc, /\/fm_fmsave_adapter\.py\?v=110/);
 
   const pythonBin = fs.existsSync('/opt/fmsave-venv/bin/python3')
     ? '/opt/fmsave-venv/bin/python3'
