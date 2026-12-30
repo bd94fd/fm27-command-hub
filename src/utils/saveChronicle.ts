@@ -367,47 +367,88 @@ export function selectCareerClubSpells(
 
     const isCurrent = spellIndex === currentSpellIdx;
 
-    // Track per-season final snapshots inside this spell for title detection.
-    // Exclude the final snapshot of an active spell so in-progress leaders do not
-    // receive premature Title Finish badges before the season concludes, while
-    // preserving completed prior seasons in multi-season spells and completed prior club spells.
-    const seasonFinalSnaps: SaveHistoryPoint[] = [];
-    for (let i = 0; i < snaps.length; i += 1) {
-      const currSeason = resolveSnapshotSeason(snaps[i]);
-      const nextSeason = i + 1 < snaps.length ? resolveSnapshotSeason(snaps[i + 1]) : null;
-      const isSeasonBoundary = Boolean(currSeason && nextSeason && currSeason !== nextSeason);
-      const isCompletedSpellFinal = i === snaps.length - 1 && !isCurrent;
-      if (isCompletedSpellFinal || isSeasonBoundary) {
-        seasonFinalSnaps.push(snaps[i]);
+    // Group snapshots inside this spell into chronological season buckets and
+    // resolve each bucket's final standing from its latest positive leaguePosition.
+    // A season bucket counts as completed only when a later season exists in the
+    // same spell, or when it is the final season of a non-current spell and the
+    // next spell starts in a different season.
+    const seasonBuckets: Array<{ season: string | null; snaps: SaveHistoryPoint[] }> = [];
+    for (const snap of snaps) {
+      const season = resolveSnapshotSeason(snap);
+      const lastBucket = seasonBuckets[seasonBuckets.length - 1];
+      if (lastBucket && lastBucket.season === season) {
+        lastBucket.snaps.push(snap);
+      } else {
+        seasonBuckets.push({ season, snaps: [snap] });
       }
     }
+
+    const nextGroup = groups[spellIndex + 1];
+    const nextSpellStartSeason = nextGroup
+      ? (nextGroup.snaps.map((s) => resolveSnapshotSeason(s)).find(Boolean) ?? null)
+      : null;
 
     let hasTitle = false;
     let hasPromotion = false;
     let hasRelegation = false;
 
-    for (const seasonEnd of seasonFinalSnaps) {
-      if (seasonEnd.leaguePosition === 1) {
+    for (let bucketIdx = 0; bucketIdx < seasonBuckets.length; bucketIdx += 1) {
+      const bucket = seasonBuckets[bucketIdx];
+      const hasLaterSeasonInSpell = seasonBuckets
+        .slice(bucketIdx + 1)
+        .some((later) => later.season !== null && later.season !== bucket.season);
+      const isCompletedNonCurrentFinal =
+        bucketIdx === seasonBuckets.length - 1 &&
+        !isCurrent &&
+        bucket.season !== null &&
+        nextSpellStartSeason !== null &&
+        bucket.season !== nextSpellStartSeason;
+
+      if (!hasLaterSeasonInSpell && !isCompletedNonCurrentFinal) {
+        continue;
+      }
+
+      const seasonFinalStanding = [...bucket.snaps]
+        .reverse()
+        .find((s) => typeof s.leaguePosition === 'number' && s.leaguePosition > 0);
+      if (seasonFinalStanding?.leaguePosition === 1) {
         hasTitle = true;
       }
     }
 
-    for (let i = 1; i < snaps.length; i += 1) {
-      const prevDiv = (snaps[i - 1].divisionName ?? '').trim();
-      const nextDiv = (snaps[i].divisionName ?? '').trim();
-      if (!prevDiv || !nextDiv || prevDiv.toLowerCase() === nextDiv.toLowerCase()) continue;
+    let prevDiv: string | null = null;
+    let prevDivLastPos: number | null = null;
+    for (const snap of snaps) {
+      const div = (snap.divisionName ?? '').trim();
+      const pos =
+        typeof snap.leaguePosition === 'number' && snap.leaguePosition > 0
+          ? snap.leaguePosition
+          : null;
+      if (!div) {
+        continue;
+      }
+      if (prevDiv === null) {
+        prevDiv = div;
+        prevDivLastPos = pos;
+        continue;
+      }
+      if (prevDiv.toLowerCase() === div.toLowerCase()) {
+        if (pos !== null) {
+          prevDivLastPos = pos;
+        }
+        continue;
+      }
       const prevTier = inferDivisionTier(prevDiv);
-      const nextTier = inferDivisionTier(nextDiv);
+      const nextTier = inferDivisionTier(div);
       if (prevTier !== null && nextTier !== null && prevTier !== nextTier) {
         if (nextTier < prevTier) hasPromotion = true;
         else hasRelegation = true;
-      } else {
-        const prevPos = snaps[i - 1].leaguePosition;
-        if (typeof prevPos === 'number' && prevPos > 0) {
-          if (prevPos <= 6) hasPromotion = true;
-          else if (prevPos >= 15) hasRelegation = true;
-        }
+      } else if (prevDivLastPos !== null) {
+        if (prevDivLastPos <= 6) hasPromotion = true;
+        else if (prevDivLastPos >= 15) hasRelegation = true;
       }
+      prevDiv = div;
+      prevDivLastPos = pos;
     }
 
     if (hasTitle) {

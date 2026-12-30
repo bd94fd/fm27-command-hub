@@ -14,7 +14,11 @@ import {
 } from './squadMedicalFitness';
 
 function makePlayer(
-  overrides: Partial<PlayerRecord> & { id: string; name: string; position: string },
+  overrides: Partial<PlayerRecord & { isLoanedOut?: boolean }> & {
+    id: string;
+    name: string;
+    position: string;
+  },
 ): PlayerRecord {
   return {
     number: 1,
@@ -435,5 +439,299 @@ describe('buildSquadMedicalFitnessReport', () => {
     assert.equal(reportFull.activeInjuries[0].matchesMissed, 4);
     assert.equal(reportFull.activeInjuries[0].returnFixture, null);
     assert.equal(reportFull.activeSuspensions.length, 1);
+    assert.equal(reportFull.activeSuspensions[0].missesNextMatch, true);
+  });
+
+  test('R921: evaluates missesNextMatch per ban competition scope for matched and unmatched rows', () => {
+    const plBan: ActiveSuspensionRecord = {
+      playerUid: 401,
+      playerName: 'Martin Odegaard',
+      matchesRemaining: 1,
+      competitionName: 'Premier League',
+      scope: 'league',
+      reason: 'Yellow Card Accumulation',
+    };
+    const uclBan: ActiveSuspensionRecord = {
+      playerUid: 401,
+      playerName: 'Martin Odegaard',
+      matchesRemaining: 2,
+      competitionName: 'UEFA Champions League',
+      scope: 'continental',
+      reason: 'Straight Red',
+    };
+    const odegaard = makePlayer({
+      id: 'p-odegaard',
+      uid: 401,
+      name: 'Martin Odegaard',
+      position: 'AM',
+      activeSuspensions: [plBan, uclBan],
+    });
+    const unmatchedCupBan: ActiveSuspensionRecord = {
+      playerUid: 997,
+      playerName: 'Youth Keeper',
+      matchesRemaining: 1,
+      competitionName: 'FA Cup',
+      scope: 'cup',
+      reason: 'Red Card',
+    };
+
+    const report = buildSquadMedicalFitnessReport({
+      players: [odegaard],
+      activeSuspensions: [plBan, uclBan, unmatchedCupBan],
+      upcomingFixtures: FIXTURES, // Next match is Premier League
+      scope: 'full_pool',
+    });
+
+    const plRow = report.activeSuspensions.find((s) => s.competitionName === 'Premier League');
+    const uclRow = report.activeSuspensions.find(
+      (s) => s.competitionName === 'UEFA Champions League',
+    );
+    const cupRow = report.activeSuspensions.find((s) => s.competitionName === 'FA Cup');
+    assert.ok(plRow);
+    assert.ok(uclRow);
+    assert.ok(cupRow);
+    assert.equal(plRow.missesNextMatch, true);
+    assert.equal(uclRow.missesNextMatch, false);
+    assert.equal(cupRow.missesNextMatch, false);
+  });
+
+  test('R921: enforces strict UID-first matching without homonym fallback while preserving name-only matching when UID is absent', () => {
+    const firstTeamSilva = makePlayer({
+      id: 'p-silva-1',
+      uid: 1001,
+      name: 'João Silva',
+      position: 'CM',
+      status: 'Starter',
+    });
+    const namelessMatchTarget = makePlayer({
+      id: 'p-costa',
+      uid: 1002,
+      name: 'Diogo Costa',
+      position: 'GK',
+      status: 'Starter',
+    });
+
+    const report = buildSquadMedicalFitnessReport({
+      players: [firstTeamSilva, namelessMatchTarget],
+      activeInjuries: [
+        {
+          playerUid: 2002,
+          playerName: 'João Silva',
+          typeName: 'ACL Tear',
+          date: '05/01/2027',
+          expectedReturn: '2027-06-01',
+          severity: 'Major',
+          cause: 'Match',
+          kind: 'injury',
+        },
+        {
+          playerUid: null as unknown as number,
+          playerName: 'Diogo Costa',
+          typeName: 'Finger Sprain',
+          date: '05/01/2027',
+          expectedReturn: '2027-01-18',
+          severity: 'Minor',
+          cause: 'Training',
+          kind: 'injury',
+        },
+      ],
+      activeSuspensions: [
+        {
+          playerUid: 2002,
+          playerName: 'João Silva',
+          matchesRemaining: 2,
+          competitionName: 'Premier League',
+          scope: 'league',
+          reason: 'Straight Red',
+        },
+        {
+          playerUid: 0,
+          playerName: 'Diogo Costa',
+          matchesRemaining: 1,
+          competitionName: 'Premier League',
+          scope: 'league',
+          reason: 'Yellow Card Accumulation',
+        },
+      ],
+      upcomingFixtures: FIXTURES,
+      scope: 'first_team',
+    });
+
+    // Different positive UID (2002) must NOT attach to João Silva (1001)
+    assert.equal(
+      report.activeInjuries.some((i) => i.player?.id === 'p-silva-1'),
+      false,
+    );
+    assert.equal(
+      report.activeSuspensions.some((s) => s.player?.id === 'p-silva-1'),
+      false,
+    );
+
+    // Absent/non-positive UID still matches by normalized name
+    assert.equal(
+      report.activeInjuries.some(
+        (i) => i.player?.id === 'p-costa' && i.typeName === 'Finger Sprain',
+      ),
+      true,
+    );
+    assert.equal(
+      report.activeSuspensions.some((s) => s.player?.id === 'p-costa'),
+      true,
+    );
+  });
+
+  test('R921: excludes undecoded physicals and sharpness-only flags from injuryProneStarters while preserving real durability/injury-prone risks', () => {
+    const undecodedStarter = makePlayer({
+      id: 'p-undecoded',
+      uid: 501,
+      name: 'Undecoded Starter',
+      position: 'CM',
+      status: 'Starter',
+      sharpness: 55,
+      attributes: { stamina: 0, naturalFitness: 0 },
+    });
+    const sharpnessOnlyStarter = makePlayer({
+      id: 'p-sharp-only',
+      uid: 502,
+      name: 'Sharpness Only Starter',
+      position: 'RW',
+      status: 'Starter',
+      sharpness: 30,
+      attributes: { stamina: 12, naturalFitness: 11 },
+    });
+    const lowStaminaStarter = makePlayer({
+      id: 'p-low-sta',
+      uid: 503,
+      name: 'Low Stamina Starter',
+      position: 'LB',
+      status: 'Starter',
+      sharpness: 88,
+      attributes: { stamina: 10, naturalFitness: 14 },
+    });
+    const lowNatFitStarter = makePlayer({
+      id: 'p-low-nf',
+      uid: 504,
+      name: 'Low NatFit Starter',
+      position: 'CB',
+      status: 'Starter',
+      sharpness: 88,
+      attributes: { stamina: 14, naturalFitness: 9 },
+    });
+    const undecodedInjuryProne = makePlayer({
+      id: 'p-prone-undecoded',
+      uid: 505,
+      name: 'Injury Prone Undecoded',
+      position: 'ST',
+      status: 'Starter',
+      sharpness: 80,
+      scoutBadges: ['Injury-Prone'],
+      attributes: { stamina: 0, naturalFitness: 0 },
+    });
+
+    const report = buildSquadMedicalFitnessReport({
+      players: [
+        undecodedStarter,
+        sharpnessOnlyStarter,
+        lowStaminaStarter,
+        lowNatFitStarter,
+        undecodedInjuryProne,
+      ],
+      scope: 'first_team',
+    });
+
+    const riskNames = report.injuryProneStarters.map((i) => i.player.name);
+    assert.equal(riskNames.includes('Undecoded Starter'), false);
+    assert.equal(riskNames.includes('Sharpness Only Starter'), false);
+    assert.equal(riskNames.includes('Low Stamina Starter'), true);
+    assert.equal(riskNames.includes('Low NatFit Starter'), true);
+    assert.equal(riskNames.includes('Injury Prone Undecoded'), true);
+
+    // Undecoded and sharpness-only starters still appear in lowSharpness
+    const lowSharpNames = report.lowSharpness.map((i) => i.player.name);
+    assert.equal(lowSharpNames.includes('Undecoded Starter'), true);
+    assert.equal(lowSharpNames.includes('Sharpness Only Starter'), true);
+  });
+
+  test('R921: excludes loaned-out players from full_pool counts, injuries, and suspensions while keeping incoming loans', () => {
+    const activeStarter = makePlayer({
+      id: 'p-active',
+      uid: 601,
+      name: 'Active Starter',
+      position: 'CM',
+    });
+    const incomingLoan = makePlayer({
+      id: 'p-loan-in',
+      uid: 602,
+      name: 'Incoming Loan',
+      position: 'LW',
+      onLoan: true,
+      isLoanedOut: false,
+      status: 'Injured',
+    });
+    const loanedOutPlayer = makePlayer({
+      id: 'p-loan-out',
+      uid: 603,
+      name: 'Loaned Out Striker',
+      position: 'ST',
+      isLoanedOut: true,
+      status: 'Injured',
+      condition: 70,
+      sharpness: 50,
+    });
+
+    const report = buildSquadMedicalFitnessReport({
+      players: [activeStarter, incomingLoan, loanedOutPlayer],
+      activeInjuries: [
+        {
+          playerUid: 602,
+          playerName: 'Incoming Loan',
+          typeName: 'Groin Strain',
+          date: '05/01/2027',
+          expectedReturn: '2027-01-18',
+          severity: 'Minor',
+          cause: 'Match',
+          kind: 'injury',
+        },
+        {
+          playerUid: 603,
+          playerName: 'Loaned Out Striker',
+          typeName: 'Ankle Sprain',
+          date: '05/01/2027',
+          expectedReturn: '2027-01-22',
+          severity: 'Moderate',
+          cause: 'Match',
+          kind: 'injury',
+        },
+      ],
+      activeSuspensions: [
+        {
+          playerUid: 603,
+          playerName: 'Loaned Out Striker',
+          matchesRemaining: 2,
+          competitionName: 'Premier League',
+          scope: 'league',
+          reason: 'Straight Red',
+        },
+      ],
+      upcomingFixtures: FIXTURES,
+      scope: 'full_pool',
+    });
+
+    assert.equal(report.fullPoolCount, 2);
+    assert.equal(report.scopedPlayerCount, 2);
+    assert.equal(report.firstTeamCount, 2);
+    assert.deepEqual(
+      report.activeInjuries.map((i) => i.playerName),
+      ['Incoming Loan'],
+    );
+    assert.equal(report.activeSuspensions.length, 0);
+    assert.equal(
+      report.lowCondition.some((i) => i.player.id === 'p-loan-out'),
+      false,
+    );
+    assert.equal(
+      report.lowSharpness.some((i) => i.player.id === 'p-loan-out'),
+      false,
+    );
   });
 });

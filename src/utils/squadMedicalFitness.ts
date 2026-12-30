@@ -9,18 +9,14 @@
 
 import type { PlayerRecord } from '../types/fm27';
 import type { ActiveSuspensionRecord, UpcomingFixtureRecord } from '../types/fmSave';
-import {
-  buildSuspensionLookup,
-  computeDurabilityProfile,
-  getPlayerSuspension,
-  type PlayerDurabilityProfile,
-} from './bestXiSolver';
+import { computeDurabilityProfile, type PlayerDurabilityProfile } from './bestXiSolver';
 import { formatShortChartDate } from './dateFormat';
 import { isPlaceholderValue, MISSING_VALUE, normalizePlayerName } from './displayValue';
 import { parseFmDate } from './fmDate';
 import type { DecodedFmSavePayload } from './fmSaveHydrator';
 import { buildAvailabilityIndex } from './hydrateAvailability';
 import { isFirstTeamPlayer, isLoanedOutSquadPlayer } from './squadPoolSummary';
+import { isSuspensionActiveForCompetition } from './suspensionHelpers';
 
 export type MedicalScope = 'first_team' | 'full_pool';
 export type DecodedActiveInjury = DecodedFmSavePayload['activeInjuries'][number];
@@ -214,8 +210,7 @@ function matchPlayer(
   name?: string | null,
 ): PlayerRecord | null {
   if (typeof uid === 'number' && Number.isFinite(uid) && uid > 0) {
-    const byUid = lookup.byUid.get(uid);
-    if (byUid) return byUid;
+    return lookup.byUid.get(uid) ?? null;
   }
   const cleanedName = cleanOptionalText(name);
   if (cleanedName) {
@@ -250,12 +245,12 @@ export function buildSquadMedicalFitnessReport(
   input: SquadMedicalFitnessInput,
 ): SquadMedicalFitnessReport {
   const allPlayers = input.players ?? [];
-  const firstTeamPlayers = allPlayers.filter(
-    (player) => isFirstTeamPlayer(player) && !isLoanedOutSquadPlayer(player),
-  );
-  const scopedPlayers = input.scope === 'first_team' ? firstTeamPlayers : [...allPlayers];
+  const fullPoolPlayers = allPlayers.filter((player) => !isLoanedOutSquadPlayer(player));
+  const loanedOutPlayers = allPlayers.filter((player) => isLoanedOutSquadPlayer(player));
+  const firstTeamPlayers = fullPoolPlayers.filter((player) => isFirstTeamPlayer(player));
+  const scopedPlayers = input.scope === 'first_team' ? firstTeamPlayers : fullPoolPlayers;
   const scopedPlayerIds = new Set(scopedPlayers.map((player) => player.id));
-  const playerLookup = buildPlayerLookup(allPlayers);
+  const playerLookup = buildPlayerLookup([...fullPoolPlayers, ...loanedOutPlayers]);
 
   const decodedInjuries = input.activeInjuries ? [...input.activeInjuries] : [];
   const decodedSuspensions = input.activeSuspensions ? [...input.activeSuspensions] : [];
@@ -265,13 +260,8 @@ export function buildSquadMedicalFitnessReport(
   const availabilityIndex = buildAvailabilityIndex({
     activeInjuries: decodedInjuries,
     activeSuspensions: decodedSuspensions,
-    players: [...allPlayers],
+    players: [...fullPoolPlayers],
   });
-  const nextMatchSuspensionLookup = buildSuspensionLookup(
-    [...allPlayers],
-    decodedSuspensions,
-    nextCompetitionName,
-  );
 
   // 1. Active Injuries
   const activeInjuries: ActiveInjuryItem[] = [];
@@ -363,9 +353,7 @@ export function buildSquadMedicalFitnessReport(
     }
     const playerName = matched?.name ?? cleanOptionalText(ban.playerName) ?? 'Unknown Player';
     const competitionName = cleanOptionalText(ban.competitionName) ?? MISSING_VALUE;
-    const missesNextMatch = Boolean(
-      matched && getPlayerSuspension(matched, nextMatchSuspensionLookup),
-    );
+    const missesNextMatch = isSuspensionActiveForCompetition(ban, nextCompetitionName);
     activeSuspensions.push({
       key: `${ban.playerUid}|${competitionName}|${ban.matchesRemaining}|${ban.scope}`,
       player: matched,
@@ -400,9 +388,18 @@ export function buildSquadMedicalFitnessReport(
           ? { ...player, sharpness: null }
           : player;
       const durability = computeDurabilityProfile(durabilityInput);
+      const hasDecodedDurabilityAttrs =
+        durability.stamina !== null || durability.naturalFitness !== null;
+      const hasLowPhysicalDurability =
+        (durability.stamina !== null && durability.stamina <= 10) ||
+        (durability.naturalFitness !== null && durability.naturalFitness <= 9);
+      const isSharpnessOnlyFlag = durability.label === 'Low Sharpness' && !hasLowPhysicalDurability;
       const isLowDurability =
-        durability.label === 'Manage Load' ||
-        (durability.label !== 'Unrated' && durability.score < 60);
+        hasDecodedDurabilityAttrs &&
+        !isSharpnessOnlyFlag &&
+        (hasLowPhysicalDurability ||
+          durability.label === 'Manage Load' ||
+          (durability.label !== 'Unrated' && durability.score < 60));
       if (durability.isInjuryProne || isLowDurability) {
         injuryProneStarters.push({
           key: `risk:${player.id}`,
@@ -459,7 +456,7 @@ export function buildSquadMedicalFitnessReport(
     scope: input.scope,
     scopedPlayerCount: scopedPlayers.length,
     firstTeamCount: firstTeamPlayers.length,
-    fullPoolCount: allPlayers.length,
+    fullPoolCount: fullPoolPlayers.length,
     activeInjuries,
     activeSuspensions,
     injuryProneStarters,

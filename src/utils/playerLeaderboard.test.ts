@@ -572,7 +572,8 @@ describe('R881 playerLeaderboard selector', () => {
     assert.equal(ownNegRow.goalsMinusXg, -3.5);
     assert.equal(ownNegRow.ratingVsLeaguePeer, -0.23);
 
-    // External target with leaguePeerMedianRating: 0 and -1 stats normalizes all to null
+    // External target with leaguePeerMedianRating: 0 and -1 stats normalizes stats to null
+    // and falls back to the shared position-group median rating (7.25 - 7.025 = +0.22)
     const extZeroRow = rows.find((r) => r.uid === 601)!;
     assert.equal(extZeroRow.goals, null);
     assert.equal(extZeroRow.expectedGoals, null);
@@ -582,7 +583,7 @@ describe('R881 playerLeaderboard selector', () => {
     assert.equal(extZeroRow.goalsMinusXg, null);
     assert.equal(extZeroRow.keyPassesPer90, null);
     assert.equal(extZeroRow.tacklesIntPer90, null);
-    assert.equal(extZeroRow.ratingVsLeaguePeer, null);
+    assert.equal(extZeroRow.ratingVsLeaguePeer, 0.22);
 
     // External target with valid inputs preserves legitimate negative signed deltas
     const extNegRow = rows.find((r) => r.uid === 602)!;
@@ -957,5 +958,125 @@ describe('R881 playerLeaderboard selector', () => {
     } finally {
       harness.cleanup();
     }
+  });
+
+  test('R921: excludes null primaryValue rows from Top 10 summary window on sparse and all-null metrics', () => {
+    const ownPlayers = Array.from({ length: 8 }, (_, idx) =>
+      makePlayer({
+        id: `own-${idx + 1}`,
+        uid: 1001 + idx,
+        name: `Own Mid ${idx + 1}`,
+        position: 'MC',
+        minutes: 1000,
+        rating: 7.2,
+      }),
+    );
+    const externalTargets = [
+      makeTarget(
+        { uid: 2001, name: 'Ext Creator 1', primaryPosition: 'MC', currentClub: 'Rival A' },
+        { minutes: 1000, keyPassesPer90: 3.1, averageRating: 7.4 },
+      ),
+      makeTarget(
+        { uid: 2002, name: 'Ext Creator 2', primaryPosition: 'MC', currentClub: 'Rival B' },
+        { minutes: 1000, keyPassesPer90: 2.7, averageRating: 7.3 },
+      ),
+      makeTarget(
+        { uid: 2003, name: 'Ext Creator 3', primaryPosition: 'MC', currentClub: 'Rival C' },
+        { minutes: 1000, keyPassesPer90: 2.4, averageRating: 7.2 },
+      ),
+    ];
+
+    const sparseRes = buildPlayerLeaderboard({
+      players: ownPlayers,
+      externalTargets,
+      clubName: 'Arsenal',
+      scope: 'everyone',
+      positionGroup: 'ALL',
+      minMinutes: 450,
+      metric: 'key_passes_per_90',
+    });
+
+    assert.equal(sparseRes.rows.length, 11);
+    assert.equal(sparseRes.summary.topWindowSize, 3);
+    assert.equal(sparseRes.summary.ownClubInTopCount, 0);
+    assert.equal(sparseRes.summary.ownClubTopSharePct, 0);
+    assert.deepEqual(sparseRes.summary.ownClubTopRows, []);
+
+    const allNullRes = buildPlayerLeaderboard({
+      players: ownPlayers,
+      externalTargets: [],
+      clubName: 'Arsenal',
+      scope: 'everyone',
+      positionGroup: 'ALL',
+      minMinutes: 450,
+      metric: 'key_passes_per_90',
+    });
+
+    assert.equal(allNullRes.rows.length, 8);
+    assert.equal(allNullRes.summary.topWindowSize, 0);
+    assert.equal(allNullRes.summary.ownClubInTopCount, 0);
+    assert.equal(allNullRes.summary.ownClubTopSharePct, 0);
+    assert.deepEqual(allNullRes.summary.ownClubTopRows, []);
+  });
+
+  test('R921: applies shared position-group median fallback to external targets without overwriting valid precomputed peer deltas', () => {
+    const ownMids = [
+      makePlayer({
+        id: 'm1',
+        uid: 3001,
+        name: 'Own Mid A',
+        position: 'MC',
+        minutes: 1000,
+        rating: 7.1,
+      }),
+      makePlayer({
+        id: 'm2',
+        uid: 3002,
+        name: 'Own Mid B',
+        position: 'MC',
+        minutes: 1000,
+        rating: 7.15,
+      }),
+      makePlayer({
+        id: 'm3',
+        uid: 3003,
+        name: 'Own Mid C',
+        position: 'MC',
+        minutes: 1000,
+        rating: 7.2,
+      }),
+    ];
+    const extStarNoPeer = makeTarget(
+      { uid: 4001, name: 'External Star Mid', primaryPosition: 'MC', currentClub: 'Rival FC' },
+      {
+        minutes: 1000,
+        averageRating: 7.8,
+        ratingVsLeaguePeer: null,
+        leaguePeerMedianRating: null,
+      },
+    );
+    const extPrecomputed = makeTarget(
+      { uid: 4002, name: 'External Precomputed', primaryPosition: 'MC', currentClub: 'Rival B' },
+      {
+        minutes: 1000,
+        averageRating: 7.5,
+        ratingVsLeaguePeer: 0.12,
+      },
+    );
+
+    const result = buildPlayerLeaderboard({
+      players: ownMids,
+      externalTargets: [extStarNoPeer, extPrecomputed],
+      clubName: 'Arsenal',
+      scope: 'everyone',
+      positionGroup: 'MID',
+      minMinutes: 450,
+      metric: 'peer_adjusted_rating',
+    });
+
+    assert.equal(result.rows[0].uid, 4001);
+    assert.ok((result.rows[0].ratingVsLeaguePeer ?? 0) > 0);
+    const precomputedRow = result.rows.find((r) => r.uid === 4002)!;
+    assert.equal(precomputedRow.ratingVsLeaguePeer, 0.12);
   });
 });
