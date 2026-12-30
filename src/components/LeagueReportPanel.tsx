@@ -7,7 +7,7 @@
  * Strictly read-only with zero raw CA/PA values.
  */
 
-import React, { useCallback, useDeferredValue, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import { createRetryableLazy } from '../utils/lazyModuleCache';
 import { LazyBoundary, OverlayBoundary } from './LazyBoundary';
 import { ArrowDown, ArrowUp, BarChart3, FileSignature, Globe, Search, Trophy } from 'lucide-react';
@@ -342,6 +342,8 @@ export const LeagueReportPanel: React.FC<LeagueReportPanelProps> = React.memo(
     const [projSortAsc, setProjSortAsc] = useState<boolean>(false);
     const [selectedRivalKey, setSelectedRivalKey] = useState<string | null>(null);
     const [matchEvidence, setMatchEvidence] = useState<MatchEvidenceSelection | null>(null);
+    const [matchEvidenceScrollTrigger, setMatchEvidenceScrollTrigger] = useState(0);
+    const matchEvidenceContainerRef = useRef<HTMLDivElement | null>(null);
     const [bargainPosFilter, setBargainPosFilter] = useState<BargainPositionFilter>('ALL');
     const [bargainQuery, setBargainQuery] = useState<string>('');
     const [bargainSortKey, setBargainSortKey] = useState<BargainSortKey>('medianValueRatio');
@@ -376,9 +378,24 @@ export const LeagueReportPanel: React.FC<LeagueReportPanelProps> = React.memo(
             triggerStat: stat,
           };
         });
+        setMatchEvidenceScrollTrigger((prev) => prev + 1);
       },
       [],
     );
+
+    useEffect(() => {
+      if (matchEvidenceScrollTrigger === 0) return;
+      const el = matchEvidenceContainerRef.current;
+      if (!el || typeof el.scrollIntoView !== 'function') return;
+      const prefersReducedMotion =
+        typeof window !== 'undefined' &&
+        typeof window.matchMedia === 'function' &&
+        window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      el.scrollIntoView({
+        behavior: prefersReducedMotion ? 'auto' : 'smooth',
+        block: 'start',
+      });
+    }, [matchEvidenceScrollTrigger]);
 
     const handleCloseMatchEvidence = useCallback(() => {
       if (matchEvidence) {
@@ -679,6 +696,8 @@ export const LeagueReportPanel: React.FC<LeagueReportPanelProps> = React.memo(
     const compactNumCls = '!px-1.5';
 
     const isAllView = viewMode === 'all';
+    const isStandingsView = viewMode === 'standings';
+    const isClubSticky = isAllView || isStandingsView;
 
     const allColumns: ReadonlyArray<DataTableColumn<NormalizedStandingRow>> = useMemo(() => {
       const renderSortHeader = (key: SortKey, label: string, alignRight = false) =>
@@ -782,16 +801,21 @@ export const LeagueReportPanel: React.FC<LeagueReportPanelProps> = React.memo(
         {
           id: 'clubName',
           header: renderSortHeader('clubName', 'Club'),
-          stickyLeft: isAllView,
-          stickyLeftClassName: 'left-0 sm:left-16',
+          stickyLeft: isClubSticky,
+          stickyLeftClassName: isAllView ? 'left-0 sm:left-16' : 'left-0',
           headerClassName: isAllView
             ? '!px-1.5 !py-1 w-[132px] min-w-[132px] max-w-[132px] sm:w-auto sm:min-w-0 sm:max-w-[190px] md:max-w-none overflow-hidden border-r border-slate-800'
-            : '!px-1.5 !py-1',
+            : isStandingsView
+              ? '!px-1.5 !py-1 w-[132px] min-w-[132px] max-w-[132px] sm:w-auto sm:min-w-0 sm:max-w-none overflow-hidden border-r border-slate-800 sm:border-r-0'
+              : '!px-1.5 !py-1',
           ariaSort: sortKey === 'clubName' ? (sortAsc ? 'ascending' : 'descending') : 'none',
           cellClassName: isAllView
             ? (row) =>
                 `whitespace-nowrap !px-2 w-[132px] min-w-[132px] max-w-[132px] sm:w-auto sm:min-w-0 sm:max-w-[190px] md:max-w-none overflow-hidden border-r border-slate-800 ${getStickyCellBg(row)}`
-            : 'whitespace-nowrap !px-2',
+            : isStandingsView
+              ? (row) =>
+                  `whitespace-nowrap !px-2 w-[132px] min-w-[132px] max-w-[132px] sm:w-auto sm:min-w-0 sm:max-w-none overflow-hidden border-r border-slate-800 sm:border-r-0 ${getStickyCellBg(row)}`
+              : 'whitespace-nowrap !px-2',
           render: (row) => {
             const rowKey = getClubRowKey(row);
             const isSelected = selectedRivalKey === rowKey;
@@ -801,7 +825,11 @@ export const LeagueReportPanel: React.FC<LeagueReportPanelProps> = React.memo(
             return (
               <div
                 className={`flex items-center gap-1.5 min-w-0 ${
-                  isAllView ? 'w-full max-w-[116px] sm:max-w-[174px] md:max-w-none' : ''
+                  isAllView
+                    ? 'w-full max-w-[116px] sm:max-w-[174px] md:max-w-none'
+                    : isStandingsView
+                      ? 'w-full max-w-[116px] sm:max-w-none'
+                      : ''
                 }`}
               >
                 {isAllView && (
@@ -951,6 +979,8 @@ export const LeagueReportPanel: React.FC<LeagueReportPanelProps> = React.memo(
       ];
     }, [
       isAllView,
+      isStandingsView,
+      isClubSticky,
       sortKey,
       sortAsc,
       handleSort,
@@ -1952,33 +1982,39 @@ export const LeagueReportPanel: React.FC<LeagueReportPanelProps> = React.memo(
                 {matchEvidence &&
                   (viewMode === 'standings' || viewMode === 'all') &&
                   leagueStanding?.fixtures && (
-                    <LazyBoundary
-                      scopeLabel="Match Evidence"
-                      fallback={
-                        <div
-                          role="status"
-                          aria-live="polite"
-                          data-surface="elevated"
-                          className="surface-elevated border rounded-xl p-4 text-xs text-slate-400"
-                        >
-                          Loading {matchEvidence.clubName} match evidence…
-                        </div>
-                      }
+                    <div
+                      ref={matchEvidenceContainerRef}
+                      data-testid="league-match-evidence-container"
+                      className="scroll-mt-20"
                     >
-                      <LeagueMatchEvidenceTray
-                        clubUid={matchEvidence.clubUid}
-                        clubName={matchEvidence.clubName}
-                        activeFilter={matchEvidence.filter}
-                        fixtures={leagueStanding.fixtures}
-                        rows={leagueStanding.rows ?? []}
-                        onFilterChange={(nextFilter) =>
-                          setMatchEvidence((prev) =>
-                            prev ? { ...prev, filter: nextFilter } : null,
-                          )
+                      <LazyBoundary
+                        scopeLabel="Match Evidence"
+                        fallback={
+                          <div
+                            role="status"
+                            aria-live="polite"
+                            data-surface="elevated"
+                            className="surface-elevated border rounded-xl p-4 text-xs text-slate-400"
+                          >
+                            Loading {matchEvidence.clubName} match evidence…
+                          </div>
                         }
-                        onClose={handleCloseMatchEvidence}
-                      />
-                    </LazyBoundary>
+                      >
+                        <LeagueMatchEvidenceTray
+                          clubUid={matchEvidence.clubUid}
+                          clubName={matchEvidence.clubName}
+                          activeFilter={matchEvidence.filter}
+                          fixtures={leagueStanding.fixtures}
+                          rows={leagueStanding.rows ?? []}
+                          onFilterChange={(nextFilter) =>
+                            setMatchEvidence((prev) =>
+                              prev ? { ...prev, filter: nextFilter } : null,
+                            )
+                          }
+                          onClose={handleCloseMatchEvidence}
+                        />
+                      </LazyBoundary>
+                    </div>
                   )}
               </div>
             ) : (

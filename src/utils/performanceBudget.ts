@@ -57,7 +57,8 @@ export const PERFORMANCE_BUDGETS = {
     // Squad List & Charts interaction telemetry: +~7 KB uncompressed across lazy `SquadAnalyticsTable`, `SquadAnalyticsView`, `PlayerRadarAndPizzaCharts`, and `telemetryCatalog` (`5,412,016 B` actual vs `5,405,000 B`); raised `totalDistBytes` minimally (`5_405_000 → 5_420_000 B`, `5.17 MB`) while keeping `totalJsGzipBytes`, initial/shell/largest-async/font/precache, and all route/tab/overlay/util closures unchanged.
     // R927 (Match Log & Calibration Lab telemetry): +~2 KB gzip across `telemetryCatalog`, `MatchLogArchive`, `MatchLogCard`, `Fm27BinaryCalibrationLab`, and `CalibrationGovernanceTab` (`1,291,047 B` actual vs `1,290,000 B`); raised `totalJsGzipBytes` minimally (`1_290_000 → 1_295_000 B`, `1.24 MB`) while keeping `totalDistBytes`, initial/shell/largest-async/font/precache, and all route/tab/overlay/hub-boot closures unchanged.
     // Squad Medical partial-save notice & unavailable fitness states: +~1.7 KB uncompressed across lazy `SquadMedicalFitnessView`, `SquadAnalyticsTable`, `AppMainContent`, `squadMedicalFitness`, and `telemetryCatalog` (`5,420,897 B` actual vs `5,420,000 B`); raised `totalDistBytes` minimally (`5_420_000 → 5_425_000 B`, `5.17 MB`) while keeping `totalJsGzipBytes`, initial/shell/largest-async/font/precache, and all route/tab/overlay/util closures unchanged.
-    totalDistBytes: 5_425_000,
+    // Mobile League Standings match evidence tray scroll/wrap/sticky Club & FixtureRunInStrip mobile reflow: +~1.5 KB uncompressed across lazy `LeagueReportPanel`, `LeagueMatchEvidenceTray`, and `FixtureRunInStrip` (`5,428,380 B` actual vs `5,425,000 B`); raised `totalDistBytes` minimally (`5_425_000 → 5_435_000 B`, `5.18 MB`) while keeping `totalJsGzipBytes`, initial/shell/largest-async/font/precache, and all route/tab/overlay/util closures unchanged.
+    totalDistBytes: 5_435_000,
     totalJsGzipBytes: 1_295_000,
     entryJsGzipBytes: 142_000,
     initialCssGzipBytes: 27_500,

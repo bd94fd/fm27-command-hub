@@ -75,8 +75,8 @@ export const FixtureRunInStrip: React.FC<FixtureRunInStripProps> = ({
             : 'flex flex-wrap items-center justify-between gap-2'
         }
       >
-        <div className="flex flex-wrap desktop-shell:flex-nowrap items-center gap-2 min-w-0">
-          <div className="flex items-center gap-2 shrink-0">
+        <div className="flex flex-wrap desktop-shell:flex-nowrap items-center gap-2 min-w-0 max-w-full">
+          <div className="flex items-center gap-2 min-w-0 max-w-full desktop-shell:shrink-0">
             <Calendar className="w-4 h-4 text-emerald-400 shrink-0" aria-hidden="true" />
             <SectionHeading level={headingLevel} scale="card" className="text-slate-100 truncate">
               {title}
@@ -129,7 +129,7 @@ export const FixtureRunInStrip: React.FC<FixtureRunInStripProps> = ({
           )}
         </div>
 
-        <div className="flex flex-wrap items-center gap-2 shrink-0">
+        <div className="flex flex-wrap items-center gap-2 min-w-0 max-w-full desktop-shell:shrink-0">
           {summary.averageOpponentPpg !== null && (
             <StatusBadge tone="neutral" size="sm" className="font-mono tabular-nums">
               Avg {summary.averageOpponentPpg.toFixed(2)} PPG
@@ -152,7 +152,7 @@ export const FixtureRunInStrip: React.FC<FixtureRunInStripProps> = ({
               expanded={expanded}
               controlsId={bodyId}
               onClick={() => setExpanded((prev) => !prev)}
-              className="min-h-[44px] desktop-shell:min-h-[32px] inline-flex items-center gap-1.5 px-3 py-1 rounded-lg border border-slate-700 bg-slate-900 text-xs font-semibold text-slate-200 hover:bg-slate-800 hover:text-white transition cursor-pointer shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+              className="min-h-[44px] desktop-shell:min-h-[32px] max-w-full inline-flex items-center gap-1.5 px-3 py-1 rounded-lg border border-slate-700 bg-slate-900 text-xs font-semibold text-slate-200 hover:bg-slate-800 hover:text-white transition cursor-pointer shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
             >
               <span>{expanded ? 'Hide Run-In' : 'Expand Run-In'}</span>
               {expanded ? (
