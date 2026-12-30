@@ -28,6 +28,7 @@ import {
   hasPlayerMatchStats,
   isFirstTeamPlayer,
   isSquadMissingMatchStats,
+  parseAppsCount,
   resolveSquadUnitFromPlayer,
 } from './squadViewHelpers';
 
@@ -1165,4 +1166,33 @@ test('buildEnrichedSquadRows aligns isGoalkeeper, posGroup, and posOrder with ca
   assert.equal(byId.get('def-no-ratings')?.isGoalkeeper, false);
   assert.equal(byId.get('def-no-ratings')?.posGroup, 'DEF');
   assert.equal(byId.get('def-no-ratings')?.posOrder, 2);
+});
+
+test('parseAppsCount sums starts and substitute appearances via canonical parseAppearanceCount', () => {
+  assert.equal(parseAppsCount('0 (15)'), 15);
+  assert.equal(parseAppsCount('2 (5)'), 7);
+  assert.equal(parseAppsCount('5 (12)'), 17);
+  assert.equal(parseAppsCount('0 (0)'), 0);
+  assert.equal(parseAppsCount('--'), 0);
+  assert.equal(parseAppsCount(undefined), 0);
+
+  const subHeavy = makePlayer({ id: 'sub-heavy', name: 'Sub Heavy', apps: '0 (15)' });
+  const mixed = makePlayer({ id: 'mixed', name: 'Mixed', apps: '2 (5)' });
+  const starterOnly = makePlayer({ id: 'starter', name: 'Starter', apps: '4' });
+  const rows = buildEnrichedSquadRows([starterOnly, mixed, subHeavy]);
+  const sorted = filterAndSortSquadRows(rows, {
+    unit: 'ALL',
+    search: '',
+    posGroup: 'ALL',
+    status: 'ALL',
+    expiryYear: 'ALL',
+    availability: 'ALL',
+    sortKey: 'apps',
+    sortDir: 'desc',
+  });
+
+  assert.deepEqual(
+    sorted.map((r) => r.player.id),
+    ['sub-heavy', 'mixed', 'starter'],
+  );
 });

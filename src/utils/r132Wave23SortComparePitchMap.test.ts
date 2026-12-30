@@ -352,7 +352,7 @@ test('R132: formatActiveSortBadge formats every metric category cleanly with -- 
   });
   assert.deepEqual(formatActiveSortBadge(row1, 'xGPrevented'), { label: 'xGP', value: '+1.25' });
   assert.deepEqual(formatActiveSortBadge(row1, 'apps'), { label: 'Mins', value: "900'" });
-  assert.deepEqual(formatActiveSortBadge(row1, 'appearances'), { label: 'Apps', value: '10' });
+  assert.deepEqual(formatActiveSortBadge(row1, 'appearances'), { label: 'Apps', value: '12' });
   assert.deepEqual(formatActiveSortBadge(row1, 'heightCm'), { label: 'Height', value: '183cm' });
   assert.deepEqual(formatActiveSortBadge(row1, 'durability'), {
     label: 'Durability',

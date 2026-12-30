@@ -112,6 +112,42 @@ test('R136: buildPlayerCardSignals caps rail at 3 symbols, prioritises bans/inju
   );
 });
 
+test('buildPlayerCardSignals counts substitute appearances and ignores non-finite ratings', () => {
+  const subOnlyHot = buildPlayerCardSignals({
+    player: makePlayer({ apps: '0 (15)', rating: 7.45, sharpness: 90 }),
+  });
+  assert.ok(subOnlyHot.some((s) => s.id === 'form-hot' && s.shortLabel === '▲ 7.45'));
+
+  const mixedCold = buildPlayerCardSignals({
+    player: makePlayer({ apps: '2 (5)', rating: 6.4, sharpness: 90 }),
+  });
+  assert.ok(mixedCold.some((s) => s.id === 'form-cold' && s.shortLabel === '▼ 6.40'));
+
+  const heavyMixedHot = buildPlayerCardSignals({
+    player: makePlayer({ apps: '5 (12)', rating: 7.3, sharpness: 90 }),
+  });
+  assert.ok(heavyMixedHot.some((s) => s.id === 'form-hot' && s.shortLabel === '▲ 7.30'));
+
+  const underThreshold = buildPlayerCardSignals({
+    player: makePlayer({ apps: '0 (2)', rating: 7.8, sharpness: 90 }),
+  });
+  assert.equal(
+    underThreshold.some((s) => s.id === 'form-hot' || s.id === 'form-cold'),
+    false,
+  );
+
+  for (const badRating of [Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY, Number.NaN]) {
+    const badSignals = buildPlayerCardSignals({
+      player: makePlayer({ apps: '0 (15)', rating: badRating, sharpness: 90 }),
+    });
+    assert.equal(
+      badSignals.some((s) => s.id === 'form-hot' || s.id === 'form-cold'),
+      false,
+      `Expected no form badge for non-finite rating ${String(badRating)}`,
+    );
+  }
+});
+
 test('R136: buildPlayerRoleChartProfile tailors verdict & key slices to position/role and falls back honestly under 90 mins', () => {
   const striker = makePlayer({
     id: 'st-1',

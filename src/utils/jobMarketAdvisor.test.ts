@@ -495,3 +495,52 @@ test('R613: computeManagedClubSquadStrength excludes trialists while keeping per
     null,
   );
 });
+
+test('filterAndSortManagerJobs treats negative transferBudget sentinels as unknown so reputation tie-break applies', () => {
+  const jobs: JobVacancyEntry[] = [
+    {
+      clubUid: 701,
+      club: 'Low Rep Sentinel FC',
+      league: 'League Two',
+      role: 'Manager',
+      roleCode: 16,
+      teamSlot: 0,
+      clubReputation: 4000,
+      transferBudget: -1,
+      verifiedOpenManager: true,
+    },
+    {
+      clubUid: 702,
+      club: 'High Rep Null Budget FC',
+      league: 'Premier League',
+      role: 'Manager',
+      roleCode: 16,
+      teamSlot: 0,
+      clubReputation: 8200,
+      transferBudget: null,
+      verifiedOpenManager: true,
+    },
+    {
+      clubUid: 703,
+      club: 'Known Zero Budget FC',
+      league: 'Championship',
+      role: 'Manager',
+      roleCode: 16,
+      teamSlot: 0,
+      clubReputation: 3500,
+      transferBudget: 0,
+      verifiedOpenManager: true,
+    },
+  ];
+
+  const sorted = filterAndSortManagerJobs(jobs, {
+    filter: 'all',
+    search: '',
+    sortBy: 'transferBudget',
+  });
+
+  assert.deepEqual(
+    sorted.map((j) => j.club),
+    ['Known Zero Budget FC', 'High Rep Null Budget FC', 'Low Rep Sentinel FC'],
+  );
+});

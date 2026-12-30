@@ -234,3 +234,54 @@ test('hydrateAppFromDecodedFmSave omits vacancy realism when meta.clubReputation
   assert.equal(vacancy?.realismTier, null);
   assert.equal(vacancy?.visibleSquadStrength, null);
 });
+
+test('normalizeJobVacancy rejects <= 0 league positions and negative budget sentinels without shadowing fallbacks', () => {
+  const sentinelVacancy = normalizeJobVacancy({
+    club_name: 'Sentinel FC',
+    role_code: 16,
+    team_slot: 0,
+    league_position: 0,
+    balance: -1_250_000,
+    transfer_budget_remaining: -1,
+    transfer_budget: -1,
+    wage_budget_weekly: -1,
+    wage_budget: -500,
+  } as never);
+
+  assert.equal(sentinelVacancy.leaguePosition, null);
+  assert.equal(sentinelVacancy.balance, -1_250_000);
+  assert.equal(sentinelVacancy.transferBudget, null);
+  assert.equal(sentinelVacancy.wageBudgetWeekly, null);
+
+  const nonIntPosition = normalizeJobVacancy({
+    club_name: 'Float Pos FC',
+    leaguePosition: 2.5,
+    league_position: -4,
+  } as never);
+  assert.equal(nonIntPosition.leaguePosition, null);
+
+  const fallbackVacancy = normalizeJobVacancy({
+    club_name: 'Fallback FC',
+    leaguePosition: 0,
+    league_position: 7,
+    transfer_budget_remaining: -1,
+    transfer_budget: 2_500_000,
+    wage_budget_weekly: -1,
+    wage_budget: 180_000,
+  } as never);
+
+  assert.equal(fallbackVacancy.leaguePosition, 7);
+  assert.equal(fallbackVacancy.transferBudget, 2_500_000);
+  assert.equal(fallbackVacancy.wageBudgetWeekly, 180_000);
+
+  const zeroBudgetVacancy = normalizeJobVacancy({
+    club_name: 'Zero Budget FC',
+    league_position: 1,
+    transfer_budget: 0,
+    wage_budget: 0,
+  } as never);
+
+  assert.equal(zeroBudgetVacancy.leaguePosition, 1);
+  assert.equal(zeroBudgetVacancy.transferBudget, 0);
+  assert.equal(zeroBudgetVacancy.wageBudgetWeekly, 0);
+});

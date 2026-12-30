@@ -216,10 +216,10 @@ export const MentoringMarketFinder: React.FC<MentoringMarketFinderProps> = ({
         ? 'Fee Unknown'
         : formatCompactCurrency(candidate.effectiveFee, currencySymbol);
     const wagePart =
-      candidate.effectiveWageWeekly > 0
+      candidate.effectiveWageWeekly !== null && candidate.effectiveWageWeekly > 0
         ? formatCompactWeeklyWage(candidate.effectiveWageWeekly, currencySymbol)
-        : null;
-    return wagePart ? `${feePart} · ${wagePart}` : feePart;
+        : 'Wage TBD';
+    return `${feePart} · ${wagePart}`;
   };
 
   return (

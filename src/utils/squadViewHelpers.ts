@@ -1,4 +1,5 @@
 import { PlayerRecord, SquadUnitLabel } from '../types/fm27';
+import { parseAppearanceCount } from './attributeValidity';
 import {
   buildDynamicSquadUnitOptions,
   hasPlayerMatchStats,
@@ -559,9 +560,7 @@ export function isSquadMissingMatchStats(players: PlayerRecord[]): boolean {
 }
 
 export function parseAppsCount(apps?: string): number {
-  if (!apps) return 0;
-  const m = String(apps).match(/\d+/);
-  return m ? Number(m[0]) : 0;
+  return parseAppearanceCount(apps);
 }
 
 const DURABILITY_RANK: Record<DurabilityAssessment['tier'], number> = {
