@@ -8,6 +8,7 @@ import {
   deleteDictionaryRule,
   exportAnonymizedProbeSummary,
   resetFm27BinaryDictionary,
+  saveFm27BinaryDictionary,
   type DictionaryMergePreview,
   type Fm27BinaryDictionary,
 } from '../../utils/fm27BinaryDictionary';
@@ -17,10 +18,12 @@ import { VERIFIED_FM27_PATCH } from '../../data/fm27GuidanceRegistry';
 import { formatDisplayDate } from '../../utils/formatting';
 import { DataTable } from '../DataTable';
 import { useWorkspaceSession } from '../../context/WorkspaceSessionContext';
+import { ArmedConfirmButton } from '../ui/ArmedConfirmButton';
 import { PrimaryButton } from '../ui/PrimaryButton';
 import { SectionHeading } from '../ui/SectionHeading';
 import { StatusBadge } from '../ui/StatusBadge';
 import type { SemanticTone } from '../../design/statusTokens';
+import { feedback } from '../../utils/feedbackBus';
 import { captureEvent } from '../../utils/telemetry';
 
 const PATCH_SECTION_TONES: Record<PatchCompatibilitySectionStatus, SemanticTone> = {
@@ -29,6 +32,17 @@ const PATCH_SECTION_TONES: Record<PatchCompatibilitySectionStatus, SemanticTone>
   fallback: 'warning',
   unavailable: 'neutral',
 };
+
+function snapshotDictionary(source: Fm27BinaryDictionary): Fm27BinaryDictionary {
+  return {
+    ...source,
+    roleMappings: { ...source.roleMappings },
+    teamInstructionMappings: { ...source.teamInstructionMappings },
+    styleCodeMappings: { ...source.styleCodeMappings },
+    playerInstructionMappings: { ...source.playerInstructionMappings },
+    governanceOffsetRules: { ...source.governanceOffsetRules },
+  };
+}
 
 function formatBytes(n?: number | null): string {
   if (typeof n !== 'number' || !Number.isFinite(n)) return '--';
@@ -87,8 +101,36 @@ export const CalibrationGovernanceTab: React.FC<CalibrationGovernanceTabProps> =
   onNotifySaved,
   onSetStatusNotice,
 }) => {
-  const { storage: sessionStorage } = useWorkspaceSession();
+  const { storage: sessionStorage, clubKey, sessionResetNonce } = useWorkspaceSession();
   const forensics = decodedPayload?.binaryForensics ?? null;
+
+  const emitDictionaryUndo = (
+    toastText: string,
+    priorSnapshot: Fm27BinaryDictionary,
+    targetStorage: typeof sessionStorage,
+    restoreNotice: string,
+  ) => {
+    feedback.undo(toastText, () => {
+      const restored = saveFm27BinaryDictionary(priorSnapshot, targetStorage);
+      onNotifySaved(restored, restoreNotice);
+    });
+  };
+
+  const handleResetDictionary = () => {
+    const priorSnapshot = snapshotDictionary(dict);
+    const targetStorage = sessionStorage;
+    const cleared = resetFm27BinaryDictionary(
+      decodedPayload?.meta?.build || dict.fmBuild,
+      targetStorage,
+    );
+    captureEvent('calibration_dictionary_mutated', {
+      action: 'reset',
+      remaining_count: countDictionaryMappings(cleared).total,
+    });
+    const resetMsg = 'Reset FM27 Binary Dictionary to clean baseline.';
+    onNotifySaved(cleared, resetMsg);
+    emitDictionaryUndo(resetMsg, priorSnapshot, targetStorage, 'Restored FM27 Binary Dictionary.');
+  };
 
   return (
     <div className="space-y-6">
@@ -224,23 +266,21 @@ export const CalibrationGovernanceTab: React.FC<CalibrationGovernanceTabProps> =
                 <Layers className="h-3.5 w-3.5 text-amber-400" /> Export Anonymized Probe
               </button>
             )}
-            <button
-              type="button"
-              onClick={() => {
-                const cleared = resetFm27BinaryDictionary(
-                  decodedPayload?.meta?.build || dict.fmBuild,
-                  sessionStorage,
-                );
-                captureEvent('calibration_dictionary_mutated', {
-                  action: 'reset',
-                  remaining_count: countDictionaryMappings(cleared).total,
-                });
-                onNotifySaved(cleared, 'Reset FM27 Binary Dictionary to clean baseline.');
-              }}
-              className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center gap-1.5 rounded-lg border border-slate-800 surface-recessed px-3 text-xs font-medium text-slate-400 hover:text-rose-300"
-            >
-              <RotateCcw className="h-3.5 w-3.5" /> Reset
-            </button>
+            <ArmedConfirmButton
+              triggerLabel="Reset"
+              confirmLabel="Confirm reset"
+              cancelLabel="Cancel"
+              triggerIcon={<RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />}
+              disabled={mappingCounts.total === 0}
+              resetKey={`${clubKey}::${sessionResetNonce}`}
+              heightClassName="min-h-[44px] desktop-shell:min-h-[36px]"
+              triggerClassName="inline-flex items-center justify-center gap-1.5 rounded-lg border border-slate-800 surface-recessed px-3 text-xs font-medium text-slate-400 hover:text-rose-300 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500 disabled:cursor-not-allowed disabled:opacity-45"
+              armedMessage="Confirm resetting the FM27 Binary Dictionary. Press Escape or Cancel to keep your rules."
+              cancelledMessage="Dictionary reset cancelled."
+              confirmedMessage="FM27 Binary Dictionary reset to clean baseline."
+              data-testid="calibration-reset-dictionary-guardrail"
+              onConfirm={handleResetDictionary}
+            />
           </div>
         </div>
 
@@ -306,13 +346,22 @@ export const CalibrationGovernanceTab: React.FC<CalibrationGovernanceTabProps> =
                 </div>
                 <IconButton
                   onClick={() => {
-                    const next = deleteDictionaryRule(dict, 'roleMappings', r.key, sessionStorage);
+                    const priorSnapshot = snapshotDictionary(dict);
+                    const targetStorage = sessionStorage;
+                    const next = deleteDictionaryRule(dict, 'roleMappings', r.key, targetStorage);
                     captureEvent('calibration_dictionary_mutated', {
                       action: 'rule_deleted',
                       rule_kind: 'role',
                       remaining_count: countDictionaryMappings(next).total,
                     });
-                    onNotifySaved(next, `Removed role rule ${r.key}`);
+                    const removedMsg = `Removed role rule ${r.key}`;
+                    onNotifySaved(next, removedMsg);
+                    emitDictionaryUndo(
+                      removedMsg,
+                      priorSnapshot,
+                      targetStorage,
+                      `Restored role rule ${r.key}`,
+                    );
                   }}
                   aria-label={`Delete rule ${r.key}`}
                   className="rounded-md text-slate-500 hover:text-rose-400 hover:bg-slate-800 transition-colors"
@@ -332,18 +381,27 @@ export const CalibrationGovernanceTab: React.FC<CalibrationGovernanceTabProps> =
                 </div>
                 <IconButton
                   onClick={() => {
+                    const priorSnapshot = snapshotDictionary(dict);
+                    const targetStorage = sessionStorage;
                     const next = deleteDictionaryRule(
                       dict,
                       'teamInstructionMappings',
                       ti.key,
-                      sessionStorage,
+                      targetStorage,
                     );
                     captureEvent('calibration_dictionary_mutated', {
                       action: 'rule_deleted',
                       rule_kind: 'team_instruction',
                       remaining_count: countDictionaryMappings(next).total,
                     });
-                    onNotifySaved(next, `Removed TI rule ${ti.key}`);
+                    const removedMsg = `Removed TI rule ${ti.key}`;
+                    onNotifySaved(next, removedMsg);
+                    emitDictionaryUndo(
+                      removedMsg,
+                      priorSnapshot,
+                      targetStorage,
+                      `Restored TI rule ${ti.key}`,
+                    );
                   }}
                   aria-label={`Delete rule ${ti.key}`}
                   className="rounded-md text-slate-500 hover:text-rose-400 hover:bg-slate-800 transition-colors"
@@ -365,18 +423,27 @@ export const CalibrationGovernanceTab: React.FC<CalibrationGovernanceTabProps> =
                 </div>
                 <IconButton
                   onClick={() => {
+                    const priorSnapshot = snapshotDictionary(dict);
+                    const targetStorage = sessionStorage;
                     const next = deleteDictionaryRule(
                       dict,
                       'governanceOffsetRules',
                       gr.id,
-                      sessionStorage,
+                      targetStorage,
                     );
                     captureEvent('calibration_dictionary_mutated', {
                       action: 'rule_deleted',
                       rule_kind: 'governance_offset',
                       remaining_count: countDictionaryMappings(next).total,
                     });
-                    onNotifySaved(next, `Removed governance rule ${gr.id}`);
+                    const removedMsg = `Removed governance rule ${gr.id}`;
+                    onNotifySaved(next, removedMsg);
+                    emitDictionaryUndo(
+                      removedMsg,
+                      priorSnapshot,
+                      targetStorage,
+                      `Restored governance rule ${gr.id}`,
+                    );
                   }}
                   aria-label={`Delete rule ${gr.id}`}
                   className="rounded-md text-slate-500 hover:text-rose-400 hover:bg-slate-800 transition-colors"

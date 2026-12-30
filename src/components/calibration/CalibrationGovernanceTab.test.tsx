@@ -16,6 +16,8 @@ import {
 } from '../../test/domTestHarness';
 import {
   FM27_DICTIONARY_SCHEMA_VERSION,
+  loadFm27BinaryDictionary,
+  saveFm27BinaryDictionary,
   type DictionaryMergePreview,
   type Fm27BinaryDictionary,
 } from '../../utils/fm27BinaryDictionary';
@@ -25,6 +27,13 @@ import {
   CalibrationGovernanceTab,
   type CalibrationGovernanceTabProps,
 } from './CalibrationGovernanceTab';
+import { WorkspaceSessionProvider } from '../../context/WorkspaceSessionContext';
+import { createMemoryStorage } from '../../utils/browserStorage';
+import {
+  __resetFeedbackBusForTests,
+  subscribeFeedback,
+  type FeedbackMessage,
+} from '../../utils/feedbackBus';
 import { initTelemetry, resetTelemetryStateForTests } from '../../utils/telemetry';
 
 function createEmptyDictionary(fmBuild: string): Fm27BinaryDictionary {
@@ -187,9 +196,11 @@ describe('CalibrationGovernanceTab interactive DOM tests (R415)', () => {
 
   beforeEach(() => {
     harness = createComponentTestHarness({ width: 1280, height: 800 });
+    __resetFeedbackBusForTests();
   });
 
   afterEach(() => {
+    __resetFeedbackBusForTests();
     harness.cleanup();
   });
 
@@ -209,6 +220,9 @@ describe('CalibrationGovernanceTab interactive DOM tests (R415)', () => {
     assert.equal(copyReportBtn.disabled, true);
     assert.equal(copyHandoffBtn.disabled, true);
     assert.equal(screen.queryByRole('button', { name: /Export Anonymized Probe/i }), null);
+
+    const resetBtn = screen.getByRole('button', { name: /^Reset$/i }) as HTMLButtonElement;
+    assert.equal(resetBtn.disabled, true, 'Reset must be disabled when dictionary is empty');
   });
 
   test('renders patch diagnostics, build memory, forensics tables, and fires copy + export callbacks', () => {
@@ -375,56 +389,170 @@ describe('CalibrationGovernanceTab interactive DOM tests (R415)', () => {
     assert.ok(screen.getByText(/Invalid dictionary JSON: Missing schemaVersion/));
   });
 
-  test('deletes role, team instruction, and governance rules and resets the dictionary', () => {
-    const dict = makePopulatedDict();
+  test('guards dictionary reset with inline confirm, Cancel/Escape disarm, resetKey disarm, and emits undo toasts for reset and per-rule deletes', () => {
+    const storage = createMemoryStorage();
+    const initialDict = saveFm27BinaryDictionary(makePopulatedDict(), storage);
     const savedCalls: Array<{ dict: Fm27BinaryDictionary; msg: string }> = [];
+    const feedbackMessages: FeedbackMessage[] = [];
+    const unsubFeedback = subscribeFeedback((msg) => feedbackMessages.push(msg));
 
-    render(
-      <CalibrationGovernanceTab
-        {...makeBaseProps({
-          dict,
-          mappingCounts: {
-            roles: 1,
-            teamInstructions: 1,
-            styleCodes: 0,
-            playerInstructions: 0,
-            governanceRules: 1,
-            total: 3,
-          },
-          onNotifySaved: (nextDict, msg) => savedCalls.push({ dict: nextDict, msg }),
-        })}
-      />,
-    );
+    try {
+      const { rerender } = render(
+        <WorkspaceSessionProvider
+          isDemoMode={false}
+          clubKey="club:alpha"
+          sessionResetNonce={0}
+          storage={storage}
+        >
+          <CalibrationGovernanceTab
+            {...makeBaseProps({
+              dict: initialDict,
+              mappingCounts: {
+                roles: 1,
+                teamInstructions: 1,
+                styleCodes: 0,
+                playerInstructions: 0,
+                governanceRules: 1,
+                total: 3,
+              },
+              onNotifySaved: (nextDict, msg) => savedCalls.push({ dict: nextDict, msg }),
+            })}
+          />
+        </WorkspaceSessionProvider>,
+      );
 
-    assert.ok(screen.getByText('Channel Forward'));
-    assert.ok(screen.getByText('Higher Tempo'));
-    assert.ok(screen.getByText(/board_confidence/));
+      assert.ok(screen.getByText('Channel Forward'));
+      assert.ok(screen.getByText('Higher Tempo'));
+      assert.ok(screen.getByText(/board_confidence/));
 
-    // Delete role rule
-    fireEvent.click(screen.getByRole('button', { name: 'Delete rule ST::ip::core-01' }));
-    assert.equal(savedCalls.length, 1);
-    assert.equal(savedCalls[0].dict.roleMappings['ST::ip::core-01'], undefined);
-    assert.match(savedCalls[0].msg, /Removed role rule/);
+      // 1. Arm Reset and disarm via Cancel — no mutation occurs
+      fireEvent.click(screen.getByRole('button', { name: /^Reset$/i }));
+      assert.ok(screen.getByRole('button', { name: 'Confirm reset' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+      assert.equal(screen.queryByRole('button', { name: 'Confirm reset' }), null);
+      assert.equal(savedCalls.length, 0);
 
-    // Delete team instruction rule
-    fireEvent.click(screen.getByRole('button', { name: 'Delete rule ti_4_2' }));
-    assert.equal(savedCalls.length, 2);
-    assert.equal(savedCalls[1].dict.teamInstructionMappings['ti_4_2'], undefined);
-    assert.match(savedCalls[1].msg, /Removed TI rule/);
+      // 2. Arm Reset and disarm via Escape — no mutation occurs
+      fireEvent.click(screen.getByRole('button', { name: /^Reset$/i }));
+      assert.ok(screen.getByRole('button', { name: 'Confirm reset' }));
+      fireEvent.keyDown(harness.window, { key: 'Escape' });
+      assert.equal(screen.queryByRole('button', { name: 'Confirm reset' }), null);
+      assert.equal(savedCalls.length, 0);
 
-    // Delete governance offset rule
-    fireEvent.click(screen.getByRole('button', { name: 'Delete rule gov-rule-1' }));
-    assert.equal(savedCalls.length, 3);
-    assert.equal(savedCalls[2].dict.governanceOffsetRules['gov-rule-1'], undefined);
-    assert.match(savedCalls[2].msg, /Removed governance rule/);
+      // 3. Arm Reset and disarm when clubKey changes
+      fireEvent.click(screen.getByRole('button', { name: /^Reset$/i }));
+      assert.ok(screen.getByRole('button', { name: 'Confirm reset' }));
+      rerender(
+        <WorkspaceSessionProvider
+          isDemoMode={false}
+          clubKey="club:beta"
+          sessionResetNonce={0}
+          storage={storage}
+        >
+          <CalibrationGovernanceTab
+            {...makeBaseProps({
+              dict: initialDict,
+              mappingCounts: {
+                roles: 1,
+                teamInstructions: 1,
+                styleCodes: 0,
+                playerInstructions: 0,
+                governanceRules: 1,
+                total: 3,
+              },
+              onNotifySaved: (nextDict, msg) => savedCalls.push({ dict: nextDict, msg }),
+            })}
+          />
+        </WorkspaceSessionProvider>,
+      );
+      assert.equal(screen.queryByRole('button', { name: 'Confirm reset' }), null);
 
-    // Reset dictionary
-    fireEvent.click(screen.getByRole('button', { name: /Reset/i }));
-    assert.equal(savedCalls.length, 4);
-    assert.deepEqual(savedCalls[3].dict.roleMappings, {});
-    assert.deepEqual(savedCalls[3].dict.teamInstructionMappings, {});
-    assert.deepEqual(savedCalls[3].dict.governanceOffsetRules, {});
-    assert.match(savedCalls[3].msg, /Reset FM27 Binary Dictionary/);
+      // 4. Delete role rule and verify Undo restores it in storage + notifies parent
+      fireEvent.click(screen.getByRole('button', { name: 'Delete rule ST::ip::core-01' }));
+      assert.equal(savedCalls.length, 1);
+      assert.equal(savedCalls[0].dict.roleMappings['ST::ip::core-01'], undefined);
+      assert.match(savedCalls[0].msg, /Removed role rule/);
+      const roleUndo = feedbackMessages.at(-1);
+      assert.equal(roleUndo?.isUndo, true);
+      assert.equal(roleUndo?.action?.label, 'Undo');
+      roleUndo?.action?.run();
+      assert.equal(savedCalls.length, 2);
+      assert.equal(savedCalls[1].dict.roleMappings['ST::ip::core-01']?.roleName, 'Channel Forward');
+      assert.equal(
+        loadFm27BinaryDictionary(storage).roleMappings['ST::ip::core-01']?.roleName,
+        'Channel Forward',
+      );
+      // Clicking Undo a second time is an idempotent no-op
+      roleUndo?.action?.run();
+      assert.equal(savedCalls.length, 2);
+
+      // 5. Delete team instruction rule and verify Undo restores it
+      fireEvent.click(screen.getByRole('button', { name: 'Delete rule ti_4_2' }));
+      assert.equal(savedCalls.length, 3);
+      assert.equal(savedCalls[2].dict.teamInstructionMappings['ti_4_2'], undefined);
+      assert.match(savedCalls[2].msg, /Removed TI rule/);
+      const tiUndo = feedbackMessages.at(-1);
+      assert.equal(tiUndo?.isUndo, true);
+      tiUndo?.action?.run();
+      assert.equal(savedCalls.length, 4);
+      assert.equal(savedCalls[3].dict.teamInstructionMappings['ti_4_2']?.label, 'Higher Tempo');
+      assert.equal(
+        loadFm27BinaryDictionary(storage).teamInstructionMappings['ti_4_2']?.label,
+        'Higher Tempo',
+      );
+
+      // 6. Delete governance offset rule and verify Undo restores it
+      fireEvent.click(screen.getByRole('button', { name: 'Delete rule gov-rule-1' }));
+      assert.equal(savedCalls.length, 5);
+      assert.equal(savedCalls[4].dict.governanceOffsetRules['gov-rule-1'], undefined);
+      assert.match(savedCalls[4].msg, /Removed governance rule/);
+      const govUndo = feedbackMessages.at(-1);
+      assert.equal(govUndo?.isUndo, true);
+      govUndo?.action?.run();
+      assert.equal(savedCalls.length, 6);
+      assert.equal(
+        savedCalls[5].dict.governanceOffsetRules['gov-rule-1']?.targetField,
+        'board_confidence',
+      );
+      assert.equal(
+        loadFm27BinaryDictionary(storage).governanceOffsetRules['gov-rule-1']?.targetField,
+        'board_confidence',
+      );
+
+      // 7. Two-step confirm Reset dictionary and verify Undo restores full snapshot
+      fireEvent.click(screen.getByRole('button', { name: /^Reset$/i }));
+      fireEvent.click(screen.getByRole('button', { name: 'Confirm reset' }));
+      assert.equal(savedCalls.length, 7);
+      assert.deepEqual(savedCalls[6].dict.roleMappings, {});
+      assert.deepEqual(savedCalls[6].dict.teamInstructionMappings, {});
+      assert.deepEqual(savedCalls[6].dict.governanceOffsetRules, {});
+      assert.match(savedCalls[6].msg, /Reset FM27 Binary Dictionary/);
+      assert.deepEqual(loadFm27BinaryDictionary(storage).roleMappings, {});
+
+      const resetUndo = feedbackMessages.at(-1);
+      assert.equal(resetUndo?.isUndo, true);
+      assert.equal(resetUndo?.action?.label, 'Undo');
+      resetUndo?.action?.run();
+      assert.equal(savedCalls.length, 8);
+      assert.equal(savedCalls[7].dict.roleMappings['ST::ip::core-01']?.roleName, 'Channel Forward');
+      assert.equal(savedCalls[7].dict.teamInstructionMappings['ti_4_2']?.label, 'Higher Tempo');
+      assert.equal(
+        savedCalls[7].dict.governanceOffsetRules['gov-rule-1']?.targetField,
+        'board_confidence',
+      );
+      const restoredFromStorage = loadFm27BinaryDictionary(storage);
+      assert.equal(
+        restoredFromStorage.roleMappings['ST::ip::core-01']?.roleName,
+        'Channel Forward',
+      );
+      assert.equal(restoredFromStorage.teamInstructionMappings['ti_4_2']?.label, 'Higher Tempo');
+      assert.equal(
+        restoredFromStorage.governanceOffsetRules['gov-rule-1']?.targetField,
+        'board_confidence',
+      );
+    } finally {
+      unsubFeedback();
+    }
   });
 
   test('emits calibration_dictionary_imported (read_error) and calibration_dictionary_mutated (rule_deleted & reset) without leaking rule keys', async () => {
@@ -490,7 +618,8 @@ describe('CalibrationGovernanceTab interactive DOM tests (R415)', () => {
       fireEvent.click(screen.getByRole('button', { name: 'Delete rule ST::ip::core-01' }));
       fireEvent.click(screen.getByRole('button', { name: 'Delete rule ti_4_2' }));
       fireEvent.click(screen.getByRole('button', { name: 'Delete rule gov-rule-1' }));
-      fireEvent.click(screen.getByRole('button', { name: /Reset/i }));
+      fireEvent.click(screen.getByRole('button', { name: /^Reset$/i }));
+      fireEvent.click(screen.getByRole('button', { name: 'Confirm reset' }));
 
       const mutEvents = captured.filter((e) => e.event === 'calibration_dictionary_mutated');
       assert.equal(mutEvents.length, 4);

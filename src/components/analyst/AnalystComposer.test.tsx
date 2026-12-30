@@ -284,6 +284,90 @@ describe('AnalystComposer interactive messaging, attach menu, and sync options',
     assert.equal(submits, 1);
   });
 
+  test('renders server-decode privacy notice for decodeTarget="server" and updates reactively on toggle without blocking submission', () => {
+    let submits = 0;
+    const decodeTargetChanges: Array<'local' | 'server'> = [];
+    const onSubmit = (e?: React.SubmitEvent<HTMLFormElement>) => {
+      e?.preventDefault();
+      submits += 1;
+    };
+
+    const { rerender } = render(
+      <AnalystComposer
+        {...buildProps({
+          hasLoadedSave: false,
+          decodeTarget: 'server',
+          onSubmit,
+        })}
+      />,
+    );
+
+    assert.equal(
+      screen.queryByText(PRIVACY_COPY.analystCloudServerDecodeNotice),
+      null,
+      'Server-decode notice must stay hidden when hasLoadedSave is false',
+    );
+
+    rerender(
+      <AnalystComposer
+        {...buildProps({
+          hasLoadedSave: true,
+          decodeTarget: 'server',
+          onDecodeTargetChange: (next) => decodeTargetChanges.push(next),
+          onSubmit,
+        })}
+      />,
+    );
+
+    assert.ok(
+      screen.getByText(PRIVACY_COPY.analystCloudServerDecodeNotice),
+      'Expected server-decode notice when decodeTarget is server and a save is loaded',
+    );
+    assert.equal(
+      screen.queryByText(PRIVACY_COPY.analystCloudNotice),
+      null,
+      'On-device claim must not render while decodeTarget is server',
+    );
+
+    // Toggling On-device decode inside Sync options emits 'local' and rerendering updates notice immediately
+    fireEvent.click(screen.getByRole('button', { name: 'Sync options' }));
+    fireEvent.click(screen.getByLabelText('On-device decode'));
+    assert.deepEqual(decodeTargetChanges, ['local']);
+
+    rerender(
+      <AnalystComposer
+        {...buildProps({
+          hasLoadedSave: true,
+          decodeTarget: 'local',
+          onDecodeTargetChange: (next) => decodeTargetChanges.push(next),
+          onSubmit,
+        })}
+      />,
+    );
+
+    assert.ok(screen.getByText(PRIVACY_COPY.analystCloudNotice));
+    assert.equal(screen.queryByText(PRIVACY_COPY.analystCloudServerDecodeNotice), null);
+
+    // Toggle back to server while Sync options stays open and confirm submission is never blocked
+    fireEvent.click(screen.getByLabelText('On-device decode'));
+    assert.deepEqual(decodeTargetChanges, ['local', 'server']);
+
+    rerender(
+      <AnalystComposer
+        {...buildProps({
+          hasLoadedSave: true,
+          decodeTarget: 'server',
+          onDecodeTargetChange: (next) => decodeTargetChanges.push(next),
+          onSubmit,
+        })}
+      />,
+    );
+
+    assert.ok(screen.getByText(PRIVACY_COPY.analystCloudServerDecodeNotice));
+    fireEvent.click(screen.getByRole('button', { name: 'Send message' }));
+    assert.equal(submits, 1);
+  });
+
   test('R875: uses 44px minimum height on short landscape viewports while keeping 44px touch targets', () => {
     const origMatchMedia = harness.window.matchMedia;
     harness.window.matchMedia = ((query: string) => ({

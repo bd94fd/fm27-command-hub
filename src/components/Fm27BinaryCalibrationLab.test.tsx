@@ -21,7 +21,13 @@ import { PLAYER_COPY } from '../utils/playerCopyCatalog';
 import {
   FM27_DICTIONARY_STORAGE_KEY,
   FM27_PLAYER_INSTRUCTION_CATALOG,
+  loadFm27BinaryDictionary,
 } from '../utils/fm27BinaryDictionary';
+import {
+  __resetFeedbackBusForTests,
+  subscribeFeedback,
+  type FeedbackMessage,
+} from '../utils/feedbackBus';
 import { Fm27BinaryCalibrationLab } from './Fm27BinaryCalibrationLab';
 import { injectLazyModuleFault, resetLazyModuleFaults } from '../utils/lazyModuleCache';
 import { initTelemetry, resetTelemetryStateForTests } from '../utils/telemetry';
@@ -1151,6 +1157,85 @@ describe('Fm27BinaryCalibrationLab interactive handlers', () => {
     } finally {
       console.error = origError;
       resetLazyModuleFaults();
+    }
+  });
+
+  test('clicking Undo after resetting the dictionary restores storage, updates UI, and triggers onDictionaryChanged', async () => {
+    __resetFeedbackBusForTests();
+    const feedbackMessages: FeedbackMessage[] = [];
+    const unsubFeedback = subscribeFeedback((msg) => feedbackMessages.push(msg));
+    let dictChangedCount = 0;
+
+    harness.window.localStorage.setItem(
+      FM27_DICTIONARY_STORAGE_KEY,
+      JSON.stringify({
+        schemaVersion: 2,
+        fmBuild: '27.9.0-test',
+        updatedAtIso: '2027-03-01T10:00:00.000Z',
+        roleMappings: {
+          'ST::ip::core-ip-st-1': {
+            key: 'ST::ip::core-ip-st-1',
+            positionBucket: 'ST',
+            phase: 'ip',
+            roleBits: '00001010',
+            trailBits: '0101',
+            roleCoreSignature: 'core-ip-st-1',
+            roleName: 'Channel Forward',
+            provenance: 'user_confirmed',
+            updatedAtIso: '2027-03-01T10:00:00.000Z',
+          },
+        },
+        teamInstructionMappings: {},
+        styleCodeMappings: {},
+        playerInstructionMappings: {},
+        governanceOffsetRules: {},
+      }),
+    );
+
+    try {
+      render(
+        <Fm27BinaryCalibrationLab
+          isOpen={true}
+          initialTab="governance"
+          decodedPayload={makeDecodedPayload()}
+          onClose={() => {}}
+          onDictionaryChanged={() => {
+            dictChangedCount += 1;
+          }}
+        />,
+      );
+
+      await waitFor(() => {
+        assert.ok(screen.getByText('Channel Forward'));
+      });
+
+      // Two-step Reset clears dictionary and emits feedback.undo
+      fireEvent.click(screen.getByRole('button', { name: /^Reset$/i }));
+      fireEvent.click(screen.getByRole('button', { name: 'Confirm reset' }));
+
+      assert.equal(dictChangedCount, 1);
+      assert.equal(screen.queryByText('Channel Forward'), null);
+      assert.deepEqual(loadFm27BinaryDictionary(harness.window.localStorage).roleMappings, {});
+
+      const undoMsg = feedbackMessages.at(-1);
+      assert.equal(undoMsg?.isUndo, true);
+      assert.equal(undoMsg?.action?.label, 'Undo');
+
+      // Invoking Undo restores the dictionary in storage, updates UI, and invokes onDictionaryChanged
+      act(() => {
+        undoMsg?.action?.run();
+      });
+
+      assert.equal(dictChangedCount, 2);
+      assert.ok(screen.getByText('Channel Forward'));
+      assert.equal(
+        loadFm27BinaryDictionary(harness.window.localStorage).roleMappings['ST::ip::core-ip-st-1']
+          ?.roleName,
+        'Channel Forward',
+      );
+    } finally {
+      unsubFeedback();
+      __resetFeedbackBusForTests();
     }
   });
 });

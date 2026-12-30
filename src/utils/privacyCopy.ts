@@ -19,6 +19,8 @@ export const PRIVACY_COPY = {
     '.fm save files, club or player names, wages, prompts, cookies, GeoIP location, device IDs, device models, browser user-agent strings, or client timestamps in automatic usage signals or error reports. AI Analyst sends prompts and a loaded club save summary (raw CA/PA removed), and Server Decode uploads, only when run.',
   analystCloudNotice:
     'Sending a message shares a club save summary (raw CA/PA removed) with cloud AI; .fm file decode stays on-device.',
+  analystCloudServerDecodeNotice:
+    'Sending a message shares a club save summary (raw CA/PA removed) with cloud AI; Server decoder uploads .fm files for server decoding and deletes them afterwards.',
   analystQuickPromptCloudNotice:
     'Quick prompts share a club save summary (raw CA/PA removed) with cloud AI.',
   browserOptOutPassiveNote:
@@ -32,3 +34,9 @@ export const PRIVACY_COPY = {
   commandPaletteBrowserOptOutSubtitle:
     'Usage signals and automatic error reports are paused by browser Do Not Track or GPC, and local return-bucket dates are cleared.',
 } as const;
+
+export function getAnalystCloudNotice(decodeTarget: 'local' | 'server'): string {
+  return decodeTarget === 'server'
+    ? PRIVACY_COPY.analystCloudServerDecodeNotice
+    : PRIVACY_COPY.analystCloudNotice;
+}
