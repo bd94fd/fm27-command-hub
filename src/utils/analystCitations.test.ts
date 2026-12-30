@@ -449,3 +449,107 @@ test('R808: canonical citation helpers and validateAiRouteResponseContract fail 
     true,
   );
 });
+
+test('stripInlineCitations cleans trailing space before _, __, ___, and ~~ closing delimiters without harming opening delimiters', () => {
+  const markdown = [
+    '__Wage budget is tight [Hub · Finances]__',
+    '__Key Takeaway ([Hub · Finances], [Knowledge Base])__: tighten rest defence.',
+    '_Watch left flank [Matches · Last Match Blueprint]_ and ___Priority [Squad · Roster]___.',
+    'Drop ~~legacy Mezzala [Knowledge Base]~~ for Box-to-Box.',
+    'See [Hub · Finances] __bold opener__, [Knowledge Base] _italic opener_, and [Squad · Roster] ~~strike opener~~.',
+  ].join('\n');
+
+  assert.equal(
+    stripInlineCitations(markdown),
+    [
+      '__Wage budget is tight__',
+      '__Key Takeaway__: tighten rest defence.',
+      '_Watch left flank_ and ___Priority___.',
+      'Drop ~~legacy Mezzala~~ for Box-to-Box.',
+      'See __bold opener__, _italic opener_, and ~~strike opener~~.',
+    ].join('\n'),
+  );
+});
+
+test('stripInlineCitations and extractInlineCitations honor CommonMark tilde and 4+ char code fences', () => {
+  const tildeMarkdown = [
+    'Pressing triggers follow FM27 rules [Knowledge Base].',
+    '~~~markdown',
+    '  Keep   spacing  and [Hub · Finances] untouched',
+    '```',
+    'Still inside tilde fence [Squad · Roster]',
+    '~~~',
+    'After tilde fence [Hub · Live Club Snapshot].',
+  ].join('\n');
+
+  assert.deepEqual(extractInlineCitations(tildeMarkdown), [
+    'Knowledge Base',
+    'Hub · Live Club Snapshot',
+  ]);
+  assert.equal(
+    stripInlineCitations(tildeMarkdown),
+    [
+      'Pressing triggers follow FM27 rules.',
+      '~~~markdown',
+      '  Keep   spacing  and [Hub · Finances] untouched',
+      '```',
+      'Still inside tilde fence [Squad · Roster]',
+      '~~~',
+      'After tilde fence.',
+    ].join('\n'),
+  );
+
+  const fourCharFence = [
+    'Outer prose [Knowledge Base].',
+    '````markdown',
+    '```',
+    'Nested fence [Hub · Finances]   with   spaces',
+    '```',
+    '````',
+    '~~~~text',
+    '~~~',
+    'Nested tilde [Squad · Roster]   with   spaces',
+    '~~~',
+    '~~~~',
+    'Closing prose [Matches · Match Log].',
+  ].join('\n');
+
+  assert.deepEqual(extractInlineCitations(fourCharFence), [
+    'Knowledge Base',
+    'Matches · Match Log',
+  ]);
+  assert.equal(
+    stripInlineCitations(fourCharFence),
+    [
+      'Outer prose.',
+      '````markdown',
+      '```',
+      'Nested fence [Hub · Finances]   with   spaces',
+      '```',
+      '````',
+      '~~~~text',
+      '~~~',
+      'Nested tilde [Squad · Roster]   with   spaces',
+      '~~~',
+      '~~~~',
+      'Closing prose.',
+    ].join('\n'),
+  );
+});
+
+test('stripInlineCitations preserves inline backtick code spans while still stripping prose citations after unclosed backticks', () => {
+  const markdown = [
+    'Use `keep   spaces [Hub · Finances]` and ``double ` [Squad · Roster]   $1`` in prose [Knowledge Base].',
+    'Unclosed `backtick should not block stripping [Hub · Finances].',
+    'Inline ```triple   code [Hub · Finances]``` stays intact while prose cleans [Squad · Best XI].',
+  ].join('\n');
+
+  assert.equal(
+    stripInlineCitations(markdown),
+    [
+      'Use `keep   spaces [Hub · Finances]` and ``double ` [Squad · Roster]   $1`` in prose.',
+      'Unclosed `backtick should not block stripping.',
+      'Inline ```triple   code [Hub · Finances]``` stays intact while prose cleans.',
+    ].join('\n'),
+  );
+});

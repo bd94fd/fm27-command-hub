@@ -525,3 +525,111 @@ test('R865: flattenAnalystInlineTokens and extractAnalystMarkdownPlainText strip
     'Tactical Plan LW ST RW Use italic, bold, Mezzala, and Guide. Keep 4* starter vs 3* backup and expected_goals_for intact.',
   );
 });
+
+test('parseAnalystMarkdownBlocks terminates tables before bullet lists, numbered lists, and valid code fences while preserving inline code/escaped pipes', () => {
+  const sample = [
+    '| Player | Phase | Fit |',
+    '| --- | --- | --- |',
+    '| Inside Forward | `IP | OOP` | 88 |',
+    '| Pressing Full-Back | IP \\| OOP | 84 |',
+    '- **Save Date:** 15/12/2026 | **Standing:** 2nd (39 pts)',
+    '* **Wage Spend:** £120k/wk | **Balance:** £450k',
+    '',
+    '| Metric | Value |',
+    '| --- | --- |',
+    '| xG For | 2.1 |',
+    '1. First priority | protect Zone 5',
+    '2) Second priority | track overlapping full-backs',
+    '',
+    '| Slot | Role |',
+    '| --- | --- |',
+    '| ST | Pressing Forward |',
+    '~~~text | shape',
+    '  ST | CF',
+    '~~~',
+    '',
+    '| Col A | Col B |',
+    '| --- | --- |',
+    '| Row 1 | Val 1 |',
+    '```ascii | shape',
+    '  LW | RW',
+    '```',
+  ].join('\n');
+
+  assert.deepEqual(parseAnalystMarkdownBlocks(sample), [
+    {
+      type: 'table',
+      headers: ['Player', 'Phase', 'Fit'],
+      rows: [
+        ['Inside Forward', '`IP | OOP`', '88'],
+        ['Pressing Full-Back', 'IP | OOP', '84'],
+      ],
+    },
+    {
+      type: 'bullet',
+      text: '**Save Date:** 15/12/2026 | **Standing:** 2nd (39 pts)',
+      depth: 0,
+    },
+    {
+      type: 'bullet',
+      text: '**Wage Spend:** £120k/wk | **Balance:** £450k',
+      depth: 0,
+    },
+    { type: 'spacer' },
+    {
+      type: 'table',
+      headers: ['Metric', 'Value'],
+      rows: [['xG For', '2.1']],
+    },
+    { type: 'numbered', index: '1', text: 'First priority | protect Zone 5' },
+    { type: 'numbered', index: '2', text: 'Second priority | track overlapping full-backs' },
+    { type: 'spacer' },
+    {
+      type: 'table',
+      headers: ['Slot', 'Role'],
+      rows: [['ST', 'Pressing Forward']],
+    },
+    { type: 'code-block', code: '  ST | CF', language: 'text' },
+    { type: 'spacer' },
+    {
+      type: 'table',
+      headers: ['Col A', 'Col B'],
+      rows: [['Row 1', 'Val 1']],
+    },
+    { type: 'code-block', code: '  LW | RW', language: 'ascii' },
+  ]);
+
+  // A backtick fence whose info string contains another backtick is not a valid CommonMark fence,
+  // so it remains a table row when pipe-delimited.
+  const backtickInfoRow = [
+    '| Pattern | Note |',
+    '| --- | --- |',
+    '```code``` | still a table row',
+  ].join('\n');
+  assert.deepEqual(parseAnalystMarkdownBlocks(backtickInfoRow), [
+    {
+      type: 'table',
+      headers: ['Pattern', 'Note'],
+      rows: [['```code```', 'still a table row']],
+    },
+  ]);
+
+  // Stripping citations before __, _, ___, and ~~ leaves valid emphasis spans for inline tokenization.
+  const emphasisBlocks = parseAnalystMarkdownBlocks(
+    '__Wage budget is tight [Hub · Finances]__, _watch left flank [Matches · Last Match Blueprint]_, ___priority [Squad · Roster]___, and ~~legacy Mezzala [Knowledge Base]~~.',
+  );
+  assert.equal(emphasisBlocks.length, 1);
+  assert.equal(emphasisBlocks[0].type, 'paragraph');
+  if (emphasisBlocks[0].type === 'paragraph') {
+    assert.deepEqual(parseAnalystInlineTokens(emphasisBlocks[0].text), [
+      { type: 'bold', text: 'Wage budget is tight' },
+      { type: 'text', text: ', ' },
+      { type: 'italic', text: 'watch left flank' },
+      { type: 'text', text: ', ' },
+      { type: 'bold-italic', text: 'priority' },
+      { type: 'text', text: ', and ' },
+      { type: 'strikethrough', text: 'legacy Mezzala' },
+      { type: 'text', text: '.' },
+    ]);
+  }
+});
