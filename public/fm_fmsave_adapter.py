@@ -17,6 +17,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import is_dataclass, replace
 from datetime import date, time as dt_time, timedelta
 import gc
+import inspect
 import re
 import struct
 import time
@@ -2384,22 +2385,60 @@ def extract_club_players_fast(
             game_db_length = len(game_db)
             last_position = len(record_offsets) - 1
 
+            import fmsave as _fmsave_pkg
+
+            corrupt_save_error = getattr(_fmsave_pkg, "CorruptSaveError", None)
+            decode_person_errors: tuple[type[BaseException], ...] = (
+                ValueError,
+                TypeError,
+                IndexError,
+                struct.error,
+            )
+            if isinstance(corrupt_save_error, type) and issubclass(
+                corrupt_save_error, BaseException
+            ):
+                decode_person_errors = (*decode_person_errors, corrupt_save_error)
+
+            decode_person_fn = decoder.decode_person
+            try:
+                dp_params = inspect.signature(decode_person_fn).parameters
+                decode_person_takes_pindex_uid = (
+                    "pindex" in dp_params and "uid" in dp_params
+                ) or any(
+                    param.kind is inspect.Parameter.VAR_KEYWORD
+                    for param in dp_params.values()
+                )
+            except (TypeError, ValueError):
+                decode_person_takes_pindex_uid = True
+
             # Capture omitted selectors from the small ambiguous_positions set
             for amb_pos in ambiguous_positions:
                 rec_off = record_offsets[amb_pos]
                 rec_end = window_end(player_records, amb_pos, game_db_length)
+                amb_pindex = player_records.pindexes[amb_pos]
+                amb_uid = player_records.uids[amb_pos]
                 closing = decoder.closing_header(
                     game_db,
                     rec_off,
                     rec_end,
-                    player_records.pindexes[amb_pos],
-                    player_records.uids[amb_pos],
+                    amb_pindex,
+                    amb_uid,
                     is_last_record=amb_pos == last_position,
                     next_record_ambiguous=(amb_pos + 1) in ambiguous_positions,
                 )
                 try:
-                    decoder.decode_person(game_db, rec_off, rec_end, closing)
-                except (ValueError, TypeError, IndexError, struct.error):
+                    if decode_person_takes_pindex_uid:
+                        decode_person_fn(
+                            game_db,
+                            rec_off,
+                            rec_end,
+                            closing,
+                            pindex=amb_pindex,
+                            uid=amb_uid,
+                        )
+                    else:
+                        decode_person_fn(game_db, rec_off, rec_end, closing)
+                except decode_person_errors:
                     continue
                 omitted_history_selectors.add(
                     history_selector(
@@ -4743,8 +4782,12 @@ def extract_club_season_stats_fast(
 
         tackles_attempted_pos = getattr(_season_stats_reader, "_TACKLES_ATTEMPTED_POSITION", None)
         tackles_completed_pos = getattr(_season_stats_reader, "_TACKLES_COMPLETED_POSITION", None)
+        xgp_pos = getattr(_season_stats_reader, "_XGP_POSITION", None)
+        goals_allowed_pos = getattr(_season_stats_reader, "_GOALS_ALLOWED_POSITION", None)
 
         layout = find_season_stats_layout(ctx.info.build)
+        gk_xg_offsets = getattr(layout, "goalkeeper_xg_offsets", None)
+        u16_unpack = struct.Struct("<H").unpack_from
         gk_penalty_counts = bool(getattr(layout, "goalkeeper_penalty_counts", False))
         supports_penalty_kwargs = (
             gk_penalty_counts
@@ -4789,6 +4832,24 @@ def extract_club_season_stats_fast(
                         body, line + line_reader.start_offset
                     )
                     decoded = _decode(values, line_reader, rating_scale)
+                    if (
+                        player.goalkeeper
+                        and gk_xg_offsets is not None
+                        and xgp_pos is not None
+                        and goals_allowed_pos is not None
+                    ):
+                        conceded_offset, performance_offset = gk_xg_offsets
+                        performance_xg = u16_unpack(body, line + performance_offset)[0]
+                        if (
+                            not performance_xg
+                            and not decoded[xgp_pos]
+                            and not u16_unpack(body, line + conceded_offset)[0]
+                        ):
+                            decoded[xgp_pos] = None
+                        else:
+                            decoded[xgp_pos] = (
+                                performance_xg - 100 * decoded[goals_allowed_pos]
+                            ) / 100
                     penalties_faced = None
                     penalties_saved = None
                     if (
