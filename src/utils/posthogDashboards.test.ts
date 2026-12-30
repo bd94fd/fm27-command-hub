@@ -788,6 +788,18 @@ describe('PostHog dashboard specification (R494)', () => {
       );
     }
 
+    // Squad List & Charts interaction telemetry tiles
+    assertR714TrendsTile('fm27-squad-list-engagement', [
+      'squad_list_controls_changed',
+      'squad_list_filtered',
+      'squad_list_columns_changed',
+    ]);
+    assertR714TrendsTile('fm27-squad-charts-engagement', [
+      'squad_scatter_interacted',
+      'squad_planner_interacted',
+      'player_chart_inspected',
+    ]);
+
     const aiGenTile = primary.tiles.find(
       (t) => t.slug === 'fm27-server-ai-generation-by-app-version',
     );

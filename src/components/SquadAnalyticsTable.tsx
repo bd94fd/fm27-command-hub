@@ -1,4 +1,5 @@
 import { feedback } from '../utils/feedbackBus';
+import { useDebouncedCallback } from '../hooks/useDebouncedCallback';
 import { useSubtabTelemetry } from '../hooks/useSubtabTelemetry';
 import React, { useCallback, useState, useMemo, useDeferredValue, useEffect, useRef } from 'react';
 import { createRetryableLazy } from '../utils/lazyModuleCache';
@@ -30,7 +31,14 @@ import {
   type TransferActionVerdict,
 } from '../utils/transferAudit';
 import { clearProgressionArchive, computeProgressionDiff } from '../utils/progressionDiff';
-import { captureEvent, type AnalystPromptSourceValue } from '../utils/telemetry';
+import {
+  captureEvent,
+  type AnalystPromptSourceValue,
+  type SquadListControlValue,
+  type SquadListFilterControlValue,
+  type SquadListStatusFilterValue,
+  type SquadListUnitBucketValue,
+} from '../utils/telemetry';
 import { useDeferredProgressionArchive } from '../hooks/useDeferredProgressionArchive';
 import { subscribeCrossTabStore } from '../services/crossTabSync';
 import { useWorkspaceSession } from '../context/WorkspaceSessionContext';
@@ -69,7 +77,10 @@ import {
   loadPersistedSquadColumns,
   savePersistedSquadColumns,
 } from '../utils/squadViewHelpers';
-import { SQUAD_STATS_SORT_KEYS as STATS_SORT_KEYS } from '../utils/squadSortCatalog';
+import {
+  SQUAD_STATS_SORT_KEYS as STATS_SORT_KEYS,
+  getSquadSortCategory,
+} from '../utils/squadSortCatalog';
 import { DEFAULT_SCATTER_EXPLORER_STATE } from './squad/squadTableConfig';
 import type {
   ListDisplayMode,
@@ -98,6 +109,47 @@ const EMPTY_ROLE_FILTER_FIT_MAPS = {
 };
 
 const EMPTY_ENRICHED_ROWS: EnrichedSquadRow[] = [];
+
+const FILTER_TELEMETRY_DEBOUNCE_MS = 250;
+
+function mapSquadUnitToTelemetryBucket(unit: SquadUnitFilter): SquadListUnitBucketValue {
+  if (unit === 'FIRST_TEAM') return 'first_team';
+  if (unit === 'YOUTH_RESERVES') return 'youth_reserves';
+  if (unit === 'LOANED_OUT') return 'loaned_out';
+  if (unit === 'ALL') return 'all';
+  return 'custom_unit';
+}
+
+function normalizeStatusFilterForTelemetry(status: string): SquadListStatusFilterValue {
+  if (status === 'Starter' || status === 'Rotation' || status === 'Youth' || status === 'Surplus') {
+    return status;
+  }
+  return 'ALL';
+}
+
+function hasAnyActiveNumericRange(ranges: SquadNumericRangeFilters): boolean {
+  return Object.values(ranges).some((range) =>
+    Boolean(range && (range.min != null || range.max != null)),
+  );
+}
+
+function computeRoleFitMapForPlayers(
+  players: PlayerRecord[],
+  roleName: string,
+  phase: 'in' | 'out',
+): Map<string, number> {
+  const fitById = new Map<string, number>();
+  if (roleName === 'ALL') return fitById;
+  const roleDef = FM27_TOUCHLINE_ROLES.find((r) => r.phase === phase && r.name === roleName);
+  if (!roleDef) return fitById;
+  for (const p of players) {
+    const scored = scoreTouchlineRole(roleDef, p);
+    if (scored && Number.isFinite(scored.fit)) {
+      fitById.set(p.id, scored.fit);
+    }
+  }
+  return fitById;
+}
 
 const EMPTY_SQUAD_SUMMARY: SquadSummaryStats = {
   count: 0,
@@ -442,29 +494,14 @@ const SquadAnalyticsTableInner: React.FC<SquadAnalyticsTableProps> = ({
     if (!needsTableData || (!needsIpRoleFit && !needsOopRoleFit)) {
       return EMPTY_ROLE_FILTER_FIT_MAPS;
     }
-    const ipRoleFitById = new Map<string, number>();
-    const oopRoleFitById = new Map<string, number>();
-    const ipRoleDef = needsIpRoleFit
-      ? FM27_TOUCHLINE_ROLES.find((r) => r.phase === 'in' && r.name === ipRoleFilter)
-      : undefined;
-    const oopRoleDef = needsOopRoleFit
-      ? FM27_TOUCHLINE_ROLES.find((r) => r.phase === 'out' && r.name === oopRoleFilter)
-      : undefined;
-    for (const p of players) {
-      if (ipRoleDef) {
-        const scored = scoreTouchlineRole(ipRoleDef, p);
-        if (scored && Number.isFinite(scored.fit)) {
-          ipRoleFitById.set(p.id, scored.fit);
-        }
-      }
-      if (oopRoleDef) {
-        const scored = scoreTouchlineRole(oopRoleDef, p);
-        if (scored && Number.isFinite(scored.fit)) {
-          oopRoleFitById.set(p.id, scored.fit);
-        }
-      }
-    }
-    return { ipRoleFitById, oopRoleFitById };
+    return {
+      ipRoleFitById: needsIpRoleFit
+        ? computeRoleFitMapForPlayers(players, ipRoleFilter, 'in')
+        : EMPTY_ROLE_FILTER_FIT_MAPS.ipRoleFitById,
+      oopRoleFitById: needsOopRoleFit
+        ? computeRoleFitMapForPlayers(players, oopRoleFilter, 'out')
+        : EMPTY_ROLE_FILTER_FIT_MAPS.oopRoleFitById,
+    };
   }, [needsTableData, players, needsIpRoleFit, needsOopRoleFit, ipRoleFilter, oopRoleFilter]);
 
   const filteredRows = useMemo(
@@ -563,34 +600,475 @@ const SquadAnalyticsTableInner: React.FC<SquadAnalyticsTableProps> = ({
 
   const sortByRef = useRef(sortBy);
   sortByRef.current = sortBy;
+  const prevHasSearchRef = useRef(false);
 
-  const handleSortSelect = useCallback((nextKey: SquadSortKey) => {
-    setSortBy(nextKey);
-    setSortDir(getDefaultSortDirForKey(nextKey));
-  }, []);
+  const squadListStateRef = useRef({
+    players,
+    enrichedRows,
+    activePresetId,
+    squadUnitFilter,
+    effectiveUnitFilter,
+    hasLoanedOutPlayers,
+    youthReservesCount,
+    firstTeamCount,
+    displayMode,
+    search,
+    posFilter,
+    statusFilter,
+    expiryYearFilter,
+    availabilityFilter,
+    numericRanges,
+    ipRoleFilter,
+    oopRoleFilter,
+    roleMatchMode,
+    roleFitMinPct,
+    roleFilterFitMaps,
+    attributeRules,
+    sortBy,
+    sortDir,
+    filtersOpen,
+    columnsOpen,
+    activeSecondaryFilterCount,
+    filteredCount: filteredRows.length,
+  });
+  squadListStateRef.current = {
+    players,
+    enrichedRows,
+    activePresetId,
+    squadUnitFilter,
+    effectiveUnitFilter,
+    hasLoanedOutPlayers,
+    youthReservesCount,
+    firstTeamCount,
+    displayMode,
+    search,
+    posFilter,
+    statusFilter,
+    expiryYearFilter,
+    availabilityFilter,
+    numericRanges,
+    ipRoleFilter,
+    oopRoleFilter,
+    roleMatchMode,
+    roleFitMinPct,
+    roleFilterFitMaps,
+    attributeRules,
+    sortBy,
+    sortDir,
+    filtersOpen,
+    columnsOpen,
+    activeSecondaryFilterCount,
+    filteredCount: filteredRows.length,
+  };
 
-  const handleHeaderSortClick = useCallback((nextKey: SquadSortKey) => {
-    if (sortByRef.current === nextKey) {
-      setSortDir((d) => (d === 'asc' ? 'desc' : 'asc'));
-    } else {
+  const computeNextFilteredCount = useCallback(
+    (overrides: {
+      unit?: SquadUnitFilter;
+      search?: string;
+      posGroup?: PositionGroupFilter;
+      status?: string;
+      expiryYear?: string;
+      availability?: AvailabilityFilter;
+      ranges?: SquadNumericRangeFilters;
+      ipRole?: string;
+      oopRole?: string;
+      roleMatchMode?: SquadRoleMatchMode;
+      roleFitMinPct?: number;
+      attributeRules?: SquadAttributeFilterRule[];
+    }): number => {
+      const s = squadListStateRef.current;
+      const unit: SquadUnitFilter =
+        !s.hasLoanedOutPlayers && (s.youthReservesCount === 0 || s.firstTeamCount === 0)
+          ? 'ALL'
+          : (overrides.unit ?? s.squadUnitFilter);
+      const nextIpRole = overrides.ipRole ?? s.ipRoleFilter;
+      const nextOopRole = overrides.oopRole ?? s.oopRoleFilter;
+      const nextMode = overrides.roleMatchMode ?? s.roleMatchMode;
+      const fitMap = (
+        role: string,
+        prevRole: string,
+        prevMap: Map<string, number>,
+        phase: 'in' | 'out',
+      ) =>
+        nextMode === 'fit' && role !== 'ALL'
+          ? role === prevRole && s.roleMatchMode === 'fit'
+            ? prevMap
+            : computeRoleFitMapForPlayers(s.players, role, phase)
+          : EMPTY_ROLE_FILTER_FIT_MAPS.ipRoleFitById;
+      return filterAndSortSquadRows(s.enrichedRows, {
+        unit,
+        search: overrides.search ?? s.search,
+        posGroup: overrides.posGroup ?? s.posFilter,
+        status: overrides.status ?? s.statusFilter,
+        expiryYear: overrides.expiryYear ?? s.expiryYearFilter,
+        availability: overrides.availability ?? s.availabilityFilter,
+        ranges: overrides.ranges ?? s.numericRanges,
+        ipRole: nextIpRole,
+        oopRole: nextOopRole,
+        roleMatchMode: nextMode,
+        roleFitMinPct: overrides.roleFitMinPct ?? s.roleFitMinPct,
+        ipRoleFitById: fitMap(nextIpRole, s.ipRoleFilter, s.roleFilterFitMaps.ipRoleFitById, 'in'),
+        oopRoleFitById: fitMap(
+          nextOopRole,
+          s.oopRoleFilter,
+          s.roleFilterFitMaps.oopRoleFitById,
+          'out',
+        ),
+        attributeRules: overrides.attributeRules ?? s.attributeRules,
+        sortKey: s.sortBy,
+        sortDir: s.sortDir,
+      }).length;
+    },
+    [],
+  );
+
+  const emitControlsChanged = useCallback(
+    (
+      control: SquadListControlValue,
+      overrides?: {
+        preset?: SquadViewPresetId;
+        unit?: SquadUnitFilter;
+        displayMode?: ListDisplayMode;
+        sortKey?: SquadSortKey;
+        sortDir?: 'asc' | 'desc';
+        hasSearch?: boolean;
+        resultCount?: number;
+        expanded?: boolean;
+      },
+    ) => {
+      const s = squadListStateRef.current;
+      const nextUnit = overrides?.unit ?? s.squadUnitFilter;
+      const nextSortKey = overrides?.sortKey ?? s.sortBy;
+      captureEvent('squad_list_controls_changed', {
+        control,
+        preset: overrides?.preset ?? s.activePresetId,
+        unit_bucket: mapSquadUnitToTelemetryBucket(nextUnit),
+        display_mode: overrides?.displayMode ?? s.displayMode,
+        sort_category: getSquadSortCategory(nextSortKey),
+        direction: overrides?.sortDir ?? s.sortDir,
+        has_search: overrides?.hasSearch ?? s.search.trim().length > 0,
+        active_filter_count: s.activeSecondaryFilterCount,
+        result_count: overrides?.resultCount ?? s.filteredCount,
+        ...(overrides?.expanded !== undefined ? { expanded: overrides.expanded } : {}),
+      });
+    },
+    [],
+  );
+
+  const emitListFiltered = useCallback(
+    (
+      control: SquadListFilterControlValue,
+      overrides?: {
+        posGroup?: PositionGroupFilter;
+        status?: string;
+        expiryYear?: string;
+        availability?: AvailabilityFilter;
+        ranges?: SquadNumericRangeFilters;
+        ipRole?: string;
+        oopRole?: string;
+        roleMatchMode?: SquadRoleMatchMode;
+        roleFitMinPct?: number;
+        attributeRules?: SquadAttributeFilterRule[];
+        search?: string;
+      },
+    ) => {
+      const s = squadListStateRef.current;
+      const nextPos = overrides?.posGroup ?? s.posFilter;
+      const nextStatus = overrides?.status ?? s.statusFilter;
+      const nextExpiryYear = overrides?.expiryYear ?? s.expiryYearFilter;
+      const nextAvailability = overrides?.availability ?? s.availabilityFilter;
+      const nextRanges = overrides?.ranges ?? s.numericRanges;
+      const nextIpRole = overrides?.ipRole ?? s.ipRoleFilter;
+      const nextOopRole = overrides?.oopRole ?? s.oopRoleFilter;
+      const nextAttributeRules = overrides?.attributeRules ?? s.attributeRules;
+      const activeFilterCount = countActiveSecondaryFilters({
+        posGroup: nextPos,
+        status: nextStatus,
+        expiryYear: nextExpiryYear,
+        availability: nextAvailability,
+        ranges: nextRanges,
+        ipRole: nextIpRole,
+        oopRole: nextOopRole,
+        attributeRules: nextAttributeRules,
+      });
+      const resultCount = computeNextFilteredCount({
+        posGroup: nextPos,
+        status: nextStatus,
+        expiryYear: nextExpiryYear,
+        availability: nextAvailability,
+        ranges: nextRanges,
+        ipRole: nextIpRole,
+        oopRole: nextOopRole,
+        roleMatchMode: overrides?.roleMatchMode ?? s.roleMatchMode,
+        roleFitMinPct: overrides?.roleFitMinPct ?? s.roleFitMinPct,
+        attributeRules: nextAttributeRules,
+        search: overrides?.search,
+      });
+      captureEvent('squad_list_filtered', {
+        control,
+        position_group: nextPos,
+        status_filter: normalizeStatusFilterForTelemetry(nextStatus),
+        availability: nextAvailability,
+        has_expiry_year: nextExpiryYear !== 'ALL',
+        has_numeric_range: hasAnyActiveNumericRange(nextRanges),
+        has_role_filter: nextIpRole !== 'ALL' || nextOopRole !== 'ALL',
+        attribute_rule_count: nextAttributeRules.length,
+        active_filter_count: activeFilterCount,
+        result_count: resultCount,
+      });
+    },
+    [computeNextFilteredCount],
+  );
+
+  const { schedule: scheduleDebouncedFilterEvent, cancel: cancelDebouncedFilterEvent } =
+    useDebouncedCallback((control: SquadListFilterControlValue) => {
+      emitListFiltered(control);
+    }, FILTER_TELEMETRY_DEBOUNCE_MS);
+
+  const handleSquadUnitFilterChange = useCallback(
+    (next: React.SetStateAction<SquadUnitFilter>) => {
+      const prev = squadListStateRef.current.squadUnitFilter;
+      const resolved = typeof next === 'function' ? next(prev) : next;
+      setSquadUnitFilter(resolved);
+      if (resolved === prev) return;
+      emitControlsChanged('unit', {
+        unit: resolved,
+        resultCount: computeNextFilteredCount({ unit: resolved }),
+      });
+    },
+    [computeNextFilteredCount, emitControlsChanged],
+  );
+
+  const handleActivePresetChange = useCallback(
+    (next: React.SetStateAction<SquadViewPresetId>) => {
+      const prev = squadListStateRef.current.activePresetId;
+      const resolved = typeof next === 'function' ? next(prev) : next;
+      setActivePresetId(resolved);
+      if (resolved === prev) return;
+      emitControlsChanged('preset', { preset: resolved });
+    },
+    [emitControlsChanged],
+  );
+
+  const handleSearchChange = useCallback(
+    (next: React.SetStateAction<string>) => {
+      const prev = squadListStateRef.current.search;
+      const resolved = typeof next === 'function' ? next(prev) : next;
+      setSearch(resolved);
+      const nextHasSearch = resolved.trim().length > 0;
+      if (nextHasSearch !== prevHasSearchRef.current) {
+        prevHasSearchRef.current = nextHasSearch;
+        emitControlsChanged('search', {
+          hasSearch: nextHasSearch,
+          resultCount: computeNextFilteredCount({ search: resolved }),
+        });
+      }
+    },
+    [computeNextFilteredCount, emitControlsChanged],
+  );
+
+  const handleDisplayModeChange = useCallback(
+    (next: React.SetStateAction<ListDisplayMode>) => {
+      const prev = squadListStateRef.current.displayMode;
+      const resolved = typeof next === 'function' ? next(prev) : next;
+      setDisplayMode(resolved);
+      if (resolved === prev) return;
+      emitControlsChanged('display_mode', { displayMode: resolved });
+    },
+    [emitControlsChanged],
+  );
+
+  const handleSortDirChange = useCallback(
+    (next: React.SetStateAction<'asc' | 'desc'>) => {
+      const prev = squadListStateRef.current.sortDir;
+      const resolved = typeof next === 'function' ? next(prev) : next;
+      setSortDir(resolved);
+      if (resolved === prev) return;
+      emitControlsChanged('sort_dir', { sortDir: resolved });
+    },
+    [emitControlsChanged],
+  );
+
+  const handleFiltersOpenChange = useCallback(
+    (next: React.SetStateAction<boolean>) => {
+      const prev = squadListStateRef.current.filtersOpen;
+      const resolved = typeof next === 'function' ? next(prev) : next;
+      setFiltersOpen(resolved);
+      if (typeof next === 'function' && resolved !== prev) {
+        emitControlsChanged('filters_drawer', { expanded: resolved });
+      }
+    },
+    [emitControlsChanged],
+  );
+
+  const handleColumnsOpenChange = useCallback(
+    (next: React.SetStateAction<boolean>) => {
+      const prev = squadListStateRef.current.columnsOpen;
+      const resolved = typeof next === 'function' ? next(prev) : next;
+      setColumnsOpen(resolved);
+      if (typeof next === 'function' && resolved !== prev) {
+        emitControlsChanged('columns_drawer', { expanded: resolved });
+      }
+    },
+    [emitControlsChanged],
+  );
+
+  const handlePosFilterChange = useCallback(
+    (next: React.SetStateAction<PositionGroupFilter>) => {
+      const prev = squadListStateRef.current.posFilter;
+      const resolved = typeof next === 'function' ? next(prev) : next;
+      setPosFilter(resolved);
+      if (resolved === prev) return;
+      emitListFiltered('position', { posGroup: resolved });
+    },
+    [emitListFiltered],
+  );
+
+  const handleStatusFilterChange = useCallback(
+    (next: React.SetStateAction<string>) => {
+      const prev = squadListStateRef.current.statusFilter;
+      const resolved = typeof next === 'function' ? next(prev) : next;
+      setStatusFilter(resolved);
+      if (resolved === prev) return;
+      emitListFiltered('status', { status: resolved });
+    },
+    [emitListFiltered],
+  );
+
+  const handleAvailabilityFilterChange = useCallback(
+    (next: React.SetStateAction<AvailabilityFilter>) => {
+      const prev = squadListStateRef.current.availabilityFilter;
+      const resolved = typeof next === 'function' ? next(prev) : next;
+      setAvailabilityFilter(resolved);
+      if (resolved === prev) return;
+      emitListFiltered('availability', { availability: resolved });
+    },
+    [emitListFiltered],
+  );
+
+  const handleExpiryYearFilterChange = useCallback(
+    (next: React.SetStateAction<string>) => {
+      const prev = squadListStateRef.current.expiryYearFilter;
+      const resolved = typeof next === 'function' ? next(prev) : next;
+      setExpiryYearFilter(resolved);
+      if (resolved === prev) return;
+      emitListFiltered('expiry_year', { expiryYear: resolved });
+    },
+    [emitListFiltered],
+  );
+
+  const handleNumericRangesChange = useCallback(
+    (next: React.SetStateAction<SquadNumericRangeFilters>) => {
+      setNumericRanges(next);
+      scheduleDebouncedFilterEvent('numeric_range');
+    },
+    [scheduleDebouncedFilterEvent],
+  );
+
+  const handleIpRoleFilterChange = useCallback(
+    (next: React.SetStateAction<string>) => {
+      const prev = squadListStateRef.current.ipRoleFilter;
+      const resolved = typeof next === 'function' ? next(prev) : next;
+      setIpRoleFilter(resolved);
+      if (resolved === prev) return;
+      emitListFiltered('role_filter', { ipRole: resolved });
+    },
+    [emitListFiltered],
+  );
+
+  const handleOopRoleFilterChange = useCallback(
+    (next: React.SetStateAction<string>) => {
+      const prev = squadListStateRef.current.oopRoleFilter;
+      const resolved = typeof next === 'function' ? next(prev) : next;
+      setOopRoleFilter(resolved);
+      if (resolved === prev) return;
+      emitListFiltered('role_filter', { oopRole: resolved });
+    },
+    [emitListFiltered],
+  );
+
+  const handleRoleMatchModeChange = useCallback(
+    (next: React.SetStateAction<SquadRoleMatchMode>) => {
+      const prev = squadListStateRef.current.roleMatchMode;
+      const resolved = typeof next === 'function' ? next(prev) : next;
+      setRoleMatchMode(resolved);
+      if (resolved === prev) return;
+      emitListFiltered('role_filter', { roleMatchMode: resolved });
+    },
+    [emitListFiltered],
+  );
+
+  const handleRoleFitMinPctChange = useCallback(
+    (next: React.SetStateAction<number>) => {
+      setRoleFitMinPct(next);
+      scheduleDebouncedFilterEvent('role_filter');
+    },
+    [scheduleDebouncedFilterEvent],
+  );
+
+  const handleAttributeRulesChange = useCallback(
+    (next: React.SetStateAction<SquadAttributeFilterRule[]>) => {
+      const prev = squadListStateRef.current.attributeRules;
+      const resolved = typeof next === 'function' ? next(prev) : next;
+      setAttributeRules(resolved);
+      if (resolved.length !== prev.length) {
+        cancelDebouncedFilterEvent();
+        emitListFiltered('attribute_rule', { attributeRules: resolved });
+      } else {
+        scheduleDebouncedFilterEvent('attribute_rule');
+      }
+    },
+    [emitListFiltered, scheduleDebouncedFilterEvent],
+  );
+
+  const handleSortSelect = useCallback(
+    (nextKey: SquadSortKey) => {
+      const nextDir = getDefaultSortDirForKey(nextKey);
       setSortBy(nextKey);
-      setSortDir(getDefaultSortDirForKey(nextKey));
-    }
-  }, []);
+      setSortDir(nextDir);
+      emitControlsChanged('sort_key', { sortKey: nextKey, sortDir: nextDir });
+    },
+    [emitControlsChanged],
+  );
+
+  const handleHeaderSortClick = useCallback(
+    (nextKey: SquadSortKey) => {
+      if (sortByRef.current === nextKey) {
+        const nextDir = squadListStateRef.current.sortDir === 'asc' ? 'desc' : 'asc';
+        setSortDir(nextDir);
+        emitControlsChanged('sort_dir', { sortKey: nextKey, sortDir: nextDir });
+      } else {
+        const nextDir = getDefaultSortDirForKey(nextKey);
+        setSortBy(nextKey);
+        setSortDir(nextDir);
+        emitControlsChanged('sort_key', { sortKey: nextKey, sortDir: nextDir });
+      }
+    },
+    [emitControlsChanged],
+  );
 
   const handleToggleColumn = useCallback(
     (colId: SquadColumnId) => {
       const current = activeColumns;
       let next: SquadColumnId[];
+      let action: 'column_added' | 'column_removed';
       if (current.includes(colId)) {
         if (current.length <= 1) return; // keep at least 1 column
         next = current.filter((c) => c !== colId);
+        action = 'column_removed';
       } else {
         next = [...current, colId];
+        action = 'column_added';
       }
       const updatedMap: PersistedColumnMap = { ...customColumnsMap, [activePresetId]: next };
       setCustomColumnsMap(updatedMap);
       savePersistedSquadColumns(updatedMap, sessionStorage);
+      captureEvent('squad_list_columns_changed', {
+        action,
+        preset: activePresetId,
+        column_count: next.length,
+        is_custom: true,
+      });
     },
     [activeColumns, customColumnsMap, activePresetId, sessionStorage],
   );
@@ -600,9 +1078,17 @@ const SquadAnalyticsTableInner: React.FC<SquadAnalyticsTableProps> = ({
     delete updatedMap[activePresetId];
     setCustomColumnsMap(updatedMap);
     savePersistedSquadColumns(updatedMap, sessionStorage);
-  }, [customColumnsMap, activePresetId, sessionStorage]);
+    captureEvent('squad_list_columns_changed', {
+      action: 'preset_reset',
+      preset: activePresetId,
+      column_count: activePreset.defaultColumns.length,
+      is_custom: false,
+    });
+  }, [customColumnsMap, activePresetId, activePreset.defaultColumns.length, sessionStorage]);
 
   const handleResetFilters = useCallback(() => {
+    cancelDebouncedFilterEvent();
+    prevHasSearchRef.current = false;
     setPosFilter('ALL');
     setStatusFilter('ALL');
     setExpiryYearFilter('ALL');
@@ -614,7 +1100,20 @@ const SquadAnalyticsTableInner: React.FC<SquadAnalyticsTableProps> = ({
     setRoleFitMinPct(75);
     setAttributeRules([]);
     setSearch('');
-  }, []);
+    emitListFiltered('reset', {
+      posGroup: 'ALL',
+      status: 'ALL',
+      expiryYear: 'ALL',
+      availability: 'ALL',
+      ranges: EMPTY_SQUAD_NUMERIC_RANGES,
+      ipRole: 'ALL',
+      oopRole: 'ALL',
+      roleMatchMode: 'assigned',
+      roleFitMinPct: 75,
+      attributeRules: [],
+      search: '',
+    });
+  }, [emitListFiltered]);
 
   const handleComparePlayer = useCallback(
     (target: PlayerRecord) => {
@@ -986,45 +1485,45 @@ const SquadAnalyticsTableInner: React.FC<SquadAnalyticsTableProps> = ({
               firstTeamCount={firstTeamCount}
               players={players}
               squadUnitFilter={squadUnitFilter}
-              setSquadUnitFilter={setSquadUnitFilter}
+              setSquadUnitFilter={handleSquadUnitFilterChange}
               activePresetId={activePresetId}
-              setActivePresetId={setActivePresetId}
+              setActivePresetId={handleActivePresetChange}
               search={search}
-              setSearch={setSearch}
+              setSearch={handleSearchChange}
               sortBy={sortBy}
               sortDir={sortDir}
-              setSortDir={setSortDir}
+              setSortDir={handleSortDirChange}
               handleSortSelect={handleSortSelect}
               filtersOpen={filtersOpen}
-              setFiltersOpen={setFiltersOpen}
+              setFiltersOpen={handleFiltersOpenChange}
               columnsOpen={columnsOpen}
-              setColumnsOpen={setColumnsOpen}
+              setColumnsOpen={handleColumnsOpenChange}
               activeSecondaryFilterCount={activeSecondaryFilterCount}
               hasCustomColumnsForPreset={hasCustomColumnsForPreset}
               displayMode={displayMode}
-              setDisplayMode={setDisplayMode}
+              setDisplayMode={handleDisplayModeChange}
               setDisplayManuallySet={setDisplayManuallySet}
               posFilter={posFilter}
-              setPosFilter={setPosFilter}
+              setPosFilter={handlePosFilterChange}
               statusFilter={statusFilter}
-              setStatusFilter={setStatusFilter}
+              setStatusFilter={handleStatusFilterChange}
               availabilityFilter={availabilityFilter}
-              setAvailabilityFilter={setAvailabilityFilter}
+              setAvailabilityFilter={handleAvailabilityFilterChange}
               availableExpiryYears={availableExpiryYears}
               expiryYearFilter={expiryYearFilter}
-              setExpiryYearFilter={setExpiryYearFilter}
+              setExpiryYearFilter={handleExpiryYearFilterChange}
               numericRanges={numericRanges}
-              setNumericRanges={setNumericRanges}
+              setNumericRanges={handleNumericRangesChange}
               ipRoleFilter={ipRoleFilter}
-              setIpRoleFilter={setIpRoleFilter}
+              setIpRoleFilter={handleIpRoleFilterChange}
               oopRoleFilter={oopRoleFilter}
-              setOopRoleFilter={setOopRoleFilter}
+              setOopRoleFilter={handleOopRoleFilterChange}
               roleMatchMode={roleMatchMode}
-              setRoleMatchMode={setRoleMatchMode}
+              setRoleMatchMode={handleRoleMatchModeChange}
               roleFitMinPct={roleFitMinPct}
-              setRoleFitMinPct={setRoleFitMinPct}
+              setRoleFitMinPct={handleRoleFitMinPctChange}
               attributeRules={attributeRules}
-              setAttributeRules={setAttributeRules}
+              setAttributeRules={handleAttributeRulesChange}
               handleResetFilters={handleResetFilters}
               activePreset={activePreset}
               handleResetPresetColumns={handleResetPresetColumns}

@@ -16,6 +16,7 @@ import {
 } from './chartScaleHelpers';
 import { formatDisplayDate } from '../../utils/formatting';
 import { RadialConcentricRings, ResponsiveChartFrame } from './ResponsiveChartFrame';
+import { captureEvent, type PlayerChartSliceCategoryValue } from '../../utils/telemetry';
 
 interface RadarAxis {
   key: keyof PlayerRecord['attributes'];
@@ -64,6 +65,16 @@ export const AttributeRadarChart: React.FC<AttributeRadarChartProps> = ({
 
   const activeAxisKey = resolveTouchTooltipSelection(pinnedAxisKey, hoveredAxisKey);
   const activeAxis = axes.find((a) => a.key === activeAxisKey) ?? null;
+
+  const handlePinAxis = (nextKey: string | null) => {
+    if (nextKey === pinnedAxisKey) return;
+    setPinnedAxisKey(nextKey);
+    captureEvent('player_chart_inspected', {
+      chart_kind: 'attribute_radar',
+      action: nextKey === null ? 'unpin' : 'pin',
+      has_compare: Boolean(comparePlayer),
+    });
+  };
 
   return (
     <div className="flex flex-col items-center w-full min-w-0">
@@ -150,7 +161,7 @@ export const AttributeRadarChart: React.FC<AttributeRadarChartProps> = ({
                     onMouseLeave={() =>
                       setHoveredAxisKey((curr) => (curr === ax.key ? null : curr))
                     }
-                    onClick={() => setPinnedAxisKey((curr) => (curr === ax.key ? null : ax.key))}
+                    onClick={() => handlePinAxis(pinnedAxisKey === ax.key ? null : ax.key)}
                     className="cursor-pointer"
                   >
                     <line
@@ -215,7 +226,7 @@ export const AttributeRadarChart: React.FC<AttributeRadarChartProps> = ({
                     onMouseLeave={() =>
                       setHoveredAxisKey((curr) => (curr === ax.key ? null : curr))
                     }
-                    onClick={() => setPinnedAxisKey((curr) => (curr === ax.key ? null : ax.key))}
+                    onClick={() => handlePinAxis(pinnedAxisKey === ax.key ? null : ax.key)}
                     className="cursor-pointer"
                   >
                     <circle cx={x} cy={y} r={14} fill="transparent" />
@@ -318,7 +329,7 @@ export const AttributeRadarChart: React.FC<AttributeRadarChartProps> = ({
         })}
         pinnedId={pinnedAxisKey}
         activeId={activeAxisKey}
-        onPinChange={setPinnedAxisKey}
+        onPinChange={handlePinAxis}
         onHoverChange={setHoveredAxisKey}
       />
     </div>
@@ -467,6 +478,21 @@ export const RolePercentilePizzaChart: React.FC<RolePercentilePizzaChartProps> =
   const activeSliceKey = resolveTouchTooltipSelection(pinnedSliceKey, hoveredSliceKey);
   const activeSlice = slices.find((s) => String(s.key) === activeSliceKey) ?? null;
 
+  const handlePinRoleSlice = (nextKey: string | null) => {
+    if (nextKey === pinnedSliceKey) return;
+    setPinnedSliceKey(nextKey);
+    const targetSlice = nextKey !== null ? slices.find((s) => String(s.key) === nextKey) : null;
+    const category = targetSlice
+      ? (targetSlice.category.toLowerCase() as PlayerChartSliceCategoryValue)
+      : undefined;
+    captureEvent('player_chart_inspected', {
+      chart_kind: 'role_pizza',
+      action: nextKey === null ? 'unpin' : 'pin',
+      ...(category ? { slice_category: category } : {}),
+      has_compare: false,
+    });
+  };
+
   return (
     <div className="flex flex-col items-center space-y-2 w-full min-w-0">
       <div className="text-center">
@@ -546,7 +572,7 @@ export const RolePercentilePizzaChart: React.FC<RolePercentilePizzaChartProps> =
                     onMouseLeave={() =>
                       setHoveredSliceKey((curr) => (curr === sliceId ? null : curr))
                     }
-                    onClick={() => setPinnedSliceKey((curr) => (curr === sliceId ? null : sliceId))}
+                    onClick={() => handlePinRoleSlice(pinnedSliceKey === sliceId ? null : sliceId)}
                     className="cursor-pointer"
                   >
                     <path
@@ -670,7 +696,7 @@ export const RolePercentilePizzaChart: React.FC<RolePercentilePizzaChartProps> =
         })}
         pinnedId={pinnedSliceKey}
         activeId={activeSliceKey}
-        onPinChange={setPinnedSliceKey}
+        onPinChange={handlePinRoleSlice}
         onHoverChange={setHoveredSliceKey}
       />
     </div>
@@ -780,7 +806,15 @@ export const PlayerProgressionSparkline: React.FC<PlayerProgressionSparklineProp
                     key={`${pt.saveDate}-${i}`}
                     onMouseEnter={() => setHoveredIdx(i)}
                     onMouseLeave={() => setHoveredIdx((curr) => (curr === i ? null : curr))}
-                    onClick={() => setPinnedIdx((curr) => (curr === i ? null : i))}
+                    onClick={() => {
+                      const nextIdx = pinnedIdx === i ? null : i;
+                      setPinnedIdx(nextIdx);
+                      captureEvent('player_chart_inspected', {
+                        chart_kind: 'progression_sparkline',
+                        action: nextIdx === null ? 'unpin' : 'pin',
+                        has_compare: false,
+                      });
+                    }}
                     className="cursor-pointer"
                   >
                     <circle cx={x} cy={y} r={box.hitRadius} fill="transparent" />
@@ -835,10 +869,22 @@ export const PlayerProgressionSparkline: React.FC<PlayerProgressionSparklineProp
           onSelectIndex={(nextIndex) => {
             setHoveredIdx(null);
             setPinnedIdx(nextIndex);
+            captureEvent('player_chart_inspected', {
+              chart_kind: 'progression_sparkline',
+              action: 'step',
+              has_compare: false,
+            });
           }}
           onClearPin={() => {
             setHoveredIdx(null);
-            setPinnedIdx(null);
+            if (pinnedIdx !== null) {
+              setPinnedIdx(null);
+              captureEvent('player_chart_inspected', {
+                chart_kind: 'progression_sparkline',
+                action: 'unpin',
+                has_compare: false,
+              });
+            }
           }}
           previousLabel="Previous snapshot"
           nextLabel="Next snapshot"
@@ -890,6 +936,18 @@ export const PercentilePizzaChart: React.FC<PercentilePizzaChartProps> = ({
 
   const activeKey = resolveTouchTooltipSelection(pinnedKey, hoveredKey);
   const activeSlice = slices.find((s) => s.key === activeKey) ?? null;
+
+  const handlePinPercentileSlice = (nextKey: string | null) => {
+    if (nextKey === pinnedKey) return;
+    setPinnedKey(nextKey);
+    const targetSlice = nextKey !== null ? slices.find((s) => s.key === nextKey) : null;
+    captureEvent('player_chart_inspected', {
+      chart_kind: 'percentile_pizza',
+      action: nextKey === null ? 'unpin' : 'pin',
+      ...(targetSlice ? { slice_category: targetSlice.category } : {}),
+      has_compare: false,
+    });
+  };
 
   return (
     <div className="flex flex-col items-center space-y-2 w-full min-w-0">
@@ -948,7 +1006,9 @@ export const PercentilePizzaChart: React.FC<PercentilePizzaChartProps> = ({
                     key={slice.key}
                     onMouseEnter={() => setHoveredKey(slice.key)}
                     onMouseLeave={() => setHoveredKey((curr) => (curr === slice.key ? null : curr))}
-                    onClick={() => setPinnedKey((curr) => (curr === slice.key ? null : slice.key))}
+                    onClick={() =>
+                      handlePinPercentileSlice(pinnedKey === slice.key ? null : slice.key)
+                    }
                     className="cursor-pointer"
                   >
                     <path
@@ -1043,7 +1103,7 @@ export const PercentilePizzaChart: React.FC<PercentilePizzaChartProps> = ({
         })}
         pinnedId={pinnedKey}
         activeId={activeKey}
-        onPinChange={setPinnedKey}
+        onPinChange={handlePinPercentileSlice}
         onHoverChange={setHoveredKey}
       />
     </div>

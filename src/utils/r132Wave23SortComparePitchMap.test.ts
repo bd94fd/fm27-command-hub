@@ -17,6 +17,7 @@ import {
   SQUAD_STATS_SORT_KEYS,
   formatActiveSortBadge,
   getSortOptionsForCategory,
+  getSquadSortCategory,
 } from './squadSortCatalog';
 import { buildHeadToHeadComparison, resolveCompareTrayComparable } from './headToHeadComparison';
 import { PitchZoneHeatmap } from '../components/charts/PitchZoneHeatmap';
@@ -122,6 +123,14 @@ test('R132: SQUAD_SORT_CATEGORIES cover all 5 categories with unique, cleanly or
   assert.ok(SQUAD_STATS_SORT_KEYS.has('pressuresPer90'));
   assert.ok(SQUAD_STATS_SORT_KEYS.has('xGPrevented'));
   assert.equal(SQUAD_STATS_SORT_KEYS.has('attr_pace'), false);
+
+  // Category lookup covers all 5 categories and falls back to 'core' for unknown keys
+  assert.equal(getSquadSortCategory('position'), 'core');
+  assert.equal(getSquadSortCategory('rating'), 'stats');
+  assert.equal(getSquadSortCategory('engine'), 'physical');
+  assert.equal(getSquadSortCategory('wage'), 'contracts');
+  assert.equal(getSquadSortCategory('attr_pace'), 'attributes');
+  assert.equal(getSquadSortCategory('unknown_sort_key' as SquadSortKey), 'core');
 });
 
 test('R132: filterAndSortSquadRows sorts across new metrics, attributes, GK stats, and keeps missing values last', () => {

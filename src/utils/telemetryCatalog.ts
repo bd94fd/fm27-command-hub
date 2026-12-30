@@ -143,6 +143,60 @@ export type HubPanelValue = 'analyst' | 'league' | 'finances' | 'journey' | 'qua
 export type ClientErrorKindValue = 'chunk_load_error' | 'react_render_error' | 'runtime_error';
 export type CrashBoundaryModeValue = 'inline' | 'overlay';
 export type ClientRuntimeErrorSourceValue = 'window_error' | 'unhandled_rejection' | 'other';
+export type SquadListControlValue =
+  | 'unit'
+  | 'preset'
+  | 'display_mode'
+  | 'sort_key'
+  | 'sort_dir'
+  | 'search'
+  | 'filters_drawer'
+  | 'columns_drawer';
+export type SquadListPresetValue =
+  'overview' | 'durability' | 'stats' | 'physical' | 'attributes' | 'contracts';
+export type SquadListUnitBucketValue =
+  'first_team' | 'youth_reserves' | 'loaned_out' | 'all' | 'custom_unit';
+export type SquadListDisplayModeValue = 'cards' | 'table';
+export type SquadListSortCategoryValue = 'core' | 'stats' | 'physical' | 'contracts' | 'attributes';
+export type SquadListFilterControlValue =
+  | 'position'
+  | 'status'
+  | 'availability'
+  | 'expiry_year'
+  | 'numeric_range'
+  | 'role_filter'
+  | 'attribute_rule'
+  | 'reset';
+export type SquadListPositionGroupValue = 'ALL' | 'GK' | 'DEF' | 'MID' | 'FWD';
+export type SquadListStatusFilterValue = 'ALL' | 'Starter' | 'Rotation' | 'Youth' | 'Surplus';
+export type SquadListAvailabilityFilterValue = 'ALL' | 'AVAILABLE' | 'UNAVAILABLE' | 'EXPIRING';
+export type SquadListColumnsActionValue = 'column_added' | 'column_removed' | 'preset_reset';
+export type SquadScatterControlValue =
+  | 'view_mode'
+  | 'preset'
+  | 'position'
+  | 'x_axis'
+  | 'y_axis'
+  | 'swap_axes'
+  | 'target_overlay'
+  | 'benchmark'
+  | 'point_selected'
+  | 'profile_opened'
+  | 'stepper'
+  | 'reset';
+export type SquadScatterViewModeValue = 'chart' | 'list';
+export type SquadScatterPresetValue =
+  'ageValue' | 'attackOutput' | 'transitionEngine' | 'valueEfficiency' | 'custom';
+export type SquadScatterMetricGroupValue =
+  'per90' | 'profile' | 'technical' | 'mental' | 'physical' | 'goalkeeping';
+export type SquadScatterBenchmarkModeValue = 'squad' | 'starters';
+export type SquadScatterTargetKindValue = 'squad' | 'target';
+export type SquadPlannerControlValue = 'scope' | 'season';
+export type SquadPlannerScopeValue = 'xi' | 'all';
+export type PlayerChartKindValue =
+  'attribute_radar' | 'role_pizza' | 'progression_sparkline' | 'percentile_pizza';
+export type PlayerChartInspectActionValue = 'pin' | 'unpin' | 'step';
+export type PlayerChartSliceCategoryValue = 'physical' | 'technical' | 'mental' | 'goalkeeping';
 export type JourneyDiffCtaSourceValue = 'toast' | 'hub_tab' | 'mobile_home_tile';
 export type FullSyncCtaSourceValue =
   | 'finances_panel'
@@ -694,7 +748,26 @@ JMV:mobile_card|desktop_row
 FPS:4-3-3 DM Wide|4-2-3-1 DM AM Wide|4-4-2|3-4-2-1|3-5-2|3-4-3|4-4-2 Diamond Narrow
 CEK:chunk_load_error|react_render_error|runtime_error
 CBM:inline|overlay
-CRS:window_error|unhandled_rejection|other`;
+CRS:window_error|unhandled_rejection|other
+SLC:unit|preset|display_mode|sort_key|sort_dir|search|filters_drawer|columns_drawer
+SLP:overview|durability|stats|physical|attributes|contracts
+SLU:first_team|youth_reserves|loaned_out|all|custom_unit
+SLD:cards|table
+SLS2:core|stats|physical|contracts|attributes
+SLFC:position|status|availability|expiry_year|numeric_range|role_filter|attribute_rule|reset
+SLSF:ALL|Starter|Rotation|Youth|Surplus
+SLAF:ALL|AVAILABLE|UNAVAILABLE|EXPIRING
+SLCA:column_added|column_removed|preset_reset
+SSC:view_mode|preset|position|x_axis|y_axis|swap_axes|target_overlay|benchmark|point_selected|profile_opened|stepper|reset
+SSP:ageValue|attackOutput|transitionEngine|valueEfficiency|custom
+SSMG:per90|profile|technical|mental|physical|goalkeeping
+SSBM:squad|starters
+SSTK:squad|target
+SPNC:scope|season
+SPNS:xi|all
+PCK:attribute_radar|role_pizza|progression_sparkline|percentile_pizza
+PCIA:pin|unpin|step
+PCSC:physical|technical|mental|goalkeeping`;
 
 const RULE_ENUMS: Record<string, readonly string[]> = {
   S: USAGE_SECTIONS,
@@ -918,7 +991,13 @@ job_market_filtered:control=JMFC,filter=JMF,sort_by=JMS,has_search=b,result_coun
 job_market_vacancy_selected:realism_tier=JMRT,surface=JMV,is_step_up=b
 tactics_formation_preset_changed:shape=FPS,has_saved_slots=b
 client_crash_boundary_hit:error_kind=CEK,boundary_mode=CBM,section=S
-client_runtime_error_captured:error_kind=CEK,source=CRS,section=S`;
+client_runtime_error_captured:error_kind=CEK,source=CRS,section=S
+squad_list_controls_changed:control=SLC,preset=SLP,unit_bucket=SLU,display_mode=SLD,sort_category=SLS2,direction=SD,has_search=b,active_filter_count=i,result_count=i,expanded=b
+squad_list_filtered:control=SLFC,position_group=YIP,status_filter=SLSF,availability=SLAF,has_expiry_year=b,has_numeric_range=b,has_role_filter=b,attribute_rule_count=i,active_filter_count=i,result_count=i
+squad_list_columns_changed:action=SLCA,preset=SLP,column_count=i,is_custom=b
+squad_scatter_interacted:control=SSC,view_mode=MV,preset=SSP,position_group=YIP,x_group=SSMG,y_group=SSMG,benchmark_mode=SSBM,overlay_enabled=b,target_kind=SSTK,result_count=i
+squad_planner_interacted:control=SPNC,scope=SPNS,season_offset=i,slot_count=i
+player_chart_inspected:chart_kind=PCK,action=PCIA,slice_category=PCSC,has_compare=b`;
 
 export type AnalyticsEventProperties = {
   section_viewed: { section: UsageSection; app_version?: string };
@@ -1634,6 +1713,60 @@ export type AnalyticsEventProperties = {
     error_kind: ClientErrorKindValue;
     source: ClientRuntimeErrorSourceValue;
     section?: UsageSection;
+  };
+  squad_list_controls_changed: {
+    control: SquadListControlValue;
+    preset: SquadListPresetValue;
+    unit_bucket: SquadListUnitBucketValue;
+    display_mode: SquadListDisplayModeValue;
+    sort_category: SquadListSortCategoryValue;
+    direction: SortDirectionValue;
+    has_search: boolean;
+    active_filter_count: number;
+    result_count: number;
+    expanded?: boolean;
+  };
+  squad_list_filtered: {
+    control: SquadListFilterControlValue;
+    position_group: SquadListPositionGroupValue;
+    status_filter: SquadListStatusFilterValue;
+    availability: SquadListAvailabilityFilterValue;
+    has_expiry_year: boolean;
+    has_numeric_range: boolean;
+    has_role_filter: boolean;
+    attribute_rule_count: number;
+    active_filter_count: number;
+    result_count: number;
+  };
+  squad_list_columns_changed: {
+    action: SquadListColumnsActionValue;
+    preset: SquadListPresetValue;
+    column_count: number;
+    is_custom: boolean;
+  };
+  squad_scatter_interacted: {
+    control: SquadScatterControlValue;
+    view_mode: SquadScatterViewModeValue;
+    preset?: SquadScatterPresetValue;
+    position_group: SquadListPositionGroupValue;
+    x_group: SquadScatterMetricGroupValue;
+    y_group: SquadScatterMetricGroupValue;
+    benchmark_mode: SquadScatterBenchmarkModeValue;
+    overlay_enabled: boolean;
+    target_kind?: SquadScatterTargetKindValue;
+    result_count: number;
+  };
+  squad_planner_interacted: {
+    control: SquadPlannerControlValue;
+    scope: SquadPlannerScopeValue;
+    season_offset: number;
+    slot_count: number;
+  };
+  player_chart_inspected: {
+    chart_kind: PlayerChartKindValue;
+    action: PlayerChartInspectActionValue;
+    slice_category?: PlayerChartSliceCategoryValue;
+    has_compare: boolean;
   };
 };
 

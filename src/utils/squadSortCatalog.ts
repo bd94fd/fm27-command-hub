@@ -197,6 +197,10 @@ export function getSortOptionsForCategory(
   return SQUAD_SORT_OPTIONS.filter((opt) => opt.category === category);
 }
 
+export function getSquadSortCategory(sortKey: SquadSortKey): SquadSortCategoryId {
+  return OPTION_BY_KEY.get(sortKey)?.category ?? 'core';
+}
+
 const ALWAYS_VISIBLE_ON_CARD: ReadonlySet<SquadSortKey> = new Set([
   'position',
   'name',
