@@ -99,6 +99,7 @@ export interface SeasonRecapAwardsCardProps {
   isDemoMode?: boolean;
   isFastSync?: boolean;
   onRequestFullSync?: () => void;
+  onRequestImport?: () => void;
   onSelectPlayer?: (player: PlayerRecord) => void;
   onAskAnalyst?: (prompt: string) => void;
   onOpenConquestDex?: () => void;
@@ -215,6 +216,7 @@ const SeasonRecapAwardsCardInner: React.FC<SeasonRecapAwardsCardProps> = ({
   isDemoMode = false,
   isFastSync = false,
   onRequestFullSync,
+  onRequestImport,
   onSelectPlayer,
   onAskAnalyst,
   onOpenConquestDex,
@@ -1016,8 +1018,10 @@ const SeasonRecapAwardsCardInner: React.FC<SeasonRecapAwardsCardProps> = ({
               clubName={report.clubName}
               leagueStanding={leagueStanding}
               competitionRules={competitionRules}
+              isDemoMode={Boolean(isDemoMode)}
               isFastSync={Boolean(isFastSync)}
               onRequestFullSync={onRequestFullSync}
+              onRequestImport={onRequestImport}
             />
           </LazyBoundary>
         </div>
