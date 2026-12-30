@@ -9,6 +9,7 @@
 import type { PlayerRecord } from '../types/fm27';
 import type { RecruitmentTarget } from '../types/fmSave';
 import { readValidAttribute } from './attributeValidity';
+import { resolveClubWeeklyWageShare } from './loanSemantics';
 import { resolveTargetExpectedWagePw } from './targetWagePrecedence';
 import { isFiniteNumber } from './valueGuards';
 
@@ -57,7 +58,7 @@ export function extractComparisonAttributes(
 
 export function resolveComparisonWagePw(input: PlayerRecord | RecruitmentTarget): number | null {
   if (isPlayerRecord(input)) {
-    return isPositiveFiniteNumber(input.wagePw) ? input.wagePw : null;
+    return resolveClubWeeklyWageShare(input);
   }
   return resolveTargetExpectedWagePw(input);
 }

@@ -1125,3 +1125,161 @@ test('R834: buildSeasonRecapReport defers managerReportCard/dataGraphics off ove
   });
   assert.strictEqual(unenrichedLight, lightReport);
 });
+
+test('buildSeasonRecapReport excludes loaned-out players from club awards, Best XI, and squadGrades while keeping loanedOutGrades', () => {
+  const loanedOutInPlayers = {
+    ...mkPlayer({
+      id: 'loaned-out-star',
+      uid: 9901,
+      name: 'Loaned Out Phenomenon',
+      position: 'ST (C)',
+      age: 19,
+      minutes: 1_400,
+      rating: 8.4,
+      goals: 24,
+      xG: 12.0,
+      assists: 9,
+      wagePw: 1_000,
+      ability: 4.5,
+      potential: 5.0,
+      onLoan: true,
+      loanDetails: {
+        parentClub: null,
+        parentClubUid: null,
+        loanStart: '2026-07-01',
+        loanEnd: '2027-06-30',
+        loanMonthsLeft: 4,
+        parentWagePw: 1_000,
+        borrowerWagePw: 900,
+        wageSharePct: 90,
+      },
+    }),
+    isLoanedOut: true,
+  } as PlayerRecord;
+
+  const loanedOutInferred = mkPlayer({
+    id: 'loaned-out-inferred',
+    uid: 9902,
+    name: 'Loaned Out Defender',
+    position: 'DC',
+    age: 20,
+    minutes: 1_300,
+    rating: 8.1,
+    goals: 5,
+    xG: 1.5,
+    assists: 4,
+    wagePw: 600,
+    ability: 4.0,
+    onLoan: true,
+    ownerTeamType: 0,
+    teamType: 1,
+  });
+
+  const activePositions = [
+    ['gk', 'GK', 27],
+    ['dl', 'DL', 25],
+    ['dc1', 'DC', 26],
+    ['dc2', 'DC', 24],
+    ['dr', 'DR', 23],
+    ['dm', 'DM', 25],
+    ['mc1', 'MC', 20],
+    ['mc2', 'MC', 24],
+    ['aml', 'AML', 22],
+    ['amr', 'AMR', 23],
+    ['st', 'STC', 25],
+  ] as const;
+
+  const activeSquad: PlayerRecord[] = activePositions.map(([id, position, age], idx) =>
+    mkPlayer({
+      id,
+      uid: 1000 + idx,
+      name: `Active ${id.toUpperCase()}`,
+      position,
+      age,
+      minutes: 1_000,
+      rating: id === 'st' ? 7.4 : id === 'mc1' ? 7.25 : 7.0,
+      goals: id === 'st' ? 10 : id === 'mc1' ? 4 : 1,
+      xG: id === 'st' ? 6.5 : 1.0,
+      assists: 3,
+      wagePw: id === 'mc1' ? 250 : 900,
+      ability: 3.5,
+      potential: 4.0,
+    }),
+  );
+
+  const loansOut: DecodedLoanedOutPlayer[] = [
+    {
+      uid: 9901,
+      name: 'Loaned Out Phenomenon',
+      position: 'ST (C)',
+      primaryPosition: 'ST',
+      age: 19,
+      loanClub: 'KV Mechelen',
+      loanClubUid: 77,
+      loanStart: '01/07/2026',
+      loanEnd: '2027-06-30',
+      loanMonthsLeft: 4,
+      parentContractEnd: '30/06/2029',
+      parentContractMonthsLeft: 28,
+      parentWagePw: 1_000,
+      borrowerWagePw: 900,
+      wageSharePct: 90,
+      minutes: 1_400,
+      rating: 8.4,
+      apps: '18',
+      goals: 24,
+      assists: 9,
+      abilityStars: 4.5,
+      potentialStars: 5.0,
+    },
+  ];
+
+  const report = buildSeasonRecapReport({
+    isFastSync: false,
+    clubName: 'KVV Zelzate',
+    saveDate: '2027-03-15',
+    players: [loanedOutInPlayers, loanedOutInferred, ...activeSquad],
+    matches: [
+      mkMatch({ id: 'm1', date: '2026-10-04', result: 'W', score: '3-0' }),
+      mkMatch({ id: 'm2', date: '2026-10-18', result: 'W', score: '2-1' }),
+    ],
+    loansOut,
+  });
+
+  const excludedIds = new Set(['loaned-out-star', 'loaned-out-inferred']);
+  const excludedUids = new Set([9901, 9902]);
+
+  // 1. Club player awards exclude loaned-out players
+  for (const awardId of ['pots', 'ypots', 'top_scorer', 'clinical', 'best_value'] as const) {
+    const award = report.awards.find((a) => a.id === awardId);
+    assert.ok(award, `Expected ${awardId} award`);
+    assert.ok(
+      !excludedIds.has(award.playerId ?? ''),
+      `Loaned-out player must never win ${awardId}`,
+    );
+  }
+  assert.equal(report.awards.find((a) => a.id === 'pots')?.playerId, 'st');
+  assert.equal(report.awards.find((a) => a.id === 'ypots')?.playerId, 'mc1');
+  assert.equal(report.awards.find((a) => a.id === 'top_scorer')?.playerId, 'st');
+  assert.equal(report.awards.find((a) => a.id === 'clinical')?.playerId, 'st');
+  assert.equal(report.awards.find((a) => a.id === 'best_value')?.playerId, 'mc1');
+
+  // 2. Best XI excludes loaned-out players
+  assert.ok(report.bestXi);
+  assert.equal(report.bestXi.slots.length, 11);
+  assert.ok(
+    report.bestXi.slots.every((slot) => !excludedUids.has(slot.uid)),
+    'Loaned-out player must not enter Best XI',
+  );
+
+  // 3. squadGrades excludes loaned-out players (no double-counting)
+  assert.ok(report.squadGrades);
+  assert.equal(report.squadGrades.length, activeSquad.length);
+  assert.ok(report.squadGrades.every((g) => !excludedIds.has(g.id)));
+
+  // 4. loanedOutGrades still includes the loaned-out player
+  assert.ok(report.loanedOutGrades);
+  assert.equal(report.loanedOutGrades.length, 1);
+  assert.equal(report.loanedOutGrades[0].uid, 9901);
+  assert.equal(report.loanedOutGrades[0].name, 'Loaned Out Phenomenon');
+});

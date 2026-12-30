@@ -300,3 +300,101 @@ test('R566: buildTodayAdminTiles highlights unread save diffs and read diffs on 
   assert.equal(noDiffJourney.sublabel, 'Recap & history');
   assert.equal(noDiffJourney.badge, undefined);
 });
+
+test('buildMobileClubHomeSummary excludes trialists, loaned-out players, and non-finite ratings from topPerformers', () => {
+  const players: PlayerRecord[] = [
+    makePlayer({
+      id: 'trial-1',
+      name: 'Trialist Star',
+      rating: 8.8,
+      goals: 10,
+      minutes: 500,
+      onTrial: true,
+    }),
+    {
+      ...makePlayer({
+        id: 'loan-out-explicit',
+        name: 'Loaned Out Explicit',
+        rating: 8.6,
+        goals: 9,
+        minutes: 800,
+        onLoan: true,
+      }),
+      isLoanedOut: true,
+    } as PlayerRecord,
+    makePlayer({
+      id: 'loan-out-inferred',
+      name: 'Loaned Out Inferred',
+      rating: 8.4,
+      goals: 8,
+      minutes: 700,
+      onLoan: true,
+      ownerTeamType: 0,
+      teamType: 1,
+    }),
+    makePlayer({
+      id: 'nan-rating',
+      name: 'NaN Rating Player',
+      rating: Number.NaN,
+      goals: 5,
+      minutes: 400,
+    }),
+    makePlayer({
+      id: 'inf-rating',
+      name: 'Infinite Rating Player',
+      rating: Number.POSITIVE_INFINITY,
+      goals: 5,
+      minutes: 400,
+    }),
+    makePlayer({
+      id: 'active-1',
+      name: 'Active Starter',
+      rating: 7.5,
+      goals: 4,
+      minutes: 600,
+    }),
+    makePlayer({
+      id: 'loan-in-1',
+      name: 'Incoming Loanee',
+      rating: 7.35,
+      goals: 2,
+      minutes: 500,
+      onLoan: true,
+      loanDetails: {
+        parentClub: 'Parent FC',
+        parentClubUid: 10,
+        loanStart: '2027-08-01',
+        loanEnd: '2028-06-30',
+        loanMonthsLeft: 6,
+        parentWagePw: 3000,
+        borrowerWagePw: 1500,
+        wageSharePct: 50,
+      },
+    }),
+    makePlayer({
+      id: 'active-2',
+      name: 'Active Midfielder',
+      rating: 7.1,
+      goals: 1,
+      assists: 2,
+      minutes: 550,
+    }),
+  ];
+
+  const summary = buildMobileClubHomeSummary({
+    hydrated: null,
+    players,
+    matches: [],
+    staff: [],
+    saveDate: '18/09/2027',
+  });
+
+  assert.deepEqual(
+    summary.topPerformers.map((p) => p.player.id),
+    ['active-1', 'loan-in-1', 'active-2'],
+  );
+  assert.deepEqual(
+    summary.topPerformers.map((p) => p.ratingLabel),
+    ['7.50', '7.35', '7.10'],
+  );
+});
