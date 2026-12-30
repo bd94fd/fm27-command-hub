@@ -8,7 +8,14 @@
  */
 
 import { readFileSync, statSync } from 'node:fs';
+import {
+  AUDIT_SEEDED_DEVICE_VIEWS,
+  WEBKIT_DEFAULT_ARGS,
+  WEBKIT_PROFILES,
+} from './browser-audit-manifest.mjs';
 import { buildBuiltinCampaignSeed } from './campaign-seed.mjs';
+
+export { WEBKIT_DEFAULT_ARGS, WEBKIT_PROFILES };
 
 export const MATRIX_TABS = [
   'Hub & Analyst',
@@ -29,73 +36,7 @@ export const MAX_SEED_FILE_BYTES = 5_000_000;
  * Populated sub-views and modals swept by Chromium and WebKit device matrices
  * when running with a seeded campaign state (`--seed=builtin` or `--seed=<file>`).
  */
-export const MATRIX_SEEDED_VIEWS = [
-  {
-    kind: 'subview',
-    label: 'Hub — Finances',
-    tab: 'Hub & Analyst',
-    subTabMatch: '^(Finances|Balance)\\b',
-  },
-  {
-    kind: 'subview',
-    label: 'League — Player Leaders',
-    tab: 'Hub & Analyst',
-    subTabMatch: '^League\\b',
-    viewModeMatch: '^Player Leaders$',
-  },
-  {
-    kind: 'subview',
-    label: 'Squad — Analytics',
-    tab: 'Squad',
-    subTabMatch: '^Analytics\\b',
-  },
-  {
-    kind: 'subview',
-    label: 'Squad — Progression',
-    tab: 'Squad',
-    subTabMatch: '^Progress(?:ion)?\\b',
-  },
-  {
-    kind: 'subview',
-    label: 'Squad — Training',
-    tab: 'Squad',
-    subTabMatch: '^Training\\b',
-  },
-  {
-    kind: 'subview',
-    label: 'Tactics — Match Prep',
-    tab: 'Tactics & Corners',
-    subTabMatch: '^Match Prep\\b',
-  },
-  {
-    kind: 'subview',
-    label: 'Transfers — Shortlist',
-    tab: 'Transfers',
-    subTabMatch: '^Shortlist\\b',
-  },
-  {
-    kind: 'subview',
-    label: 'Transfers — Contract Horizon',
-    tab: 'Transfers',
-    subTabMatch: '^Decisions\\b',
-    expandSummaryMatch: 'Longer-term contracts',
-  },
-  {
-    kind: 'modal',
-    label: 'Modal — Share Report',
-    tab: 'Hub & Analyst',
-    opener: 'share-report',
-    dialogSelector: '[role="dialog"][aria-modal="true"]',
-  },
-  {
-    kind: 'modal',
-    label: 'Modal — Scout Target Detail',
-    tab: 'Transfers',
-    subTabMatch: '^Shortlist\\b',
-    opener: 'scout-target-detail',
-    dialogSelector: '[role="dialog"][aria-modal="true"][aria-label*="Shortlist player profile" i]',
-  },
-];
+export const MATRIX_SEEDED_VIEWS = AUDIT_SEEDED_DEVICE_VIEWS;
 
 /**
  * Resolves `--seed` for Chromium and WebKit device matrices:

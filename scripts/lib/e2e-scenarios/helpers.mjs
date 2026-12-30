@@ -6,7 +6,9 @@
  * R420-R473 workflow scenarios under `scripts/lib/e2e-scenarios/`.
  */
 
-import { SAVE_HYDRATED_MARKER_EXPR, TAB_TARGETS } from '../browser.mjs';
+import { reloadAndWait, SAVE_HYDRATED_MARKER_EXPR, TAB_TARGETS } from '../browser.mjs';
+
+export { reloadAndWait };
 
 export const STATE_KEY = 'fm27_command_hub_state_v1';
 export const CHAT_STORAGE_KEY = 'fm27_command_hub_chat_history_v1';
@@ -201,20 +203,6 @@ export async function seedAndReload(client, seedJson, label = 'seeded campaign h
       })()`,
   );
   await reloadAndWaitHydrated(client, label);
-}
-
-export async function reloadAndWait(
-  client,
-  predicateExpr,
-  { timeout = 20000, interval = 200, label = 'post-reload readiness', ignoreCache = true } = {},
-) {
-  await client.evaluate(`window.__fm27ReloadPending = true; true;`).catch(() => null);
-  await client.send('Page.reload', { ignoreCache });
-  return client.waitFor(`!window.__fm27ReloadPending && Boolean(${predicateExpr})`, {
-    timeout,
-    interval,
-    label,
-  });
 }
 
 export async function reloadAndWaitHydrated(

@@ -20,17 +20,21 @@
  * test; the manual checklist in docs/accessibility.md still applies.
  */
 
-import { readFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import {
   applyProfileEmulation,
   clickTab,
   connect,
   FM_FILE_INPUT_SELECTOR,
+  reloadAndWait,
   SAVE_HYDRATED_MARKER_EXPR,
   sleep,
   startBrowser,
   TAB_TARGETS,
 } from './lib/browser.mjs';
+import { AUDIT_NESTED_TABLISTS } from './lib/browser-audit-manifest.mjs';
 import { buildBuiltinCampaignSeed } from './lib/campaign-seed.mjs';
 
 const TABS = Object.keys(TAB_TARGETS);
@@ -671,7 +675,13 @@ async function sweepSection(client, args, tab, results, check) {
 
 async function checkDialog(client, label, openScript, check, { expectedBaseDialogs = 0 } = {}) {
   await client.evaluate(openScript);
-  await sleep(1500);
+  await client
+    .waitFor(
+      `document.querySelectorAll('[role="dialog"][aria-modal="true"]').length > ${expectedBaseDialogs}`,
+      { timeout: 1800, interval: 80, label: `${label} dialog` },
+    )
+    .catch(() => null);
+  await sleep(150);
   const opened = await client.evaluate(DIALOG_PROBE);
   if (!opened.open || opened.count <= expectedBaseDialogs) {
     check(
@@ -755,9 +765,9 @@ async function checkDisclosureDrawer(client, label, findTriggerExpr, panelSelect
 
   // Verify Tab reaches focusable controls inside the expanded disclosure drawer
   let reachedControl = false;
-  for (let i = 0; i < 15; i += 1) {
+  for (let i = 0; i < 35; i += 1) {
     await client.pressTab();
-    await sleep(30);
+    await sleep(25);
     const inPanel = await client.evaluate(`(() => {
       const panel = document.querySelector(${JSON.stringify(panelSelector)});
       return Boolean(panel && panel.contains(document.activeElement));
@@ -1103,8 +1113,11 @@ async function runProfile(client, browserSend, profile, args, savePath, results)
       localStorage.setItem('fm27_command_hub_state_v1', ${JSON.stringify(seedPayload)});
       return true;
     })()`);
-    await client.send('Page.reload', { ignoreCache: true });
-    await sleep(2200);
+    await reloadAndWait(client, SAVE_HYDRATED_MARKER_EXPR, {
+      timeout: args.timeout,
+      interval: 400,
+      label: 'the squad after seed reload',
+    }).catch(() => null);
   } else {
     await client.evaluate(`(() => {
       localStorage.removeItem('fm27_developer_diagnostics_v1');
@@ -1116,14 +1129,14 @@ async function runProfile(client, browserSend, profile, args, savePath, results)
       label: 'the import input',
     });
     await client.setFileInput(FM_FILE_INPUT_SELECTOR, savePath);
+    await client
+      .waitFor(SAVE_HYDRATED_MARKER_EXPR, {
+        timeout: args.timeout,
+        interval: 1500,
+        label: 'the squad after import',
+      })
+      .catch(() => null);
   }
-  await client
-    .waitFor(SAVE_HYDRATED_MARKER_EXPR, {
-      timeout: args.timeout,
-      interval: 1500,
-      label: 'the squad after import',
-    })
-    .catch(() => null);
   const loaded = Boolean(await client.evaluate(SAVE_HYDRATED_MARKER_EXPR));
   if (!loaded) {
     const visible = await client.evaluate(
@@ -1276,8 +1289,25 @@ async function runProfile(client, browserSend, profile, args, savePath, results)
     check,
   );
 
-  const beforePalette = await client.evaluate(
-    `(() => { const active = document.activeElement; const nav = document.querySelector('nav[aria-label="Primary sections"] button'); if (nav) nav.focus(); return document.activeElement === document.body; })()`,
+  const beforePalette = await client.evaluate(`(() => {
+    const candidates = [
+      ...document.querySelectorAll('nav[aria-label="Primary sections"] button, nav[aria-label="Mobile sections"] button, header button'),
+    ].filter((el) => el.getClientRects().length > 0 && !el.disabled);
+    const trigger = candidates[0] || null;
+    if (trigger) trigger.focus();
+    const active = document.activeElement;
+    return {
+      onBody: !active || active === document.body,
+      label: (active?.getAttribute?.('aria-label') || active?.textContent || active?.tagName || 'none')
+        .replace(/\\s+/g, ' ')
+        .trim()
+        .slice(0, 40),
+    };
+  })()`);
+  check(
+    'a visible control holds focus before opening command palette',
+    !beforePalette.onBody,
+    beforePalette.label,
   );
   await client.evaluate(
     `(() => { document.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', ctrlKey: true, bubbles: true })); return true; })()`,
@@ -1297,7 +1327,7 @@ async function runProfile(client, browserSend, profile, args, savePath, results)
   check('Escape closes the command palette', paletteClosed.closed);
   check(
     'Escape from the command palette returns focus to the page',
-    beforePalette || !paletteClosed.onBody,
+    !paletteClosed.onBody,
     paletteClosed.onBody ? 'focus fell to <body>' : 'returned',
   );
 
@@ -1543,6 +1573,18 @@ async function runProfile(client, browserSend, profile, args, savePath, results)
     );
   }
 
+  // Sweep gated Hub Diagnostics (sync/quality) now that Developer diagnostics is enabled
+  await client.navigate(new URL('?tab=sync&panel=quality', args.url).toString(), 1500);
+  const qualityPointer = await client.evaluate(POINTER_ONLY_PROBE);
+  check(
+    'Hub Diagnostics (sync/quality): every pointer control is reachable by keyboard',
+    qualityPointer.count === 0,
+    qualityPointer.count
+      ? `${qualityPointer.count} pointer-only, e.g. ${qualityPointer.sample[0]}`
+      : '',
+  );
+  await checkVisibleTablists(client, 'Hub Diagnostics', check);
+
   // R776: Audit all 7 previously untested interactive overlays (5 modal dialogs + 2 inline disclosure drawers)
   // 1. SquadFilterDrawer (Squad tab)
   await clickTab(client.evaluate, sleep, 'Squad');
@@ -1615,6 +1657,11 @@ async function runProfile(client, browserSend, profile, args, savePath, results)
     btn.click();
     return true;
   })()`);
+  check(
+    'PitchPositionCoverSheet reopens for QuickCompareSheet audit',
+    Boolean(coverReopened),
+    coverReopened ? '' : 'Position Cover trigger not found',
+  );
   if (coverReopened) {
     await sleep(900);
     await checkDialog(
@@ -1751,17 +1798,10 @@ async function runProfile(client, browserSend, profile, args, savePath, results)
   })()`);
   check('Finances cashflow ledger expands via keyboard/click', Boolean(financesLedgerExpanded));
 
-  // 11. SeasonRecapAwardsCard roving tablist and non-default tabs on Hub Journey
+  // 11. SeasonRecapAwardsCard roving tablist and non-default tabs (including Turning Points) on Hub Journey
   await client.navigate(new URL('?tab=sync&panel=journey', args.url).toString(), 1500);
   await checkVisibleTablists(client, 'Hub Journey', check);
-  for (const recapTab of [
-    { id: 'manager_card', label: 'Manager Card' },
-    { id: 'data_graphics', label: 'Data Graphics' },
-    { id: 'best_xi', label: 'Best XI Lab' },
-    { id: 'squad_grades', label: 'Squad Grades' },
-    { id: 'loaned_out', label: 'Loaned Out' },
-    { id: 'player_spotlight', label: 'Player Spotlight' },
-  ]) {
+  for (const recapTab of AUDIT_NESTED_TABLISTS.seasonRecapTabs.filter((t) => t.id !== 'overview')) {
     const switched = await client.evaluate(`(() => {
       const byId = document.getElementById(${JSON.stringify(`season-recap-tab-${recapTab.id}`)});
       const btn =
@@ -1788,6 +1828,328 @@ async function runProfile(client, browserSend, profile, args, savePath, results)
           : '',
       );
     }
+  }
+
+  // 12. Nested sync/league views (Player Leaders & Bargain Markets), RivalSquadDrawer, and LeagueReportPanel inline focus handoff
+  await client.navigate(new URL('?tab=sync&panel=league', args.url).toString(), 1500);
+  for (const mode of AUDIT_NESTED_TABLISTS.leagueViewModes.filter(
+    (m) => m.id === 'player_leaders' || m.id === 'bargain_markets',
+  )) {
+    const modeClicked = await client.evaluate(`(() => {
+      const btn = [...document.querySelectorAll('main button')].find(
+        (b) =>
+          b.getClientRects().length > 0 &&
+          (b.textContent || '').replace(/\\s+/g, ' ').trim().toLowerCase() === ${JSON.stringify(mode.label.toLowerCase())},
+      );
+      if (!btn) return false;
+      btn.scrollIntoView({ block: 'center' });
+      btn.focus();
+      btn.click();
+      return true;
+    })()`);
+    check(`sync/league → ${mode.label}: view mode opens`, Boolean(modeClicked));
+    if (modeClicked) {
+      await sleep(450);
+      const modePointer = await client.evaluate(POINTER_ONLY_PROBE);
+      check(
+        `sync/league → ${mode.label}: every pointer control is reachable by keyboard`,
+        modePointer.count === 0,
+        modePointer.count ? `${modePointer.count} pointer-only, e.g. ${modePointer.sample[0]}` : '',
+      );
+      await checkVisibleTablists(client, `sync/league (${mode.label})`, check);
+    }
+  }
+  // Return to Standings for RivalSquadDrawer and LeagueReportPanel match-evidence inline focus handoff
+  await client.evaluate(`(() => {
+    const btn = [...document.querySelectorAll('main button')].find(
+      (b) => b.getClientRects().length > 0 && /^Standings$/i.test((b.textContent || '').trim()),
+    );
+    if (btn) btn.click();
+  })()`);
+  await sleep(450);
+  await checkDialog(
+    client,
+    'RivalSquadDrawer',
+    `(() => {
+      const btn = [...document.querySelectorAll('main table tbody button, main button')].find(
+        (b) =>
+          b.getClientRects().length > 0 &&
+          /Manchester City|Liverpool|Chelsea|Tottenham|Newcastle/i.test((b.textContent || '').trim()),
+      );
+      if (!btn) return false;
+      btn.scrollIntoView({ block: 'center' });
+      btn.focus();
+      btn.click();
+      return true;
+    })()`,
+    check,
+  );
+  const leagueEvidenceOpened = await client.evaluate(`(() => {
+    const btn = [...document.querySelectorAll('main table tbody button')].find(
+      (b) => b.getClientRects().length > 0 && /Inspect .* matches|Show .* matches|played|won|drawn|lost/i.test(b.getAttribute('aria-label') || ''),
+    );
+    if (!btn) return false;
+    btn.scrollIntoView({ block: 'center' });
+    btn.focus();
+    btn.click();
+    return true;
+  })()`);
+  if (leagueEvidenceOpened) {
+    await sleep(350);
+    await client.pressEscape();
+    await sleep(250);
+    const leagueHandoff = await client.evaluate(
+      `(() => ({ onBody: !document.activeElement || document.activeElement === document.body, tag: document.activeElement?.tagName || 'none' }))()`,
+    );
+    check(
+      'useInlineFocusHandoff (LeagueReportPanel): closing match evidence keeps focus off <body>',
+      !leagueHandoff.onBody,
+      leagueHandoff.tag,
+    );
+  }
+
+  // 13. SaveLibraryDrawer
+  await checkDialog(
+    client,
+    'SaveLibraryDrawer',
+    profile.mobile
+      ? openFromMore(
+          `/Save Library/i.test((b.textContent || '') + (b.getAttribute('aria-label') || ''))`,
+        )
+      : `(() => {
+          const btn = [...document.querySelectorAll('header button')].find(
+            (b) => b.getClientRects().length > 0 && /Save Library/i.test(b.getAttribute('aria-label') || b.textContent || ''),
+          );
+          if (!btn) return false;
+          btn.focus();
+          btn.click();
+          return true;
+        })()`,
+    check,
+  );
+
+  // 14. ShortlistFilterDrawer + ShortlistSwitcherStrip inline focus handoff (Transfers -> Shortlist)
+  await client.navigate(new URL('?tab=recruitment&panel=shortlist', args.url).toString(), 1500);
+  if (!profile.mobile) {
+    await checkDialog(
+      client,
+      'ShortlistFilterDrawer',
+      `(() => {
+        const btn = [...document.querySelectorAll('main button')].find(
+          (b) => b.getClientRects().length > 0 && /^Filters\\b/i.test((b.getAttribute('aria-label') || b.textContent || '').replace(/\\s+/g, ' ').trim()),
+        );
+        if (!btn) return false;
+        btn.scrollIntoView({ block: 'center' });
+        btn.focus();
+        btn.click();
+        return true;
+      })()`,
+      check,
+    );
+  } else {
+    await checkDisclosureDrawer(
+      client,
+      'ShortlistFilterDrawer',
+      `[...document.querySelectorAll('main button')].find((b) => b.getClientRects().length > 0 && /^Filters\\b/i.test((b.getAttribute('aria-label') || b.textContent || '').replace(/\\s+/g, ' ').trim()))`,
+      '#shortlist-filter-drawer',
+      check,
+    );
+  }
+  const shortlistNewOpened = await client.evaluate(`(() => {
+    const btn = [...document.querySelectorAll('main [aria-label="Shortlist switcher"] button, main button')].find(
+      (b) => b.getClientRects().length > 0 && /New List/i.test((b.textContent || '').trim()),
+    );
+    if (!btn) return false;
+    btn.scrollIntoView({ block: 'center' });
+    btn.focus();
+    btn.click();
+    return true;
+  })()`);
+  check(
+    'useInlineFocusHandoff (ShortlistSwitcherStrip): New List form opens',
+    Boolean(shortlistNewOpened),
+  );
+  if (shortlistNewOpened) {
+    await sleep(250);
+    await client.evaluate(`(() => {
+      const cancel = [...document.querySelectorAll('main form button[type="button"]')].find(
+        (b) => b.getClientRects().length > 0 && /^Cancel$/i.test((b.textContent || '').trim()),
+      );
+      if (cancel) cancel.click();
+    })()`);
+    await sleep(250);
+    const shortlistHandoff = await client.evaluate(
+      `(() => ({ onBody: !document.activeElement || document.activeElement === document.body, tag: document.activeElement?.tagName || 'none' }))()`,
+    );
+    check(
+      'useInlineFocusHandoff (ShortlistSwitcherStrip): cancelling New List keeps focus off <body>',
+      !shortlistHandoff.onBody,
+      shortlistHandoff.tag,
+    );
+  }
+
+  // 15. SavedMatchTablesBar keyboard + inline focus handoff (Matches)
+  await client.navigate(new URL('?tab=matches&panel=matches', args.url).toString(), 1500);
+  const savedTablesOpened = await client.evaluate(`(() => {
+    const bar = document.querySelector('main [data-purpose="saved-record-tables-bar"]');
+    if (!bar) return false;
+    const btn = [...bar.querySelectorAll('button')].find(
+      (b) => b.getClientRects().length > 0 && /Save Current View/i.test(b.textContent || ''),
+    );
+    if (!btn) return false;
+    btn.scrollIntoView({ block: 'center' });
+    btn.focus();
+    btn.click();
+    return true;
+  })()`);
+  check(
+    'useInlineFocusHandoff (SavedMatchTablesBar): Save Current View form opens',
+    Boolean(savedTablesOpened),
+  );
+  if (savedTablesOpened) {
+    await sleep(250);
+    await client.evaluate(`(() => {
+      const bar = document.querySelector('main [data-purpose="saved-record-tables-bar"]');
+      const cancel = bar
+        ? [...bar.querySelectorAll('form button[type="button"]')].find(
+            (b) => b.getClientRects().length > 0 && /^Cancel$/i.test((b.textContent || '').trim()),
+          )
+        : null;
+      if (cancel) cancel.click();
+    })()`);
+    await sleep(250);
+    const savedTablesHandoff = await client.evaluate(
+      `(() => ({ onBody: !document.activeElement || document.activeElement === document.body, tag: document.activeElement?.tagName || 'none' }))()`,
+    );
+    check(
+      'useInlineFocusHandoff (SavedMatchTablesBar): cancelling create keeps focus off <body>',
+      !savedTablesHandoff.onBody,
+      savedTablesHandoff.tag,
+    );
+  }
+
+  // 16. MentoringOptimizerCard inline focus handoff (Squad -> Training)
+  await client.navigate(new URL('?tab=squad&panel=training', args.url).toString(), 1500);
+  const mentoringEditOpened = await client.evaluate(`(() => {
+    const btn = [...document.querySelectorAll('main button')].find(
+      (b) => b.getClientRects().length > 0 && /Edit Groups|Edit Mentoring/i.test((b.textContent || '').trim()),
+    );
+    if (!btn) return false;
+    btn.scrollIntoView({ block: 'center' });
+    btn.focus();
+    btn.click();
+    return true;
+  })()`);
+  check(
+    'useInlineFocusHandoff (MentoringOptimizerCard): Edit Groups opens',
+    Boolean(mentoringEditOpened),
+  );
+  if (mentoringEditOpened) {
+    await sleep(300);
+    await client.evaluate(`(() => {
+      const doneBtn = [...document.querySelectorAll('main button')].find(
+        (b) => b.getClientRects().length > 0 && /^(Done Editing|Cancel|Close Editor)$/i.test((b.textContent || '').trim()),
+      );
+      if (doneBtn) doneBtn.click();
+    })()`);
+    await sleep(250);
+    const mentoringHandoff = await client.evaluate(
+      `(() => ({ onBody: !document.activeElement || document.activeElement === document.body, tag: document.activeElement?.tagName || 'none' }))()`,
+    );
+    check(
+      'useInlineFocusHandoff (MentoringOptimizerCard): exiting edit mode keeps focus off <body>',
+      !mentoringHandoff.onBody,
+      mentoringHandoff.tag,
+    );
+  }
+
+  // 17. HireTargetsPanel inline focus handoff (Staff -> Hire Targets)
+  await client.navigate(new URL('?tab=staff&panel=targets', args.url).toString(), 1500);
+  const hireFilterReset = await client.evaluate(`(async () => {
+    const search = document.querySelector('main input[type="search"], main input[placeholder*="Search" i]');
+    if (!search || search.getClientRects().length === 0) return { ran: false, onBody: true, tag: 'none' };
+    const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value')?.set;
+    search.focus();
+    setter?.call(search, 'zzznomatch');
+    search.dispatchEvent(new Event('input', { bubbles: true }));
+    await new Promise((r) => setTimeout(r, 300));
+    const clearBtn = [...document.querySelectorAll('main button')].find(
+      (b) => b.getClientRects().length > 0 && /Reset|Clear/i.test((b.textContent || '').trim()),
+    );
+    if (!clearBtn) return { ran: false, onBody: true, tag: 'no-clear-btn' };
+    clearBtn.focus();
+    clearBtn.click();
+    await new Promise((r) => setTimeout(r, 250));
+    const active = document.activeElement;
+    return { ran: true, onBody: !active || active === document.body, tag: active?.tagName || 'none' };
+  })()`);
+  check(
+    'useInlineFocusHandoff (HireTargetsPanel): resetting filters keeps focus off <body>',
+    hireFilterReset.ran && !hireFilterReset.onBody,
+    hireFilterReset.tag,
+  );
+
+  // 18. SelectionCompareDock (Transfers -> Shortlist -> add 2 targets to Compare Tray -> Compare)
+  await client.navigate(new URL('?tab=recruitment&panel=shortlist', args.url).toString(), 1500);
+  await checkDialog(
+    client,
+    'SelectionCompareDock',
+    `(async () => {
+      const trayButtons = [...document.querySelectorAll('main button')].filter(
+        (b) => b.getClientRects().length > 0 && /\\+\\s*Tray|^Tray$/i.test((b.textContent || '').replace(/\\s+/g, ' ').trim()),
+      );
+      if (trayButtons.length < 2) return false;
+      trayButtons[0].click();
+      await new Promise((r) => setTimeout(r, 200));
+      trayButtons[1].click();
+      await new Promise((r) => setTimeout(r, 450));
+      const openBtn = [...document.querySelectorAll('button')].find(
+        (b) => b.getClientRects().length > 0 && /^Compare\\s*\\(\\d+\\)/i.test((b.textContent || '').replace(/\\s+/g, ' ').trim()),
+      );
+      if (!openBtn) return false;
+      openBtn.focus();
+      openBtn.click();
+      return true;
+    })()`,
+    check,
+  );
+  await client.evaluate(`(() => {
+    const clearBtn = [...document.querySelectorAll('button')].find(
+      (b) => b.getClientRects().length > 0 && /^Clear\\b/i.test((b.textContent || '').trim()),
+    );
+    if (clearBtn) clearBtn.click();
+  })()`);
+  await sleep(200);
+
+  // 19. SetPieceImportAuditDrawer (Tactics -> Set Pieces -> attach .fmf file)
+  await client.navigate(new URL('?tab=tactics&panel=setpieces', args.url).toString(), 1500);
+  const tmpFmfDir = mkdtempSync(join(tmpdir(), 'fm27-kb-fmf-'));
+  try {
+    const sampleFmfPath = join(tmpFmfDir, 'audit-sample.fmf');
+    writeFileSync(sampleFmfPath, 'invalid-fmf-sample-for-keyboard-audit');
+    const hasFmfInput = await client.evaluate(
+      `Boolean(document.querySelector('main input[type="file"][accept*=".fmf" i]'))`,
+    );
+    if (hasFmfInput) {
+      await client.setFileInput('main input[type="file"][accept*=".fmf" i]', sampleFmfPath);
+      await sleep(700);
+      const spDialog = await client.evaluate(DIALOG_PROBE);
+      check(
+        'SetPieceImportAuditDrawer: opens as a named dialog with focus inside',
+        spDialog.open && spDialog.focusInside,
+        spDialog.name || 'no dialog',
+      );
+      await client.pressEscape();
+      await sleep(350);
+      const spClosed = await client.evaluate(
+        `!document.querySelector('[role="dialog"][aria-modal="true"]')`,
+      );
+      check('SetPieceImportAuditDrawer: Escape closes it', Boolean(spClosed));
+    } else {
+      check('SetPieceImportAuditDrawer: file input exists', false, 'no .fmf input found');
+    }
+  } finally {
+    rmSync(tmpFmfDir, { recursive: true, force: true });
   }
 
   console.log(`  ${profile.name} finished in ${Math.round((Date.now() - started) / 1000)}s`);

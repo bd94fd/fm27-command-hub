@@ -29,6 +29,7 @@ import {
   clickTab,
   connect,
   ensureBrowser,
+  reloadAndWait,
   SAVE_HYDRATED_MARKER_EXPR,
   sleep,
 } from './lib/browser.mjs';
@@ -307,8 +308,7 @@ export async function measureVisualHierarchy(options = {}) {
       return true;
     })()`);
 
-    await client.send('Page.reload', { ignoreCache: true });
-    await client.waitFor(SAVE_HYDRATED_MARKER_EXPR, {
+    await reloadAndWait(client, SAVE_HYDRATED_MARKER_EXPR, {
       timeout: 20_000,
       interval: 300,
       label: 'builtin campaign seed hydration',

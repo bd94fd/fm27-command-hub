@@ -85,6 +85,7 @@ const PEER_DEPS_CONTRACT_FILES = new Set([
 const LICENSE_CHECK_FILES = new Set(['package-lock.json', 'scripts/check-licenses.mjs']);
 const APP_MAP_CHECK_FILES = new Set([
   'scripts/check-app-map.mjs',
+  'scripts/lib/browser-audit-manifest.mjs',
   'docs/app-map.json',
   'docs/app-map.md',
   'docs/navigation-ia.md',

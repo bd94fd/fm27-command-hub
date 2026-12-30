@@ -14,6 +14,12 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { basename, join, relative, resolve } from 'node:path';
 
 const DEFAULT_REPO_ROOT = resolve(import.meta.dirname, '..');
+const MANIFEST_MODULE_PATH = join(import.meta.dirname, 'lib', 'browser-audit-manifest.mjs');
+const manifestModule = existsSync(MANIFEST_MODULE_PATH)
+  ? await import('./lib/browser-audit-manifest.mjs')
+  : null;
+const BROWSER_AUDIT_MANIFEST = manifestModule?.BROWSER_AUDIT_MANIFEST ?? null;
+const checkAuditManifestParity = manifestModule?.checkAuditManifestParity ?? null;
 
 /**
  * Shared dialog/modal primitives, root error boundaries, and lightweight inline
@@ -629,7 +635,27 @@ function checkNavigationIaConsistency(repoRoot, appMap) {
   return errors;
 }
 
-export function checkAppMap(repoRoot = DEFAULT_REPO_ROOT) {
+function resolveAuditManifestForRepo(repoRoot, explicitManifest) {
+  if (explicitManifest) return explicitManifest;
+  const manifestPath = join(repoRoot, 'scripts', 'lib', 'browser-audit-manifest.mjs');
+  if (!existsSync(manifestPath)) {
+    return resolve(repoRoot) === resolve(DEFAULT_REPO_ROOT) ? BROWSER_AUDIT_MANIFEST : null;
+  }
+  if (resolve(repoRoot) === resolve(DEFAULT_REPO_ROOT)) {
+    return BROWSER_AUDIT_MANIFEST;
+  }
+  const source = readFileSync(manifestPath, 'utf8');
+  const blockMatch = source.match(/export\s+const\s+AUDIT_URL_SUB_PANELS\s*=\s*\[([\s\S]*?)\];/);
+  if (!blockMatch) {
+    return { urlSubPanels: [] };
+  }
+  const urlSubPanels = [...blockMatch[1].matchAll(/\bkey\s*:\s*['"]([^'"]+)['"]/g)].map((m) => ({
+    key: m[1],
+  }));
+  return { urlSubPanels };
+}
+
+export function checkAppMap(repoRoot = DEFAULT_REPO_ROOT, options = {}) {
   const appMapPath = join(repoRoot, 'docs', 'app-map.json');
   const navPath = join(repoRoot, 'src', 'utils', 'navigationUrl.ts');
   const overlaysPath = join(repoRoot, 'src', 'components', 'shell', 'AppOverlays.tsx');
@@ -685,6 +711,10 @@ export function checkAppMap(repoRoot = DEFAULT_REPO_ROOT) {
   errors.push(...checkNestedSubViews(repoRoot, appMap));
   errors.push(...checkAppMapMarkdownParity(repoRoot, appMap));
   errors.push(...checkNavigationIaConsistency(repoRoot, appMap));
+  const auditManifest = resolveAuditManifestForRepo(repoRoot, options.auditManifest);
+  if (auditManifest && checkAuditManifestParity) {
+    errors.push(...checkAuditManifestParity(appMap, auditManifest));
+  }
 
   const liveUrlPanelCount = Object.values(liveNav.urlPanelsByTab).reduce(
     (sum, list) => sum + list.length,

@@ -28,6 +28,8 @@ import {
   MATRIX_TABS,
   MIN_INPUT_FONT_PX,
   STATE_KEY,
+  WEBKIT_DEFAULT_ARGS,
+  WEBKIT_PROFILES,
   buildDeviceMatrixProbe,
   classifyMatrixHttpErrors,
   clearBrowserCaches,
@@ -41,39 +43,8 @@ import {
 
 const MIN_TAP_PX_PHONE = 36;
 const MIN_TAP_PX_TABLET = 32;
-const DEFAULT_ARGS = {
-  url: 'http://localhost:12000',
-  json: false,
-  seed: null,
-  screenshots: null,
-};
-
-const PROFILES = [
-  {
-    name: 'iphone-safari',
-    note: 'iPhone portrait',
-    viewport: { width: 390, height: 844 },
-    deviceScaleFactor: 3,
-    userAgent:
-      'Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 Mobile/15E148 Safari/604.1',
-  },
-  {
-    name: 'iphone-se-safari',
-    note: 'Smallest iPhone still in use',
-    viewport: { width: 320, height: 568 },
-    deviceScaleFactor: 2,
-    userAgent:
-      'Mozilla/5.0 (iPhone; CPU iPhone OS 17_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.7 Mobile/15E148 Safari/604.1',
-  },
-  {
-    name: 'ipad-safari',
-    note: 'iPad portrait',
-    viewport: { width: 820, height: 1180 },
-    deviceScaleFactor: 2,
-    userAgent:
-      'Mozilla/5.0 (iPad; CPU OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 Mobile/15E148 Safari/604.1',
-  },
-];
+const DEFAULT_ARGS = WEBKIT_DEFAULT_ARGS;
+const PROFILES = WEBKIT_PROFILES;
 
 async function loadPlaywright() {
   for (const candidate of ['playwright', 'playwright-core']) {
@@ -91,6 +62,9 @@ async function loadPlaywright() {
 
 async function run() {
   const args = parseMatrixArgs(process.argv, DEFAULT_ARGS);
+  const profiles = args.only ? PROFILES.filter((p) => p.name === args.only) : PROFILES;
+  if (profiles.length === 0) throw new Error(`No profile named ${args.only}`);
+
   const seed = resolveMatrixSeed(args.seed);
   if (args.screenshots) mkdirSync(args.screenshots, { recursive: true });
 
@@ -98,7 +72,7 @@ async function run() {
   const browser = await webkit.launch();
   const results = [];
 
-  for (const profile of PROFILES) {
+  for (const profile of profiles) {
     const context = await browser.newContext({
       viewport: profile.viewport,
       deviceScaleFactor: profile.deviceScaleFactor,
@@ -107,6 +81,25 @@ async function run() {
       userAgent: profile.userAgent,
       reducedMotion: 'no-preference',
     });
+    if (profile.standalone) {
+      await context.addInitScript(() => {
+        const real = window.matchMedia.bind(window);
+        window.matchMedia = (query) =>
+          query.includes('display-mode: standalone')
+            ? {
+                matches: true,
+                media: query,
+                addEventListener() {},
+                removeEventListener() {},
+                addListener() {},
+                removeListener() {},
+                onchange: null,
+                dispatchEvent: () => false,
+              }
+            : real(query);
+        Object.defineProperty(navigator, 'standalone', { get: () => true, configurable: true });
+      });
+    }
     if (seed) {
       await context.addInitScript(
         ([key, value]) => {
@@ -149,6 +142,12 @@ async function run() {
     await page.goto(`${args.url}/?tab=hub&webkit=${profile.name}`, { waitUntil: 'load' });
     await page.evaluate(() => document.fonts.ready.then(() => true));
     await page.waitForTimeout(1200);
+    if (profile.rootFontScale) {
+      await page.evaluate((scale) => {
+        document.documentElement.style.fontSize = `${16 * scale}px`;
+      }, profile.rootFontScale);
+      await page.waitForTimeout(500);
+    }
 
     const floor = profile.viewport.width >= 700 ? MIN_TAP_PX_TABLET : MIN_TAP_PX_PHONE;
     const probeExpr = buildDeviceMatrixProbe(floor, MIN_INPUT_FONT_PX);

@@ -9,6 +9,10 @@ import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } f
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { checkAppMap } from '../scripts/check-app-map.mjs';
+import {
+  AUDIT_URL_SUB_PANELS,
+  BROWSER_AUDIT_MANIFEST,
+} from '../scripts/lib/browser-audit-manifest.mjs';
 
 const REPO_ROOT = resolve(import.meta.dirname, '..');
 
@@ -270,4 +274,16 @@ test('R901: checkAppMap catches non-existent nestedSubViews tokens and misplaced
   } finally {
     rmSync(fixtureRoot, { recursive: true, force: true });
   }
+});
+
+test('R917: checkAppMap fails when a URL-mapped sub-panel is missing from the shared browser audit manifest', () => {
+  const result = checkAppMap(REPO_ROOT, {
+    auditManifest: {
+      ...BROWSER_AUDIT_MANIFEST,
+      urlSubPanels: AUDIT_URL_SUB_PANELS.filter((entry) => entry.key !== 'matches/trends'),
+    },
+  });
+  assert.equal(result.ok, false);
+  const joined = result.errors.join('\n');
+  assert.match(joined, /Browser audit manifest.*missing URL sub-panels -> matches\/trends/);
 });
