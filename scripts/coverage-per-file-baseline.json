@@ -43,9 +43,6 @@
     "src/utils/fm27AttributeRegistry.ts": {
       "functions": 83
     },
-    "src/utils/fm27PatchDiagnostics.ts": {
-      "branches": 77
-    },
     "src/utils/fmSaveValidation.ts": {
       "branches": 79
     },

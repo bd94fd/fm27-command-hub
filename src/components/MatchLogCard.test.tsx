@@ -1160,4 +1160,128 @@ describe('MatchLogCard interactive handlers', () => {
 
     view.unmount();
   });
+
+  test('emits privacy-safe match_log_match_edited on non-note edits, skips no-ops and quick-note saves', async () => {
+    const captured: Array<{ event: string; properties?: Record<string, unknown> }> = [];
+    resetTelemetryStateForTests();
+    await initTelemetry(
+      { posthogKey: 'phc_matchlog_card_edit_test' },
+      {
+        loadPostHog: async () => ({
+          init: () => {},
+          capture: (event, properties) => {
+            captured.push({ event, properties });
+          },
+        }),
+      },
+    );
+
+    try {
+      const match = makeComponentMatch({
+        id: 'match-telemetry-edit',
+        opponent: 'Club Brugge',
+        venue: 'H',
+        result: 'W',
+        score: '2 - 1',
+        formation: '4-3-3 DM Wide',
+        xGFor: 1.8,
+        xGAgainst: 0.9,
+        possession: 55,
+        passCompletion: 84,
+        shotsFor: '14',
+        shotsAgainst: '7',
+        managerNote: '',
+      });
+      const view = render(
+        <WorkspaceSessionProvider isDemoMode={false} clubKey="club:zelzate" sessionResetNonce={1}>
+          <MatchLogCard
+            match={match}
+            seasonLabel="2026/27"
+            compBucket="league"
+            isDebriefOpen={false}
+            onToggleDebrief={() => {}}
+            debrief={null}
+            hasAiDebrief={false}
+            isLoadingAi={false}
+            onRequestAiDebrief={() => {}}
+            onUpdateMatch={() => {}}
+          />
+        </WorkspaceSessionProvider>,
+      );
+
+      // 1. No-op submit emits nothing
+      fireEvent.click(screen.getAllByRole('button', { name: 'Edit' })[0]!);
+      const form1 = harness.document.querySelector(
+        'form[data-purpose="inline-edit-panel"]',
+      ) as HTMLFormElement;
+      fireEvent.submit(form1);
+      assert.equal(captured.length, 0, 'Unchanged match form submit must emit zero events');
+
+      // 2. Quick-note save emits only match_log_manager_note_updated, never match_log_match_edited
+      fireEvent.click(screen.getByRole('button', { name: 'Add Note' }));
+      fireEvent.change(screen.getByRole('textbox', { name: 'Manager Note' }), {
+        target: { value: 'Pressed well' },
+      });
+      fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+      assert.equal(
+        captured.filter((e) => e.event === 'match_log_match_edited').length,
+        0,
+        'Quick note save must not emit match_log_match_edited',
+      );
+      assert.equal(captured.filter((e) => e.event === 'match_log_manager_note_updated').length, 1);
+
+      // 3. Note-only edit inside full edit form emits only match_log_manager_note_updated
+      captured.length = 0;
+      fireEvent.click(screen.getAllByRole('button', { name: 'Edit' })[0]!);
+      const form2 = harness.document.querySelector(
+        'form[data-purpose="inline-edit-panel"]',
+      ) as HTMLFormElement;
+      fireEvent.change(within(form2).getByLabelText(/Manager Note/i), {
+        target: { value: 'Adjusted full-backs' },
+      });
+      fireEvent.submit(form2);
+      assert.equal(
+        captured.filter((e) => e.event === 'match_log_match_edited').length,
+        0,
+        'Note-only submit in edit form must not emit match_log_match_edited',
+      );
+      assert.equal(captured.filter((e) => e.event === 'match_log_manager_note_updated').length, 1);
+
+      // 4. Multi-field edit (score + xG + formation + note) emits both events with zero PII
+      captured.length = 0;
+      fireEvent.click(screen.getAllByRole('button', { name: 'Edit' })[0]!);
+      const form3 = harness.document.querySelector(
+        'form[data-purpose="inline-edit-panel"]',
+      ) as HTMLFormElement;
+      fireEvent.change(within(form3).getByLabelText('Score'), { target: { value: '3 - 1' } });
+      fireEvent.change(within(form3).getByLabelText('xG For'), { target: { value: '2.45' } });
+      fireEvent.change(within(form3).getByLabelText('Formation'), {
+        target: { value: '4-2-3-1 DM AM Wide' },
+      });
+      fireEvent.change(within(form3).getByLabelText(/Manager Note/i), {
+        target: { value: 'Clinical counters' },
+      });
+      fireEvent.submit(form3);
+
+      const editEvents = captured.filter((e) => e.event === 'match_log_match_edited');
+      assert.equal(editEvents.length, 1);
+      assert.deepEqual(editEvents[0].properties, {
+        app_version: '1.0.0',
+        edited_result_or_score: true,
+        edited_stats: true,
+        edited_formation: true,
+        edited_manager_note: true,
+      });
+      assert.equal(
+        JSON.stringify(editEvents[0].properties).includes('Club Brugge'),
+        false,
+        'Opponent name must never leak into match_log_match_edited',
+      );
+      assert.equal(captured.filter((e) => e.event === 'match_log_manager_note_updated').length, 1);
+
+      view.unmount();
+    } finally {
+      resetTelemetryStateForTests();
+    }
+  });
 });

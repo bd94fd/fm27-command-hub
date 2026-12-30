@@ -2128,6 +2128,101 @@ describe('R590 CommandHubApp recovery, conflict, and persistence tests', () => {
     }
   });
 
+  test('emits match_log_match_deleted and match_log_match_restored on match deletion and undo restore', async () => {
+    const captured: Array<{ event: string; properties?: Record<string, unknown> }> = [];
+    resetTelemetryStateForTests();
+    await initTelemetry(
+      { posthogKey: 'phc_cmdhub_match_delete_restore_test' },
+      {
+        loadPostHog: async () => ({
+          init: () => {},
+          capture: (event, properties) => {
+            captured.push({ event, properties });
+          },
+        }),
+      },
+    );
+
+    const alphaState = makePersistedState('Club Alpha', {
+      syncRevision: 3,
+      lastSyncedAt: '2027-09-10T10:00:00.000Z',
+      saveDate: '10/09/2027',
+      players: [makePlayer('p-a1', 'Alpha Striker', 'ST (C)')],
+      matches: [
+        {
+          id: 'match-del-1',
+          eventNumber: 1,
+          date: '09/09/2027',
+          opponent: 'Rival United',
+          competition: 'Premier League',
+          venue: 'H',
+          result: 'W',
+          score: '2 - 0',
+          xGFor: 1.9,
+          xGAgainst: 0.6,
+          possession: 58,
+          passCompletion: 86,
+          shotsFor: '14',
+          shotsAgainst: '6',
+          cccFor: 2,
+          cccAgainst: 0,
+          goalTimeline: '12, 68',
+          potm: 'Alpha Striker',
+          defensiveWatchpoints: '',
+          tacticalAudit: '',
+          source: 'FM_SAVE',
+        },
+      ],
+    });
+    seedStoredCampaign(harness.window.localStorage, alphaState);
+
+    const emitted: FeedbackMessage[] = [];
+    const unsubscribe = subscribeFeedback((msg) => emitted.push(msg));
+    const { CommandHubApp } = await import('./CommandHubApp');
+    const view = render(<CommandHubApp />);
+
+    try {
+      await waitFor(
+        () => {
+          assert.ok(screen.getAllByText('Club Alpha').length >= 1);
+        },
+        { timeout: 5000 },
+      );
+
+      fireEvent.click(screen.getByRole('button', { name: /Matches \(1\)/i }));
+      const deleteButtons = await screen.findAllByRole('button', { name: 'Delete' });
+      captured.length = 0;
+      fireEvent.click(deleteButtons[0]);
+
+      await waitFor(() => {
+        assert.ok(screen.getByText(/Deleted match vs Rival United/i));
+      });
+      const deleteEvents = captured.filter((e) => e.event === 'match_log_match_deleted');
+      assert.equal(deleteEvents.length, 1);
+      assert.deepEqual(deleteEvents[0].properties, {
+        app_version: '1.0.0',
+        remaining_count: 0,
+      });
+
+      const matchUndoMsg = [...emitted].reverse().find((m) => m.isUndo);
+      assert.ok(matchUndoMsg?.action?.run);
+      await act(async () => {
+        await matchUndoMsg.action?.run();
+      });
+
+      const restoreEvents = captured.filter((e) => e.event === 'match_log_match_restored');
+      assert.equal(restoreEvents.length, 1);
+      assert.deepEqual(restoreEvents[0].properties, {
+        app_version: '1.0.0',
+        match_count: 1,
+      });
+    } finally {
+      unsubscribe();
+      view.unmount();
+      resetTelemetryStateForTests();
+    }
+  });
+
   test('R793: resetTransientWorkspaceState clears undo toasts, save-bound overlays, and pending prompts on Clear All Data (bumpSessionNonce: false)', () => {
     const appSrc = readRepoFile('src/CommandHubApp.tsx');
     const resetMatch = appSrc.match(

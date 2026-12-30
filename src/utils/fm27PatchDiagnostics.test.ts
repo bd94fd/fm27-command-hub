@@ -389,3 +389,25 @@ test('handoff memory distinguishes first runs from repeat runs and keeps gaps vi
   assert.match(firstRunMarkdown, /First run for this build/);
   assert.doesNotMatch(firstRunMarkdown, /previous import/);
 });
+
+test('describeFm27HandoffVerdict and buildPatchDiagnosticReport handle non-FM27 and verified builds', () => {
+  const nonFm27 = describeFm27HandoffVerdict(makeCompat({ isFm27: false }));
+  assert.equal(nonFm27.headline, 'Not an FM27 save');
+  assert.equal(nonFm27.needsAttention, false);
+
+  const verifiedReport = buildPatchDiagnosticReport({
+    meta: {
+      build: '27.2.1',
+      patchCompatibility: makeCompat({
+        detectedBuild: '27.2.1',
+        layoutStatus: 'known',
+        isUntestedBuild: false,
+        dynamicBuildRegistered: false,
+        runtimePatchesApplied: false,
+        sections: [{ id: 'players', label: 'Squad', status: 'clean', fallbacks: 0 }],
+      }),
+    },
+  });
+  assert.match(verifiedReport, /Build: verified for this layout/);
+  assert.match(verifiedReport, /runtime patches inactive/);
+});

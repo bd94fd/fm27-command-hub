@@ -24,6 +24,7 @@ import {
 } from '../utils/fm27BinaryDictionary';
 import { Fm27BinaryCalibrationLab } from './Fm27BinaryCalibrationLab';
 import { injectLazyModuleFault, resetLazyModuleFaults } from '../utils/lazyModuleCache';
+import { initTelemetry, resetTelemetryStateForTests } from '../utils/telemetry';
 
 function makeRawTiBytes(overrides: Record<number, number> = {}): number[] {
   const bytes = new Array<number>(19).fill(0);
@@ -874,6 +875,235 @@ describe('Fm27BinaryCalibrationLab interactive handlers', () => {
       } else {
         Reflect.deleteProperty(globalThis, 'indexedDB');
       }
+    }
+  });
+
+  test('emits Calibration Lab workflow telemetry and tracks all 3 JSON exports (success & failure)', async () => {
+    const captured: Array<{ event: string; properties?: Record<string, unknown> }> = [];
+    const capturedExceptions: Array<{ error: unknown; context?: Record<string, unknown> }> = [];
+    resetTelemetryStateForTests();
+    await initTelemetry(
+      { posthogKey: 'phc_calib_lab_test', sentryDsn: 'https://abc@o1.ingest.sentry.io/1' },
+      {
+        loadPostHog: async () => ({
+          init: () => {},
+          capture: (event, properties) => {
+            captured.push({ event, properties });
+          },
+        }),
+        loadSentry: async () => ({
+          init: () => {},
+          captureException: (error, context) => {
+            capturedExceptions.push({ error, context });
+          },
+        }),
+      },
+    );
+
+    const originalClipboard = navigator.clipboard;
+    const originalCreateObjectURL = URL.createObjectURL;
+    const originalRevokeObjectURL = URL.revokeObjectURL;
+
+    try {
+      let clipboardShouldSucceed = true;
+      Object.defineProperty(navigator, 'clipboard', {
+        configurable: true,
+        value: {
+          writeText: async () => {
+            if (!clipboardShouldSucceed) throw new Error('clipboard denied');
+          },
+        },
+      });
+      URL.createObjectURL = () => 'blob:mock-calib-json';
+      URL.revokeObjectURL = () => {};
+
+      const payload = makeDecodedPayload();
+      const view = render(
+        <Fm27BinaryCalibrationLab
+          isOpen={true}
+          decodedPayload={payload}
+          onClose={() => {}}
+          onDictionaryChanged={() => {}}
+        />,
+      );
+
+      // 1. Tab switch emits calibration_tab_viewed; clicking active tab again emits nothing
+      const instructionsTab = screen.getByRole('tab', { name: /Team & Player Instructions/i });
+      fireEvent.click(instructionsTab);
+      fireEvent.click(instructionsTab);
+      const tabEvents = captured.filter((e) => e.event === 'calibration_tab_viewed');
+      assert.equal(tabEvents.length, 1);
+      assert.deepEqual(tabEvents[0].properties, {
+        app_version: '1.0.0',
+        tab: 'instructions',
+        has_decoded_save: true,
+      });
+
+      // 2. StyleCode binding emits calibration_rule_bound (style_code, user_confirmed)
+      captured.length = 0;
+      const styleSelect = screen.getByLabelText(
+        'Map tactical preset styleCode',
+      ) as HTMLSelectElement;
+      fireEvent.change(styleSelect, { target: { value: 'Gegenpress' } });
+      const styleEvents = captured.filter((e) => e.event === 'calibration_rule_bound');
+      assert.equal(styleEvents.length, 1);
+      assert.deepEqual(styleEvents[0].properties, {
+        app_version: '1.0.0',
+        kind: 'style_code',
+        provenance: 'user_confirmed',
+      });
+
+      // 3. Header JSON export emits report_exported (calibration_dictionary, json)
+      captured.length = 0;
+      fireEvent.click(screen.getByRole('button', { name: PLAYER_COPY.calibration.exportRules }));
+      const headerExportEvents = captured.filter((e) => e.event === 'report_exported');
+      assert.equal(headerExportEvents.length, 1);
+      assert.deepEqual(headerExportEvents[0].properties, {
+        app_version: '1.0.0',
+        report_kind: 'calibration_dictionary',
+        format: 'json',
+      });
+
+      // 4. Technical details diagnostic copy (success + failure) and raw JSON export (failure when createObjectURL throws)
+      fireEvent.click(
+        screen.getByRole('button', {
+          name: new RegExp(PLAYER_COPY.calibration.technicalDetailsLabel),
+        }),
+      );
+      captured.length = 0;
+      fireEvent.click(
+        screen.getAllByRole('button', { name: PLAYER_COPY.calibration.copyPatchReport })[0],
+      );
+      await waitFor(() => {
+        assert.equal(captured.filter((e) => e.event === 'calibration_diagnostic_copied').length, 1);
+      });
+      assert.deepEqual(
+        captured.find((e) => e.event === 'calibration_diagnostic_copied')?.properties,
+        { app_version: '1.0.0', kind: 'patch_report', succeeded: true },
+      );
+
+      // Force downloadTextFile to fail by making URL.createObjectURL throw
+      URL.createObjectURL = () => {
+        throw new Error('blob quota exceeded');
+      };
+      captured.length = 0;
+      fireEvent.click(screen.getByRole('button', { name: PLAYER_COPY.calibration.exportRawJson }));
+      const rawFailEvents = captured.filter((e) => e.event === 'report_export_failed');
+      assert.equal(rawFailEvents.length, 1);
+      assert.deepEqual(rawFailEvents[0].properties, {
+        app_version: '1.0.0',
+        report_kind: 'calibration_dictionary',
+        format: 'json',
+        stage: 'download',
+      });
+
+      // Restore URL.createObjectURL and switch to Governance tab
+      URL.createObjectURL = () => 'blob:mock-calib-json';
+      fireEvent.click(
+        screen.getByRole('tab', { name: new RegExp(PLAYER_COPY.calibration.tabs.governance) }),
+      );
+      await waitFor(() => {
+        assert.ok(screen.getByRole('button', { name: /Export Anonymized Probe/i }));
+      });
+
+      // 5. Governance probe export emits report_exported (calibration_probe, json)
+      captured.length = 0;
+      fireEvent.click(screen.getByRole('button', { name: /Export Anonymized Probe/i }));
+      const probeEvents = captured.filter((e) => e.event === 'report_exported');
+      assert.equal(probeEvents.length, 1);
+      assert.deepEqual(probeEvents[0].properties, {
+        app_version: '1.0.0',
+        report_kind: 'calibration_probe',
+        format: 'json',
+      });
+
+      // 6. Agent handoff copy failure emits succeeded: false
+      clipboardShouldSucceed = false;
+      captured.length = 0;
+      fireEvent.click(screen.getByRole('button', { name: /Copy Agent Handoff/i }));
+      await waitFor(() => {
+        assert.equal(captured.filter((e) => e.event === 'calibration_diagnostic_copied').length, 1);
+      });
+      assert.deepEqual(
+        captured.find((e) => e.event === 'calibration_diagnostic_copied')?.properties,
+        { app_version: '1.0.0', kind: 'agent_handoff', succeeded: false },
+      );
+
+      // 7. Dictionary import: invalid JSON then valid merge
+      captured.length = 0;
+      const pasteBox = screen.getByLabelText('Paste calibration dictionary JSON');
+      fireEvent.change(pasteBox, { target: { value: '{not-valid-json' } });
+      assert.deepEqual(
+        captured.find((e) => e.event === 'calibration_dictionary_imported')?.properties,
+        { app_version: '1.0.0', outcome: 'invalid_json' },
+      );
+
+      captured.length = 0;
+      const validDictJson = JSON.stringify({
+        schemaVersion: 2,
+        fmBuild: '27.9.0-test',
+        updatedAtIso: '2027-03-01T00:00:00.000Z',
+        roleMappings: {
+          'ST::ip::new-core': {
+            key: 'ST::ip::new-core',
+            positionBucket: 'ST',
+            phase: 'ip',
+            roleBits: '0011',
+            trailBits: '01',
+            roleCoreSignature: 'new-core',
+            roleName: 'Channel Forward',
+            provenance: 'user_confirmed',
+            updatedAtIso: '2027-03-01T00:00:00.000Z',
+          },
+        },
+        teamInstructionMappings: {},
+        styleCodeMappings: {},
+        playerInstructionMappings: {},
+        governanceOffsetRules: {},
+      });
+      fireEvent.change(pasteBox, { target: { value: validDictJson } });
+      fireEvent.click(screen.getByRole('button', { name: 'Apply Merge' }));
+      assert.deepEqual(
+        captured.find((e) => e.event === 'calibration_dictionary_imported')?.properties,
+        {
+          app_version: '1.0.0',
+          outcome: 'merged',
+          new_rule_count: 1,
+          conflict_count: 0,
+          overwrite_conflicts: false,
+        },
+      );
+
+      // 8. Comparison save decode failure calls reportWorkflowFailure without leaking file.name
+      fireEvent.click(
+        screen.getByRole('tab', { name: new RegExp(PLAYER_COPY.calibration.tabs.diff) }),
+      );
+      const diffInput = harness.document.querySelector(
+        'input[type="file"][accept*=".fm"]',
+      ) as HTMLInputElement | null;
+      if (diffInput) {
+        capturedExceptions.length = 0;
+        const badFile = new File([new Uint8Array([1, 2, 3])], 'secret_club_career.fm');
+        fireEvent.change(diffInput, { target: { files: [badFile] } });
+        await waitFor(() => {
+          assert.ok(capturedExceptions.length >= 1);
+        });
+        assert.equal(
+          JSON.stringify(capturedExceptions).includes('secret_club_career.fm'),
+          false,
+          'Comparison save failure telemetry must never leak the .fm filename',
+        );
+      }
+
+      view.unmount();
+    } finally {
+      Object.defineProperty(navigator, 'clipboard', {
+        configurable: true,
+        value: originalClipboard,
+      });
+      URL.createObjectURL = originalCreateObjectURL;
+      URL.revokeObjectURL = originalRevokeObjectURL;
+      resetTelemetryStateForTests();
     }
   });
 

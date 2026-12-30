@@ -105,7 +105,9 @@ type ReportKindValue =
   | 'shortlist'
   | 'season_recap'
   | 'save_chronicle'
-  | 'player_card';
+  | 'player_card'
+  | 'calibration_dictionary'
+  | 'calibration_probe';
 type OnboardingHelpActionValue =
   | 'save_location_guide'
   | 'squad_view_guide'
@@ -119,7 +121,7 @@ type UploadFrictionActionValue =
 type UploadFrictionTransportValue = 'server_upload' | 'server_decode' | 'browser_worker';
 type UploadPauseReasonValue = 'manual' | 'offline';
 type UploadProgressBucketValue = '0_24' | '25_49' | '50_74' | '75_99' | 'unknown';
-type ReportFormatValue = 'html' | 'markdown' | 'csv' | 'png' | 'print';
+type ReportFormatValue = 'html' | 'markdown' | 'csv' | 'png' | 'print' | 'json';
 type ShareLinkMethodValue = 'shared' | 'copied';
 type ShareLinkModeValue = 'club' | 'tactics' | 'shortlist';
 type ShareLinkConversionActionValue = 'open_hub' | 'try_sample_club';
@@ -563,6 +565,20 @@ export type FormationPresetShapeValue =
   | '3-5-2'
   | '3-4-3'
   | '4-4-2 Diamond Narrow';
+export type MatchLogFilterControlValue = 'season' | 'competition' | 'venue' | 'formation' | 'reset';
+export type MatchLogFilterSurfaceValue =
+  'toolbar' | 'splits_panel' | 'empty_state_badge' | 'empty_state_reset';
+export type MatchLogSeasonScopeValue = 'all' | 'current' | 'historical';
+export type MatchLogCompetitionFilterValue = 'all' | 'competitive' | 'league' | 'cup' | 'friendly';
+export type MatchLogVenueFilterValue = 'all' | 'H' | 'A';
+export type CalibrationLabTabValue = 'roles' | 'instructions' | 'diff' | 'governance';
+export type CalibrationRuleKindValue =
+  'role' | 'team_instruction' | 'player_instruction' | 'governance_offset' | 'style_code';
+export type CalibrationRuleProvenanceValue = 'user_confirmed' | 'diff_calibrated';
+export type CalibrationDiagnosticKindValue = 'patch_report' | 'agent_handoff';
+export type CalibrationDictionaryImportOutcomeValue = 'merged' | 'invalid_json' | 'read_error';
+export type CalibrationDictionaryMutationActionValue = 'reset' | 'rule_deleted';
+export type CalibrationDictionaryRuleKindValue = 'role' | 'team_instruction' | 'governance_offset';
 
 export type AiFailureReason =
   | 'missing_api_key'
@@ -603,8 +619,8 @@ TS:parse_error|file_read_error
 D2:managed_squad|recruitment_shortlist
 PO:accepted|dismissed|unavailable
 M:MANUAL|FM_SAVE|BASELINE|CHAT
-N:squad|staff|matches|finances|contracts|tactics|shortlist|season_recap|save_chronicle|player_card
-X:html|markdown|csv|png|print
+N:squad|staff|matches|finances|contracts|tactics|shortlist|season_recap|save_chronicle|player_card|calibration_dictionary|calibration_probe
+X:html|markdown|csv|png|print|json
 H:shared|copied
 J:initial|retry|fast_fallback
 Y:deep_high|max_xhigh
@@ -779,7 +795,19 @@ SPNC:scope|season
 SPNS:xi|all
 PCK:attribute_radar|role_pizza|progression_sparkline|percentile_pizza
 PCIA:pin|unpin|step
-PCSC:physical|technical|mental|goalkeeping`;
+PCSC:physical|technical|mental|goalkeeping
+MLFC:season|competition|venue|formation|reset
+MLFS:toolbar|splits_panel|empty_state_badge|empty_state_reset
+MLSS:all|current|historical
+MLCF:all|competitive|league|cup|friendly
+MLVF:all|H|A
+CLT:roles|instructions|diff|governance
+CRK:role|team_instruction|player_instruction|governance_offset|style_code
+CRP:user_confirmed|diff_calibrated
+CLDK:patch_report|agent_handoff
+CLDO:merged|invalid_json|read_error
+CLMA:reset|rule_deleted
+CLRK:role|team_instruction|governance_offset`;
 
 const RULE_ENUMS: Record<string, readonly string[]> = {
   S: USAGE_SECTIONS,
@@ -962,6 +990,11 @@ season_recap_grades_filtered:control=SRC,grade_filter=SRG,position_filter=YIP,so
 season_recap_spotlight_interacted:action=SSA,scope=SSS,input_method=SSI
 match_log_saved_table_action:action=MSTA,saved_count=i,has_opponent_filter=b,has_formation_filter=b
 match_log_manager_note_updated:action=MNTA,surface=MNTS,had_existing_note=b,note_length_bucket=MNTL
+match_log_match_edited:edited_result_or_score=b,edited_stats=b,edited_formation=b,edited_manager_note=b
+match_log_match_deleted:remaining_count=i
+match_log_match_restored:match_count=i
+match_log_debrief_toggled:expanded=b,has_ai_debrief=b
+match_log_filtered:control=MLFC,surface=MLFS,season_scope=MLSS,competition=MLCF,venue=MLVF,has_formation_filter=b,result_count=i
 conquest_dex_controls_changed:control=CDC,status_filter=CDF,sort_key=CDK,direction=SD,expanded=b,visible_count=i
 conquest_dex_opponent_filter_changed:action=CDA,source=CDS,is_nemesis=b,opponent_status=CDT,visible_count=i
 action_radar_alert_clicked:surface=ARS,tier=ART,domain=ARD,target_tab=ARB
@@ -1011,7 +1044,13 @@ squad_list_filtered:control=SLFC,position_group=YIP,status_filter=SLSF,availabil
 squad_list_columns_changed:action=SLCA,preset=SLP,column_count=i,is_custom=b
 squad_scatter_interacted:control=SSC,view_mode=MV,preset=SSP,position_group=YIP,x_group=SSMG,y_group=SSMG,benchmark_mode=SSBM,overlay_enabled=b,target_kind=SSTK,result_count=i
 squad_planner_interacted:control=SPNC,scope=SPNS,season_offset=i,slot_count=i
-player_chart_inspected:chart_kind=PCK,action=PCIA,slice_category=PCSC,has_compare=b`;
+player_chart_inspected:chart_kind=PCK,action=PCIA,slice_category=PCSC,has_compare=b
+calibration_tab_viewed:tab=CLT,has_decoded_save=b
+calibration_rule_bound:kind=CRK,provenance=CRP
+calibration_comparison_save_loaded:tactic_count=i,has_forensics=b
+calibration_diagnostic_copied:kind=CLDK,succeeded=b
+calibration_dictionary_imported:outcome=CLDO,new_rule_count=i,conflict_count=i,overwrite_conflicts=b
+calibration_dictionary_mutated:action=CLMA,rule_kind=CLRK,remaining_count=i`;
 
 export type AnalyticsEventProperties = {
   section_viewed: { section: UsageSection; app_version?: string };
@@ -1503,6 +1542,31 @@ export type AnalyticsEventProperties = {
     had_existing_note: boolean;
     note_length_bucket: MatchLogManagerNoteLengthBucketValue;
   };
+  match_log_match_edited: {
+    edited_result_or_score: boolean;
+    edited_stats: boolean;
+    edited_formation: boolean;
+    edited_manager_note: boolean;
+  };
+  match_log_match_deleted: {
+    remaining_count: number;
+  };
+  match_log_match_restored: {
+    match_count: number;
+  };
+  match_log_debrief_toggled: {
+    expanded: boolean;
+    has_ai_debrief: boolean;
+  };
+  match_log_filtered: {
+    control: MatchLogFilterControlValue;
+    surface: MatchLogFilterSurfaceValue;
+    season_scope: MatchLogSeasonScopeValue;
+    competition: MatchLogCompetitionFilterValue;
+    venue: MatchLogVenueFilterValue;
+    has_formation_filter: boolean;
+    result_count: number;
+  };
   conquest_dex_controls_changed: {
     control: ConquestDexControlValue;
     status_filter: ConquestDexStatusFilterValue;
@@ -1791,6 +1855,33 @@ export type AnalyticsEventProperties = {
     target: PlayVsInstructionsHandoffTargetValue;
     status: PlayVsInstructionsHandoffStatusValue;
     check_count: number;
+  };
+  calibration_tab_viewed: {
+    tab: CalibrationLabTabValue;
+    has_decoded_save: boolean;
+  };
+  calibration_rule_bound: {
+    kind: CalibrationRuleKindValue;
+    provenance: CalibrationRuleProvenanceValue;
+  };
+  calibration_comparison_save_loaded: {
+    tactic_count: number;
+    has_forensics: boolean;
+  };
+  calibration_diagnostic_copied: {
+    kind: CalibrationDiagnosticKindValue;
+    succeeded: boolean;
+  };
+  calibration_dictionary_imported: {
+    outcome: CalibrationDictionaryImportOutcomeValue;
+    new_rule_count?: number;
+    conflict_count?: number;
+    overwrite_conflicts?: boolean;
+  };
+  calibration_dictionary_mutated: {
+    action: CalibrationDictionaryMutationActionValue;
+    rule_kind?: CalibrationDictionaryRuleKindValue;
+    remaining_count: number;
   };
 };
 

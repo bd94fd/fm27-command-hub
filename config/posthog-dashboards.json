@@ -3149,7 +3149,7 @@
         {
           "slug": "fm27-report-exports-by-kind",
           "name": "Report exports: Exported vs failed by report kind",
-          "description": "Breaks down report_exported and report_export_failed by report_kind (including player_card, squad, shortlist, tactics, and chronicle).",
+          "description": "Breaks down report_exported and report_export_failed by report_kind (including player_card, squad, shortlist, tactics, chronicle, calibration_dictionary, and calibration_probe).",
           "tags": [
             "fm27-managed",
             "fm27-tile:fm27-report-exports-by-kind"
@@ -4903,6 +4903,140 @@
                   "kind": "EventsNode",
                   "event": "player_chart_inspected",
                   "name": "Player chart inspected",
+                  "math": "total"
+                }
+              ],
+              "trendsFilter": {
+                "display": "ActionsBar",
+                "showLegend": true
+              }
+            }
+          }
+        },
+        {
+          "slug": "fm27-match-log-workflow-adoption",
+          "name": "Matches workflow: Edits, deletions, restores, debriefs & ad-hoc filters",
+          "description": "Tracks match_log_match_edited, match_log_match_deleted, match_log_match_restored, match_log_debrief_toggled, and match_log_filtered totals across Match Log Archive and Match Log cards.",
+          "tags": [
+            "fm27-managed",
+            "fm27-tile:fm27-match-log-workflow-adoption"
+          ],
+          "query": {
+            "kind": "InsightVizNode",
+            "source": {
+              "kind": "TrendsQuery",
+              "dateRange": {
+                "date_from": "-30d"
+              },
+              "interval": "day",
+              "filterTestAccounts": false,
+              "properties": [
+                {
+                  "key": "distinct_id",
+                  "value": "fm27-command-hub-server",
+                  "operator": "is_not",
+                  "type": "event"
+                }
+              ],
+              "series": [
+                {
+                  "kind": "EventsNode",
+                  "event": "match_log_match_edited",
+                  "name": "Match Log match edited",
+                  "math": "total"
+                },
+                {
+                  "kind": "EventsNode",
+                  "event": "match_log_match_deleted",
+                  "name": "Match Log match deleted",
+                  "math": "total"
+                },
+                {
+                  "kind": "EventsNode",
+                  "event": "match_log_match_restored",
+                  "name": "Match Log match restored",
+                  "math": "total"
+                },
+                {
+                  "kind": "EventsNode",
+                  "event": "match_log_debrief_toggled",
+                  "name": "Match Log debrief toggled",
+                  "math": "total"
+                },
+                {
+                  "kind": "EventsNode",
+                  "event": "match_log_filtered",
+                  "name": "Match Log filtered",
+                  "math": "total"
+                }
+              ],
+              "trendsFilter": {
+                "display": "ActionsBar",
+                "showLegend": true
+              }
+            }
+          }
+        },
+        {
+          "slug": "fm27-calibration-lab-workflow-adoption",
+          "name": "Diagnostics workflow: Calibration Lab tabs, bindings, diffs, copies & dictionary ops",
+          "description": "Tracks calibration_tab_viewed, calibration_rule_bound, calibration_comparison_save_loaded, calibration_diagnostic_copied, calibration_dictionary_imported, and calibration_dictionary_mutated totals across Calibration Lab and Governance controls.",
+          "tags": [
+            "fm27-managed",
+            "fm27-tile:fm27-calibration-lab-workflow-adoption"
+          ],
+          "query": {
+            "kind": "InsightVizNode",
+            "source": {
+              "kind": "TrendsQuery",
+              "dateRange": {
+                "date_from": "-30d"
+              },
+              "interval": "day",
+              "filterTestAccounts": false,
+              "properties": [
+                {
+                  "key": "distinct_id",
+                  "value": "fm27-command-hub-server",
+                  "operator": "is_not",
+                  "type": "event"
+                }
+              ],
+              "series": [
+                {
+                  "kind": "EventsNode",
+                  "event": "calibration_tab_viewed",
+                  "name": "Calibration tab viewed",
+                  "math": "total"
+                },
+                {
+                  "kind": "EventsNode",
+                  "event": "calibration_rule_bound",
+                  "name": "Calibration rule bound",
+                  "math": "total"
+                },
+                {
+                  "kind": "EventsNode",
+                  "event": "calibration_comparison_save_loaded",
+                  "name": "Calibration comparison save loaded",
+                  "math": "total"
+                },
+                {
+                  "kind": "EventsNode",
+                  "event": "calibration_diagnostic_copied",
+                  "name": "Calibration diagnostic copied",
+                  "math": "total"
+                },
+                {
+                  "kind": "EventsNode",
+                  "event": "calibration_dictionary_imported",
+                  "name": "Calibration dictionary imported",
+                  "math": "total"
+                },
+                {
+                  "kind": "EventsNode",
+                  "event": "calibration_dictionary_mutated",
+                  "name": "Calibration dictionary mutated",
                   "math": "total"
                 }
               ],

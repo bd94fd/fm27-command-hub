@@ -1548,4 +1548,63 @@ describe('PostHog dashboard sync CLI & idempotency (R494)', () => {
     const fullSyncTile = primary.tiles.find((t) => t.slug === 'fm27-full-sync-cta-by-source');
     assert.ok(fullSyncTile?.description?.includes('play_vs_instructions'));
   });
+
+  test('covers Match Log workflow and Calibration Lab workflow tiles plus calibration report export kinds', () => {
+    const spec = loadDashboardSpec(DEFAULT_POSTHOG_SPEC_PATH, REPO_ROOT) as DashboardSpec;
+    const result = validateDashboardSpecAgainstCatalog(spec, ANALYTICS_EVENT_CATALOG);
+    assert.equal(result.valid, true, `Spec validation errors:\n${result.errors.join('\n')}`);
+
+    const primary = spec.dashboards.find((d) => d.slug === 'fm27-activation-retention');
+    assert.ok(primary);
+
+    const matchLogWorkflowTile = primary.tiles.find(
+      (t) => t.slug === 'fm27-match-log-workflow-adoption',
+    );
+    assert.ok(matchLogWorkflowTile, 'Expected fm27-match-log-workflow-adoption tile');
+    assert.deepEqual(matchLogWorkflowTile.tags, [
+      'fm27-managed',
+      'fm27-tile:fm27-match-log-workflow-adoption',
+    ]);
+    assert.deepEqual(extractTileQueryReferences(matchLogWorkflowTile.query).events, [
+      'match_log_match_edited',
+      'match_log_match_deleted',
+      'match_log_match_restored',
+      'match_log_debrief_toggled',
+      'match_log_filtered',
+    ]);
+
+    const calibrationWorkflowTile = primary.tiles.find(
+      (t) => t.slug === 'fm27-calibration-lab-workflow-adoption',
+    );
+    assert.ok(calibrationWorkflowTile, 'Expected fm27-calibration-lab-workflow-adoption tile');
+    assert.deepEqual(calibrationWorkflowTile.tags, [
+      'fm27-managed',
+      'fm27-tile:fm27-calibration-lab-workflow-adoption',
+    ]);
+    assert.deepEqual(extractTileQueryReferences(calibrationWorkflowTile.query).events, [
+      'calibration_tab_viewed',
+      'calibration_rule_bound',
+      'calibration_comparison_save_loaded',
+      'calibration_diagnostic_copied',
+      'calibration_dictionary_imported',
+      'calibration_dictionary_mutated',
+    ]);
+
+    for (const tile of [matchLogWorkflowTile, calibrationWorkflowTile]) {
+      const props = tile.query.source.properties as Array<Record<string, unknown>>;
+      assert.ok(
+        props.some(
+          (p) =>
+            p.key === 'distinct_id' &&
+            p.value === 'fm27-command-hub-server' &&
+            p.operator === 'is_not',
+        ),
+        `Tile "${tile.slug}" must exclude fm27-command-hub-server`,
+      );
+    }
+
+    const reportExportsTile = primary.tiles.find((t) => t.slug === 'fm27-report-exports-by-kind');
+    assert.ok(reportExportsTile?.description?.includes('calibration_dictionary'));
+    assert.ok(reportExportsTile?.description?.includes('calibration_probe'));
+  });
 });

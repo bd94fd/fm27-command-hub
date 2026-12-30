@@ -4,6 +4,7 @@ import { IconButton } from '../IconButton';
 import type { PatchCompatibilitySectionStatus } from '../../types/fmSave';
 import type { DecodedFmSavePayload } from '../../utils/fmSaveHydrator';
 import {
+  countDictionaryMappings,
   deleteDictionaryRule,
   exportAnonymizedProbeSummary,
   resetFm27BinaryDictionary,
@@ -20,6 +21,7 @@ import { PrimaryButton } from '../ui/PrimaryButton';
 import { SectionHeading } from '../ui/SectionHeading';
 import { StatusBadge } from '../ui/StatusBadge';
 import type { SemanticTone } from '../../design/statusTokens';
+import { captureEvent } from '../../utils/telemetry';
 
 const PATCH_SECTION_TONES: Record<PatchCompatibilitySectionStatus, SemanticTone> = {
   clean: 'positive',
@@ -189,7 +191,10 @@ export const CalibrationGovernanceTab: React.FC<CalibrationGovernanceTabProps> =
                 if (!f) return;
                 f.text()
                   .then((txt) => onImportJsonPreview(txt))
-                  .catch(() => onSetStatusNotice('Could not read JSON file.'));
+                  .catch(() => {
+                    captureEvent('calibration_dictionary_imported', { outcome: 'read_error' });
+                    onSetStatusNotice('Could not read JSON file.');
+                  });
                 e.target.value = '';
               }}
             />
@@ -226,6 +231,10 @@ export const CalibrationGovernanceTab: React.FC<CalibrationGovernanceTabProps> =
                   decodedPayload?.meta?.build || dict.fmBuild,
                   sessionStorage,
                 );
+                captureEvent('calibration_dictionary_mutated', {
+                  action: 'reset',
+                  remaining_count: countDictionaryMappings(cleared).total,
+                });
                 onNotifySaved(cleared, 'Reset FM27 Binary Dictionary to clean baseline.');
               }}
               className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center gap-1.5 rounded-lg border border-slate-800 surface-recessed px-3 text-xs font-medium text-slate-400 hover:text-rose-300"
@@ -296,12 +305,15 @@ export const CalibrationGovernanceTab: React.FC<CalibrationGovernanceTabProps> =
                   <span className="text-white font-medium">{r.roleName}</span>
                 </div>
                 <IconButton
-                  onClick={() =>
-                    onNotifySaved(
-                      deleteDictionaryRule(dict, 'roleMappings', r.key, sessionStorage),
-                      `Removed role rule ${r.key}`,
-                    )
-                  }
+                  onClick={() => {
+                    const next = deleteDictionaryRule(dict, 'roleMappings', r.key, sessionStorage);
+                    captureEvent('calibration_dictionary_mutated', {
+                      action: 'rule_deleted',
+                      rule_kind: 'role',
+                      remaining_count: countDictionaryMappings(next).total,
+                    });
+                    onNotifySaved(next, `Removed role rule ${r.key}`);
+                  }}
                   aria-label={`Delete rule ${r.key}`}
                   className="rounded-md text-slate-500 hover:text-rose-400 hover:bg-slate-800 transition-colors"
                 >
@@ -319,12 +331,20 @@ export const CalibrationGovernanceTab: React.FC<CalibrationGovernanceTabProps> =
                   <span className="text-white font-medium">{ti.label}</span>
                 </div>
                 <IconButton
-                  onClick={() =>
-                    onNotifySaved(
-                      deleteDictionaryRule(dict, 'teamInstructionMappings', ti.key, sessionStorage),
-                      `Removed TI rule ${ti.key}`,
-                    )
-                  }
+                  onClick={() => {
+                    const next = deleteDictionaryRule(
+                      dict,
+                      'teamInstructionMappings',
+                      ti.key,
+                      sessionStorage,
+                    );
+                    captureEvent('calibration_dictionary_mutated', {
+                      action: 'rule_deleted',
+                      rule_kind: 'team_instruction',
+                      remaining_count: countDictionaryMappings(next).total,
+                    });
+                    onNotifySaved(next, `Removed TI rule ${ti.key}`);
+                  }}
                   aria-label={`Delete rule ${ti.key}`}
                   className="rounded-md text-slate-500 hover:text-rose-400 hover:bg-slate-800 transition-colors"
                 >
@@ -344,12 +364,20 @@ export const CalibrationGovernanceTab: React.FC<CalibrationGovernanceTabProps> =
                   </span>
                 </div>
                 <IconButton
-                  onClick={() =>
-                    onNotifySaved(
-                      deleteDictionaryRule(dict, 'governanceOffsetRules', gr.id, sessionStorage),
-                      `Removed governance rule ${gr.id}`,
-                    )
-                  }
+                  onClick={() => {
+                    const next = deleteDictionaryRule(
+                      dict,
+                      'governanceOffsetRules',
+                      gr.id,
+                      sessionStorage,
+                    );
+                    captureEvent('calibration_dictionary_mutated', {
+                      action: 'rule_deleted',
+                      rule_kind: 'governance_offset',
+                      remaining_count: countDictionaryMappings(next).total,
+                    });
+                    onNotifySaved(next, `Removed governance rule ${gr.id}`);
+                  }}
                   aria-label={`Delete rule ${gr.id}`}
                   className="rounded-md text-slate-500 hover:text-rose-400 hover:bg-slate-800 transition-colors"
                 >

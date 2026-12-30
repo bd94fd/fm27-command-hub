@@ -25,6 +25,7 @@ import {
   CalibrationGovernanceTab,
   type CalibrationGovernanceTabProps,
 } from './CalibrationGovernanceTab';
+import { initTelemetry, resetTelemetryStateForTests } from '../../utils/telemetry';
 
 function createEmptyDictionary(fmBuild: string): Fm27BinaryDictionary {
   return {
@@ -424,5 +425,107 @@ describe('CalibrationGovernanceTab interactive DOM tests (R415)', () => {
     assert.deepEqual(savedCalls[3].dict.teamInstructionMappings, {});
     assert.deepEqual(savedCalls[3].dict.governanceOffsetRules, {});
     assert.match(savedCalls[3].msg, /Reset FM27 Binary Dictionary/);
+  });
+
+  test('emits calibration_dictionary_imported (read_error) and calibration_dictionary_mutated (rule_deleted & reset) without leaking rule keys', async () => {
+    const captured: Array<{ event: string; properties?: Record<string, unknown> }> = [];
+    resetTelemetryStateForTests();
+    await initTelemetry(
+      { posthogKey: 'phc_calib_gov_tab_test' },
+      {
+        loadPostHog: async () => ({
+          init: () => {},
+          capture: (event, properties) => {
+            captured.push({ event, properties });
+          },
+        }),
+      },
+    );
+
+    try {
+      const dict = makePopulatedDict();
+      const notices: string[] = [];
+      const view = render(
+        <CalibrationGovernanceTab
+          {...makeBaseProps({
+            dict,
+            mappingCounts: {
+              roles: 1,
+              teamInstructions: 1,
+              styleCodes: 0,
+              playerInstructions: 0,
+              governanceRules: 1,
+              total: 3,
+            },
+            onSetStatusNotice: (msg) => notices.push(msg),
+          })}
+        />,
+      );
+
+      // 1. File read failure emits calibration_dictionary_imported with outcome: 'read_error'
+      const fileInput = harness.document.getElementById(
+        'calibration-dictionary-json-upload',
+      ) as HTMLInputElement;
+      const unreadableFile = new File(['{}'], 'private_club_dict.json', {
+        type: 'application/json',
+      });
+      unreadableFile.text = async () => {
+        throw new Error('disk read error');
+      };
+      fireEvent.change(fileInput, { target: { files: [unreadableFile] } });
+      await waitFor(() => {
+        assert.equal(
+          captured.filter((e) => e.event === 'calibration_dictionary_imported').length,
+          1,
+        );
+      });
+      assert.deepEqual(
+        captured.find((e) => e.event === 'calibration_dictionary_imported')?.properties,
+        { app_version: '1.0.0', outcome: 'read_error' },
+      );
+      assert.ok(notices.includes('Could not read JSON file.'));
+
+      // 2. Role, TI, and governance rule deletions + dictionary reset emit calibration_dictionary_mutated
+      captured.length = 0;
+      fireEvent.click(screen.getByRole('button', { name: 'Delete rule ST::ip::core-01' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Delete rule ti_4_2' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Delete rule gov-rule-1' }));
+      fireEvent.click(screen.getByRole('button', { name: /Reset/i }));
+
+      const mutEvents = captured.filter((e) => e.event === 'calibration_dictionary_mutated');
+      assert.equal(mutEvents.length, 4);
+      assert.deepEqual(mutEvents[0].properties, {
+        app_version: '1.0.0',
+        action: 'rule_deleted',
+        rule_kind: 'role',
+        remaining_count: 2,
+      });
+      assert.deepEqual(mutEvents[1].properties, {
+        app_version: '1.0.0',
+        action: 'rule_deleted',
+        rule_kind: 'team_instruction',
+        remaining_count: 2,
+      });
+      assert.deepEqual(mutEvents[2].properties, {
+        app_version: '1.0.0',
+        action: 'rule_deleted',
+        rule_kind: 'governance_offset',
+        remaining_count: 2,
+      });
+      assert.deepEqual(mutEvents[3].properties, {
+        app_version: '1.0.0',
+        action: 'reset',
+        remaining_count: 0,
+      });
+      assert.equal(
+        JSON.stringify(mutEvents).includes('ST::ip::core-01'),
+        false,
+        'Rule keys must never leak into calibration_dictionary_mutated',
+      );
+
+      view.unmount();
+    } finally {
+      resetTelemetryStateForTests();
+    }
   });
 });

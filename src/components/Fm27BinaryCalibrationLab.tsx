@@ -75,6 +75,7 @@ import { useRovingTablist } from '../hooks/useRovingTablist';
 import { trapTabKey } from '../utils/focusTrap';
 import { copyTextToClipboard, downloadTextFile } from '../utils/reportDelivery';
 import { PLAYER_COPY } from '../utils/playerCopyCatalog';
+import { captureEvent, reportWorkflowFailure, runTrackedReportExport } from '../utils/telemetry';
 
 const CalibrationGovernanceTab = createRetryableLazy(
   () =>
@@ -282,7 +283,14 @@ export const Fm27BinaryCalibrationLab: React.FC<Fm27BinaryCalibrationLabProps> =
   const calibrationTablist = useRovingTablist<CalibrationLabTab>({
     items: CALIBRATION_LAB_TABS,
     activeId: activeTab,
-    onChange: setActiveTab,
+    onChange: (nextTab) => {
+      if (nextTab === activeTab) return;
+      setActiveTab(nextTab);
+      captureEvent('calibration_tab_viewed', {
+        tab: nextTab,
+        has_decoded_save: Boolean(decodedPayload),
+      });
+    },
     ariaLabel: 'Calibration sections',
     idPrefix: 'calibration-lab',
   });
@@ -403,6 +411,10 @@ export const Fm27BinaryCalibrationLab: React.FC<Fm27BinaryCalibrationLabProps> =
 
   const handleCopyPatchDiagnosticReport = () => {
     void copyTextToClipboard(buildPatchDiagnosticReport(decodedPayload)).then((copied) => {
+      captureEvent('calibration_diagnostic_copied', {
+        kind: 'patch_report',
+        succeeded: Boolean(copied),
+      });
       setStatusNotice(
         copied
           ? 'Patch diagnostic report copied to clipboard.'
@@ -415,6 +427,10 @@ export const Fm27BinaryCalibrationLab: React.FC<Fm27BinaryCalibrationLabProps> =
     void copyTextToClipboard(
       formatFm27AgentHandoff(buildFm27AgentHandoff(decodedPayload, buildProfile)),
     ).then((copied) => {
+      captureEvent('calibration_diagnostic_copied', {
+        kind: 'agent_handoff',
+        succeeded: Boolean(copied),
+      });
       setStatusNotice(
         copied
           ? 'Agent handoff packet copied to clipboard.'
@@ -526,9 +542,19 @@ export const Fm27BinaryCalibrationLab: React.FC<Fm27BinaryCalibrationLabProps> =
       setDiffSourceBKey('uploaded_b');
       setDiffLoadingMsg(null);
       setStatusNotice(`Loaded ${file.name} for side-by-side binary diffing.`);
+      captureEvent('calibration_comparison_save_loaded', {
+        tactic_count: snap.tactics.length,
+        has_forensics: Boolean(snap.binaryForensics),
+      });
     } catch (err) {
       setDiffLoadingMsg(null);
       setDiffError(err instanceof Error ? err.message : 'Could not decode comparison .fm file.');
+      reportWorkflowFailure({
+        scope: 'calibration.comparison_save',
+        stage: 'decode',
+        error: err,
+        message: 'Calibration comparison .fm save decode failed',
+      });
     }
   };
 
@@ -560,6 +586,7 @@ export const Fm27BinaryCalibrationLab: React.FC<Fm27BinaryCalibrationLabProps> =
       next,
       `Bound ${pos} ${phase.toUpperCase()} (${coreSig || roleBits || 'bits'}) → ${roleName}`,
     );
+    captureEvent('calibration_rule_bound', { kind: 'role', provenance });
   };
 
   const handleBindTiByte = (
@@ -587,6 +614,10 @@ export const Fm27BinaryCalibrationLab: React.FC<Fm27BinaryCalibrationLabProps> =
       next,
       `Bound TI[${String(byteIndex).padStart(2, '0')}] = 0x${(byteVal & 0xff).toString(16).padStart(2, '0')} → ${label}`,
     );
+    captureEvent('calibration_rule_bound', {
+      kind: 'team_instruction',
+      provenance: 'diff_calibrated',
+    });
   };
 
   const handleBindPiUnit = (phase: 'ip' | 'oop', unit: RawTacticSettingUnit, label: string) => {
@@ -602,6 +633,10 @@ export const Fm27BinaryCalibrationLab: React.FC<Fm27BinaryCalibrationLabProps> =
       sessionStorage,
     );
     notifySaved(next, `Bound ${phase.toUpperCase()} unit ${unit.signature} → ${label}`);
+    captureEvent('calibration_rule_bound', {
+      kind: 'player_instruction',
+      provenance: 'diff_calibrated',
+    });
   };
 
   const handleBindGovOffset = (
@@ -624,6 +659,10 @@ export const Fm27BinaryCalibrationLab: React.FC<Fm27BinaryCalibrationLabProps> =
       sessionStorage,
     );
     notifySaved(next, `Bound ${section}.${anchorLabel} +${relOffset} → ${targetField}`);
+    captureEvent('calibration_rule_bound', {
+      kind: 'governance_offset',
+      provenance: 'diff_calibrated',
+    });
   };
 
   const handleImportJsonPreview = (rawText: string) => {
@@ -632,7 +671,11 @@ export const Fm27BinaryCalibrationLab: React.FC<Fm27BinaryCalibrationLabProps> =
       setMergePreview(null);
       return;
     }
-    setMergePreview(previewDictionaryMerge(dict, rawText));
+    const preview = previewDictionaryMerge(dict, rawText);
+    setMergePreview(preview);
+    if (!preview.valid) {
+      captureEvent('calibration_dictionary_imported', { outcome: 'invalid_json' });
+    }
   };
 
   const handleApplyImportMerge = () => {
@@ -643,12 +686,21 @@ export const Fm27BinaryCalibrationLab: React.FC<Fm27BinaryCalibrationLabProps> =
       overwriteConflicts,
       sessionStorage,
     );
+    const newRuleCount =
+      mergePreview.stats.newRoles +
+      mergePreview.stats.newTeamInstructions +
+      mergePreview.stats.newPlayerInstructions +
+      mergePreview.stats.newStyleCodes +
+      mergePreview.stats.newGovernanceRules;
     setImportJsonText('');
     setMergePreview(null);
-    notifySaved(
-      next,
-      `Merged dictionary rules (${mergePreview.stats.newRoles + mergePreview.stats.newTeamInstructions + mergePreview.stats.newPlayerInstructions + mergePreview.stats.newStyleCodes + mergePreview.stats.newGovernanceRules} new).`,
-    );
+    notifySaved(next, `Merged dictionary rules (${newRuleCount} new).`);
+    captureEvent('calibration_dictionary_imported', {
+      outcome: 'merged',
+      new_rule_count: newRuleCount,
+      conflict_count: mergePreview.stats.conflicts,
+      overwrite_conflicts: overwriteConflicts,
+    });
   };
 
   const categoryItemsForPhase = FM27_TEAM_INSTRUCTION_CATALOG.filter(
@@ -698,10 +750,20 @@ export const Fm27BinaryCalibrationLab: React.FC<Fm27BinaryCalibrationLabProps> =
             <button
               type="button"
               onClick={() =>
-                downloadTextFile(
-                  `fm27-role-rules-${(decodedPayload?.meta?.build || VERIFIED_FM27_PATCH).replace(/[^a-z0-9.+-]/gi, '_')}.json`,
-                  exportDictionaryJson(dict),
-                  'application/json',
+                runTrackedReportExport(
+                  {
+                    reportKind: 'calibration_dictionary',
+                    format: 'json',
+                    scope: 'calibration.dictionary_export',
+                    failureStage: 'download',
+                    message: 'Calibration dictionary JSON download failed',
+                  },
+                  () =>
+                    downloadTextFile(
+                      `fm27-role-rules-${(decodedPayload?.meta?.build || VERIFIED_FM27_PATCH).replace(/[^a-z0-9.+-]/gi, '_')}.json`,
+                      exportDictionaryJson(dict),
+                      'application/json',
+                    ),
                 )
               }
               className="min-h-[44px] desktop-shell:min-h-[38px] inline-flex items-center gap-1.5 rounded-lg border border-slate-700/80 bg-slate-900/95 px-3 text-xs font-medium text-slate-200 hover:border-emerald-500/50 hover:bg-slate-800 hover:text-white transition-colors whitespace-nowrap"
@@ -934,6 +996,10 @@ export const Fm27BinaryCalibrationLab: React.FC<Fm27BinaryCalibrationLabProps> =
                             next,
                             `Mapped styleCode ${activeTactic.teamInstructions!.styleCode} → ${e.target.value}`,
                           );
+                          captureEvent('calibration_rule_bound', {
+                            kind: 'style_code',
+                            provenance: 'user_confirmed',
+                          });
                         }}
                         className="min-h-[44px] desktop-shell:min-h-[34px] rounded-md border border-slate-700 bg-slate-900 px-3 text-xs text-slate-100"
                       >
@@ -1668,7 +1734,16 @@ export const Fm27BinaryCalibrationLab: React.FC<Fm27BinaryCalibrationLabProps> =
                     onImportJsonPreview={handleImportJsonPreview}
                     onApplyImportMerge={handleApplyImportMerge}
                     onDownloadTextFile={(filename, content) => {
-                      downloadTextFile(filename, content, 'application/json');
+                      runTrackedReportExport(
+                        {
+                          reportKind: 'calibration_probe',
+                          format: 'json',
+                          scope: 'calibration.probe_export',
+                          failureStage: 'download',
+                          message: 'Calibration probe JSON download failed',
+                        },
+                        () => downloadTextFile(filename, content, 'application/json'),
+                      );
                     }}
                     onNotifySaved={notifySaved}
                     onSetStatusNotice={setStatusNotice}
@@ -1722,10 +1797,20 @@ export const Fm27BinaryCalibrationLab: React.FC<Fm27BinaryCalibrationLabProps> =
                     <button
                       type="button"
                       onClick={() =>
-                        downloadTextFile(
-                          `fm27-binary-dictionary-${(decodedPayload?.meta?.build || VERIFIED_FM27_PATCH).replace(/[^a-z0-9.+-]/gi, '_')}.json`,
-                          exportDictionaryJson(dict),
-                          'application/json',
+                        runTrackedReportExport(
+                          {
+                            reportKind: 'calibration_dictionary',
+                            format: 'json',
+                            scope: 'calibration.dictionary_raw_export',
+                            failureStage: 'download',
+                            message: 'Calibration raw dictionary JSON download failed',
+                          },
+                          () =>
+                            downloadTextFile(
+                              `fm27-binary-dictionary-${(decodedPayload?.meta?.build || VERIFIED_FM27_PATCH).replace(/[^a-z0-9.+-]/gi, '_')}.json`,
+                              exportDictionaryJson(dict),
+                              'application/json',
+                            ),
                         )
                       }
                       className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center gap-1.5 rounded-lg border border-slate-700 surface-recessed px-3 text-xs font-medium text-slate-200 hover:border-emerald-500/50 hover:text-white transition-colors whitespace-nowrap cursor-pointer"
