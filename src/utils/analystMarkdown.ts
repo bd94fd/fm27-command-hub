@@ -73,6 +73,19 @@ function parseTableCells(line: string): string[] | null {
   return cells.length < 2 ? null : cells;
 }
 
+function matchCodeFenceOpen(
+  line: string,
+): { marker: string; char: string; infoString: string } | null {
+  const match = line.match(CODE_FENCE_OPEN_PATTERN);
+  if (!match) return null;
+  const marker = match[1];
+  const char = marker[0];
+  const infoString = match[2];
+  // Backtick code fences cannot contain backticks in their info string (CommonMark).
+  if (char === '`' && infoString.includes('`')) return null;
+  return { marker, char, infoString };
+}
+
 /**
  * Parses Analyst markdown into clean structural blocks while stripping
  * redundant inline `[Hub · ...]` citation brackets (which already appear in
@@ -97,36 +110,31 @@ export function parseAnalystMarkdownBlocks(markdown?: string | null): AnalystMar
       continue;
     }
 
-    const fenceOpenMatch = line.match(CODE_FENCE_OPEN_PATTERN);
-    if (fenceOpenMatch) {
-      const fenceMarker = fenceOpenMatch[1];
-      const fenceChar = fenceMarker[0];
-      const infoString = fenceOpenMatch[2];
-      // Backtick code fences cannot contain backticks in their info string (CommonMark).
-      if (fenceChar !== '`' || !infoString.includes('`')) {
-        const language = infoString.trim().split(/\s+/)[0] || undefined;
-        const codeLines: string[] = [];
-        let j = i + 1;
-        let closed = false;
-        while (j < rawLines.length) {
-          const t = rawLines[j].trim();
-          if (t.length >= fenceMarker.length && t === fenceChar.repeat(t.length)) {
-            closed = true;
-            j += 1;
-            break;
-          }
-          codeLines.push(rawLines[j++]);
+    const fenceOpen = matchCodeFenceOpen(line);
+    if (fenceOpen) {
+      const { marker: fenceMarker, char: fenceChar, infoString } = fenceOpen;
+      const language = infoString.trim().split(/\s+/)[0] || undefined;
+      const codeLines: string[] = [];
+      let j = i + 1;
+      let closed = false;
+      while (j < rawLines.length) {
+        const t = rawLines[j].trim();
+        if (t.length >= fenceMarker.length && t === fenceChar.repeat(t.length)) {
+          closed = true;
+          j += 1;
+          break;
         }
-        if (closed || codeLines.length > 0) {
-          blocks.push({
-            type: 'code-block',
-            code: codeLines.join('\n'),
-            ...(language ? { language } : {}),
-          });
-        }
-        i = j;
-        continue;
+        codeLines.push(rawLines[j++]);
       }
+      if (closed || codeLines.length > 0) {
+        blocks.push({
+          type: 'code-block',
+          code: codeLines.join('\n'),
+          ...(language ? { language } : {}),
+        });
+      }
+      i = j;
+      continue;
     }
 
     const headerCells = /^(?:[#>]|[-*] )/.test(line) ? null : parseTableCells(line);
@@ -148,7 +156,11 @@ export function parseAnalystMarkdownBlocks(markdown?: string | null): AnalystMar
           !rowLine ||
           DIVIDER_PATTERN.test(rowLine) ||
           rowLine.startsWith('#') ||
-          rowLine.startsWith('>')
+          rowLine.startsWith('>') ||
+          rowLine.startsWith('- ') ||
+          rowLine.startsWith('* ') ||
+          NUMBERED_LIST_PATTERN.test(rowLine) ||
+          matchCodeFenceOpen(rowLine) !== null
         ) {
           break;
         }

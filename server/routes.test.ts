@@ -5067,6 +5067,7 @@ printf '{"py":"3.13.1","fm":"0.18.5"}\\n'
   });
 
   it('R608: buildTacticalChatSchema enforces H/A venue enum and W/D/L result enum with format guidance', async () => {
+    const { Type } = await import('@google/genai');
     const { buildTacticalChatSchema } = await import('./schemas.ts');
     const schema = buildTacticalChatSchema('27.2.1');
     const matchFieldsProps = schema.properties?.matchFields?.properties;
@@ -5075,6 +5076,50 @@ printf '{"py":"3.13.1","fm":"0.18.5"}\\n'
     assert.match(matchFieldsProps.venue?.description ?? '', /Home.*Away/i);
     assert.deepEqual(matchFieldsProps.result?.enum, ['W', 'D', 'L']);
     assert.match(matchFieldsProps.result?.description ?? '', /W,\s*D,\s*or\s*L/i);
+    assert.equal(matchFieldsProps.formation?.type, Type.STRING);
+    assert.equal(
+      schema.properties?.matchFields?.required,
+      undefined,
+      'Expected matchFields properties (including formation) to remain optional',
+    );
+  });
+
+  it('buildTacticalChatSchema matchFields covers every property expected by AnalystMatchFields', async () => {
+    const { buildTacticalChatSchema } = await import('./schemas.ts');
+    const schema = buildTacticalChatSchema('27.2.1');
+    const matchFieldsProps = schema.properties?.matchFields?.properties;
+    assert.ok(matchFieldsProps, 'Expected matchFields.properties in tactical chat schema');
+
+    const expectedMatchFields: Record<
+      keyof import('../src/utils/analystResponse.ts').AnalystMatchFields,
+      true
+    > = {
+      opponent: true,
+      score: true,
+      competition: true,
+      venue: true,
+      result: true,
+      formation: true,
+      xGFor: true,
+      xGAgainst: true,
+      possession: true,
+      passCompletion: true,
+      shotsFor: true,
+      shotsAgainst: true,
+      cccFor: true,
+      cccAgainst: true,
+      goalTimeline: true,
+      potm: true,
+      defensiveWatchpoints: true,
+      tacticalAudit: true,
+    };
+
+    for (const field of Object.keys(expectedMatchFields)) {
+      assert.ok(
+        Object.hasOwn(matchFieldsProps, field),
+        `Expected buildTacticalChatSchema matchFields.properties to include "${field}"`,
+      );
+    }
   });
 
   it('enforces schema-contract parity for minItems on all requiredStringArrays and canonical status enum', async () => {

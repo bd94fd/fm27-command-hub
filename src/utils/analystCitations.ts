@@ -57,7 +57,7 @@ const EMPHASIZED_CITATION_GROUP_PATTERN = new RegExp(
   'g',
 );
 
-const CLOSING_EMPHASIS_LOOKAHEAD = '(?=\\*{1,3}(?:$|[\\s.,;:!?)\\]]))';
+const CLOSING_EMPHASIS_LOOKAHEAD = '(?=(?:\\*{1,3}|_{1,3}|~~)(?:$|[\\s.,;:!?)\\]]))';
 
 const PARENTHESIZED_CITATION_BEFORE_CLOSING_EMPHASIS_PATTERN = new RegExp(
   `[ \\t]*${PARENTHESIZED_CITATION_GROUP_SOURCE}[ \\t]*${CLOSING_EMPHASIS_LOOKAHEAD}`,
@@ -69,8 +69,91 @@ const PLAIN_CITATION_BEFORE_CLOSING_EMPHASIS_PATTERN = new RegExp(
   'g',
 );
 
-const CODE_FENCE_OPEN_PATTERN = /^`{3,}[^`]*$/;
-const CODE_FENCE_CLOSE_PATTERN = /^`{3,}$/;
+const CODE_FENCE_OPEN_PATTERN = /^(`{3,}|~{3,})(.*)$/;
+
+interface OpenCodeFence {
+  char: '`' | '~';
+  length: number;
+}
+
+function matchCodeFenceOpen(trimmedLine: string): OpenCodeFence | null {
+  const match = trimmedLine.match(CODE_FENCE_OPEN_PATTERN);
+  if (!match) return null;
+  const marker = match[1];
+  const char = marker[0] as '`' | '~';
+  const infoString = match[2];
+  // Backtick code fences cannot contain backticks in their info string (CommonMark).
+  if (char === '`' && infoString.includes('`')) return null;
+  return { char, length: marker.length };
+}
+
+function isCodeFenceClose(trimmedLine: string, fence: OpenCodeFence): boolean {
+  return (
+    trimmedLine.length >= fence.length && trimmedLine === fence.char.repeat(trimmedLine.length)
+  );
+}
+
+function maskInlineCodeSpans(body: string): {
+  masked: string;
+  restore: (cleaned: string) => string;
+} {
+  if (!body.includes('`')) {
+    return { masked: body, restore: (cleaned) => cleaned };
+  }
+  let sentinel = 'FM27CODESPAN';
+  while (body.includes(sentinel)) {
+    sentinel += 'X';
+  }
+  const spans: string[] = [];
+  let out = '';
+  let i = 0;
+  while (i < body.length) {
+    if (body[i] !== '`') {
+      out += body[i++];
+      continue;
+    }
+    let openEnd = i;
+    while (openEnd < body.length && body[openEnd] === '`') {
+      openEnd += 1;
+    }
+    const tickCount = openEnd - i;
+    let closeStart = -1;
+    let j = openEnd;
+    while (j < body.length) {
+      if (body[j] !== '`') {
+        j += 1;
+        continue;
+      }
+      let runEnd = j;
+      while (runEnd < body.length && body[runEnd] === '`') {
+        runEnd += 1;
+      }
+      if (runEnd - j === tickCount) {
+        closeStart = j;
+        break;
+      }
+      j = runEnd;
+    }
+    if (closeStart !== -1) {
+      const spanEnd = closeStart + tickCount;
+      const idx = spans.length;
+      spans.push(body.slice(i, spanEnd));
+      out += `${sentinel}${idx}END`;
+      i = spanEnd;
+    } else {
+      out += body.slice(i, openEnd);
+      i = openEnd;
+    }
+  }
+  if (spans.length === 0) {
+    return { masked: body, restore: (cleaned) => cleaned };
+  }
+  const restorePattern = new RegExp(`${sentinel}(\\d+)END`, 'g');
+  return {
+    masked: out,
+    restore: (cleaned) => cleaned.replace(restorePattern, (_, idx: string) => spans[Number(idx)]),
+  };
+}
 
 export function buildAnalystCitationPromptRules(): string {
   return `CITATION & GROUNDING LAW (MANDATORY):
@@ -110,16 +193,18 @@ export function normalizeCanonicalAnalystCitations(
 export function extractInlineCitations(markdown?: string | null): string[] {
   if (typeof markdown !== 'string' || markdown.length === 0) return [];
   const found: string[] = [];
-  let inCodeFence = false;
+  let openFence: OpenCodeFence | null = null;
   for (const line of markdown.split('\n')) {
     const trimmed = line.trim();
-    if (!inCodeFence && CODE_FENCE_OPEN_PATTERN.test(trimmed)) {
-      inCodeFence = true;
-      continue;
-    }
-    if (inCodeFence) {
-      if (CODE_FENCE_CLOSE_PATTERN.test(trimmed)) {
-        inCodeFence = false;
+    if (!openFence) {
+      const matchedOpen = matchCodeFenceOpen(trimmed);
+      if (matchedOpen) {
+        openFence = matchedOpen;
+        continue;
+      }
+    } else {
+      if (isCodeFenceClose(trimmed, openFence)) {
+        openFence = null;
       }
       continue;
     }
@@ -138,36 +223,40 @@ export function extractInlineCitations(markdown?: string | null): string[] {
  */
 export function stripInlineCitations(markdown?: string | null): string {
   if (typeof markdown !== 'string' || markdown.length === 0) return '';
-  let inCodeFence = false;
+  let openFence: OpenCodeFence | null = null;
   return markdown
     .split('\n')
     .map((line) => {
       const trimmed = line.trim();
-      if (!inCodeFence && CODE_FENCE_OPEN_PATTERN.test(trimmed)) {
-        inCodeFence = true;
-        return line.trimEnd();
-      }
-      if (inCodeFence) {
-        if (CODE_FENCE_CLOSE_PATTERN.test(trimmed)) {
-          inCodeFence = false;
+      if (!openFence) {
+        const matchedOpen = matchCodeFenceOpen(trimmed);
+        if (matchedOpen) {
+          openFence = matchedOpen;
+          return line.trimEnd();
+        }
+      } else {
+        if (isCodeFenceClose(trimmed, openFence)) {
+          openFence = null;
           return line.trimEnd();
         }
         return line;
       }
       const indentMatch = line.match(/^[ \t]*/);
       const indent = indentMatch ? indentMatch[0] : '';
-      const cleanedBody = line
-        .slice(indent.length)
-        .replace(EMPHASIZED_PARENTHESIZED_CITATION_PATTERN, '')
-        .replace(PARENTHESIZED_CITATION_BEFORE_CLOSING_EMPHASIS_PATTERN, '')
-        .replace(PARENTHESIZED_CITATION_GROUP_PATTERN, '')
-        .replace(EMPHASIZED_CITATION_GROUP_PATTERN, '')
-        .replace(PLAIN_CITATION_BEFORE_CLOSING_EMPHASIS_PATTERN, '')
-        .replace(PLAIN_CITATION_GROUP_PATTERN, '')
-        .replace(/\s+([.,;:!?)])/g, '$1')
-        .replace(/\([ \t]+/g, '(')
-        .replace(/[ \t]{2,}/g, ' ')
-        .trimStart();
+      const { masked, restore } = maskInlineCodeSpans(line.slice(indent.length));
+      const cleanedBody = restore(
+        masked
+          .replace(EMPHASIZED_PARENTHESIZED_CITATION_PATTERN, '')
+          .replace(PARENTHESIZED_CITATION_BEFORE_CLOSING_EMPHASIS_PATTERN, '')
+          .replace(PARENTHESIZED_CITATION_GROUP_PATTERN, '')
+          .replace(EMPHASIZED_CITATION_GROUP_PATTERN, '')
+          .replace(PLAIN_CITATION_BEFORE_CLOSING_EMPHASIS_PATTERN, '')
+          .replace(PLAIN_CITATION_GROUP_PATTERN, '')
+          .replace(/\s+([.,;:!?)])/g, '$1')
+          .replace(/\([ \t]+/g, '(')
+          .replace(/[ \t]{2,}/g, ' ')
+          .trimStart(),
+      );
       return `${indent}${cleanedBody}`.trimEnd();
     })
     .join('\n');

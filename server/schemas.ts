@@ -77,6 +77,10 @@ export function buildTacticalChatSchema(activeBuild?: string | null): Schema {
             description: 'W, D, or L from managed club perspective',
           },
           score: { type: Type.STRING },
+          formation: {
+            type: Type.STRING,
+            description: 'Formation used in the match (e.g. "4-2-3-1 DM AM Wide") if visible',
+          },
           xGFor: { type: Type.NUMBER },
           xGAgainst: { type: Type.NUMBER },
           possession: { type: Type.NUMBER },
