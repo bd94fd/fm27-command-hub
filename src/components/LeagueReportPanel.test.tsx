@@ -3559,14 +3559,13 @@ describe('R374 LeagueReportPanel & ClubBaselineStrip integration', () => {
       arg: ScrollIntoViewOptions | boolean | undefined;
       testId: string | null;
     }> = [];
-    const origScrollIntoView = Element.prototype.scrollIntoView;
+    const htmlProto = harness.window.HTMLElement.prototype;
+    const hadOwnScrollIntoView = Object.prototype.hasOwnProperty.call(htmlProto, 'scrollIntoView');
+    const origScrollIntoView = htmlProto.scrollIntoView;
     const origMatchMedia = window.matchMedia;
     let reducedMotion = false;
 
-    Element.prototype.scrollIntoView = function (
-      this: Element,
-      arg?: ScrollIntoViewOptions | boolean,
-    ) {
+    htmlProto.scrollIntoView = function (this: HTMLElement, arg?: ScrollIntoViewOptions | boolean) {
       scrollCalls.push({ arg, testId: this.getAttribute('data-testid') });
     };
     window.matchMedia = ((query: string) =>
@@ -3637,6 +3636,10 @@ describe('R374 LeagueReportPanel & ClubBaselineStrip integration', () => {
       assert.ok(standingsCellTokens.includes('border-r'));
       assert.ok(standingsCellTokens.includes('border-slate-800'));
       assert.ok(standingsCellTokens.includes('sm:border-r-0'));
+      const yourClubBadgeSpan = within(standingsClubCell).getByText('Your Club');
+      assert.ok(yourClubBadgeSpan.className.split(/\s+/).includes('hidden'));
+      assert.ok(yourClubBadgeSpan.className.split(/\s+/).includes('sm:inline'));
+      assert.ok(within(standingsClubCell).getByText('You'));
 
       // Activating a stat cell scrolls the scroll-mt-20 wrapper with smooth behavior by default
       const wolvesGaBtn = screen.getByRole('button', {
@@ -3723,7 +3726,11 @@ describe('R374 LeagueReportPanel & ClubBaselineStrip integration', () => {
 
       view.unmount();
     } finally {
-      Element.prototype.scrollIntoView = origScrollIntoView;
+      if (hadOwnScrollIntoView) {
+        htmlProto.scrollIntoView = origScrollIntoView;
+      } else {
+        delete (htmlProto as { scrollIntoView?: unknown }).scrollIntoView;
+      }
       window.matchMedia = origMatchMedia;
     }
   });

@@ -876,8 +876,8 @@ export const LeagueReportPanel: React.FC<LeagueReportPanelProps> = React.memo(
                 )}
                 {row.isManagedClub && (
                   <StatusBadge tone="positive" className="shrink-0 font-medium">
-                    <span className={isAllView ? 'hidden sm:inline' : ''}>Your Club</span>
-                    {isAllView && (
+                    <span className={isClubSticky ? 'hidden sm:inline' : ''}>Your Club</span>
+                    {isClubSticky && (
                       <span className="sm:hidden" aria-hidden="true">
                         You
                       </span>
@@ -886,8 +886,8 @@ export const LeagueReportPanel: React.FC<LeagueReportPanelProps> = React.memo(
                 )}
                 {row.isNextOpponent && (
                   <StatusBadge tone="warning" className="shrink-0 font-medium">
-                    <span className={isAllView ? 'hidden sm:inline' : ''}>Next Opponent</span>
-                    {isAllView && (
+                    <span className={isClubSticky ? 'hidden sm:inline' : ''}>Next Opponent</span>
+                    {isClubSticky && (
                       <span className="sm:hidden" aria-hidden="true">
                         Next
                       </span>
