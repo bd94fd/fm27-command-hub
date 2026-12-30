@@ -299,6 +299,7 @@ export const IndividualTrainingAuditPanel: React.FC<IndividualTrainingAuditPanel
               <td className="py-2 px-4">
                 {interactive ? (
                   <button
+                    ref={focusHandoff.registerTarget(`desktop-player:${row.player.id}`)}
                     type="button"
                     onClick={(e) => {
                       e.stopPropagation();
@@ -400,7 +401,7 @@ export const IndividualTrainingAuditPanel: React.FC<IndividualTrainingAuditPanel
         })}
       </tbody>
     ),
-    [visibleRows, onSelectPlayer],
+    [visibleRows, onSelectPlayer, focusHandoff.registerTarget],
   );
 
   const mobileCardsList = useMemo(
@@ -416,6 +417,7 @@ export const IndividualTrainingAuditPanel: React.FC<IndividualTrainingAuditPanel
             >
               <div className="flex items-start justify-between gap-2">
                 <button
+                  ref={focusHandoff.registerTarget(`mobile-player:${row.player.id}`)}
                   type="button"
                   onClick={() => onSelectPlayer?.(row.player)}
                   disabled={!onSelectPlayer}
@@ -490,13 +492,23 @@ export const IndividualTrainingAuditPanel: React.FC<IndividualTrainingAuditPanel
         })}
       </div>
     ),
-    [visibleRows, onSelectPlayer],
+    [visibleRows, onSelectPlayer, focusHandoff.registerTarget],
   );
 
   const pageSize = isMobileViewport ? MOBILE_LIST_PAGE_SIZE : DESKTOP_TRAINING_AUDIT_PAGE_SIZE;
   const remainingRows = filteredRows.length - visibleRows.length;
   const nextStep = Math.min(pageSize, remainingRows);
   const setActiveLimit = isMobileViewport ? setMobileLimit : setDesktopLimit;
+  const expandRowsWindow = (nextLimit: number) => {
+    const firstRevealed = filteredRows[visibleRows.length];
+    const rowTargetKey = firstRevealed
+      ? `${isMobileViewport ? 'mobile-player' : 'desktop-player'}:${firstRevealed.player.id}`
+      : null;
+    focusHandoff.requestFocus(
+      rowTargetKey ? [rowTargetKey, 'search-input', 'unit-all'] : ['search-input', 'unit-all'],
+    );
+    setActiveLimit(nextLimit);
+  };
   const paginationBar =
     remainingRows > 0 ? (
       <div
@@ -512,7 +524,7 @@ export const IndividualTrainingAuditPanel: React.FC<IndividualTrainingAuditPanel
           <button
             type="button"
             onClick={() =>
-              setActiveLimit((prev) => nextWindowLimit(prev, pageSize, filteredRows.length))
+              expandRowsWindow(nextWindowLimit(activeLimit, pageSize, filteredRows.length))
             }
             className="min-h-[44px] desktop-shell:min-h-[36px] rounded-lg border border-slate-700 bg-slate-800/70 px-3 py-1 text-xs font-semibold text-slate-200 hover:bg-slate-800 cursor-pointer transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
           >
@@ -521,7 +533,7 @@ export const IndividualTrainingAuditPanel: React.FC<IndividualTrainingAuditPanel
           {remainingRows > pageSize && (
             <button
               type="button"
-              onClick={() => setActiveLimit(filteredRows.length)}
+              onClick={() => expandRowsWindow(filteredRows.length)}
               className="min-h-[44px] desktop-shell:min-h-[36px] rounded-lg border border-emerald-500/40 bg-emerald-500/15 px-3 py-1 text-xs font-semibold text-emerald-300 hover:bg-emerald-500/25 cursor-pointer transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
             >
               Show all ({filteredRows.length})

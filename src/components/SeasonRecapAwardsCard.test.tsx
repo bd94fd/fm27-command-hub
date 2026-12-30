@@ -27,6 +27,7 @@ import {
 import { resetUsageSignalStateForTests } from '../utils/usageSignals';
 import { injectLazyModuleFault, resetLazyModuleFaults } from '../utils/lazyModuleCache';
 import { SeasonRecapAwardsCard } from './SeasonRecapAwardsCard';
+import { SeasonTurningPointsPanel } from './SeasonTurningPointsPanel';
 
 function makePlayer(uid: number, overrides: Partial<PlayerRecord> = {}): PlayerRecord {
   return {
@@ -3089,5 +3090,96 @@ describe('SeasonRecapAwardsCard (R767)', () => {
       /· Mid-table\)/,
     );
     playoffRender.unmount();
+  });
+
+  test('WCAG 2.2 SC 2.4.3: SeasonTurningPointsPanel Reset flips hands focus to first turning-point card active outcome button', () => {
+    render(
+      <SeasonTurningPointsPanel
+        clubName="FC Tactical"
+        leagueStanding={{
+          competitionName: 'Premier League',
+          position: 2,
+          totalTeams: 6,
+          played: 30,
+          points: 78,
+          goalDiff: 36,
+          rows: [
+            {
+              position: 1,
+              clubUid: 201,
+              clubName: 'Arsenal',
+              played: 30,
+              won: 25,
+              drawn: 5,
+              lost: 0,
+              goalsFor: 68,
+              goalsAgainst: 30,
+              goalDifference: 38,
+              points: 80,
+              form: ['W', 'W', 'W', 'W', 'W'],
+            },
+            {
+              position: 2,
+              clubUid: 100,
+              clubName: 'FC Tactical',
+              played: 30,
+              won: 24,
+              drawn: 6,
+              lost: 0,
+              goalsFor: 64,
+              goalsAgainst: 28,
+              goalDifference: 36,
+              points: 78,
+              form: ['W', 'W', 'W', 'D', 'W'],
+            },
+            {
+              position: 3,
+              clubUid: 203,
+              clubName: 'Chelsea',
+              played: 30,
+              won: 20,
+              drawn: 5,
+              lost: 5,
+              goalsFor: 55,
+              goalsAgainst: 30,
+              goalDifference: 25,
+              points: 65,
+              form: ['W', 'L', 'D', 'W', 'W'],
+            },
+          ],
+          fixtures: [
+            {
+              homeClubUid: 201,
+              awayClubUid: 100,
+              homeGoals: 2,
+              awayGoals: 1,
+              dateIso: '2027-04-05',
+              played: true,
+            },
+          ],
+        }}
+      />,
+    );
+
+    const card1 = screen.getByTestId('turning-point-card-1');
+    const winToggle = within(card1).getByRole('button', { name: 'Win' });
+    const actualLossToggle = within(card1).getByRole('button', { name: 'Loss' });
+    const resetBtn = screen.getByRole('button', { name: /Reset flips/i }) as HTMLButtonElement;
+
+    assert.equal(actualLossToggle.getAttribute('aria-pressed'), 'true');
+    assert.equal(resetBtn.disabled, true);
+
+    fireEvent.click(winToggle);
+    assert.equal(winToggle.getAttribute('aria-pressed'), 'true');
+    assert.equal(resetBtn.disabled, false);
+
+    activateAndAssertFocusPreserved(resetBtn, {
+      label: 'Reset flips in SeasonTurningPointsPanel',
+      expectTarget: (active) =>
+        active === actualLossToggle && active.getAttribute('aria-pressed') === 'true',
+      expectedDescription: 'first turning-point card active outcome ToggleButton',
+    });
+
+    assert.equal(resetBtn.disabled, true);
   });
 });

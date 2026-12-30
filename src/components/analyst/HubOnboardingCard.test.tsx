@@ -5,7 +5,7 @@
 
 import assert from 'node:assert/strict';
 import { afterEach, beforeEach, describe, test } from 'node:test';
-import React, { createRef } from 'react';
+import React, { createRef, useState } from 'react';
 import {
   act,
   createComponentTestHarness,
@@ -14,6 +14,7 @@ import {
   screen,
   type ComponentTestHarness,
 } from '../../test/domTestHarness';
+import { activateAndAssertFocusPreserved } from '../../test/focusPreservation';
 import { HubOnboardingCard } from './HubOnboardingCard';
 
 describe('HubOnboardingCard interactive component tests', () => {
@@ -332,5 +333,67 @@ describe('HubOnboardingCard interactive component tests', () => {
       resetTelemetryStateForTests();
       resetUsageSignalStateForTests();
     }
+  });
+
+  test('WCAG 2.2 SC 2.4.3: Switch to on-device decoding hands focus to local decode button when warning banner unmounts', () => {
+    const StatefulOnboarding: React.FC<{
+      isDeviceOnline: boolean;
+      serverDecodeAvailable: boolean | null;
+    }> = ({ isDeviceOnline, serverDecodeAvailable }) => {
+      const [decodeTarget, setDecodeTarget] = useState<'local' | 'server'>('server');
+      return (
+        <HubOnboardingCard
+          mobileHubView="chat"
+          welcomeFileInputRef={createRef<HTMLInputElement>()}
+          onWelcomeImportClick={() => {}}
+          onFilesSelected={() => {}}
+          decodeTarget={decodeTarget}
+          onChangeDecodeTarget={setDecodeTarget}
+          localDecodeLabel="On this device"
+          isDeviceOnline={isDeviceOnline}
+          serverDecodeAvailable={serverDecodeAvailable}
+          fastSync={false}
+          onToggleFastSync={() => {}}
+        />
+      );
+    };
+
+    // 1. Offline warning banner
+    const offlineRender = render(
+      <StatefulOnboarding isDeviceOnline={false} serverDecodeAvailable={null} />,
+    );
+    const localBtnOffline = screen.getByRole('button', { name: 'On this device' });
+    const switchBtnOffline = screen.getByRole('button', { name: 'Switch to On this device' });
+
+    activateAndAssertFocusPreserved(switchBtnOffline, {
+      label: 'Switch to On this device (offline warning)',
+      expectTarget: (active) =>
+        active === localBtnOffline && active.getAttribute('aria-pressed') === 'true',
+      expectedDescription: 'local decode mode button',
+    });
+    assert.equal(screen.queryByRole('button', { name: 'Switch to On this device' }), null);
+    offlineRender.unmount();
+
+    // 2. Server unavailable warning banner
+    const unavailableRender = render(
+      <StatefulOnboarding isDeviceOnline serverDecodeAvailable={false} />,
+    );
+    const optionsSummary = screen.getByText('Import & privacy options').closest('summary');
+    assert.ok(optionsSummary);
+    const optionsDetails = optionsSummary.closest('details') as HTMLDetailsElement;
+    act(() => {
+      optionsDetails.open = true;
+    });
+    const localBtnUnavailable = screen.getByRole('button', { name: 'On this device' });
+    const switchBtnUnavailable = screen.getByRole('button', { name: 'Switch to On this device' });
+
+    activateAndAssertFocusPreserved(switchBtnUnavailable, {
+      label: 'Switch to On this device (server unavailable warning)',
+      expectTarget: (active) =>
+        active === localBtnUnavailable && active.getAttribute('aria-pressed') === 'true',
+      expectedDescription: 'local decode mode button',
+    });
+    assert.equal(screen.queryByRole('button', { name: 'Switch to On this device' }), null);
+    unavailableRender.unmount();
   });
 });

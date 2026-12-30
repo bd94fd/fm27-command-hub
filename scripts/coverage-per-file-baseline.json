@@ -37,9 +37,6 @@
     "src/services/snapshotHistoryStorage.ts": {
       "branches": 78
     },
-    "src/utils/divisionComparison.ts": {
-      "branches": 79
-    },
     "src/utils/fm27AttributeRegistry.ts": {
       "functions": 83
     },

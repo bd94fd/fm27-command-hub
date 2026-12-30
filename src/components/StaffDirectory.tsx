@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createRetryableLazy } from '../utils/lazyModuleCache';
 import { LazyBoundary } from './LazyBoundary';
 import type { StaffPanel } from '../utils/navigationUrl';
+import { useInlineFocusHandoff } from '../hooks/useInlineFocusHandoff';
 import { useInnerTabSwipe } from '../hooks/useMobileSwipeNav';
 import { useIsMobileViewport } from '../hooks/useIsMobileViewport';
 import { getTabPanelProps } from '../hooks/useRovingTablist';
@@ -238,6 +239,7 @@ const StaffDirectoryInner: React.FC<StaffDirectoryProps> = ({
       ? externalViewRequest.view
       : 'directory',
   );
+  const focusHandoff = useInlineFocusHandoff({ enabled: activeView === 'directory' });
   const lastHandledViewRequestIdRef = useRef<number>(externalViewRequest?.requestId ?? 0);
   useEffect(() => {
     if (!externalViewRequest || externalViewRequest.requestId === 0) return;
@@ -754,6 +756,7 @@ const StaffDirectoryInner: React.FC<StaffDirectoryProps> = ({
               chipLayout="wrap"
               search={search}
               onSearchChange={setSearch}
+              searchInputRef={focusHandoff.registerTarget('search-input')}
               searchPlaceholder="Filter staff name or role…"
               searchAriaLabel="Filter staff name or role"
               sortBy={sortBy}
@@ -787,7 +790,10 @@ const StaffDirectoryInner: React.FC<StaffDirectoryProps> = ({
                             label: `Filter: ${filterLabels[directoryFilter]}`,
                             tone: (directoryFilter === 'expiring' ? 'amber' : 'emerald') as
                               'amber' | 'emerald',
-                            onRemove: () => handleSelectDirectoryFilter('all'),
+                            onRemove: () => {
+                              focusHandoff.requestFocus('search-input');
+                              handleSelectDirectoryFilter('all');
+                            },
                           } satisfies FilteredEmptyStateBadge,
                         ]
                       : []),
@@ -796,12 +802,16 @@ const StaffDirectoryInner: React.FC<StaffDirectoryProps> = ({
                           {
                             label: `Search: "${search.trim()}"`,
                             tone: 'slate' as const,
-                            onRemove: () => setSearch(''),
+                            onRemove: () => {
+                              focusHandoff.requestFocus('search-input');
+                              setSearch('');
+                            },
                           } satisfies FilteredEmptyStateBadge,
                         ]
                       : []),
                   ]}
                   onReset={() => {
+                    focusHandoff.requestFocus('search-input');
                     setSearch('');
                     handleSelectDirectoryFilter('all');
                   }}
@@ -816,6 +826,7 @@ const StaffDirectoryInner: React.FC<StaffDirectoryProps> = ({
                     return (
                       <button
                         key={`m-${s.id}`}
+                        ref={focusHandoff.registerTarget(`mobile-staff:${s.id}`)}
                         type="button"
                         onClick={() => onSelectStaff(s)}
                         className="w-full min-h-[44px] text-left rounded-xl border border-slate-800 bg-slate-900 px-4 py-2 hover:border-emerald-500/45 active:bg-slate-800/70 transition space-y-1 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
@@ -878,6 +889,15 @@ const StaffDirectoryInner: React.FC<StaffDirectoryProps> = ({
                     (() => {
                       const remaining = filtered.length - mobileStaffLimit;
                       const nextStep = Math.min(8, remaining);
+                      const expandMobileStaffWindow = (nextLimit: number) => {
+                        const firstRevealed = filtered[mobileStaffLimit];
+                        focusHandoff.requestFocus(
+                          firstRevealed
+                            ? [`mobile-staff:${firstRevealed.id}`, 'search-input']
+                            : ['search-input'],
+                        );
+                        setMobileStaffLimit(nextLimit);
+                      };
                       return (
                         <div className="p-3 flex flex-wrap items-center justify-between gap-2 surface-recessed">
                           <span className="text-xs text-slate-400">
@@ -886,7 +906,7 @@ const StaffDirectoryInner: React.FC<StaffDirectoryProps> = ({
                           <div className="flex items-center gap-2">
                             <button
                               type="button"
-                              onClick={() => setMobileStaffLimit((n) => n + nextStep)}
+                              onClick={() => expandMobileStaffWindow(mobileStaffLimit + nextStep)}
                               className="min-h-[44px] desktop-shell:min-h-[32px] rounded-xl border border-slate-700 bg-slate-800/70 px-3 text-xs font-semibold text-slate-200 hover:bg-slate-800 cursor-pointer"
                             >
                               Show {nextStep} more
@@ -894,7 +914,7 @@ const StaffDirectoryInner: React.FC<StaffDirectoryProps> = ({
                             {remaining > 8 && (
                               <button
                                 type="button"
-                                onClick={() => setMobileStaffLimit(filtered.length)}
+                                onClick={() => expandMobileStaffWindow(filtered.length)}
                                 className="min-h-[44px] desktop-shell:min-h-[32px] rounded-xl border border-emerald-500/40 bg-emerald-500/15 px-3 text-xs font-semibold text-emerald-300 hover:bg-emerald-500/25 cursor-pointer"
                               >
                                 Show all
@@ -913,6 +933,7 @@ const StaffDirectoryInner: React.FC<StaffDirectoryProps> = ({
                     columns={staffTableColumns}
                     rows={visibleDesktopStaff}
                     getRowKey={(s) => s.id}
+                    getRowRef={(s) => focusHandoff.registerTarget(`desktop-staff:${s.id}`)}
                     rowTabIndex={0}
                     onRowClick={(s) => onSelectStaff(s)}
                     onRowKeyDown={(e, s) => {
@@ -927,6 +948,15 @@ const StaffDirectoryInner: React.FC<StaffDirectoryProps> = ({
                     (() => {
                       const remaining = filtered.length - visibleDesktopStaff.length;
                       const nextStep = Math.min(DESKTOP_STAFF_PAGE_SIZE, remaining);
+                      const expandDesktopStaffWindow = (nextLimit: number) => {
+                        const firstRevealed = filtered[visibleDesktopStaff.length];
+                        focusHandoff.requestFocus(
+                          firstRevealed
+                            ? [`desktop-staff:${firstRevealed.id}`, 'search-input']
+                            : ['search-input'],
+                        );
+                        setDesktopStaffLimit(nextLimit);
+                      };
                       return (
                         <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-800 px-3 py-2 surface-recessed">
                           <span className="type-meta text-slate-400">
@@ -936,8 +966,12 @@ const StaffDirectoryInner: React.FC<StaffDirectoryProps> = ({
                             <button
                               type="button"
                               onClick={() =>
-                                setDesktopStaffLimit((prev) =>
-                                  nextWindowLimit(prev, DESKTOP_STAFF_PAGE_SIZE, filtered.length),
+                                expandDesktopStaffWindow(
+                                  nextWindowLimit(
+                                    desktopStaffLimit,
+                                    DESKTOP_STAFF_PAGE_SIZE,
+                                    filtered.length,
+                                  ),
                                 )
                               }
                               className="min-h-[44px] desktop-shell:min-h-[32px] rounded-lg border border-slate-700 bg-slate-800/70 px-3 py-1 text-xs font-semibold text-slate-200 hover:bg-slate-800 cursor-pointer transition"
@@ -947,7 +981,7 @@ const StaffDirectoryInner: React.FC<StaffDirectoryProps> = ({
                             {remaining > DESKTOP_STAFF_PAGE_SIZE && (
                               <button
                                 type="button"
-                                onClick={() => setDesktopStaffLimit(filtered.length)}
+                                onClick={() => expandDesktopStaffWindow(filtered.length)}
                                 className="min-h-[44px] desktop-shell:min-h-[32px] rounded-lg border border-emerald-500/40 bg-emerald-500/15 px-3 py-1 text-xs font-semibold text-emerald-300 hover:bg-emerald-500/25 cursor-pointer transition"
                               >
                                 Show All ({filtered.length})

@@ -891,4 +891,134 @@ describe('SquadTrainingView Individual Focus & Traits tab and OverviewTab sync (
       assert.ok(fullName.endsWith(', inspect individual training details'));
     }
   });
+
+  test('WCAG 2.2 SC 2.4.3: desktop and mobile pagination hand focus to first newly revealed player button or search-input fallback', () => {
+    const makeLargeSquad = (count: number): PlayerRecord[] =>
+      Array.from({ length: count }, (_, idx) =>
+        makeComponentPlayer({
+          id: `focus-p-${idx + 1}`,
+          uid: 4000 + idx,
+          name: `Focus Player ${String(idx + 1).padStart(2, '0')}`,
+          position: 'MC',
+          ipRole: 'Central Midfielder',
+          age: 24,
+          status: 'Starter',
+          squadUnit: 'First Team',
+          individualTrainingIntensity: 'normal',
+          traits: [],
+          attributes: {
+            passing: 14,
+            decisions: 14,
+            composure: 14,
+            firstTouch: 14,
+            stamina: 14,
+            naturalFitness: 14,
+          },
+        }),
+      );
+
+    // 1. Desktop with onSelectPlayer: Show more (final page) and Show all focus first newly revealed player button
+    const squad60 = makeLargeSquad(60);
+    const desktopAllRender = render(
+      <IndividualTrainingAuditPanel
+        players={squad60}
+        activeInjuries={[]}
+        onSelectPlayer={() => {}}
+      />,
+    );
+
+    const getDesktopPlayerButtons = () =>
+      Array.from(
+        screen.getByTestId('individual-training-audit-desktop-table').querySelectorAll('tbody tr'),
+      ).map((tr) => within(within(tr as HTMLElement).getAllByRole('cell')[0]!).getByRole('button'));
+
+    const showAllDesktopBtn = screen.getByRole('button', { name: 'Show all (60)' });
+    activateAndAssertFocusPreserved(showAllDesktopBtn, {
+      label: 'desktop Show all in IndividualTrainingAuditPanel',
+      expectTarget: (active) => active === getDesktopPlayerButtons()[25],
+      expectedDescription: 'first newly revealed desktop player button (row 26)',
+    });
+    assert.equal(screen.queryByTestId('individual-training-audit-pagination'), null);
+    desktopAllRender.unmount();
+
+    const squad30 = makeLargeSquad(30);
+    const desktopFinalRender = render(
+      <IndividualTrainingAuditPanel
+        players={squad30}
+        activeInjuries={[]}
+        onSelectPlayer={() => {}}
+      />,
+    );
+    const showFinalDesktopBtn = screen.getByRole('button', { name: 'Show 5 more' });
+    activateAndAssertFocusPreserved(showFinalDesktopBtn, {
+      label: 'desktop final Show more in IndividualTrainingAuditPanel',
+      expectTarget: (active) => active === getDesktopPlayerButtons()[25],
+      expectedDescription: 'first newly revealed desktop player button (row 26)',
+    });
+    assert.equal(screen.queryByTestId('individual-training-audit-pagination'), null);
+    desktopFinalRender.unmount();
+
+    // 2. Desktop without onSelectPlayer: falls back to search-input
+    const desktopStaticRender = render(
+      <IndividualTrainingAuditPanel players={squad30} activeInjuries={[]} />,
+    );
+    const desktopSearchInput = screen.getByLabelText('Search player, focus, or trait');
+    activateAndAssertFocusPreserved(screen.getByRole('button', { name: 'Show 5 more' }), {
+      label: 'desktop final Show more without onSelectPlayer',
+      expectTarget: (active) => active === desktopSearchInput,
+      expectedDescription: 'search input fallback',
+    });
+    desktopStaticRender.unmount();
+
+    // 3. Mobile with onSelectPlayer: Show all and final Show more focus first newly revealed mobile card button
+    harness.cleanup();
+    harness = createComponentTestHarness({ width: 390, height: 844 });
+    stubMobileViewportMedia(harness, true);
+
+    const squad25 = makeLargeSquad(25);
+    const mobileAllRender = render(
+      <IndividualTrainingAuditPanel
+        players={squad25}
+        activeInjuries={[]}
+        onSelectPlayer={() => {}}
+      />,
+    );
+    const getMobileCardButtons = () =>
+      Array.from(screen.getByTestId('individual-training-audit-mobile-cards').children).map(
+        (card) => (card as HTMLElement).querySelector('button') as HTMLButtonElement,
+      );
+
+    activateAndAssertFocusPreserved(screen.getByRole('button', { name: 'Show all (25)' }), {
+      label: 'mobile Show all in IndividualTrainingAuditPanel',
+      expectTarget: (active) => active === getMobileCardButtons()[10],
+      expectedDescription: 'first newly revealed mobile player card button (card 11)',
+    });
+    assert.equal(screen.queryByTestId('individual-training-audit-pagination'), null);
+    mobileAllRender.unmount();
+
+    const squad15 = makeLargeSquad(15);
+    const mobileFinalRender = render(
+      <IndividualTrainingAuditPanel
+        players={squad15}
+        activeInjuries={[]}
+        onSelectPlayer={() => {}}
+      />,
+    );
+    activateAndAssertFocusPreserved(screen.getByRole('button', { name: 'Show 5 more' }), {
+      label: 'mobile final Show more in IndividualTrainingAuditPanel',
+      expectTarget: (active) => active === getMobileCardButtons()[10],
+      expectedDescription: 'first newly revealed mobile player card button (card 11)',
+    });
+    assert.equal(screen.queryByTestId('individual-training-audit-pagination'), null);
+    mobileFinalRender.unmount();
+
+    // 4. Mobile without onSelectPlayer: disabled mobile card button is skipped, falls back to search-input
+    render(<IndividualTrainingAuditPanel players={squad15} activeInjuries={[]} />);
+    const mobileSearchInput = screen.getByLabelText('Search player, focus, or trait');
+    activateAndAssertFocusPreserved(screen.getByRole('button', { name: 'Show 5 more' }), {
+      label: 'mobile final Show more without onSelectPlayer',
+      expectTarget: (active) => active === mobileSearchInput,
+      expectedDescription: 'search input fallback',
+    });
+  });
 });
