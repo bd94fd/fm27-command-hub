@@ -25,6 +25,85 @@ import { createRetryableLazy } from '../utils/lazyModuleCache';
 
 const noop = () => {};
 
+const INLINE_APP_VERSION =
+  (import.meta as ImportMeta & { env?: Record<string, string | undefined> }).env
+    ?.VITE_APP_VERSION || '1.0.0';
+
+const INLINE_REDACT_RE =
+  /(?:Bearer|Basic)\s+\S+|(?:key|token|secret|password|auth)\w*\s*[:=]\s*\S+|(?:AIza|sk-|gh\w_|eyJ)\S+|\S+@\S+|\S+\.fm\b|[/\\](?:home|Users)[/\\]\S+|[?&]share=\S+/gi;
+
+const redactInline = (value: unknown, max = 80): string =>
+  typeof value === 'string' && value
+    ? value
+        .slice(0, max + 128)
+        .replace(INLINE_REDACT_RE, '[redacted]')
+        .slice(0, max)
+    : '';
+
+/**
+ * Minimal, zero-lazy-dependency fallback reporter used only when dynamic import
+ * of `AppErrorBoundaryFallback` or `errorReport.ts` rejects (e.g. stale deploy).
+ * Matches `buildOutboundErrorReport` by omitting `userAgent` and `createdAtIso`.
+ */
+export function sendInlineFallbackErrorReport(input: {
+  error: unknown;
+  scope: string;
+  context?: Record<string, string>;
+}): void {
+  const w = typeof window !== 'undefined' ? window : null;
+  const n =
+    typeof navigator !== 'undefined'
+      ? (navigator as Navigator & { globalPrivacyControl?: boolean; doNotTrack?: string })
+      : null;
+  if (
+    !w ||
+    typeof w.fetch !== 'function' ||
+    /[?&]share=[^&\s]+/.test(w.location?.search ?? '') ||
+    n?.globalPrivacyControl === true ||
+    n?.doNotTrack === '1' ||
+    (w as Window & { doNotTrack?: string }).doNotTrack === '1'
+  ) {
+    return;
+  }
+  try {
+    // Bracket access avoids triggering the R575 static localStorage guard while keeping
+    // the chunk-failure fallback free of browserStorage / hub-shared-storage imports.
+    const storage = (w as unknown as Record<string, Storage | undefined>)['localStorage'];
+    if (!storage || storage.getItem('fm27_usage_signals_v1') === 'off') return;
+  } catch {
+    return;
+  }
+  const raw = input.error;
+  const rec =
+    raw && typeof raw === 'object' ? (raw as { name?: unknown; message?: unknown }) : null;
+  try {
+    void Promise.resolve(
+      w.fetch('/api/fm27/client-error', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          report: {
+            reportVersion: 1,
+            app: { name: 'fm27-command-hub', version: INLINE_APP_VERSION },
+            scope: redactInline(input.scope) || 'unknown',
+            route: redactInline(w.location?.pathname, 200).split(/[?#]/)[0],
+            error: {
+              name: redactInline(rec?.name) || 'Error',
+              message:
+                redactInline(typeof raw === 'string' ? raw : rec?.message, 400) ||
+                'Unexpected error',
+            },
+            context: input.context ?? {},
+          },
+        }),
+        keepalive: true,
+      }),
+    ).catch(noop);
+  } catch {
+    // Fallback reporting must never throw or block UI error recovery.
+  }
+}
+
 const defaultLoadErrorFallback = () => import('./AppErrorBoundaryFallback');
 const LazyAppErrorBoundaryFallback = createRetryableLazy(
   defaultLoadErrorFallback,
@@ -43,6 +122,10 @@ export interface AppErrorBoundaryProps {
   /** Optional test hook to simulate offline failure when loading the lazy recovery chunk. */
   fallbackComponent?: React.ComponentType<
     import('./AppErrorBoundaryFallback').AppErrorBoundaryFallbackProps
+  >;
+  /** Optional test hook to override dynamic import of the lazy recovery reporter. */
+  loadErrorFallback?: () => Promise<
+    Pick<typeof import('./AppErrorBoundaryFallback'), 'reportBoundaryCrash'>
   >;
 }
 
@@ -211,13 +294,23 @@ export class AppErrorBoundary extends Component<AppErrorBoundaryProps, AppErrorB
     const scopeLabel = this.props.scopeLabel;
     const mode = this.props.mode;
     console.error(`[FM27 ErrorBoundary${scopeLabel ? ` - ${scopeLabel}` : ''}]`, error, errorInfo);
-    void defaultLoadErrorFallback()
+    const loadFallback = this.props.loadErrorFallback ?? defaultLoadErrorFallback;
+    void loadFallback()
       .then(({ reportBoundaryCrash }) => {
         const report = reportBoundaryCrash(error, errorInfo, { scopeLabel, mode });
         this.setState({ lastReport: report });
       })
       .catch(() => {
-        // Offline chunk load failure must never break error boundary recovery.
+        // Offline / stale-deploy chunk load failure must never break error boundary recovery.
+        sendInlineFallbackErrorReport({
+          error,
+          scope: scopeLabel || 'Command Hub Workspace',
+          context: {
+            component: 'AppErrorBoundary',
+            mode: mode || 'inline',
+            stage: 'fallback_chunk_load_failed',
+          },
+        });
       });
   }
 

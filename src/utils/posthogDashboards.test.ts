@@ -1473,4 +1473,39 @@ describe('PostHog dashboard sync CLI & idempotency (R494)', () => {
     assert.ok(storageTile?.description?.includes('saved_match_tables'));
     assert.ok(storageTile?.description?.includes('personal_playbook'));
   });
+
+  test('covers client crashes & chunk failures tile broken down by error_kind', () => {
+    const spec = loadDashboardSpec(DEFAULT_POSTHOG_SPEC_PATH, REPO_ROOT) as DashboardSpec;
+    const result = validateDashboardSpecAgainstCatalog(spec, ANALYTICS_EVENT_CATALOG);
+    assert.equal(result.valid, true, `Spec validation errors:\n${result.errors.join('\n')}`);
+
+    const primary = spec.dashboards.find((d) => d.slug === 'fm27-activation-retention');
+    assert.ok(primary);
+
+    const crashTile = primary.tiles.find(
+      (t) => t.slug === 'fm27-client-crashes-and-chunk-failures',
+    );
+    assert.ok(crashTile, 'Expected fm27-client-crashes-and-chunk-failures tile');
+    assert.deepEqual(crashTile.tags, [
+      'fm27-managed',
+      'fm27-tile:fm27-client-crashes-and-chunk-failures',
+    ]);
+    const crashRefs = extractTileQueryReferences(crashTile.query);
+    assert.equal(crashRefs.sourceKind, 'TrendsQuery');
+    assert.deepEqual(crashRefs.events, [
+      'client_crash_boundary_hit',
+      'client_runtime_error_captured',
+    ]);
+    assert.deepEqual(crashRefs.breakdowns, ['error_kind']);
+    const props = crashTile.query.source.properties as Array<Record<string, unknown>>;
+    assert.ok(
+      props.some(
+        (p) =>
+          p.key === 'distinct_id' &&
+          p.value === 'fm27-command-hub-server' &&
+          p.operator === 'is_not',
+      ),
+      'Client crashes tile must exclude fm27-command-hub-server',
+    );
+  });
 });

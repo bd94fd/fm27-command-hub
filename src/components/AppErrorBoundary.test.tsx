@@ -1158,4 +1158,216 @@ describe('AppErrorBoundary interactive component tests', () => {
       assert.equal(harness.window.localStorage.getItem(beaconKey), null);
     }
   });
+
+  test('reportBoundaryCrash emits enum-only client_crash_boundary_hit when enabled and emits nothing when opted out or in ?share= mode', async () => {
+    const { reportBoundaryCrash } = await import('./AppErrorBoundaryFallback');
+    const { initTelemetry, resetTelemetryStateForTests } = await import('../utils/telemetry');
+    const { resetUsageSignalStateForTests, setUsageSignalsEnabled, trackSectionView } =
+      await import('../utils/usageSignals');
+
+    const captured: Array<{ event: string; properties?: Record<string, unknown> }> = [];
+    resetUsageSignalStateForTests();
+    resetTelemetryStateForTests();
+    trackSectionView('hub');
+
+    try {
+      await initTelemetry(
+        { posthogKey: 'phc_boundary_crash_test' },
+        {
+          loadPostHog: async () => ({
+            init: () => {},
+            capture: (event, properties) => {
+              captured.push({ event, properties });
+            },
+          }),
+        },
+      );
+
+      reportBoundaryCrash(
+        new TypeError(
+          'Failed to fetch dynamically imported module: https://hub.example.com/assets/lazy-analyst-panels-DH4MLNep.js',
+        ),
+        { componentStack: '\n    at SecretPanel' },
+        { scopeLabel: 'Analyst Level', mode: 'inline' },
+      );
+      reportBoundaryCrash(
+        new Error('Minified React error #520'),
+        { componentStack: '' },
+        { scopeLabel: 'Player Detail', mode: 'overlay' },
+      );
+
+      const crashEvents = captured.filter((entry) => entry.event === 'client_crash_boundary_hit');
+      assert.equal(crashEvents.length, 2);
+      assert.equal(crashEvents[0].properties?.error_kind, 'chunk_load_error');
+      assert.equal(crashEvents[0].properties?.boundary_mode, 'inline');
+      assert.equal(crashEvents[0].properties?.section, 'hub');
+      assert.equal(crashEvents[1].properties?.error_kind, 'react_render_error');
+      assert.equal(crashEvents[1].properties?.boundary_mode, 'overlay');
+      assert.equal(crashEvents[1].properties?.section, 'hub');
+      assert.equal(JSON.stringify(crashEvents).includes('lazy-analyst-panels'), false);
+      assert.equal(JSON.stringify(crashEvents).includes('SecretPanel'), false);
+
+      // Opt-out blocks crash events
+      setUsageSignalsEnabled(false, harness.window.localStorage);
+      reportBoundaryCrash(new Error('Opted out crash'), { componentStack: '' }, { mode: 'inline' });
+      assert.equal(
+        captured.filter((entry) => entry.event === 'client_crash_boundary_hit').length,
+        2,
+      );
+
+      // ?share= mode blocks crash events even when usage signals are enabled
+      setUsageSignalsEnabled(true, harness.window.localStorage);
+      harness.window.history.replaceState({}, '', '/?share=readonlyToken123');
+      reportBoundaryCrash(
+        new Error('Share link crash'),
+        { componentStack: '' },
+        { mode: 'inline' },
+      );
+      assert.equal(
+        captured.filter((entry) => entry.event === 'client_crash_boundary_hit').length,
+        2,
+      );
+    } finally {
+      harness.window.history.replaceState({}, '', '/');
+      resetTelemetryStateForTests();
+      resetUsageSignalStateForTests();
+    }
+  });
+
+  test('inline chunk-failure fallback posts redacted report without userAgent/createdAtIso when fallback import rejects and respects opt-out, DNT, GPC, and ?share= gates', async () => {
+    const OfflineChunkFailure: React.ComponentType<
+      import('./AppErrorBoundaryFallback').AppErrorBoundaryFallbackProps
+    > = () => {
+      throw new Error('Chunk unavailable');
+    };
+    const rejectFallback = () =>
+      Promise.reject(new TypeError('Failed to fetch dynamically imported module'));
+
+    harness.window.history.replaceState({}, '', '/tactics?player=John');
+    const view1 = render(
+      <AppErrorBoundary
+        scopeLabel="Analyst Level"
+        mode="inline"
+        fallbackComponent={OfflineChunkFailure}
+        loadErrorFallback={rejectFallback}
+      >
+        <CrashingChild
+          shouldThrow
+          message="GEMINI_API_KEY=AIzaSyDummyKeyThatShouldNeverAppear123456 failed reading auto_save.fm"
+        />
+      </AppErrorBoundary>,
+    );
+
+    await waitFor(() => {
+      assert.equal(harness.fetchStub.calls.length, 1);
+    });
+    const [call] = harness.fetchStub.calls;
+    assert.equal(call.url, '/api/fm27/client-error');
+    assert.equal(call.init?.method, 'POST');
+    assert.equal(call.init?.keepalive, true);
+    const parsed = JSON.parse(String(call.init?.body ?? '{}')) as {
+      report: Record<string, unknown>;
+    };
+    assert.equal('userAgent' in parsed.report, false);
+    assert.equal('createdAtIso' in parsed.report, false);
+    assert.equal(parsed.report.scope, 'Analyst Level');
+    assert.equal(parsed.report.route, '/tactics');
+    const errObj = parsed.report.error as { name: string; message: string };
+    assert.equal(errObj.message.includes('AIzaSy'), false);
+    assert.equal(errObj.message.includes('auto_save.fm'), false);
+    assert.match(errObj.message, /\[redacted\]/);
+    view1.unmount();
+
+    // 1. Usage signals opted out -> 0 fetch calls
+    harness.fetchStub.calls.length = 0;
+    harness.window.localStorage.setItem('fm27_usage_signals_v1', 'off');
+    const view2 = render(
+      <AppErrorBoundary
+        scopeLabel="Opted Out"
+        fallbackComponent={OfflineChunkFailure}
+        loadErrorFallback={rejectFallback}
+      >
+        <CrashingChild shouldThrow message="Opted out chunk failure" />
+      </AppErrorBoundary>,
+    );
+    await harness.flushMicrotasks(6);
+    assert.equal(harness.fetchStub.calls.length, 0);
+    view2.unmount();
+
+    // 2. GPC active -> 0 fetch calls
+    harness.window.localStorage.setItem('fm27_usage_signals_v1', 'on');
+    const origGpc = Object.getOwnPropertyDescriptor(globalThis.navigator, 'globalPrivacyControl');
+    const origDnt = Object.getOwnPropertyDescriptor(globalThis.navigator, 'doNotTrack');
+    try {
+      Object.defineProperty(globalThis.navigator, 'globalPrivacyControl', {
+        value: true,
+        configurable: true,
+      });
+      const view3 = render(
+        <AppErrorBoundary
+          scopeLabel="GPC Active"
+          fallbackComponent={OfflineChunkFailure}
+          loadErrorFallback={rejectFallback}
+        >
+          <CrashingChild shouldThrow message="GPC chunk failure" />
+        </AppErrorBoundary>,
+      );
+      await harness.flushMicrotasks(6);
+      assert.equal(harness.fetchStub.calls.length, 0);
+      view3.unmount();
+
+      // 3. DNT active -> 0 fetch calls
+      Object.defineProperty(globalThis.navigator, 'globalPrivacyControl', {
+        value: false,
+        configurable: true,
+      });
+      Object.defineProperty(globalThis.navigator, 'doNotTrack', {
+        value: '1',
+        configurable: true,
+      });
+      const view4 = render(
+        <AppErrorBoundary
+          scopeLabel="DNT Active"
+          fallbackComponent={OfflineChunkFailure}
+          loadErrorFallback={rejectFallback}
+        >
+          <CrashingChild shouldThrow message="DNT chunk failure" />
+        </AppErrorBoundary>,
+      );
+      await harness.flushMicrotasks(6);
+      assert.equal(harness.fetchStub.calls.length, 0);
+      view4.unmount();
+
+      // 4. ?share= mode active -> 0 fetch calls
+      Object.defineProperty(globalThis.navigator, 'doNotTrack', {
+        value: '0',
+        configurable: true,
+      });
+      harness.window.history.replaceState({}, '', '/?share=readonlyToken123');
+      const view5 = render(
+        <AppErrorBoundary
+          scopeLabel="Share Mode"
+          fallbackComponent={OfflineChunkFailure}
+          loadErrorFallback={rejectFallback}
+        >
+          <CrashingChild shouldThrow message="Share chunk failure" />
+        </AppErrorBoundary>,
+      );
+      await harness.flushMicrotasks(6);
+      assert.equal(harness.fetchStub.calls.length, 0);
+      view5.unmount();
+    } finally {
+      if (origGpc) {
+        Object.defineProperty(globalThis.navigator, 'globalPrivacyControl', origGpc);
+      } else {
+        Reflect.deleteProperty(globalThis.navigator, 'globalPrivacyControl');
+      }
+      if (origDnt) {
+        Object.defineProperty(globalThis.navigator, 'doNotTrack', origDnt);
+      } else {
+        Reflect.deleteProperty(globalThis.navigator, 'doNotTrack');
+      }
+      harness.window.history.replaceState({}, '', '/');
+    }
+  });
 });

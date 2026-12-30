@@ -459,4 +459,127 @@ describe('src/main.tsx bootstrap, share-link isolation, error reporting, and tel
       resetUsageSignalStateForTests();
     }
   });
+
+  test('installDeferredGlobalErrorReporting sends minimal redacted inline fallback when loadErrorReport rejects and blocks when opted out, DNT/GPC, or ?share= is active', async () => {
+    const mainMod = await import('./main.tsx');
+    clearLastErrorReport();
+    resetUsageSignalStateForTests();
+
+    const rejectLoadErrorReport = () =>
+      Promise.reject(new TypeError('Failed to fetch dynamically imported module'));
+
+    const origGpc = Object.getOwnPropertyDescriptor(globalThis.navigator, 'globalPrivacyControl');
+    const origDnt = Object.getOwnPropertyDescriptor(globalThis.navigator, 'doNotTrack');
+
+    try {
+      // 1. Enabled Hub session -> posts minimal redacted payload without userAgent or createdAtIso
+      harness.window.history.replaceState({}, '', '/hub?tab=analyst&token=secret123');
+      const teardown1 = mainMod.installDeferredGlobalErrorReporting({
+        loadErrorReport: rejectLoadErrorReport,
+      });
+      const errEvent1 = new harness.window.Event('error') as ErrorEvent;
+      Object.defineProperty(errEvent1, 'error', {
+        value: new Error('token=super-secret-value crashed reading career_save.fm'),
+      });
+      harness.window.dispatchEvent(errEvent1);
+
+      await waitFor(() => {
+        assert.equal(harness.fetchStub.calls.length, 1);
+      });
+      const [call] = harness.fetchStub.calls;
+      assert.equal(call.url, '/api/fm27/client-error');
+      assert.equal(call.init?.method, 'POST');
+      assert.equal(call.init?.keepalive, true);
+      const body = JSON.parse(String(call.init?.body ?? '{}')) as {
+        report: Record<string, unknown>;
+      };
+      assert.equal('userAgent' in body.report, false);
+      assert.equal('createdAtIso' in body.report, false);
+      assert.equal(body.report.scope, 'window.error');
+      assert.equal(body.report.route, '/hub');
+      const errDetails = body.report.error as { name: string; message: string };
+      assert.equal(errDetails.message.includes('super-secret-value'), false);
+      assert.equal(errDetails.message.includes('career_save.fm'), false);
+      assert.match(errDetails.message, /\[redacted\]/);
+      teardown1();
+
+      // 2. Opted out via localStorage -> 0 fetch calls
+      harness.fetchStub.calls.length = 0;
+      harness.window.localStorage.setItem('fm27_usage_signals_v1', 'off');
+      const teardown2 = mainMod.installDeferredGlobalErrorReporting({
+        loadErrorReport: rejectLoadErrorReport,
+      });
+      const errEvent2 = new harness.window.Event('unhandledrejection') as PromiseRejectionEvent;
+      Object.defineProperty(errEvent2, 'reason', { value: new Error('opted-out-boom') });
+      harness.window.dispatchEvent(errEvent2);
+      await harness.flushMicrotasks(6);
+      assert.equal(harness.fetchStub.calls.length, 0);
+      teardown2();
+
+      // 3. GPC active -> 0 fetch calls
+      harness.window.localStorage.setItem('fm27_usage_signals_v1', 'on');
+      Object.defineProperty(globalThis.navigator, 'globalPrivacyControl', {
+        value: true,
+        configurable: true,
+      });
+      const teardown3 = mainMod.installDeferredGlobalErrorReporting({
+        loadErrorReport: rejectLoadErrorReport,
+      });
+      const errEvent3 = new harness.window.Event('error') as ErrorEvent;
+      Object.defineProperty(errEvent3, 'error', { value: new Error('gpc-boom') });
+      harness.window.dispatchEvent(errEvent3);
+      await harness.flushMicrotasks(6);
+      assert.equal(harness.fetchStub.calls.length, 0);
+      teardown3();
+
+      // 4. DNT active -> 0 fetch calls
+      Object.defineProperty(globalThis.navigator, 'globalPrivacyControl', {
+        value: false,
+        configurable: true,
+      });
+      Object.defineProperty(globalThis.navigator, 'doNotTrack', {
+        value: '1',
+        configurable: true,
+      });
+      const teardown4 = mainMod.installDeferredGlobalErrorReporting({
+        loadErrorReport: rejectLoadErrorReport,
+      });
+      const errEvent4 = new harness.window.Event('error') as ErrorEvent;
+      Object.defineProperty(errEvent4, 'error', { value: new Error('dnt-boom') });
+      harness.window.dispatchEvent(errEvent4);
+      await harness.flushMicrotasks(6);
+      assert.equal(harness.fetchStub.calls.length, 0);
+      teardown4();
+
+      // 5. ?share= mode active -> 0 fetch calls
+      Object.defineProperty(globalThis.navigator, 'doNotTrack', {
+        value: '0',
+        configurable: true,
+      });
+      harness.window.history.replaceState({}, '', '/?share=readonlyToken123');
+      const teardown5 = mainMod.installDeferredGlobalErrorReporting({
+        loadErrorReport: rejectLoadErrorReport,
+      });
+      const errEvent5 = new harness.window.Event('error') as ErrorEvent;
+      Object.defineProperty(errEvent5, 'error', { value: new Error('share-boom') });
+      harness.window.dispatchEvent(errEvent5);
+      await harness.flushMicrotasks(6);
+      assert.equal(harness.fetchStub.calls.length, 0);
+      teardown5();
+    } finally {
+      if (origGpc) {
+        Object.defineProperty(globalThis.navigator, 'globalPrivacyControl', origGpc);
+      } else {
+        Reflect.deleteProperty(globalThis.navigator, 'globalPrivacyControl');
+      }
+      if (origDnt) {
+        Object.defineProperty(globalThis.navigator, 'doNotTrack', origDnt);
+      } else {
+        Reflect.deleteProperty(globalThis.navigator, 'doNotTrack');
+      }
+      harness.window.history.replaceState({}, '', '/');
+      clearLastErrorReport();
+      resetUsageSignalStateForTests();
+    }
+  });
 });

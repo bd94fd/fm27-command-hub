@@ -26,6 +26,7 @@ import type {
   AiFailureReason,
   AnalyticsEventName,
   AnalyticsEventProperties,
+  ClientErrorKindValue,
   isAllowListedAnalyticsEvent as IsAllowListedAnalyticsEventFn,
   sanitizeAnalyticsProperties as SanitizeAnalyticsPropertiesFn,
 } from './telemetryCatalog';
@@ -48,6 +49,8 @@ export type {
   AnalyticsPropertyRule,
   BestXiLabActionValue,
   BestXiViewModeTelemetryValue,
+  ClientErrorKindValue,
+  ClientRuntimeErrorSourceValue,
   CommandPaletteCategoryValue,
   CommandPaletteInputMethodValue,
   CompareAnalystHandoffSurfaceValue,
@@ -61,6 +64,7 @@ export type {
   ConquestDexOpponentStatusValue,
   ConquestDexSortKeyValue,
   ConquestDexStatusFilterValue,
+  CrashBoundaryModeValue,
   FormationPresetShapeValue,
   FullSyncCtaSourceValue,
   HubPanelValue,
@@ -181,6 +185,27 @@ export function classifyAiFailure(err: unknown): { reason: AiFailureReason; http
     if (status > 0) return { reason: 'http_error', httpStatus: status };
   }
   return { reason: 'unknown', httpStatus: 0 };
+}
+
+const CHUNK_LOAD_ERROR_PATTERN =
+  /dynamically imported module|chunkloaderror|importing a module script failed|loading (?:css )?chunk\b|unable to preload css/i;
+
+/**
+ * Classifies an unknown client error into a strict allow-listed `error_kind`
+ * enum without ever returning raw error text, stack traces, or filenames.
+ */
+export function classifyClientErrorKind(
+  error: unknown,
+  options?: { fromErrorBoundary?: boolean },
+): ClientErrorKindValue {
+  const e =
+    error && typeof error === 'object' ? (error as { name?: unknown; message?: unknown }) : null;
+  const text =
+    typeof error === 'string'
+      ? error
+      : `${typeof e?.name === 'string' ? e.name : ''} ${typeof e?.message === 'string' ? e.message : ''}`;
+  if (CHUNK_LOAD_ERROR_PATTERN.test(text)) return 'chunk_load_error';
+  return options?.fromErrorBoundary ? 'react_render_error' : 'runtime_error';
 }
 
 export interface TelemetryConfig {
@@ -378,28 +403,29 @@ function flushQueuedExceptions(): void {
   );
 }
 
-function flushQueuedEvents(): void {
+function emitPostHogEvent(event: string, properties?: Record<string, unknown>): void {
   const send = posthogClient?.capture;
   const catalog = telemetryCatalogApi;
-  if (!posthogInitialized || !send || !catalog || queuedEvents.length === 0) return;
+  if (!send || !catalog || !catalog.isAllowListedAnalyticsEvent(event)) return;
+  const isSingleton = SINGLETON_TAB_LIFECYCLE_EVENTS.has(event as AnalyticsEventName);
+  if (isSingleton && emittedSingletonEvents.has(event as AnalyticsEventName)) return;
+  send(event, catalog.sanitizeAnalyticsProperties(event, properties));
+  if (isSingleton) emittedSingletonEvents.add(event as AnalyticsEventName);
+}
+
+function flushQueuedEvents(): void {
+  if (
+    !posthogInitialized ||
+    !posthogClient?.capture ||
+    !telemetryCatalogApi ||
+    !queuedEvents.length
+  )
+    return;
   const pending = queuedEvents;
   queuedEvents = [];
   drainQueue(
     pending,
-    (item) => {
-      if (!catalog.isAllowListedAnalyticsEvent(item.event)) return;
-      if (
-        SINGLETON_TAB_LIFECYCLE_EVENTS.has(item.event) &&
-        emittedSingletonEvents.has(item.event)
-      ) {
-        return;
-      }
-      const sanitizedProperties = catalog.sanitizeAnalyticsProperties(item.event, item.properties);
-      send(item.event, sanitizedProperties);
-      if (SINGLETON_TAB_LIFECYCLE_EVENTS.has(item.event)) {
-        emittedSingletonEvents.add(item.event);
-      }
-    },
+    (item) => emitPostHogEvent(item.event, item.properties),
     () => {
       queuedEvents = [];
     },
@@ -523,15 +549,8 @@ export function captureEvent<E extends AnalyticsEventName>(
     pushBounded(queuedEvents, { event, properties: rawProperties }, USAGE_QUEUE_LIMIT);
     return;
   }
-  if (!telemetryCatalogApi.isAllowListedAnalyticsEvent(event)) return;
-  const sanitizedProperties = telemetryCatalogApi.sanitizeAnalyticsProperties(event, rawProperties);
-  const send = posthogClient?.capture;
-  if (!send) return;
   try {
-    send(event, sanitizedProperties);
-    if (isSingleton) {
-      emittedSingletonEvents.add(event);
-    }
+    emitPostHogEvent(event, rawProperties);
   } catch {
     // Analytics must never interrupt the user's action.
   }
@@ -651,38 +670,35 @@ export function runTrackedReportExport(
     prepareMessage = `${reportKind} ${format} export failed (${prepareStage})`,
   } = options;
 
+  const fail = (
+    stage: 'prepare' | 'download' | 'render',
+    msg: string,
+    error?: unknown,
+  ): TrackedReportExportOutcome => {
+    reportWorkflowFailure({
+      scope,
+      stage,
+      ...(error !== undefined ? { error } : {}),
+      message: msg,
+      context: { fileType: format },
+      event: {
+        name: 'report_export_failed',
+        properties: { report_kind: reportKind, format, stage },
+      },
+    });
+    return { ok: false, stage };
+  };
+
   const finalize = (succeeded: boolean): TrackedReportExportOutcome => {
     if (succeeded) {
       captureEvent('report_exported', { report_kind: reportKind, format });
       return { ok: true };
     }
-    reportWorkflowFailure({
-      scope,
-      stage: failureStage,
-      message,
-      context: { fileType: format },
-      event: {
-        name: 'report_export_failed',
-        properties: { report_kind: reportKind, format, stage: failureStage },
-      },
-    });
-    return { ok: false, stage: failureStage };
+    return fail(failureStage, message);
   };
 
-  const handleThrown = (error: unknown): TrackedReportExportOutcome => {
-    reportWorkflowFailure({
-      scope,
-      stage: prepareStage,
-      error,
-      message: prepareMessage,
-      context: { fileType: format },
-      event: {
-        name: 'report_export_failed',
-        properties: { report_kind: reportKind, format, stage: prepareStage },
-      },
-    });
-    return { ok: false, stage: prepareStage };
-  };
+  const handleThrown = (error: unknown): TrackedReportExportOutcome =>
+    fail(prepareStage, prepareMessage, error);
 
   try {
     const result = execute();
@@ -891,18 +907,6 @@ export async function initClientTelemetry(): Promise<TelemetryInitResult> {
   }
   if (!sentryDsn && !posthogKey) return { sentry: false, posthog: false };
 
-  const config: TelemetryConfig = {
-    sentryDsn,
-    sentryEnvironment: hasEnv ? normalizeEnvValue(import.meta.env.MODE) : undefined,
-    sentryRelease: hasEnv
-      ? normalizeSentryRelease(
-          import.meta.env.VITE_SENTRY_RELEASE || import.meta.env.VITE_APP_VERSION,
-        )
-      : undefined,
-    posthogKey,
-    posthogHost: hasEnv ? normalizeEnvValue(import.meta.env.VITE_POSTHOG_HOST) : undefined,
-  };
-
   const loaders: TelemetryLoaders = {};
   if (hasEnv && import.meta.env.VITE_SENTRY_DSN) {
     loaders.loadSentry = async () => createClientSentryAdapter(await import('@sentry/react'));
@@ -911,7 +915,20 @@ export async function initClientTelemetry(): Promise<TelemetryInitResult> {
     loaders.loadPostHog = async () => (await import('posthog-js/dist/module.no-external')).default;
   }
 
-  return initTelemetry(config, loaders);
+  return initTelemetry(
+    {
+      sentryDsn,
+      sentryEnvironment: hasEnv ? normalizeEnvValue(import.meta.env.MODE) : undefined,
+      sentryRelease: hasEnv
+        ? normalizeSentryRelease(
+            import.meta.env.VITE_SENTRY_RELEASE || import.meta.env.VITE_APP_VERSION,
+          )
+        : undefined,
+      posthogKey,
+      posthogHost: hasEnv ? normalizeEnvValue(import.meta.env.VITE_POSTHOG_HOST) : undefined,
+    },
+    loaders,
+  );
 }
 
 export function registerTelemetryTestResetHook(hook: () => void): void {

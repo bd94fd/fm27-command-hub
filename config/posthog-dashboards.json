@@ -4741,6 +4741,61 @@
               }
             }
           }
+        },
+        {
+          "slug": "fm27-client-crashes-and-chunk-failures",
+          "name": "Client crashes & chunk failures by error kind",
+          "description": "Daily totals of client_crash_boundary_hit and client_runtime_error_captured broken down by error_kind (chunk_load_error, react_render_error, runtime_error).",
+          "tags": [
+            "fm27-managed",
+            "fm27-tile:fm27-client-crashes-and-chunk-failures"
+          ],
+          "query": {
+            "kind": "InsightVizNode",
+            "source": {
+              "kind": "TrendsQuery",
+              "dateRange": {
+                "date_from": "-30d"
+              },
+              "interval": "day",
+              "filterTestAccounts": false,
+              "properties": [
+                {
+                  "key": "distinct_id",
+                  "value": "fm27-command-hub-server",
+                  "operator": "is_not",
+                  "type": "event"
+                }
+              ],
+              "series": [
+                {
+                  "kind": "EventsNode",
+                  "event": "client_crash_boundary_hit",
+                  "name": "Error boundary crash",
+                  "math": "total"
+                },
+                {
+                  "kind": "EventsNode",
+                  "event": "client_runtime_error_captured",
+                  "name": "Global runtime error",
+                  "math": "total"
+                }
+              ],
+              "breakdownFilter": {
+                "breakdown_type": "event",
+                "breakdowns": [
+                  {
+                    "property": "error_kind",
+                    "type": "event"
+                  }
+                ]
+              },
+              "trendsFilter": {
+                "display": "ActionsBar",
+                "showLegend": true
+              }
+            }
+          }
         }
       ]
     }

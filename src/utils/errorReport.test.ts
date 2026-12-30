@@ -1134,4 +1134,151 @@ describe('error report redaction', () => {
     });
     assert.ok(adversarialRedacted.length <= 6000);
   });
+
+  it('installGlobalErrorReporting emits enum-only client_runtime_error_captured respecting 5s dedup, opt-out, and ?share= gates', async () => {
+    const originalWindow = Object.getOwnPropertyDescriptor(globalThis, 'window');
+    const originalLocalStorage = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+    const originalNavigator = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
+    const originalWarn = console.warn;
+
+    const listeners = new Map<string, Set<(event: unknown) => void>>();
+    const values = new Map<string, string>();
+    const storage: UsageStorage = {
+      getItem: (key) => values.get(key) ?? null,
+      setItem: (key, value) => {
+        values.set(key, value);
+      },
+      removeItem: (key) => {
+        values.delete(key);
+      },
+    };
+    const mockLocation = { pathname: '/squad', search: '' };
+    const capturedEvents: Array<{ event: string; properties?: Record<string, unknown> }> = [];
+    const capturedExceptions: Array<{ error: unknown; context?: unknown }> = [];
+
+    try {
+      console.warn = () => {};
+      Object.defineProperty(globalThis, 'localStorage', {
+        value: storage,
+        configurable: true,
+        writable: true,
+      });
+      Object.defineProperty(globalThis, 'navigator', {
+        value: {},
+        configurable: true,
+        writable: true,
+      });
+      Object.defineProperty(globalThis, 'window', {
+        value: {
+          localStorage: storage,
+          location: mockLocation,
+          fetch: async () => new Response('{}', { status: 200 }),
+          addEventListener: (type: string, fn: (event: unknown) => void) => {
+            const set = listeners.get(type) ?? new Set();
+            set.add(fn);
+            listeners.set(type, set);
+          },
+          removeEventListener: (type: string, fn: (event: unknown) => void) => {
+            listeners.get(type)?.delete(fn);
+          },
+        },
+        configurable: true,
+        writable: true,
+      });
+      resetUsageSignalStateForTests();
+      resetErrorReportStateForTests();
+      trackSectionView('squad');
+
+      const { classifyClientErrorKind } = await import('./telemetry.ts');
+      const uninstall = installGlobalErrorReporting({
+        loadTelemetry: async () => ({
+          captureException: (error, context) => {
+            capturedExceptions.push({ error, context });
+          },
+          captureEvent: (event, properties) => {
+            capturedEvents.push({
+              event,
+              properties: properties as Record<string, unknown> | undefined,
+            });
+          },
+          classifyClientErrorKind,
+        }),
+      });
+
+      // 1. Chunk load error via unhandledrejection + duplicate within 5s window -> collapsed to 1
+      const chunkErr = new TypeError(
+        'Failed to fetch dynamically imported module: https://hub.example.com/assets/shared-lazy-player-analytics-CHefXCmT.js',
+      );
+      for (const fn of listeners.get('unhandledrejection') ?? []) {
+        fn({ reason: chunkErr });
+        fn({ reason: chunkErr });
+      }
+      // 2. Runtime error via window.error
+      for (const fn of listeners.get('error') ?? []) {
+        fn({
+          error: new Error('Uncaught table render error'),
+          message: 'Uncaught table render error',
+        });
+      }
+      await Promise.resolve();
+      await Promise.resolve();
+
+      assert.equal(capturedExceptions.length, 2);
+      assert.equal(capturedEvents.length, 2);
+      assert.deepEqual(capturedEvents[0], {
+        event: 'client_runtime_error_captured',
+        properties: {
+          error_kind: 'chunk_load_error',
+          source: 'unhandled_rejection',
+          section: 'squad',
+        },
+      });
+      assert.deepEqual(capturedEvents[1], {
+        event: 'client_runtime_error_captured',
+        properties: {
+          error_kind: 'runtime_error',
+          source: 'window_error',
+          section: 'squad',
+        },
+      });
+
+      // 3. Opt-out blocks telemetry
+      setUsageSignalsEnabled(false);
+      for (const fn of listeners.get('error') ?? []) {
+        fn({ error: new Error('Opted out runtime error'), message: 'Opted out runtime error' });
+      }
+      await Promise.resolve();
+      assert.equal(capturedEvents.length, 2);
+
+      // 4. ?share= mode blocks telemetry
+      setUsageSignalsEnabled(true);
+      mockLocation.search = '?share=readonlyToken';
+      for (const fn of listeners.get('error') ?? []) {
+        fn({ error: new Error('Share mode runtime error'), message: 'Share mode runtime error' });
+      }
+      await Promise.resolve();
+      assert.equal(capturedEvents.length, 2);
+
+      uninstall();
+    } finally {
+      console.warn = originalWarn;
+      resetUsageSignalStateForTests();
+      resetErrorReportStateForTests();
+      if (originalWindow) {
+        Object.defineProperty(globalThis, 'window', originalWindow);
+      } else {
+        Reflect.deleteProperty(globalThis, 'window');
+      }
+      if (originalLocalStorage) {
+        Object.defineProperty(globalThis, 'localStorage', originalLocalStorage);
+      } else {
+        Reflect.deleteProperty(globalThis, 'localStorage');
+      }
+      if (originalNavigator) {
+        Object.defineProperty(globalThis, 'navigator', originalNavigator);
+      } else {
+        Reflect.deleteProperty(globalThis, 'navigator');
+      }
+    }
+  });
 });
