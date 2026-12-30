@@ -53,17 +53,21 @@ const VARIANT_PREFIX_PATTERN =
   '(?:(?:sm|md|lg|xl|2xl|dark|hover|focus|focus-visible|group-hover|desktop-shell|compact-shell|short-viewport):)*';
 const SUB12_TOKEN_RX = new RegExp(`\\b${VARIANT_PREFIX_PATTERN}text-(?:3xs|2xs|micro)\\b`, 'g');
 const TEXT_3XS_RX = new RegExp(`\\b${VARIANT_PREFIX_PATTERN}text-3xs\\b`, 'g');
-const TITLE_INVERSION_TAGS = new Set(['div', 'p', 'span', 'button']);
+const TITLE_INVERSION_TAGS = new Set(['div', 'p', 'span', 'button', 'summary']);
 const TEXT_XS_RX = /(?:^|\s)text-xs(?=\s|$)/;
 const TEXT_SM_RX = /(?:^|\s)text-sm(?=\s|$)/;
 const TYPE_META_RX = /\btype-meta\b/;
 const BOLD_OR_SEMIBOLD_RX = /\bfont-(?:bold|semibold)\b/;
 const TYPE_BODY_RX = /\btype-body\b/;
+const HEADING_CARD_RX = /\bheading-card\b/;
 const EXEMPT_TITLE_CLASS_RX =
   /\b(?:uppercase|type-label|font-mono|heading-card|heading-section|heading-page|heading-eyebrow|type-kpi-value|rounded-(?:md|lg|full)|border|bg-(?:emerald|sky|amber|rose|slate|white)-)\b/;
+const EXEMPT_NESTED_HEADER_CLASS_RX =
+  /\b(?:type-label|font-mono|heading-card|heading-section|heading-page|heading-eyebrow|type-kpi-value|rounded-(?:md|lg|full)|border|bg-(?:emerald|sky|amber|rose|slate|white)-)\b/;
+const FLEX_OR_GRID_RX = /\b(?:flex|grid)\b/;
 const TYPE_LABEL_RX = /\btype-label\b/;
-const KPI_LABEL_TAGS = new Set(['div', 'dt']);
-const KPI_VALUE_TAGS = new Set(['div', 'dd']);
+const KPI_LABEL_TAGS = new Set(['div', 'dt', 'span', 'p']);
+const KPI_VALUE_TAGS = new Set(['div', 'dd', 'span', 'p']);
 const DESKTOP_KPI_STEP_UP_RX = /\b(?:sm|md|lg|xl|2xl|desktop-shell):text-(?:sm|base|lg|xl|2xl)\b/;
 const DESKTOP_KPI_SM_STEP_UP_RX = /\b(?:sm|md|lg|xl|2xl|desktop-shell):text-(?:base|lg|xl|2xl)\b/;
 const EXPLICIT_STEPPED_VALUE_SIZE_RX =
@@ -80,6 +84,7 @@ const NON_KPI_ANCESTOR_TAGS = new Set([
   'td',
   'th',
   'form',
+  'button',
 ]);
 const NON_KPI_DESCENDANT_TAGS = new Set([
   'button',
@@ -267,11 +272,139 @@ function getJsxClassNameText(opening, bindings) {
   return '';
 }
 
+function getStaticJsxPropString(opening, targetPropName) {
+  const attr = getJsxAttribute(opening, targetPropName);
+  if (!attr?.value) return null;
+  if (attr.value.type === 'Literal' && typeof attr.value.value === 'string') {
+    return attr.value.value;
+  }
+  if (
+    attr.value.type === 'JSXExpressionContainer' &&
+    attr.value.expression?.type === 'Literal' &&
+    typeof attr.value.expression.value === 'string'
+  ) {
+    return attr.value.expression.value;
+  }
+  return null;
+}
+
+function isEyebrowSectionHeading(opening) {
+  const tagName = opening?.name?.type === 'JSXIdentifier' ? opening.name.name : '';
+  if (tagName !== 'SectionHeading') return false;
+  return getStaticJsxPropString(opening, 'scale') === 'eyebrow';
+}
+
+function hasTypeLabelHeader(el, bindings) {
+  const opening = el?.openingElement;
+  const tagName = opening?.name?.type === 'JSXIdentifier' ? opening.name.name : '';
+  const classText = getJsxClassNameText(opening, bindings);
+  if (KPI_LABEL_TAGS.has(tagName) && TYPE_LABEL_RX.test(classText)) {
+    return true;
+  }
+  if (tagName === 'div' && FLEX_OR_GRID_RX.test(classText) && !hasNonKpiDescendant(el.children)) {
+    for (const kid of el.children ?? []) {
+      if (kid.type !== 'JSXElement') continue;
+      const kidOpening = kid.openingElement;
+      const kidTag = kidOpening?.name?.type === 'JSXIdentifier' ? kidOpening.name.name : '';
+      const kidClass = getJsxClassNameText(kidOpening, bindings);
+      if (KPI_LABEL_TAGS.has(kidTag) && TYPE_LABEL_RX.test(kidClass)) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
+function findFlatKpiInNestedWrapper(wrapperEl, bindings) {
+  const wrapperOpening = wrapperEl?.openingElement;
+  const wrapperTag = wrapperOpening?.name?.type === 'JSXIdentifier' ? wrapperOpening.name.name : '';
+  const wrapperClass = getJsxClassNameText(wrapperOpening, bindings);
+  if (
+    wrapperTag !== 'div' ||
+    !FLEX_OR_GRID_RX.test(wrapperClass) ||
+    KPI_VALUE_EXEMPT_CLASS_RX.test(wrapperClass) ||
+    hasNonKpiDescendant(wrapperEl.children)
+  ) {
+    return null;
+  }
+  for (const kid of wrapperEl.children ?? []) {
+    if (kid.type !== 'JSXElement') continue;
+    const kidOpening = kid.openingElement;
+    const kidTag = kidOpening?.name?.type === 'JSXIdentifier' ? kidOpening.name.name : '';
+    if (!KPI_VALUE_TAGS.has(kidTag)) continue;
+    const kidClass = getJsxClassNameText(kidOpening, bindings);
+    if (
+      KPI_VALUE_EXEMPT_CLASS_RX.test(kidClass) ||
+      !KPI_VALUE_SIGNAL_RX.test(kidClass) ||
+      hasNonKpiDescendant(kid.children)
+    ) {
+      continue;
+    }
+    if (TEXT_XS_RX.test(kidClass) && !DESKTOP_KPI_STEP_UP_RX.test(kidClass)) {
+      return { tagName: kidTag, sizeToken: 'text-xs', start: kidOpening.start ?? 0 };
+    }
+    if (
+      TEXT_SM_RX.test(kidClass) &&
+      BOLD_OR_SEMIBOLD_RX.test(kidClass) &&
+      !DESKTOP_KPI_SM_STEP_UP_RX.test(kidClass)
+    ) {
+      return { tagName: kidTag, sizeToken: 'text-sm', start: kidOpening.start ?? 0 };
+    }
+  }
+  return null;
+}
+
 function isSmallBoldCardTitle(tagName, classText) {
   if (!TITLE_INVERSION_TAGS.has(tagName)) return false;
   if (!TEXT_XS_RX.test(classText) || !BOLD_OR_SEMIBOLD_RX.test(classText)) return false;
   if (EXEMPT_TITLE_CLASS_RX.test(classText)) return false;
   return true;
+}
+
+function isSmallBoldNestedContainerHeader(tagName, classText) {
+  if (!TITLE_INVERSION_TAGS.has(tagName)) return false;
+  if (!TEXT_XS_RX.test(classText) || !BOLD_OR_SEMIBOLD_RX.test(classText)) return false;
+  if (EXEMPT_NESTED_HEADER_CLASS_RX.test(classText)) return false;
+  return true;
+}
+
+function findInvertedNestedHeaderInSibling(sibling, bindings) {
+  const opening = sibling.openingElement;
+  const tagName = opening?.name?.type === 'JSXIdentifier' ? opening.name.name : '';
+  const classText = getJsxClassNameText(opening, bindings);
+  if (isSmallBoldNestedContainerHeader(tagName, classText)) {
+    return { tagName, start: opening.start ?? 0 };
+  }
+  if (tagName === 'div' && /\bflex\b/.test(classText) && !TYPE_BODY_RX.test(classText)) {
+    for (const kid of sibling.children ?? []) {
+      if (kid.type !== 'JSXElement') continue;
+      const kidOpening = kid.openingElement;
+      const kidTag = kidOpening?.name?.type === 'JSXIdentifier' ? kidOpening.name.name : '';
+      const kidClass = getJsxClassNameText(kidOpening, bindings);
+      if (isSmallBoldNestedContainerHeader(kidTag, kidClass)) {
+        return { tagName: kidTag, start: kidOpening.start ?? 0 };
+      }
+    }
+  }
+  return null;
+}
+
+function containerHasNestedBodyOrCardHeading(node, bindings) {
+  let hasTarget = false;
+  let hasLargerLeading = false;
+  walkAst(node, (inner) => {
+    if (hasTarget || hasLargerLeading) return;
+    if (inner.type !== 'JSXOpeningElement') return;
+    const innerClass = getJsxClassNameText(inner, bindings);
+    if (/\b(?:heading-page|heading-section|type-kpi-value)\b/.test(innerClass)) {
+      hasLargerLeading = true;
+      return;
+    }
+    if (TYPE_BODY_RX.test(innerClass) || HEADING_CARD_RX.test(innerClass)) {
+      hasTarget = true;
+    }
+  });
+  return hasTarget && !hasLargerLeading;
 }
 
 function findInvertedTitleInSibling(sibling, bindings) {
@@ -402,6 +535,17 @@ export function scanSourceTypography(relPath, sourceText) {
         const child = jsxChildren[i];
         const childClass = getJsxClassNameText(child.openingElement, localBindings);
         if (!TYPE_BODY_RX.test(childClass)) continue;
+        if (i > 0 && isEyebrowSectionHeading(jsxChildren[i - 1].openingElement)) {
+          const headingStart = jsxChildren[i - 1].openingElement.start ?? 0;
+          if (!reportedTitleInversions.has(headingStart)) {
+            reportedTitleInversions.add(headingStart);
+            const titleLine = getLineNumber(lineStarts, headingStart);
+            violations.push(
+              `${normalizedRel}:${titleLine}: <SectionHeading scale="eyebrow"> is placed directly above type-body prose (use scale="card" instead)`,
+            );
+          }
+          continue;
+        }
         for (let j = i - 1; j >= 0; j -= 1) {
           const inverted = findInvertedTitleInSibling(jsxChildren[j], localBindings);
           if (!inverted) continue;
@@ -415,91 +559,38 @@ export function scanSourceTypography(relPath, sourceText) {
           break;
         }
       }
-      const parentTag =
-        node.type === 'JSXElement' && node.openingElement?.name?.type === 'JSXIdentifier'
-          ? node.openingElement.name.name
-          : '';
-      if (parentTag !== 'button') {
-        for (let i = 0; i < jsxChildren.length - 1; i += 1) {
-          const labelEl = jsxChildren[i];
-          const valueEl = jsxChildren[i + 1];
-          const labelOpening = labelEl.openingElement;
-          const valueOpening = valueEl.openingElement;
-          const labelTag =
-            labelOpening?.name?.type === 'JSXIdentifier' ? labelOpening.name.name : '';
-          const valueTag =
-            valueOpening?.name?.type === 'JSXIdentifier' ? valueOpening.name.name : '';
-          if (!KPI_LABEL_TAGS.has(labelTag) || !KPI_VALUE_TAGS.has(valueTag)) continue;
 
-          const labelClass = getJsxClassNameText(labelOpening, localBindings);
-          const valueClass = getJsxClassNameText(valueOpening, localBindings);
-
-          if (TYPE_LABEL_RX.test(labelClass)) {
-            if (
-              KPI_VALUE_EXEMPT_CLASS_RX.test(valueClass) ||
-              !KPI_VALUE_SIGNAL_RX.test(valueClass)
-            ) {
-              continue;
-            }
-            if (hasNonKpiDescendant(valueEl.children)) continue;
-
-            let flatSizeToken = null;
-            let reportStart = valueOpening?.start ?? 0;
-
-            if (TEXT_XS_RX.test(valueClass) && !DESKTOP_KPI_STEP_UP_RX.test(valueClass)) {
-              flatSizeToken = 'text-xs';
-            } else if (
-              TEXT_SM_RX.test(valueClass) &&
-              BOLD_OR_SEMIBOLD_RX.test(valueClass) &&
-              !DESKTOP_KPI_SM_STEP_UP_RX.test(valueClass)
-            ) {
-              flatSizeToken = 'text-sm';
-            } else {
-              const nestedSpan = findFlatKpiSpanChild(valueEl, localBindings);
-              if (nestedSpan) {
-                flatSizeToken = nestedSpan.sizeToken;
-                reportStart = nestedSpan.start;
-              }
-            }
-
-            if (flatSizeToken && !reportedFlatKpiValues.has(reportStart)) {
-              reportedFlatKpiValues.add(reportStart);
-              const valueLine = getLineNumber(lineStarts, reportStart);
-              violations.push(
-                `${normalizedRel}:${valueLine}: <${valueTag}> pairs a ${flatSizeToken} KPI value with a type-label header (use type-kpi-value, KpiTile, InlineMetricStrip, or sm:text-base)`,
-              );
-            }
-            continue;
-          }
-
-          // Compact breakdown tile: text-xs flex header row with <span> children followed by a text-xs bold mono value
-          if (
-            labelTag === 'div' &&
-            valueTag === 'div' &&
-            TEXT_XS_RX.test(labelClass) &&
-            /\bflex\b/.test(labelClass) &&
-            !hasNonKpiDescendant(labelEl.children) &&
-            (labelEl.children ?? []).some(
-              (kid) =>
-                kid.type === 'JSXElement' &&
-                kid.openingElement?.name?.type === 'JSXIdentifier' &&
-                kid.openingElement.name.name === 'span',
-            ) &&
-            TEXT_XS_RX.test(valueClass) &&
-            KPI_VALUE_SIGNAL_RX.test(valueClass) &&
-            BOLD_OR_SEMIBOLD_RX.test(valueClass) &&
-            !DESKTOP_KPI_STEP_UP_RX.test(valueClass) &&
-            !KPI_VALUE_EXEMPT_CLASS_RX.test(valueClass) &&
-            !hasNonKpiDescendant(valueEl.children)
-          ) {
-            const valueStart = valueOpening?.start ?? 0;
-            if (!reportedFlatKpiValues.has(valueStart)) {
-              reportedFlatKpiValues.add(valueStart);
-              const valueLine = getLineNumber(lineStarts, valueStart);
-              violations.push(
-                `${normalizedRel}:${valueLine}: <${valueTag}> pairs a text-xs KPI value with a text-xs tile header (use type-label + type-kpi-value or InlineMetricStrip)`,
-              );
-            }
+      // Check 12px text-xs card headers placed above nested type-body or heading-card item containers
+      const significantChildren = (node.children ?? []).filter(
+        (child) =>
+          child.type === 'JSXElement' ||
+          (child.type === 'JSXExpressionContainer' &&
+            child.expression?.type !== 'JSXEmptyExpression'),
+      );
+      for (let i = 0; i < significantChildren.length - 1; i += 1) {
+        const headerCandidate = significantChildren[i];
+        if (headerCandidate.type !== 'JSXElement') continue;
+        const headerTag =
+          headerCandidate.openingElement?.name?.type === 'JSXIdentifier'
+            ? headerCandidate.openingElement.name.name
+            : '';
+        if (headerTag === 'summary') continue;
+        const invertedHeader = findInvertedNestedHeaderInSibling(headerCandidate, localBindings);
+        if (!invertedHeader) continue;
+        const nextSibling = significantChildren[i + 1];
+        if (
+          nextSibling.type === 'JSXElement' &&
+          TYPE_BODY_RX.test(getJsxClassNameText(nextSibling.openingElement, localBindings))
+        ) {
+          continue;
+        }
+        if (containerHasNestedBodyOrCardHeading(nextSibling, localBindings)) {
+          if (!reportedTitleInversions.has(invertedHeader.start)) {
+            reportedTitleInversions.add(invertedHeader.start);
+            const titleLine = getLineNumber(lineStarts, invertedHeader.start);
+            violations.push(
+              `${normalizedRel}:${titleLine}: <${invertedHeader.tagName}> uses text-xs bold/semibold header above nested type-body/heading-card items (use SectionHeading scale="card" or heading-card instead)`,
+            );
           }
         }
       }
@@ -626,9 +717,135 @@ export function scanSourceTypography(relPath, sourceText) {
       parsed.program,
       { bindings: localBindings, inNonKpiAncestor: false, inTextXsKpiContainer: false },
       (node, ctx) => {
-        if (!ctx.inTextXsKpiContainer || ctx.inNonKpiAncestor) return;
+        if (ctx.inNonKpiAncestor) return;
         const jsxChildren = (node.children ?? []).filter((child) => child.type === 'JSXElement');
         if (jsxChildren.length < 2) return;
+
+        const parentTag =
+          node.type === 'JSXElement' && node.openingElement?.name?.type === 'JSXIdentifier'
+            ? node.openingElement.name.name
+            : '';
+
+        if (parentTag !== 'button') {
+          for (let i = 0; i < jsxChildren.length - 1; i += 1) {
+            const labelEl = jsxChildren[i];
+            const valueEl = jsxChildren[i + 1];
+            const labelOpening = labelEl.openingElement;
+            const valueOpening = valueEl.openingElement;
+            const labelTag =
+              labelOpening?.name?.type === 'JSXIdentifier' ? labelOpening.name.name : '';
+            const valueTag =
+              valueOpening?.name?.type === 'JSXIdentifier' ? valueOpening.name.name : '';
+            const labelClass = getJsxClassNameText(labelOpening, localBindings);
+            const valueClass = getJsxClassNameText(valueOpening, localBindings);
+
+            if (hasTypeLabelHeader(labelEl, localBindings)) {
+              if (KPI_VALUE_TAGS.has(valueTag)) {
+                if (
+                  !KPI_VALUE_EXEMPT_CLASS_RX.test(valueClass) &&
+                  KPI_VALUE_SIGNAL_RX.test(valueClass) &&
+                  !hasNonKpiDescendant(valueEl.children)
+                ) {
+                  let flatSizeToken = null;
+                  let reportStart = valueOpening?.start ?? 0;
+
+                  if (TEXT_XS_RX.test(valueClass) && !DESKTOP_KPI_STEP_UP_RX.test(valueClass)) {
+                    flatSizeToken = 'text-xs';
+                  } else if (
+                    TEXT_SM_RX.test(valueClass) &&
+                    BOLD_OR_SEMIBOLD_RX.test(valueClass) &&
+                    !DESKTOP_KPI_SM_STEP_UP_RX.test(valueClass)
+                  ) {
+                    flatSizeToken = 'text-sm';
+                  } else {
+                    const nestedSpan = findFlatKpiSpanChild(valueEl, localBindings);
+                    if (nestedSpan) {
+                      flatSizeToken = nestedSpan.sizeToken;
+                      reportStart = nestedSpan.start;
+                    }
+                  }
+
+                  if (flatSizeToken && !reportedFlatKpiValues.has(reportStart)) {
+                    reportedFlatKpiValues.add(reportStart);
+                    const valueLine = getLineNumber(lineStarts, reportStart);
+                    violations.push(
+                      `${normalizedRel}:${valueLine}: <${valueTag}> pairs a ${flatSizeToken} KPI value with a type-label header (use type-kpi-value, KpiTile, InlineMetricStrip, or sm:text-base)`,
+                    );
+                  }
+                  continue;
+                }
+              }
+
+              const nestedWrapperHit = findFlatKpiInNestedWrapper(valueEl, localBindings);
+              if (nestedWrapperHit && !reportedFlatKpiValues.has(nestedWrapperHit.start)) {
+                reportedFlatKpiValues.add(nestedWrapperHit.start);
+                const valueLine = getLineNumber(lineStarts, nestedWrapperHit.start);
+                violations.push(
+                  `${normalizedRel}:${valueLine}: <${nestedWrapperHit.tagName}> inside a nested flex/grid wrapper pairs a ${nestedWrapperHit.sizeToken} KPI value with a type-label header (use type-kpi-value, KpiTile, InlineMetricStrip, or sm:text-base)`,
+                );
+              }
+              continue;
+            }
+
+            if (!KPI_LABEL_TAGS.has(labelTag) || !KPI_VALUE_TAGS.has(valueTag)) continue;
+
+            // Explicit text-xs bold tabular value paired with a type-meta label outside inherited text-xs containers
+            if (
+              !ctx.inTextXsKpiContainer &&
+              (labelTag === 'div' || labelTag === 'dt' || labelTag === 'p') &&
+              (valueTag === 'div' || valueTag === 'dd' || valueTag === 'p') &&
+              TYPE_META_RX.test(labelClass) &&
+              TEXT_XS_RX.test(valueClass) &&
+              BOLD_OR_SEMIBOLD_RX.test(valueClass) &&
+              KPI_VALUE_SIGNAL_RX.test(valueClass) &&
+              !DESKTOP_KPI_STEP_UP_RX.test(valueClass) &&
+              !KPI_VALUE_EXEMPT_CLASS_RX.test(valueClass) &&
+              !hasNonKpiDescendant(valueEl.children)
+            ) {
+              const valueStart = valueOpening?.start ?? 0;
+              if (!reportedFlatKpiValues.has(valueStart)) {
+                reportedFlatKpiValues.add(valueStart);
+                const valueLine = getLineNumber(lineStarts, valueStart);
+                violations.push(
+                  `${normalizedRel}:${valueLine}: <${valueTag}> pairs a text-xs bold tabular KPI value with a type-meta label (use type-label + type-kpi-value or InlineMetricStrip)`,
+                );
+              }
+              continue;
+            }
+
+            // Compact breakdown tile: text-xs flex header row with <span> children followed by a text-xs bold mono value
+            if (
+              labelTag === 'div' &&
+              valueTag === 'div' &&
+              TEXT_XS_RX.test(labelClass) &&
+              /\bflex\b/.test(labelClass) &&
+              !hasNonKpiDescendant(labelEl.children) &&
+              (labelEl.children ?? []).some(
+                (kid) =>
+                  kid.type === 'JSXElement' &&
+                  kid.openingElement?.name?.type === 'JSXIdentifier' &&
+                  kid.openingElement.name.name === 'span',
+              ) &&
+              TEXT_XS_RX.test(valueClass) &&
+              KPI_VALUE_SIGNAL_RX.test(valueClass) &&
+              BOLD_OR_SEMIBOLD_RX.test(valueClass) &&
+              !DESKTOP_KPI_STEP_UP_RX.test(valueClass) &&
+              !KPI_VALUE_EXEMPT_CLASS_RX.test(valueClass) &&
+              !hasNonKpiDescendant(valueEl.children)
+            ) {
+              const valueStart = valueOpening?.start ?? 0;
+              if (!reportedFlatKpiValues.has(valueStart)) {
+                reportedFlatKpiValues.add(valueStart);
+                const valueLine = getLineNumber(lineStarts, valueStart);
+                violations.push(
+                  `${normalizedRel}:${valueLine}: <${valueTag}> pairs a text-xs KPI value with a text-xs tile header (use type-label + type-kpi-value or InlineMetricStrip)`,
+                );
+              }
+            }
+          }
+        }
+
+        if (!ctx.inTextXsKpiContainer) return;
 
         // 1. type-meta label paired with inherited text-xs bold value inside a text-xs mono/tabular container
         for (let i = 0; i < jsxChildren.length - 1; i += 1) {

@@ -19,6 +19,7 @@ import {
   LOW_SHARPNESS_THRESHOLD,
   type MedicalScope,
 } from '../../utils/squadMedicalFitness';
+import { InlineMetricStrip } from '../shell/InlineMetricStrip';
 import { ToggleButton } from '../ToggleButton';
 import { FilterResultsStatus } from '../ui/FilterResultsStatus';
 import { PartialSaveNotice } from '../ui/PartialSaveNotice';
@@ -160,7 +161,7 @@ export const SquadMedicalFitnessView: React.FC<SquadMedicalFitnessViewProps> = (
         />
       )}
       {/* Compact Toolbar Row */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-slate-800">
+      <div className="space-y-3">
         <div
           role="group"
           aria-label="Squad medical scope"
@@ -190,7 +191,49 @@ export const SquadMedicalFitnessView: React.FC<SquadMedicalFitnessViewProps> = (
           </ToggleButton>
         </div>
 
-        <p className="font-mono text-xs text-slate-300 tabular-nums">{summaryLine}</p>
+        <InlineMetricStrip
+          size="summary"
+          ariaLabel="Squad medical summary"
+          gridClassName="grid-cols-2 sm:grid-cols-5"
+          items={[
+            {
+              id: 'injured',
+              label: 'Injured',
+              value: report.activeInjuries.length,
+              valueClassName: report.activeInjuries.length > 0 ? 'text-rose-300' : 'text-slate-100',
+            },
+            {
+              id: 'banned',
+              label: 'Banned',
+              value: report.activeSuspensions.length,
+              valueClassName:
+                report.activeSuspensions.length > 0 ? 'text-rose-300' : 'text-slate-100',
+            },
+            {
+              id: 'load-risk',
+              label: 'Load Risk',
+              value: report.injuryProneStarters.length,
+              valueClassName:
+                report.injuryProneStarters.length > 0 ? 'text-amber-300' : 'text-slate-100',
+            },
+            {
+              id: 'low-condition',
+              label: 'Low Condition',
+              value: isConditionUnavailable ? 'Unavailable' : report.lowCondition.length,
+              valueClassName: isConditionUnavailable
+                ? 'text-slate-400'
+                : report.lowCondition.length > 0
+                  ? 'text-amber-300'
+                  : 'text-slate-100',
+            },
+            {
+              id: 'low-sharpness',
+              label: 'Low Sharpness',
+              value: isSharpnessUnavailable ? 'Unavailable' : report.lowSharpness.length,
+              valueClassName: isSharpnessUnavailable ? 'text-slate-400' : 'text-slate-100',
+            },
+          ]}
+        />
       </div>
 
       <FilterResultsStatus
@@ -496,12 +539,12 @@ export const SquadMedicalFitnessView: React.FC<SquadMedicalFitnessViewProps> = (
                     <>
                       <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 mb-1">
                         <div className="flex flex-wrap items-center gap-x-2 gap-y-1 min-w-0">
-                          <span className="text-xs font-semibold text-slate-100 break-words">
+                          <span className="text-sm font-semibold text-slate-100 break-words">
                             {item.player.name}
                           </span>
-                          <span className="font-mono text-xs text-slate-400 break-words">
+                          <StatusBadge tone="neutral" size="xs" wrap={false}>
                             {item.player.position}
-                          </span>
+                          </StatusBadge>
                         </div>
                         <span
                           className={`font-mono text-xs font-semibold tabular-nums shrink-0 ${textTone}`}
@@ -565,7 +608,7 @@ export const SquadMedicalFitnessView: React.FC<SquadMedicalFitnessViewProps> = (
                   const content = (
                     <>
                       <div className="flex flex-wrap items-center gap-2 min-w-0">
-                        <span className="text-xs font-semibold text-slate-100 break-words">
+                        <span className="text-sm font-semibold text-slate-100 break-words">
                           {item.player.name}
                         </span>
                         <StatusBadge tone="neutral" size="xs">

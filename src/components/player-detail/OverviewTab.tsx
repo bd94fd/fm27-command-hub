@@ -208,9 +208,9 @@ export function OverviewTab({
       {shortlistUpgrades.length > 0 && (
         <div className="rounded-xl border border-amber-500/40 bg-amber-950/20 p-4 space-y-2">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <span className="text-xs font-bold text-amber-200">
+            <SectionHeading level={3} scale="card" className="text-amber-200">
               ★ In-Game Shortlist Upgrade / Replacement Ready ({shortlistUpgrades.length})
-            </span>
+            </SectionHeading>
             <span className="type-meta font-mono text-emerald-300">
               Passes Strict Club Budget Gate
             </span>
@@ -282,15 +282,19 @@ export function OverviewTab({
       {/* Strengths & Watchpoints */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
         <div className="rounded-xl surface-recessed p-4 space-y-3">
-          <div className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-emerald-300">
-            <CheckCircle2 className="h-3.5 w-3.5" />
-            Top Strengths
-          </div>
+          <SectionHeading
+            level={3}
+            scale="card"
+            className="flex items-center gap-1.5 text-emerald-300"
+          >
+            <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />
+            <span>Top Strengths</span>
+          </SectionHeading>
           {analysis.strengths.length > 0 ? (
             <div className="space-y-2">
               {analysis.strengths.map((s) => (
-                <div key={s.attrKey} className="text-xs">
-                  <div className="flex items-center justify-between">
+                <div key={s.attrKey} className="space-y-0.5">
+                  <div className="flex items-center justify-between text-sm">
                     <span className="font-semibold text-slate-100">{s.label}</span>
                     <span className={`font-mono ${attrColorClass(s.value)}`}>{s.value}/20</span>
                   </div>
@@ -306,15 +310,19 @@ export function OverviewTab({
         </div>
 
         <div className="rounded-xl surface-recessed p-4 space-y-3">
-          <div className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-amber-300">
-            <AlertTriangle className="h-3.5 w-3.5" />
-            Key Watchpoints
-          </div>
+          <SectionHeading
+            level={3}
+            scale="card"
+            className="flex items-center gap-1.5 text-amber-300"
+          >
+            <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden="true" />
+            <span>Key Watchpoints</span>
+          </SectionHeading>
           {analysis.watchpoints.length > 0 ? (
             <div className="space-y-2">
               {analysis.watchpoints.map((w) => (
-                <div key={w.attrKey} className="text-xs">
-                  <div className="flex items-center justify-between">
+                <div key={w.attrKey} className="space-y-0.5">
+                  <div className="flex items-center justify-between text-sm">
                     <span className="font-semibold text-slate-100">{w.label}</span>
                     <span className="font-mono text-rose-300 font-semibold">{w.value}/20</span>
                   </div>

@@ -24,6 +24,7 @@ import { DataTable, type DataTableColumn } from '../DataTable';
 import { DisclosureButton } from '../DisclosureButton';
 import { ScrollableTableRegion } from '../ScrollableTableRegion';
 import { KpiStrip, KpiTile } from '../KpiTile';
+import { InlineMetricStrip } from '../shell/InlineMetricStrip';
 import { getBalancedGridLayout } from '../../utils/balancedGrid';
 import { PrimaryButton } from '../ui/PrimaryButton';
 import { PartialSaveNotice } from '../ui/PartialSaveNotice';
@@ -948,50 +949,44 @@ export const HubFinancesPanel: React.FC<HubFinancesPanelProps> = ({
         </div>
         {projectedWageRoom.available && projectedWageRoom.expiringCount > 0 && (
           <div className="rounded-xl border border-slate-800 surface-recessed p-3 space-y-2">
-            <div className="flex flex-wrap items-baseline justify-between gap-2">
-              <div className="type-label font-bold uppercase tracking-wider text-slate-300">
-                Projected Wage Room After ≤{projectedWageRoom.maxMonths}m Leavers
-              </div>
-              <span
-                title={`Exact: ${projectedWageRoom.expiringReliefWeekly > 0 ? '+' : ''}${formatExactWeeklyWage(projectedWageRoom.expiringReliefWeekly, payrollCurrency)}`}
-                className="font-mono text-xs font-semibold text-emerald-300 tabular-nums"
-              >
-                {projectedWageRoom.expiringReliefLabel} unbanked relief (
-                {projectedWageRoom.expiringCount} expiring)
-              </span>
+            <div className="type-label font-bold uppercase tracking-wider text-slate-300">
+              Projected Wage Room After ≤{projectedWageRoom.maxMonths}m Leavers
             </div>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-              <div className="min-w-0">
-                <div className="type-label uppercase tracking-wider text-slate-400">
-                  Current Wage Room
-                </div>
-                <div
-                  title={
+            <InlineMetricStrip
+              size="summary"
+              ariaLabel="Projected wage room summary"
+              gridClassName="grid-cols-1 sm:grid-cols-3"
+              items={[
+                {
+                  id: 'current-wage-room',
+                  label: 'Current Wage Room',
+                  value: projectedWageRoom.currentWageRoomLabel,
+                  valueTitle:
                     projectedWageRoom.currentWageRoomWeekly !== null
                       ? `Exact: ${formatSignedWeeklyWageDelta(projectedWageRoom.currentWageRoomWeekly, payrollCurrency)}`
-                      : undefined
-                  }
-                  className="font-mono text-xs sm:text-sm font-bold text-white tabular-nums"
-                >
-                  {projectedWageRoom.currentWageRoomLabel}
-                </div>
-              </div>
-              <div className="min-w-0">
-                <div className="type-label uppercase tracking-wider text-slate-400">
-                  After ≤{projectedWageRoom.maxMonths}m Expiring Contracts
-                </div>
-                <div
-                  title={
+                      : undefined,
+                  valueClassName: 'text-white',
+                },
+                {
+                  id: 'projected-wage-room',
+                  label: `After ≤${projectedWageRoom.maxMonths}m Expiring Contracts`,
+                  value: projectedWageRoom.projectedWageRoomLabel,
+                  valueTitle:
                     projectedWageRoom.projectedWageRoomWeekly !== null
                       ? `Exact: ${formatSignedWeeklyWageDelta(projectedWageRoom.projectedWageRoomWeekly, payrollCurrency)}`
-                      : undefined
-                  }
-                  className="font-mono text-xs sm:text-sm font-bold text-emerald-300 tabular-nums"
-                >
-                  {projectedWageRoom.projectedWageRoomLabel}
-                </div>
-              </div>
-            </div>
+                      : undefined,
+                  valueClassName: 'text-emerald-300',
+                },
+                {
+                  id: 'unbanked-relief',
+                  label: 'Unbanked Relief',
+                  value: projectedWageRoom.expiringReliefLabel,
+                  valueTitle: `Exact: ${projectedWageRoom.expiringReliefWeekly > 0 ? '+' : ''}${formatExactWeeklyWage(projectedWageRoom.expiringReliefWeekly, payrollCurrency)}`,
+                  sublabel: `${projectedWageRoom.expiringCount} expiring`,
+                  valueClassName: 'text-emerald-300',
+                },
+              ]}
+            />
             {projectedWageRoom.topExpiringEarners.length > 0 && (
               <div className="type-meta text-slate-400">
                 Largest expiring deals:{' '}

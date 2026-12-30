@@ -412,7 +412,7 @@ export const MobileClubHome: React.FC<MobileClubHomeProps> = ({
           </div>
           <div className="space-y-2 pt-0.5">
             <details className="group text-left rounded-xl border border-slate-700 bg-slate-900/70">
-              <summary className="flex min-h-[44px] list-none cursor-pointer items-center justify-between gap-2 px-3 text-xs font-semibold text-slate-200 rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 [&::-webkit-details-marker]:hidden">
+              <summary className="flex min-h-[44px] list-none cursor-pointer items-center justify-between gap-2 px-3 text-sm font-semibold text-slate-200 rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 [&::-webkit-details-marker]:hidden">
                 <span>Where is my save file?</span>
                 <ChevronDown
                   aria-hidden="true"
@@ -433,7 +433,7 @@ export const MobileClubHome: React.FC<MobileClubHomeProps> = ({
             </details>
 
             <details className="group text-left rounded-xl border border-slate-700 bg-slate-900/70">
-              <summary className="flex min-h-[44px] list-none cursor-pointer items-center justify-between gap-2 px-3 text-xs font-semibold text-slate-200 rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 [&::-webkit-details-marker]:hidden">
+              <summary className="flex min-h-[44px] list-none cursor-pointer items-center justify-between gap-2 px-3 text-sm font-semibold text-slate-200 rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 [&::-webkit-details-marker]:hidden">
                 <span>How to export a squad view</span>
                 <ChevronDown
                   aria-hidden="true"

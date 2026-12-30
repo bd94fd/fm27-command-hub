@@ -32,7 +32,7 @@ import { InlineAiErrorBanner } from '../InlineAiErrorBanner';
 import { StatusBanner } from '../StatusBanner';
 
 const OPTIONS_SUMMARY_CLASS =
-  'flex min-h-[44px] list-none cursor-pointer items-center justify-between gap-2 px-4 text-xs font-semibold text-slate-200 [&::-webkit-details-marker]:hidden';
+  'flex min-h-[44px] list-none cursor-pointer items-center justify-between gap-2 px-4 text-sm font-semibold text-slate-200 [&::-webkit-details-marker]:hidden';
 
 export const SquadViewExportGuideBody: React.FC<{
   inline?: boolean;
@@ -257,7 +257,7 @@ export const HubOnboardingCard: React.FC<HubOnboardingCardProps> = ({
             }}
             className="group text-left rounded-xl border border-slate-700 bg-slate-900/70"
           >
-            <summary className="flex min-h-[44px] list-none cursor-pointer items-center justify-between gap-2 px-4 text-xs font-semibold text-slate-200 [&::-webkit-details-marker]:hidden">
+            <summary className="flex min-h-[44px] list-none cursor-pointer items-center justify-between gap-2 px-4 text-sm font-semibold text-slate-200 [&::-webkit-details-marker]:hidden">
               <span>Where is my save file?</span>
               <ChevronDown className="w-4 h-4 shrink-0 text-slate-400 transition-transform group-open:rotate-180" />
             </summary>
@@ -287,7 +287,7 @@ export const HubOnboardingCard: React.FC<HubOnboardingCardProps> = ({
             }}
             className="group text-left rounded-xl border border-slate-700 bg-slate-900/70"
           >
-            <summary className="flex min-h-[44px] list-none cursor-pointer items-center justify-between gap-2 px-4 text-xs font-semibold text-slate-200 [&::-webkit-details-marker]:hidden">
+            <summary className="flex min-h-[44px] list-none cursor-pointer items-center justify-between gap-2 px-4 text-sm font-semibold text-slate-200 [&::-webkit-details-marker]:hidden">
               <span>How to export a squad view</span>
               <ChevronDown className="w-4 h-4 shrink-0 text-slate-400 transition-transform group-open:rotate-180" />
             </summary>
