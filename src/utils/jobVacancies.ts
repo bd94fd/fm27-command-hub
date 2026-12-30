@@ -51,6 +51,20 @@ function readPositiveFiniteNumber(...values: unknown[]): number | null {
   return null;
 }
 
+function readPositiveInteger(...values: unknown[]): number | null {
+  for (const val of values) {
+    if (typeof val === 'number' && Number.isInteger(val) && val >= 1) return val;
+  }
+  return null;
+}
+
+function readNonNegativeFiniteNumber(...values: unknown[]): number | null {
+  for (const val of values) {
+    if (typeof val === 'number' && Number.isFinite(val) && val >= 0) return val;
+  }
+  return null;
+}
+
 /**
  * Normalizes a club reputation value, returning null for missing, non-finite, or <= 0 sentinels
  * (e.g. unemployed manager or undecoded club reputation).
@@ -121,7 +135,7 @@ export function normalizeJobVacancy(
       : typeof raw.advertised_date === 'string' && raw.advertised_date.trim()
         ? raw.advertised_date.trim()
         : null;
-  const leaguePosition = readFiniteNumber(raw.leaguePosition, raw.league_position);
+  const leaguePosition = readPositiveInteger(raw.leaguePosition, raw.league_position);
   const teamSlot = readFiniteNumber(raw.teamSlot, raw.team_slot);
   const clubReputation = readPositiveFiniteNumber(
     raw.clubReputation,
@@ -158,12 +172,12 @@ export function normalizeJobVacancy(
         : classifyJobRealismTier(reputationDelta);
 
   const balance = readFiniteNumber(raw.balance);
-  const transferBudget = readFiniteNumber(
+  const transferBudget = readNonNegativeFiniteNumber(
     raw.transferBudget,
     raw.transfer_budget_remaining,
     raw.transfer_budget,
   );
-  const wageBudgetWeekly = readFiniteNumber(
+  const wageBudgetWeekly = readNonNegativeFiniteNumber(
     raw.wageBudgetWeekly,
     raw.wage_budget_weekly,
     raw.wage_budget,

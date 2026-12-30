@@ -8,6 +8,7 @@
  */
 
 import type { PlayerRecord } from '../types/fm27';
+import { parseAppearanceCount } from './attributeValidity';
 
 export type PlayerCardSignalTone = 'rose' | 'amber' | 'emerald' | 'sky';
 
@@ -122,8 +123,13 @@ export function buildAllPlayerCardSignals({
   }
 
   // 4. Form momentum (requires >= 3 appearances)
-  const numericApps = parseInt(String(player.apps || '0'), 10) || 0;
-  if (numericApps >= 3 && typeof player.rating === 'number' && player.rating > 0) {
+  const numericApps = parseAppearanceCount(player.apps);
+  if (
+    numericApps >= 3 &&
+    typeof player.rating === 'number' &&
+    Number.isFinite(player.rating) &&
+    player.rating > 0
+  ) {
     if (player.rating >= 7.2) {
       signals.push({
         id: 'form-hot',

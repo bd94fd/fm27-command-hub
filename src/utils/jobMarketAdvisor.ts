@@ -144,6 +144,8 @@ export function filterAndSortManagerJobs(
 
   const numOrNegInf = (val: number | null | undefined): number =>
     typeof val === 'number' && Number.isFinite(val) ? val : Number.NEGATIVE_INFINITY;
+  const nonNegativeOrNegInf = (val: number | null | undefined): number =>
+    typeof val === 'number' && Number.isFinite(val) && val >= 0 ? val : Number.NEGATIVE_INFINITY;
 
   return [...filtered].sort((a, b) => {
     switch (options.sortBy) {
@@ -154,7 +156,7 @@ export function filterAndSortManagerJobs(
         );
       case 'transferBudget':
         return (
-          numOrNegInf(b.transferBudget) - numOrNegInf(a.transferBudget) ||
+          nonNegativeOrNegInf(b.transferBudget) - nonNegativeOrNegInf(a.transferBudget) ||
           numOrNegInf(b.clubReputation) - numOrNegInf(a.clubReputation)
         );
       case 'squadStrength':

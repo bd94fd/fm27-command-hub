@@ -1254,4 +1254,68 @@ describe('R603 Poisson Goal Model, Monte Carlo Projections & Season Trajectory',
     assert.equal(managedSeries.points[0].points, 1);
     assert.equal(managedSeries.points[1].points, 2);
   });
+
+  test('simulateLeagueProjections ignores played sentinel fixtures with negative or missing goals', () => {
+    const { standing, rows } = make20ClubLeague();
+    const smallRows = rows.slice(0, 4).map((r, idx) => ({
+      ...r,
+      position: idx + 1,
+      played: 6,
+      points: 10 - idx * 2,
+      goalsFor: 8,
+      goalsAgainst: 6,
+      goalDifference: 2,
+    }));
+
+    // Build a full 4-team double round-robin (12 fixtures) where every fixture is flagged
+    // played: true but carries negative-goal sentinels (-1) or null goals.
+    const sentinelFixtures: DivisionFixture[] = [];
+    for (let i = 0; i < smallRows.length; i += 1) {
+      for (let j = 0; j < smallRows.length; j += 1) {
+        if (i === j) continue;
+        sentinelFixtures.push({
+          homeClubUid: smallRows[i].clubUid!,
+          awayClubUid: smallRows[j].clubUid!,
+          homeGoals: (i + j) % 2 === 0 ? -1 : null,
+          awayGoals: -1,
+          dateIso: '2026-09-01',
+          played: true,
+        });
+      }
+    }
+
+    const result = simulateLeagueProjections({
+      leagueStanding: {
+        ...standing,
+        rows: smallRows,
+        fixtures: sentinelFixtures,
+      },
+      clubName: smallRows[0].clubName,
+      clubUid: smallRows[0].clubUid,
+      saveDate: '2026-09-02',
+      iterations: 200,
+    });
+
+    assert.equal(result.playedFixturesCount, 0);
+    assert.equal(result.remainingFixturesCount, sentinelFixtures.length);
+    assert.equal(result.hasFullSchedule, true);
+
+    // A partial schedule containing only sentinel fixtures must not be treated as a completed season
+    // and must keep playedFixturesCount at 0 while simulating the unplayed fixtures.
+    const partialSentinel = sentinelFixtures.slice(0, 2);
+    const partialResult = simulateLeagueProjections({
+      leagueStanding: {
+        ...standing,
+        rows: smallRows,
+        fixtures: partialSentinel,
+      },
+      clubName: smallRows[0].clubName,
+      clubUid: smallRows[0].clubUid,
+      saveDate: '2026-09-03',
+      iterations: 200,
+    });
+
+    assert.equal(partialResult.playedFixturesCount, 0);
+    assert.equal(partialResult.remainingFixturesCount, 2);
+  });
 });

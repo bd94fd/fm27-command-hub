@@ -855,7 +855,7 @@ function prepareLeagueProjectionRunner(
     const hIdx = uidToIndex.get(fx.homeClubUid);
     const aIdx = uidToIndex.get(fx.awayClubUid);
     if (hIdx === undefined || aIdx === undefined || hIdx === aIdx) continue;
-    if (fx.played) {
+    if (isValidPlayedFixture(fx)) {
       playedFixtures.push(fx);
       playedByClub[hIdx] += 1;
       playedByClub[aIdx] += 1;

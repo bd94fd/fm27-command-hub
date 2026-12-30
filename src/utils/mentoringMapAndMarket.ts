@@ -350,7 +350,7 @@ export interface MentorMarketSigningCandidate {
   currentClub: string;
   isFreeAgent: boolean;
   effectiveFee: number | null;
-  effectiveWageWeekly: number;
+  effectiveWageWeekly: number | null;
   personality: string;
   personalityTier: PersonalityTier;
   personalityScore: number;
@@ -385,8 +385,12 @@ function compareEffectiveFees(a: number | null, b: number | null): number {
   return a - b;
 }
 
-function resolveTargetEffectiveWage(target: RecruitmentTarget): number {
-  if (Number.isFinite(target.demandedWageEur) && target.demandedWageEur > 0) {
+function resolveTargetEffectiveWage(target: RecruitmentTarget): number | null {
+  if (
+    typeof target.demandedWageEur === 'number' &&
+    Number.isFinite(target.demandedWageEur) &&
+    target.demandedWageEur > 0
+  ) {
     return target.demandedWageEur;
   }
   if (
@@ -396,7 +400,14 @@ function resolveTargetEffectiveWage(target: RecruitmentTarget): number {
   ) {
     return target.currentWagePw;
   }
-  return 0;
+  return null;
+}
+
+function compareEffectiveWages(a: number | null, b: number | null): number {
+  if (a === b) return 0;
+  if (a === null) return 1;
+  if (b === null) return -1;
+  return a - b;
 }
 
 function scoreRecommendedGroupForMarket(group: RecommendedMentoringGroup): number {
@@ -444,7 +455,7 @@ function scoreMentoringPlanTotal(plan: MentoringOptimizationPlan): number {
 function buildSyntheticMentorPlayer(
   target: RecruitmentTarget,
   candidateId: string,
-  effectiveWageWeekly: number,
+  effectiveWageWeekly: number | null,
   effectiveFee: number | null,
 ): PlayerRecord {
   const det = readValidAttribute(target.attributes?.determination);
@@ -476,7 +487,7 @@ function buildSyntheticMentorPlayer(
     expires: target.expires || '',
     contractExpiryMonths: target.contractExpiryMonths,
     nation: target.nationality || '',
-    wagePw: effectiveWageWeekly,
+    wagePw: effectiveWageWeekly ?? 0,
     marketValue: effectiveFee ?? 0,
     status: 'Rotation',
     squadUnit: 'First Team',
@@ -495,7 +506,7 @@ interface PreparedMentorMarketCandidate {
   readonly target: RecruitmentTarget;
   readonly age: number;
   readonly effectiveFee: number | null;
-  readonly effectiveWageWeekly: number;
+  readonly effectiveWageWeekly: number | null;
   readonly targetReputation: number | null;
   readonly assessment: PersonalityAssessment;
   readonly determination: number | null;
@@ -626,7 +637,7 @@ export function prepareMentorMarketIndex(
     (a, b) =>
       b.preScore - a.preScore ||
       compareEffectiveFees(a.effectiveFee, b.effectiveFee) ||
-      a.effectiveWageWeekly - b.effectiveWageWeekly ||
+      compareEffectiveWages(a.effectiveWageWeekly, b.effectiveWageWeekly) ||
       a.target.name.localeCompare(b.target.name),
   );
 
@@ -722,7 +733,7 @@ export function queryMentorMarketIndex(
     }
     if (
       maxWageWeekly !== null &&
-      item.effectiveWageWeekly > 0 &&
+      item.effectiveWageWeekly !== null &&
       item.effectiveWageWeekly > maxWageWeekly
     ) {
       continue;
@@ -812,7 +823,7 @@ export function queryMentorMarketIndex(
     (a, b) =>
       b.marginalGain - a.marginalGain ||
       compareEffectiveFees(a.effectiveFee, b.effectiveFee) ||
-      a.effectiveWageWeekly - b.effectiveWageWeekly ||
+      compareEffectiveWages(a.effectiveWageWeekly, b.effectiveWageWeekly) ||
       b.personalityScore - a.personalityScore ||
       a.name.localeCompare(b.name),
   );
@@ -828,13 +839,14 @@ export function queryMentorMarketIndex(
       const candidate = topCandidates[i]!;
       if (candidate.marginalGain < minGainForBestValue - 1e-6) continue;
       const feeCmp = compareEffectiveFees(candidate.effectiveFee, bestValueCandidate.effectiveFee);
+      const wageCmp = compareEffectiveWages(
+        candidate.effectiveWageWeekly,
+        bestValueCandidate.effectiveWageWeekly,
+      );
       const isCheaperFee = feeCmp < 0;
-      const isSameFeeCheaperWage =
-        feeCmp === 0 && candidate.effectiveWageWeekly < bestValueCandidate.effectiveWageWeekly;
+      const isSameFeeCheaperWage = feeCmp === 0 && wageCmp < 0;
       const isSameCostHigherGain =
-        feeCmp === 0 &&
-        candidate.effectiveWageWeekly === bestValueCandidate.effectiveWageWeekly &&
-        candidate.marginalGain > bestValueCandidate.marginalGain;
+        feeCmp === 0 && wageCmp === 0 && candidate.marginalGain > bestValueCandidate.marginalGain;
       if (isCheaperFee || isSameFeeCheaperWage || isSameCostHigherGain) {
         bestValueIndex = i;
         bestValueCandidate = candidate;

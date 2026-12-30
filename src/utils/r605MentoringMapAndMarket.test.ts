@@ -1089,6 +1089,88 @@ describe('R605: findMentorMarketSignings', () => {
       `Expected real headroom gain (${realHeadroomGain}) > undecoded ability=0 gain (${undecodedGain})`,
     );
   });
+
+  test('unknown mentor wages resolve to null, never steal isBestValue, and lose wage tie-breaks to known wages', () => {
+    const squad = buildMentorStarvedSquad();
+
+    // 1. Weaker mentor with unknown wage must NOT steal isBestValue from stronger mentor earning 5,000/wk
+    const strongerKnownWage = makeTarget({
+      uid: 9701,
+      name: 'Stronger Known Wage Mentor',
+      primaryPosition: 'MC',
+      age: 30,
+      isFreeAgent: true,
+      personality: 'Model Citizen',
+      transferValue: 0,
+      transferValueState: 'zero',
+      demandedWageEur: 5_000,
+      attributes: { determination: 19, leadership: 18 },
+    });
+    const weakerUnknownWage = makeTarget({
+      uid: 9702,
+      name: 'Weaker Unknown Wage Mentor',
+      primaryPosition: 'MC',
+      age: 30,
+      isFreeAgent: true,
+      personality: 'Professional',
+      transferValue: 0,
+      transferValueState: 'zero',
+      demandedWageEur: 0,
+      currentWagePw: 0,
+      attributes: { determination: 16, leadership: 15 },
+    });
+
+    const bestValueRes = findMentorMarketSignings(
+      squad,
+      [weakerUnknownWage, strongerKnownWage],
+      [],
+    );
+    const byName = new Map(bestValueRes.candidates.map((c) => [c.name, c]));
+    const strongCand = byName.get('Stronger Known Wage Mentor');
+    const weakCand = byName.get('Weaker Unknown Wage Mentor');
+    assert.ok(strongCand && weakCand);
+    assert.equal(strongCand.effectiveWageWeekly, 5_000);
+    assert.equal(weakCand.effectiveWageWeekly, null);
+    assert.ok(strongCand.marginalGain > weakCand.marginalGain);
+    assert.equal(strongCand.isBestValue, true);
+    assert.equal(weakCand.isBestValue, false);
+
+    // 2. Identical mentors with same fee: known-wage target beats unknown-wage target on wage tie-break
+    const tieUnknown = makeTarget({
+      uid: 9703,
+      name: 'Alpha Unknown Wage Mentor',
+      primaryPosition: 'MC',
+      age: 29,
+      isFreeAgent: true,
+      personality: 'Model Citizen',
+      transferValue: 0,
+      transferValueState: 'zero',
+      demandedWageEur: 0,
+      currentWagePw: undefined,
+      attributes: { determination: 18, leadership: 17 },
+    });
+    const tieKnown = makeTarget({
+      uid: 9704,
+      name: 'Zeta Known Wage Mentor',
+      primaryPosition: 'MC',
+      age: 29,
+      isFreeAgent: true,
+      personality: 'Model Citizen',
+      transferValue: 0,
+      transferValueState: 'zero',
+      demandedWageEur: 5_000,
+      attributes: { determination: 18, leadership: 17 },
+    });
+
+    const tieRes = findMentorMarketSignings(squad, [tieUnknown, tieKnown], []);
+    assert.equal(tieRes.candidates.length, 2);
+    assert.equal(tieRes.candidates[0]?.name, 'Zeta Known Wage Mentor');
+    assert.equal(tieRes.candidates[0]?.effectiveWageWeekly, 5_000);
+    assert.equal(tieRes.candidates[0]?.isBestValue, true);
+    assert.equal(tieRes.candidates[1]?.name, 'Alpha Unknown Wage Mentor');
+    assert.equal(tieRes.candidates[1]?.effectiveWageWeekly, null);
+    assert.equal(tieRes.candidates[1]?.isBestValue, false);
+  });
 });
 
 describe('R605: static zero-raw-CA/PA guardrail', () => {
