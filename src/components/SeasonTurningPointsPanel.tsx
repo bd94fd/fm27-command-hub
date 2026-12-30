@@ -9,7 +9,7 @@
  */
 
 import React, { useMemo, useState } from 'react';
-import { ArrowRight, RotateCcw } from 'lucide-react';
+import { ArrowRight, RotateCcw, Upload } from 'lucide-react';
 import type { CompetitionRegistrationRules } from '../types/fmSave';
 import type { StandingsZone } from '../utils/divisionComparison';
 import { formatOrdinal } from '../utils/formatting';
@@ -29,8 +29,10 @@ export interface SeasonTurningPointsPanelProps {
   clubName: string;
   leagueStanding?: SeasonRecapLeagueSnapshot | null;
   competitionRules?: CompetitionRegistrationRules | null;
+  isDemoMode?: boolean;
   isFastSync?: boolean;
   onRequestFullSync?: () => void;
+  onRequestImport?: () => void;
 }
 
 const OUTCOME_OPTIONS: ReadonlyArray<{ value: TurningPointOutcome; label: string }> = [
@@ -86,12 +88,36 @@ function formatPlaceDelta(delta: number): string {
   return `${delta > 0 ? '+' : '-'}${abs} ${unit}`;
 }
 
+function getSimulatedZoneDisplayLabel(
+  simulatedZone: StandingsZone,
+  simulatedPosition: number,
+  actualZone: StandingsZone,
+  zoneChanged: boolean,
+): string | null {
+  const directLabel = getZoneDisplayLabel(simulatedZone, simulatedPosition);
+  if (directLabel) return directLabel;
+  if (!zoneChanged) return null;
+  return actualZone === 'relegation' ? 'Safety' : 'Mid-table';
+}
+
+function getZoneChangeBadgeTone(
+  simulatedZone: StandingsZone,
+  actualZone: StandingsZone,
+): 'positive' | 'warning' | 'critical' {
+  if (simulatedZone === 'promotion') return 'positive';
+  if (simulatedZone === 'relegation') return 'critical';
+  if (simulatedZone === 'none' && actualZone === 'relegation') return 'positive';
+  return 'warning';
+}
+
 export const SeasonTurningPointsPanel: React.FC<SeasonTurningPointsPanelProps> = ({
   clubName,
   leagueStanding,
   competitionRules = null,
+  isDemoMode = false,
   isFastSync = false,
   onRequestFullSync,
+  onRequestImport,
 }) => {
   const report = useMemo(
     () =>
@@ -156,23 +182,71 @@ export const SeasonTurningPointsPanel: React.FC<SeasonTurningPointsPanelProps> =
       );
     }
 
+    if (isDemoMode && report.unavailableReason === 'no_standings') {
+      return (
+        <PartialSaveNotice
+          variant="inline"
+          tone="sky"
+          testId="season-recap-turning-points-notice"
+          icon={<Upload className="h-4 w-4" aria-hidden="true" />}
+          title="Turning Points requires a real .fm save"
+          description="Demo Mode uses a sample club without full division standings or league fixture tables. Import a real .fm save to rank decisive matches and simulate counterfactual finishes."
+          actionLabel="Import .fm Save"
+          onAction={onRequestImport}
+        />
+      );
+    }
+
+    if (report.unavailableReason === 'no_played_matches') {
+      return (
+        <div
+          data-testid="season-recap-turning-points-empty"
+          className="rounded-xl border border-slate-800 bg-slate-900/50 p-4 text-center space-y-1"
+        >
+          <p className="heading-card text-slate-100">No played league turning points yet.</p>
+          <p className="type-body text-slate-400">
+            Play domestic league fixtures in {report.competitionName} to rank decisive six-pointer
+            matches and simulate counterfactual finishes.
+          </p>
+        </div>
+      );
+    }
+
+    const recoveryAction = onRequestFullSync ?? onRequestImport;
+    const recoveryLabel = onRequestFullSync ? 'Run Full Sync' : 'Import .fm Save';
+    const isClubNotFound = report.unavailableReason === 'club_not_found';
+
     return (
-      <div
-        data-testid="season-recap-turning-points-empty"
-        className="rounded-xl border border-slate-800 bg-slate-900/50 p-4 text-center space-y-1"
-      >
-        <p className="heading-card text-slate-100">No played league turning points yet.</p>
-        <p className="type-body text-slate-400">
-          Play domestic league fixtures in {report.competitionName} to rank decisive six-pointer
-          matches and simulate counterfactual finishes.
-        </p>
-      </div>
+      <PartialSaveNotice
+        variant="inline"
+        tone="amber"
+        testId="season-recap-turning-points-notice"
+        title={
+          isClubNotFound
+            ? 'Managed club not matched in division table'
+            : 'Division standings unavailable for this save'
+        }
+        description={
+          isClubNotFound
+            ? `Could not match ${clubName} in the decoded ${report.competitionName} standings table. Run a Full Sync or re-import your .fm save to refresh club standings.`
+            : 'Full domestic league standings are missing from this save snapshot. Run a Full Sync or import a real .fm save to unlock turning-point simulation.'
+        }
+        actionLabel={recoveryLabel}
+        onAction={recoveryAction}
+        telemetryEventName={onRequestFullSync ? 'full_sync_cta_clicked' : undefined}
+        telemetrySource={onRequestFullSync ? 'season_recap' : undefined}
+      />
     );
   }
 
   const { summary, neighborRows, neighborWindowLabel } = simulated;
   const activeFlipCount = summary.activeFlipCount;
-  const simulatedZoneLabel = getZoneDisplayLabel(summary.simulatedZone, summary.simulatedPosition);
+  const simulatedZoneLabel = getSimulatedZoneDisplayLabel(
+    summary.simulatedZone,
+    summary.simulatedPosition,
+    summary.actualZone,
+    summary.zoneChanged,
+  );
   const actualZoneLabel = getZoneDisplayLabel(summary.actualZone, summary.actualPosition);
 
   const summaryToneClass =
@@ -320,13 +394,8 @@ export const SeasonTurningPointsPanel: React.FC<SeasonTurningPointsPanelProps> =
             <span className="type-label uppercase text-slate-400">Counterfactual Outcome</span>
             {summary.zoneChanged && simulatedZoneLabel && (
               <StatusBadge
-                tone={
-                  summary.simulatedZone === 'promotion'
-                    ? 'positive'
-                    : summary.simulatedZone === 'relegation'
-                      ? 'critical'
-                      : 'warning'
-                }
+                data-testid="turning-points-zone-change-badge"
+                tone={getZoneChangeBadgeTone(summary.simulatedZone, summary.actualZone)}
                 size="xs"
               >
                 {actualZoneLabel

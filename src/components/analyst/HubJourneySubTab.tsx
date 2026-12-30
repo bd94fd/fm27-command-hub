@@ -130,6 +130,7 @@ export const HubJourneySubTab: React.FC<HubJourneySubTabProps> = ({
           isDemoMode={effectiveIsDemoMode}
           isFastSync={Boolean(hydratedFmSave?.fastSync)}
           onRequestFullSync={onRequestFullSync}
+          onRequestImport={onRequestImport}
           onSelectPlayer={onSelectPlayer}
           onAskAnalyst={onAskAnalyst}
           onOpenConquestDex={openConquestDex}

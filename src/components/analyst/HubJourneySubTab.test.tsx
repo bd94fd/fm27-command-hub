@@ -11,6 +11,7 @@ import {
   render,
   screen,
   waitFor,
+  within,
   type ComponentTestHarness,
 } from '../../test/domTestHarness';
 import { CurrencyProvider } from '../../context/CurrencyContext';
@@ -89,6 +90,54 @@ const LAZY_SUBVIEWS = [
     scopeLabel: 'Save Diff',
   },
 ];
+
+describe('HubJourneySubTab Demo Mode Turning Points wiring', () => {
+  let harness: ComponentTestHarness;
+
+  beforeEach(() => {
+    harness = createComponentTestHarness();
+  });
+
+  afterEach(() => {
+    harness.cleanup();
+  });
+
+  test('passes effectiveIsDemoMode and onRequestImport through SeasonRecapAwardsCard into SeasonTurningPointsPanel', async () => {
+    let importRequests = 0;
+
+    render(
+      <CurrencyProvider currencySymbol="£">
+        <HubJourneySubTab
+          clubName="Arsenal FC"
+          decodedSavePayload={null}
+          hydratedFmSave={null}
+          liveGovernance={null}
+          players={[SAMPLE_PLAYER]}
+          matches={[SAMPLE_MATCH]}
+          hasLoadedSave={false}
+          effectiveIsDemoMode
+          snapshotResetNonce={0}
+          snapshotHistoryRevision={0}
+          onAskAnalyst={() => {}}
+          onRequestImport={() => {
+            importRequests += 1;
+          }}
+        />
+      </CurrencyProvider>,
+    );
+
+    const turningPointsTab = await screen.findByRole('tab', { name: 'Turning Points' });
+    fireEvent.click(turningPointsTab);
+
+    const notice = await screen.findByTestId('season-recap-turning-points-notice');
+    assert.ok(notice.className.includes('border-sky-500/35'));
+    assert.match(notice.textContent ?? '', /real \.fm save/i);
+    assert.equal(screen.queryByTestId('season-recap-turning-points-empty'), null);
+
+    fireEvent.click(within(notice).getByRole('button', { name: /Import \.fm Save/i }));
+    assert.equal(importRequests, 1);
+  });
+});
 
 describe('HubJourneySubTab lazy sub-view fault recovery tests', () => {
   let harness: ComponentTestHarness;

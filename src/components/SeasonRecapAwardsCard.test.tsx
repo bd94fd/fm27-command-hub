@@ -2739,4 +2739,355 @@ describe('SeasonRecapAwardsCard (R767)', () => {
     assert.match(missingNotice.textContent ?? '', /Full Sync/);
     noFixturesRender.unmount();
   });
+
+  test('Turning Points routes Demo Mode no_standings, non-demo no_standings, club_not_found, and no_played_matches to distinct recovery states', async () => {
+    const baseRows = [
+      {
+        position: 1,
+        clubUid: 101,
+        clubName: 'Arsenal',
+        played: 0,
+        won: 0,
+        drawn: 0,
+        lost: 0,
+        goalsFor: 0,
+        goalsAgainst: 0,
+        goalDifference: 0,
+        points: 0,
+        form: [],
+      },
+      {
+        position: 2,
+        clubUid: 100,
+        clubName: 'FC Tactical',
+        played: 0,
+        won: 0,
+        drawn: 0,
+        lost: 0,
+        goalsFor: 0,
+        goalsAgainst: 0,
+        goalDifference: 0,
+        points: 0,
+        form: [],
+      },
+    ];
+
+    // 1. Demo Mode + no_standings -> sky PartialSaveNotice with Import .fm Save CTA (never preseason copy)
+    let demoImports = 0;
+    const demoRender = render(
+      <SeasonRecapAwardsCard
+        clubName="FC Tactical"
+        saveDate="18/05/2027"
+        players={makeFullSquad()}
+        matches={makeMatches()}
+        leagueStanding={null}
+        isDemoMode
+        onRequestImport={() => {
+          demoImports += 1;
+        }}
+      />,
+    );
+    fireEvent.click(screen.getByRole('tab', { name: 'Turning Points' }));
+    const demoNotice = await screen.findByTestId('season-recap-turning-points-notice');
+    assert.ok(demoNotice.className.includes('border-sky-500/35'));
+    assert.match(demoNotice.textContent ?? '', /real \.fm save/i);
+    assert.equal(screen.queryByTestId('season-recap-turning-points-empty'), null);
+    assert.doesNotMatch(demoNotice.textContent ?? '', /No played league turning points yet/i);
+    fireEvent.click(within(demoNotice).getByRole('button', { name: /Import \.fm Save/i }));
+    assert.equal(demoImports, 1);
+    demoRender.unmount();
+
+    // 2. Non-demo no_standings -> amber PartialSaveNotice with Full Sync or Import recovery CTA
+    let fullSyncCalls = 0;
+    const noStandingsRender = render(
+      <SeasonRecapAwardsCard
+        clubName="FC Tactical"
+        saveDate="18/05/2027"
+        players={makeFullSquad()}
+        matches={makeMatches()}
+        leagueStanding={null}
+        isDemoMode={false}
+        onRequestFullSync={() => {
+          fullSyncCalls += 1;
+        }}
+      />,
+    );
+    fireEvent.click(screen.getByRole('tab', { name: 'Turning Points' }));
+    const noStandingsNotice = await screen.findByTestId('season-recap-turning-points-notice');
+    assert.ok(noStandingsNotice.className.includes('border-amber-500/35'));
+    assert.match(noStandingsNotice.textContent ?? '', /Division standings unavailable/i);
+    assert.equal(screen.queryByTestId('season-recap-turning-points-empty'), null);
+    fireEvent.click(within(noStandingsNotice).getByRole('button', { name: /Run Full Sync/i }));
+    assert.equal(fullSyncCalls, 1);
+    noStandingsRender.unmount();
+
+    // 3. club_not_found -> amber PartialSaveNotice explaining unmatched club with Import fallback
+    let importFallbackCalls = 0;
+    const clubNotFoundRender = render(
+      <SeasonRecapAwardsCard
+        clubName="Unknown Rovers"
+        saveDate="18/05/2027"
+        players={makeFullSquad()}
+        matches={makeMatches()}
+        leagueStanding={{
+          competitionName: 'Premier League',
+          position: 1,
+          totalTeams: 2,
+          played: 1,
+          points: 3,
+          goalDiff: 1,
+          rows: baseRows,
+          fixtures: [
+            {
+              homeClubUid: 101,
+              awayClubUid: 100,
+              homeGoals: 1,
+              awayGoals: 0,
+              dateIso: '2027-03-14',
+              played: true,
+            },
+          ],
+        }}
+        onRequestImport={() => {
+          importFallbackCalls += 1;
+        }}
+      />,
+    );
+    fireEvent.click(screen.getByRole('tab', { name: 'Turning Points' }));
+    const clubNotFoundNotice = await screen.findByTestId('season-recap-turning-points-notice');
+    assert.ok(clubNotFoundNotice.className.includes('border-amber-500/35'));
+    assert.match(clubNotFoundNotice.textContent ?? '', /Managed club not matched/i);
+    assert.match(clubNotFoundNotice.textContent ?? '', /Unknown Rovers/);
+    assert.equal(screen.queryByTestId('season-recap-turning-points-empty'), null);
+    fireEvent.click(within(clubNotFoundNotice).getByRole('button', { name: /Import \.fm Save/i }));
+    assert.equal(importFallbackCalls, 1);
+    clubNotFoundRender.unmount();
+
+    // 4. no_played_matches -> preseason empty state with active competition name
+    const preseasonRender = render(
+      <SeasonRecapAwardsCard
+        clubName="FC Tactical"
+        saveDate="01/08/2027"
+        players={makeFullSquad()}
+        matches={[]}
+        leagueStanding={{
+          competitionName: 'Premier League',
+          position: 2,
+          totalTeams: 2,
+          played: 0,
+          points: 0,
+          goalDiff: 0,
+          rows: baseRows,
+          fixtures: [
+            {
+              homeClubUid: 101,
+              awayClubUid: 100,
+              homeGoals: null,
+              awayGoals: null,
+              dateIso: '2027-08-14',
+              played: false,
+            },
+          ],
+        }}
+      />,
+    );
+    fireEvent.click(screen.getByRole('tab', { name: 'Turning Points' }));
+    const emptyState = await screen.findByTestId('season-recap-turning-points-empty');
+    assert.match(emptyState.textContent ?? '', /No played league turning points yet/i);
+    assert.match(emptyState.textContent ?? '', /Premier League/);
+    assert.equal(screen.queryByTestId('season-recap-turning-points-notice'), null);
+    preseasonRender.unmount();
+  });
+
+  test('Turning Points renders zone-exit StatusBadges and summary labels for relegation -> Safety, promotion -> Mid-table, and playoff -> Mid-table', async () => {
+    const makeRow = (
+      position: number,
+      clubUid: number,
+      clubName: string,
+      points: number,
+      gd: number,
+    ) => ({
+      position,
+      clubUid,
+      clubName,
+      played: 30,
+      won: Math.floor(points / 3),
+      drawn: points % 3,
+      lost: 30 - Math.floor(points / 3) - (points % 3),
+      goalsFor: 40 + gd,
+      goalsAgainst: 40,
+      goalDifference: gd,
+      points,
+      form: ['W', 'D', 'L', 'W', 'L'],
+    });
+
+    const baseRules = {
+      competitionName: 'Championship',
+      maxSquadSize: 25,
+      minHomegrownClub: null,
+      minHomegrownNation: 8,
+      maxForeignPlayers: null,
+      u21Exempt: true,
+      matchdaySubsLimit: 5,
+    };
+
+    // 1. Relegation Zone -> Safety (positive tone)
+    const relegationRender = render(
+      <SeasonRecapAwardsCard
+        clubName="FC Tactical"
+        saveDate="18/05/2027"
+        players={makeFullSquad()}
+        matches={makeMatches()}
+        leagueStanding={{
+          competitionName: 'Championship',
+          position: 6,
+          totalTeams: 6,
+          played: 30,
+          points: 28,
+          goalDiff: -10,
+          rows: [
+            makeRow(1, 201, 'Leader FC', 68, 30),
+            makeRow(2, 202, 'Runner Up', 64, 24),
+            makeRow(3, 203, 'Playoff Utd', 55, 12),
+            makeRow(4, 204, 'Midtable City', 42, 0),
+            makeRow(5, 205, 'Rival Rovers', 30, -8),
+            makeRow(6, 100, 'FC Tactical', 28, -10),
+          ],
+          fixtures: [
+            {
+              homeClubUid: 205,
+              awayClubUid: 100,
+              homeGoals: 1,
+              awayGoals: 0,
+              dateIso: '2027-04-05',
+              played: true,
+            },
+          ],
+        }}
+        competitionRules={{
+          ...baseRules,
+          promotionPlaces: 2,
+          playoffPlaces: 1,
+          relegationPlaces: 1,
+        }}
+      />,
+    );
+    fireEvent.click(screen.getByRole('tab', { name: 'Turning Points' }));
+    const relCard = await screen.findByTestId('turning-point-card-1');
+    fireEvent.click(within(relCard).getByRole('button', { name: 'Win' }));
+    const relBadge = screen.getByTestId('turning-points-zone-change-badge');
+    assert.equal(relBadge.textContent, 'Relegation Zone → Safety');
+    assert.ok(relBadge.className.includes('emerald'));
+    assert.match(
+      screen.getByTestId('turning-points-counterfactual-summary').textContent ?? '',
+      /· Safety\)/,
+    );
+    relegationRender.unmount();
+
+    // 2. Promotion Zone -> Mid-table (warning tone)
+    const promotionRender = render(
+      <SeasonRecapAwardsCard
+        clubName="FC Tactical"
+        saveDate="18/05/2027"
+        players={makeFullSquad()}
+        matches={makeMatches()}
+        leagueStanding={{
+          competitionName: 'Championship',
+          position: 2,
+          totalTeams: 6,
+          played: 30,
+          points: 62,
+          goalDiff: 22,
+          rows: [
+            makeRow(1, 201, 'Leader FC', 72, 32),
+            makeRow(2, 100, 'FC Tactical', 62, 22),
+            makeRow(3, 203, 'Chaser FC', 60, 18),
+            makeRow(4, 204, 'Midtable City', 48, 4),
+            makeRow(5, 205, 'Rival Rovers', 38, -6),
+            makeRow(6, 206, 'Bottom Utd', 24, -18),
+          ],
+          fixtures: [
+            {
+              homeClubUid: 100,
+              awayClubUid: 203,
+              homeGoals: 2,
+              awayGoals: 1,
+              dateIso: '2027-04-05',
+              played: true,
+            },
+          ],
+        }}
+        competitionRules={{
+          ...baseRules,
+          promotionPlaces: 2,
+          playoffPlaces: 0,
+          relegationPlaces: 1,
+        }}
+      />,
+    );
+    fireEvent.click(screen.getByRole('tab', { name: 'Turning Points' }));
+    const promCard = await screen.findByTestId('turning-point-card-1');
+    fireEvent.click(within(promCard).getByRole('button', { name: 'Loss' }));
+    const promBadge = screen.getByTestId('turning-points-zone-change-badge');
+    assert.equal(promBadge.textContent, 'Promotion Zone → Mid-table');
+    assert.ok(promBadge.className.includes('amber'));
+    assert.match(
+      screen.getByTestId('turning-points-counterfactual-summary').textContent ?? '',
+      /· Mid-table\)/,
+    );
+    promotionRender.unmount();
+
+    // 3. Playoff Zone -> Mid-table (warning tone)
+    const playoffRender = render(
+      <SeasonRecapAwardsCard
+        clubName="FC Tactical"
+        saveDate="18/05/2027"
+        players={makeFullSquad()}
+        matches={makeMatches()}
+        leagueStanding={{
+          competitionName: 'Championship',
+          position: 3,
+          totalTeams: 6,
+          played: 30,
+          points: 54,
+          goalDiff: 12,
+          rows: [
+            makeRow(1, 201, 'Leader FC', 72, 32),
+            makeRow(2, 202, 'Runner Up', 62, 20),
+            makeRow(3, 100, 'FC Tactical', 54, 12),
+            makeRow(4, 204, 'Midtable City', 52, 8),
+            makeRow(5, 205, 'Rival Rovers', 38, -6),
+            makeRow(6, 206, 'Bottom Utd', 24, -18),
+          ],
+          fixtures: [
+            {
+              homeClubUid: 100,
+              awayClubUid: 204,
+              homeGoals: 1,
+              awayGoals: 0,
+              dateIso: '2027-04-05',
+              played: true,
+            },
+          ],
+        }}
+        competitionRules={{
+          ...baseRules,
+          promotionPlaces: 1,
+          playoffPlaces: 2,
+          relegationPlaces: 1,
+        }}
+      />,
+    );
+    fireEvent.click(screen.getByRole('tab', { name: 'Turning Points' }));
+    const playoffCard = await screen.findByTestId('turning-point-card-1');
+    fireEvent.click(within(playoffCard).getByRole('button', { name: 'Loss' }));
+    const playoffBadge = screen.getByTestId('turning-points-zone-change-badge');
+    assert.equal(playoffBadge.textContent, 'Playoff Zone → Mid-table');
+    assert.ok(playoffBadge.className.includes('amber'));
+    assert.match(
+      screen.getByTestId('turning-points-counterfactual-summary').textContent ?? '',
+      /· Mid-table\)/,
+    );
+    playoffRender.unmount();
+  });
 });
