@@ -262,9 +262,9 @@ export const PositionalDepthView: React.FC<PositionalDepthViewProps> = ({
                           key={p.id}
                           type="button"
                           onClick={() => onSelectPlayer(p)}
-                          className="w-full flex items-center justify-between gap-2 rounded-lg surface-recessed border border-slate-800/80 px-3 py-2 text-xs hover:border-emerald-500/40 transition text-left cursor-pointer"
+                          className="w-full flex flex-wrap items-center justify-between gap-x-2 gap-y-1 min-h-[44px] desktop-shell:min-h-0 rounded-lg surface-recessed border border-slate-800/80 px-3 py-2 text-xs hover:border-emerald-500/40 transition text-left cursor-pointer"
                         >
-                          <div className="min-w-0 flex-1">
+                          <div className="min-w-0 flex-[1_1_8rem]">
                             <div className="font-medium text-slate-100 break-words leading-tight">
                               {p.name}
                             </div>
@@ -275,18 +275,12 @@ export const PositionalDepthView: React.FC<PositionalDepthViewProps> = ({
                                 {formatWeeklyWage(p.wagePw, currencySymbol)}
                               </span>
                               {isTeenStarter && (
-                                <StatusBadge tone="positive" wrap={false}>
-                                  Young Starter
-                                </StatusBadge>
+                                <StatusBadge tone="positive">Young Starter</StatusBadge>
                               )}
-                              {isSurplus && (
-                                <StatusBadge tone="critical" wrap={false}>
-                                  Surplus
-                                </StatusBadge>
-                              )}
+                              {isSurplus && <StatusBadge tone="critical">Surplus</StatusBadge>}
                             </div>
                           </div>
-                          <span className="font-mono tabular-nums text-amber-300 font-semibold type-meta shrink-0">
+                          <span className="font-mono tabular-nums text-amber-300 font-semibold type-meta shrink-0 ml-auto">
                             {p.ability.toFixed(1)}★/{p.potential.toFixed(1)}★
                           </span>
                         </button>
@@ -311,9 +305,9 @@ export const PositionalDepthView: React.FC<PositionalDepthViewProps> = ({
                           key={`rdy-${p.id}`}
                           type="button"
                           onClick={() => onSelectPlayer(p)}
-                          className="w-full flex items-center justify-between gap-2 rounded-lg bg-emerald-950/30 border border-emerald-500/35 px-3 py-2 type-meta hover:border-emerald-400/70 transition text-left cursor-pointer"
+                          className="w-full flex flex-wrap items-center justify-between gap-x-2 gap-y-1 min-h-[44px] desktop-shell:min-h-0 rounded-lg bg-emerald-950/30 border border-emerald-500/35 px-3 py-2 type-meta hover:border-emerald-400/70 transition text-left cursor-pointer"
                         >
-                          <div className="min-w-0 flex-1">
+                          <div className="min-w-0 flex-[1_1_8rem]">
                             <span className="text-emerald-50 font-semibold break-words">
                               {p.name}{' '}
                               <span className="type-meta font-normal text-emerald-200">
@@ -329,7 +323,7 @@ export const PositionalDepthView: React.FC<PositionalDepthViewProps> = ({
                               </span>
                             </div>
                           </div>
-                          <span className="font-mono tabular-nums text-amber-300 font-semibold shrink-0">
+                          <span className="font-mono tabular-nums text-amber-300 font-semibold shrink-0 ml-auto">
                             {p.ability.toFixed(1)}★/{p.potential.toFixed(1)}★
                           </span>
                         </button>
@@ -382,9 +376,9 @@ export const PositionalDepthView: React.FC<PositionalDepthViewProps> = ({
                           key={`yth-${p.id}`}
                           type="button"
                           onClick={() => onSelectPlayer(p)}
-                          className="w-full flex items-center justify-between gap-2 rounded-lg surface-recessed border border-sky-500/25 px-3 py-2 type-meta hover:border-sky-400/50 transition text-left cursor-pointer"
+                          className="w-full flex flex-wrap items-center justify-between gap-x-2 gap-y-1 min-h-[44px] desktop-shell:min-h-0 rounded-lg surface-recessed border border-sky-500/25 px-3 py-2 type-meta hover:border-sky-400/50 transition text-left cursor-pointer"
                         >
-                          <div className="min-w-0 flex-1">
+                          <div className="min-w-0 flex-[1_1_8rem]">
                             <span className="text-slate-100 font-medium break-words">
                               {p.name}{' '}
                               <span className="type-meta text-slate-300">
@@ -400,7 +394,7 @@ export const PositionalDepthView: React.FC<PositionalDepthViewProps> = ({
                               )}
                             </div>
                           </div>
-                          <span className="font-mono tabular-nums text-amber-300 shrink-0">
+                          <span className="font-mono tabular-nums text-amber-300 shrink-0 ml-auto">
                             {p.ability.toFixed(1)}★/{p.potential.toFixed(1)}★
                           </span>
                         </button>

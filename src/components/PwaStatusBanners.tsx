@@ -286,12 +286,12 @@ export const PwaStatusBanners: React.FC<PwaStatusBannersProps> = ({
           {showUpdateBanner && (
             <StatusBanner
               severity="status"
-              className="rounded-xl border border-emerald-500/40 bg-emerald-950/60 px-4 py-3 flex items-center justify-between gap-3 text-xs text-emerald-100"
-              bodyClassName="flex items-center gap-3 min-w-0"
-              actionsClassName="flex items-center gap-1.5 shrink-0"
-              icon={<RefreshCw className="w-4 h-4 text-emerald-400 shrink-0" />}
+              className="w-full rounded-xl border border-emerald-500/40 bg-emerald-950/60 px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs text-emerald-100"
+              bodyClassName="flex items-start sm:items-center gap-3 min-w-0 flex-1"
+              actionsClassName="flex flex-wrap items-center justify-end gap-1.5 self-end sm:self-center max-w-full min-w-0 sm:shrink-0"
+              icon={<RefreshCw className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5 sm:mt-0" />}
               message={
-                <span className="leading-snug">
+                <span className="leading-snug min-w-0 break-words">
                   <strong className="font-semibold text-emerald-200">New version ready</strong> —
                   refresh when convenient to load the latest updates.
                 </span>

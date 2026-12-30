@@ -1147,4 +1147,72 @@ describe('R717: RoleWeightEditorDrawer, useRoleWeightProfiles & roleWeightProfil
     assert.equal(solidPrimaryBtns.length, 1);
     assert.equal(solidPrimaryBtns[0].getAttribute('data-testid'), 'save-role-weights-btn');
   });
+
+  test('allows attribute slider headers, labels, and tier badges to wrap cleanly at 200% mobile text scaling', () => {
+    const squad = makeComponentSquad();
+    render(
+      <RoleWeightEditorDrawer
+        isOpen={true}
+        onClose={() => {}}
+        slotLabel="ST"
+        ipRoleName="Centre Forward"
+        oopRoleName="Pressing Centre Forward"
+        players={squad}
+        profiles={[]}
+        activeProfileId={DEFAULT_ROLE_WEIGHT_PROFILE_ID}
+        activeProfile={null}
+        activeRoleWeights={{ 'in::Centre Forward': { acceleration: 4.5 } }}
+        onSelectProfile={() => {}}
+        onCreateProfile={(name) => ({
+          id: 'p-new',
+          name,
+          updatedAt: '2027-02-14T12:00:00.000Z',
+          roles: {},
+        })}
+        onDeleteProfile={() => {}}
+        onSaveRoleWeights={() => {}}
+        onResetRoleWeights={() => {}}
+        onResetAllWeights={() => {}}
+        onImportProfileJson={(raw) => parseImportedRoleWeightProfileJson(raw)}
+      />,
+    );
+
+    const accelLabel = screen.getByText('Acceleration');
+    assert.equal(accelLabel.tagName, 'LABEL');
+    assert.doesNotMatch(accelLabel.className, /\btruncate\b/);
+    assert.match(accelLabel.className, /\bbreak-words\b/);
+    assert.match(accelLabel.className, /\bleading-snug\b/);
+
+    const innerGroup = accelLabel.parentElement as HTMLElement;
+    assert.match(innerGroup.className, /\bflex-wrap\b/);
+    assert.match(innerGroup.className, /\bgap-y-1\b/);
+    assert.match(innerGroup.className, /\bmin-w-0\b/);
+
+    const outerHeader = innerGroup.parentElement as HTMLElement;
+    assert.match(outerHeader.className, /\bflex-wrap\b/);
+    assert.match(outerHeader.className, /\bgap-y-1\b/);
+
+    // Modified amber indicator dot stays inside the wrapping label group
+    const amberDot = innerGroup.querySelector('.bg-amber-400');
+    assert.ok(amberDot, 'modified attribute should render amber indicator dot inside label group');
+
+    // Tier StatusBadge uses default wrapping (whitespace-normal break-words max-w-full, no whitespace-nowrap)
+    const tierBadge = Array.from(innerGroup.querySelectorAll('span')).find((el) =>
+      /^(Key|Pref|Extra)\s+\(\d+\.\d\)$/.test(el.textContent?.trim() ?? ''),
+    );
+    assert.ok(tierBadge, 'attribute header should render tier StatusBadge');
+    assert.match(tierBadge.className, /\bwhitespace-normal\b/);
+    assert.match(tierBadge.className, /\bbreak-words\b/);
+    assert.doesNotMatch(tierBadge.className, /\bwhitespace-nowrap\b/);
+
+    // Trailing multiplier stays shrink-0 and right-aligned via ml-auto
+    const multiplier = outerHeader.lastElementChild as HTMLElement;
+    assert.equal(multiplier.textContent?.trim(), '4.5x');
+    assert.match(multiplier.className, /\bshrink-0\b/);
+    assert.match(multiplier.className, /\bml-auto\b/);
+
+    // Slider preserves 44px mobile touch target
+    const accelSlider = screen.getByRole('slider', { name: /Acceleration weight/i });
+    assert.match(accelSlider.className, /\bmin-h-\[44px\]/);
+  });
 });

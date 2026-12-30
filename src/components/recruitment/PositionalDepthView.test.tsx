@@ -425,4 +425,89 @@ describe('PositionalDepthView', () => {
     assert.deepEqual(h3Headings, ['Left-Back', 'Defensive Midfield']);
     assert.equal(view.container.querySelectorAll('h4').length, 0);
   });
+
+  test('wraps senior, ready youth, and academy player rows with 44px mobile targets and wrapping status badges', () => {
+    const baseAudit = buildSquadTransferAudit(makeComponentSquad(), '14/03/2027');
+
+    const seniorTeenSurplus = makeComponentPlayer({
+      id: 'st-teen-surplus',
+      name: 'Jean-Baptiste Van Der Linden',
+      age: 19,
+      ability: 4.0,
+      potential: 4.5,
+      position: 'ST (C)',
+      status: 'Surplus',
+      wagePw: 1850,
+    });
+    const readyYouth = makeComponentPlayer({
+      id: 'st-ready-youth',
+      name: 'Matteo Vandersteen',
+      age: 19,
+      ability: 3.8,
+      potential: 4.5,
+      position: 'ST (C)',
+      wagePw: 500,
+    });
+    const academyProspect = makeComponentPlayer({
+      id: 'st-academy',
+      name: 'Kylian De Schepper',
+      age: 17,
+      ability: 2.2,
+      potential: 4.5,
+      position: 'ST (C)',
+      wagePw: 150,
+    });
+
+    const stNeed = makeNeed({
+      code: 'ST',
+      label: 'Striker',
+      seniorPrimaryPlayers: [seniorTeenSurplus],
+      firstTeamReadyYouthPlayers: [readyYouth],
+      academyProspectPlayers: [academyProspect],
+    });
+
+    const audit: SquadAudit = {
+      ...baseAudit,
+      positionalNeeds: [stNeed],
+    };
+
+    render(
+      <PositionalDepthView
+        audit={audit}
+        thinPositions={[]}
+        promoteInternalPositions={[]}
+        successionGapPositions={[]}
+        overstockedPositions={[]}
+        onSelectPlayer={() => {}}
+      />,
+    );
+
+    const assertWrappingPlayerRow = (playerNamePattern: RegExp) => {
+      const btn = screen.getByText(playerNamePattern).closest('button') as HTMLButtonElement;
+      assert.ok(btn, `expected button row for ${playerNamePattern}`);
+      assert.match(btn.className, /\bflex-wrap\b/);
+      assert.match(btn.className, /\bmin-h-\[44px\]/);
+      assert.match(btn.className, /\bdesktop-shell:min-h-0\b/);
+
+      const leftCol = btn.firstElementChild as HTMLElement;
+      assert.match(leftCol.className, /\bflex-\[1_1_8rem\]/);
+      assert.match(leftCol.className, /\bmin-w-0\b/);
+
+      const rating = btn.lastElementChild as HTMLElement;
+      assert.match(rating.className, /\bshrink-0\b/);
+      assert.match(rating.className, /\bml-auto\b/);
+    };
+
+    assertWrappingPlayerRow(/Jean-Baptiste Van Der Linden/);
+    assertWrappingPlayerRow(/Matteo Vandersteen/);
+    assertWrappingPlayerRow(/Kylian De Schepper/);
+
+    const youngStarterBadge = screen.getByText('Young Starter');
+    assert.match(youngStarterBadge.className, /\bwhitespace-normal\b/);
+    assert.doesNotMatch(youngStarterBadge.className, /\bwhitespace-nowrap\b/);
+
+    const surplusBadge = screen.getByText('Surplus');
+    assert.match(surplusBadge.className, /\bwhitespace-normal\b/);
+    assert.doesNotMatch(surplusBadge.className, /\bwhitespace-nowrap\b/);
+  });
 });

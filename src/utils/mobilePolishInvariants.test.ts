@@ -56,6 +56,27 @@ test('PwaStatusBanners uses >= 44px mobile hitboxes and Light+Dark mode contrast
     src,
     /actionsClassName="flex flex-wrap items-center gap-2 self-stretch w-full max-w-full min-w-0 desktop-shell:w-auto desktop-shell:self-center desktop-shell:shrink-0"/,
   );
+  // Update-ready StatusBanner stacks on narrow mobile viewports and allows actions/message to wrap
+  assert.match(
+    src,
+    /showUpdateBanner && \(\s*<StatusBanner[\s\S]*?className="w-full rounded-xl border border-emerald-500\/40 bg-emerald-950\/60 px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs text-emerald-100"/,
+  );
+  assert.match(
+    src,
+    /showUpdateBanner && \(\s*<StatusBanner[\s\S]*?bodyClassName="flex items-start sm:items-center gap-3 min-w-0 flex-1"/,
+  );
+  assert.match(
+    src,
+    /showUpdateBanner && \(\s*<StatusBanner[\s\S]*?actionsClassName="flex flex-wrap items-center justify-end gap-1\.5 self-end sm:self-center max-w-full min-w-0 sm:shrink-0"/,
+  );
+  assert.match(
+    src,
+    /showUpdateBanner && \(\s*<StatusBanner[\s\S]*?<RefreshCw className="w-4 h-4 text-emerald-400 shrink-0 mt-0\.5 sm:mt-0"/,
+  );
+  assert.match(
+    src,
+    /showUpdateBanner && \(\s*<StatusBanner[\s\S]*?<span className="leading-snug min-w-0 break-words">/,
+  );
 });
 
 test('MatchLogCard uses crisp 1px hairline framing (zero border-l-4) and >= 44px mobile AI debrief button', () => {
