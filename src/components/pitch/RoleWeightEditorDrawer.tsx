@@ -1088,8 +1088,8 @@ export const RoleWeightEditorDrawer: React.FC<RoleWeightEditorDrawerProps> = ({
                     : 'border-slate-700/60 bg-slate-900'
                 }`}
               >
-                <div className="flex items-center justify-between gap-2 mb-1.5">
-                  <div className="flex items-center gap-2 min-w-0">
+                <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 mb-1.5">
+                  <div className="flex flex-wrap items-center gap-x-2 gap-y-1 min-w-0">
                     {isModified && (
                       <span
                         aria-hidden="true"
@@ -1098,7 +1098,7 @@ export const RoleWeightEditorDrawer: React.FC<RoleWeightEditorDrawerProps> = ({
                     )}
                     <label
                       htmlFor={sliderId}
-                      className="text-xs font-semibold text-slate-100 truncate cursor-pointer"
+                      className="text-xs font-semibold text-slate-100 break-words leading-snug cursor-pointer"
                     >
                       {label}
                     </label>
@@ -1106,7 +1106,6 @@ export const RoleWeightEditorDrawer: React.FC<RoleWeightEditorDrawerProps> = ({
                       tone={
                         tierLabel === 'Key' ? 'positive' : tierLabel === 'Pref' ? 'info' : 'neutral'
                       }
-                      wrap={false}
                       className="font-mono font-normal"
                     >
                       {tierLabel} ({defVal.toFixed(1)})
@@ -1114,7 +1113,7 @@ export const RoleWeightEditorDrawer: React.FC<RoleWeightEditorDrawerProps> = ({
                   </div>
 
                   <span
-                    className={`font-mono text-xs font-bold tabular-nums shrink-0 ${
+                    className={`font-mono text-xs font-bold tabular-nums shrink-0 ml-auto ${
                       isModified
                         ? 'text-amber-300'
                         : curVal > 0
