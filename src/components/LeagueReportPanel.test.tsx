@@ -3556,4 +3556,75 @@ describe('R374 LeagueReportPanel & ClubBaselineStrip integration', () => {
     );
     view.unmount();
   });
+
+  test('R919: excludes clubs with only negative-score sentinel fixtures from clickable match-evidence cells while keeping 0-0 clubs clickable', () => {
+    const rows = make16ClubRows().slice(0, 4);
+    const view = render(
+      <CurrencyProvider currencySymbol="£">
+        <LeagueReportPanel
+          clubName="Albion Rovers"
+          clubUid={101}
+          players={[makePlayer({ id: 'p1', name: 'Test GK', position: 'GK' })]}
+          leagueStanding={{
+            competitionName: 'Premier Division',
+            position: 1,
+            totalTeams: 4,
+            played: 12,
+            won: 9,
+            drawn: 2,
+            lost: 1,
+            goalsFor: 26,
+            goalsAgainst: 10,
+            goalDiff: 16,
+            points: 29,
+            nextOpponentStanding: null,
+            top5: [],
+            rows,
+            fixtures: [
+              // Valid 0-0 draw between Albion Rovers (101) and Kingsport United (102)
+              {
+                homeClubUid: 101,
+                awayClubUid: 102,
+                homeGoals: 0,
+                awayGoals: 0,
+                dateIso: '2026-12-10',
+                played: true,
+              },
+              // Negative sentinel fixture between FC Northbridge (103) and Portside Athletic (104)
+              {
+                homeClubUid: 103,
+                awayClubUid: 104,
+                homeGoals: -1,
+                awayGoals: -1,
+                dateIso: '2026-12-11',
+                played: true,
+              },
+            ],
+          }}
+          divisionBenchmarks={SAMPLE_BENCHMARKS}
+          competitionRules={SAMPLE_RULES}
+        />
+      </CurrencyProvider>,
+    );
+
+    // Clubs 101 & 102 have a valid 0-0 fixture -> stat cells are interactive buttons
+    assert.ok(screen.getByRole('button', { name: /wins for Albion Rovers/i }));
+    assert.ok(screen.getByRole('button', { name: /wins for Kingsport United/i }));
+
+    // Clubs 103 & 104 only appear in a negative-score sentinel fixture -> stat cells stay static
+    assert.equal(
+      screen.queryByRole('button', {
+        name: /(wins|draws|losses|goals for|goals against) for FC Northbridge/i,
+      }) === null,
+      true,
+    );
+    assert.equal(
+      screen.queryByRole('button', {
+        name: /(wins|draws|losses|goals for|goals against) for Portside Athletic/i,
+      }) === null,
+      true,
+    );
+
+    view.unmount();
+  });
 });

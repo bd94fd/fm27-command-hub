@@ -1146,4 +1146,112 @@ describe('R603 Poisson Goal Model, Monte Carlo Projections & Season Trajectory',
       'Aborted projection must not populate WeakMap cache',
     );
   });
+
+  test('R919: fitGoalModel and buildSeasonTrajectory exclude negative goal sentinels while preserving 0-0 fixtures', () => {
+    const { rows, standing } = make20ClubLeague();
+    const smallRows = rows.slice(0, 4);
+    const negativeFixtures: DivisionFixture[] = [
+      {
+        homeClubUid: smallRows[0].clubUid!,
+        awayClubUid: smallRows[1].clubUid!,
+        homeGoals: -1,
+        awayGoals: -1,
+        dateIso: '2026-08-15',
+        played: true,
+      },
+      {
+        homeClubUid: smallRows[2].clubUid!,
+        awayClubUid: smallRows[3].clubUid!,
+        homeGoals: -1,
+        awayGoals: 2,
+        dateIso: '2026-08-16',
+        played: true,
+      },
+      {
+        homeClubUid: smallRows[0].clubUid!,
+        awayClubUid: smallRows[2].clubUid!,
+        homeGoals: 1,
+        awayGoals: -1,
+        dateIso: '2026-08-22',
+        played: true,
+      },
+      {
+        homeClubUid: smallRows[1].clubUid!,
+        awayClubUid: smallRows[3].clubUid!,
+        homeGoals: -2,
+        awayGoals: -1,
+        dateIso: '2026-08-23',
+        played: true,
+      },
+    ];
+
+    // All 4 fixtures have negative goal sentinels -> fitGoalModel must fall back to table averages
+    const negGoalModel = fitGoalModel(smallRows, negativeFixtures);
+    assert.equal(negGoalModel.source, 'table_fallback');
+
+    // Trajectory with only negative-score fixtures must produce no played matchdays
+    const negTraj = buildSeasonTrajectory({
+      leagueStanding: { ...standing, rows: smallRows, fixtures: negativeFixtures },
+      clubName: smallRows[0].clubName,
+      clubUid: smallRows[0].clubUid,
+    });
+    assert.equal(negTraj.currentMatchday, 0);
+    assert.equal(negTraj.series.length, 0);
+
+    // 4 valid 0-0 fixtures meet minPlayedForFixtureFit (= 4) and are included in both goal model and trajectory
+    const zeroZeroFixtures: DivisionFixture[] = [
+      {
+        homeClubUid: smallRows[0].clubUid!,
+        awayClubUid: smallRows[1].clubUid!,
+        homeGoals: 0,
+        awayGoals: 0,
+        dateIso: '2026-08-15',
+        played: true,
+      },
+      {
+        homeClubUid: smallRows[2].clubUid!,
+        awayClubUid: smallRows[3].clubUid!,
+        homeGoals: 0,
+        awayGoals: 0,
+        dateIso: '2026-08-16',
+        played: true,
+      },
+      {
+        homeClubUid: smallRows[0].clubUid!,
+        awayClubUid: smallRows[2].clubUid!,
+        homeGoals: 0,
+        awayGoals: 0,
+        dateIso: '2026-08-22',
+        played: true,
+      },
+      {
+        homeClubUid: smallRows[1].clubUid!,
+        awayClubUid: smallRows[3].clubUid!,
+        homeGoals: 0,
+        awayGoals: 0,
+        dateIso: '2026-08-23',
+        played: true,
+      },
+    ];
+
+    const mixedGoalModel = fitGoalModel(smallRows, [...negativeFixtures, ...zeroZeroFixtures]);
+    assert.equal(mixedGoalModel.source, 'fixtures');
+    assert.equal(mixedGoalModel.clubs.get(smallRows[0].clubUid!)?.played, 2);
+
+    const mixedTraj = buildSeasonTrajectory({
+      leagueStanding: {
+        ...standing,
+        rows: smallRows,
+        fixtures: [...negativeFixtures, ...zeroZeroFixtures],
+      },
+      clubName: smallRows[0].clubName,
+      clubUid: smallRows[0].clubUid,
+    });
+    assert.equal(mixedTraj.currentMatchday, 2);
+    const managedSeries = mixedTraj.series.find((s) => s.clubUid === smallRows[0].clubUid);
+    assert.ok(managedSeries);
+    assert.equal(managedSeries.points.length, 2);
+    assert.equal(managedSeries.points[0].points, 1);
+    assert.equal(managedSeries.points[1].points, 2);
+  });
 });
