@@ -77,6 +77,14 @@ async function buildDefaultSaveContext(prompt, vars) {
     activeBuild: typeof vars.activeBuild === 'string' ? vars.activeBuild : undefined,
     fmsaveVersion: typeof vars.fmsaveVersion === 'string' ? vars.fmsaveVersion : undefined,
     currencySymbol: typeof vars.currencySymbol === 'string' ? vars.currencySymbol : undefined,
+    fixturePreset:
+      typeof vars.fixturePreset === 'string' || Array.isArray(vars.fixturePreset)
+        ? vars.fixturePreset
+        : undefined,
+    includeFinances: typeof vars.includeFinances === 'boolean' ? vars.includeFinances : undefined,
+    includeUpcomingFixtures:
+      typeof vars.includeUpcomingFixtures === 'boolean' ? vars.includeUpcomingFixtures : undefined,
+    includeTactics: typeof vars.includeTactics === 'boolean' ? vars.includeTactics : undefined,
     userQuery: typeof prompt === 'string' ? prompt : '',
     storage: createInMemoryStorage(),
   });

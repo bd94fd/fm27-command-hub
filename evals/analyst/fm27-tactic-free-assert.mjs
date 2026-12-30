@@ -28,12 +28,27 @@ export const FM27_CANONICAL_ROLE_NAMES = Object.freeze(
   ).sort((a, b) => b.length - a.length || a.localeCompare(b)),
 );
 
+export const FM27_MULTI_WORD_ROLE_NAMES = Object.freeze(
+  FM27_CANONICAL_ROLE_NAMES.filter((name) => /\s/.test(name)),
+);
+
+export const FM27_GENERIC_POSITION_ROLE_NAMES = Object.freeze(
+  FM27_CANONICAL_ROLE_NAMES.filter((name) => !/\s/.test(name)),
+);
+
 export const FORMATION_PATTERN = /\b[345]-\d(?:-\d){1,2}\b/;
 
-export const ROLE_OR_PHASE_PATTERN = new RegExp(
-  `\\b(?:${FM27_CANONICAL_ROLE_NAMES.map(escapeRegExp).join('|')})\\b|\\((?:IP|OOP)\\)`,
+export const MULTI_WORD_ROLE_PATTERN = new RegExp(
+  `\\b(?:${FM27_MULTI_WORD_ROLE_NAMES.map(escapeRegExp).join('|')})\\b`,
   'i',
 );
+
+export const GENERIC_POSITION_TITLE_CASE_PATTERN = new RegExp(
+  `\\b(?:${FM27_GENERIC_POSITION_ROLE_NAMES.map(escapeRegExp).join('|')})\\b`,
+);
+
+export const PARENTHESIZED_PHASE_TAG_PATTERN = /\((?:IP|OOP)\)/i;
+export const STANDALONE_PHASE_TAG_PATTERN = /\b(?:IP|OOP)\b/;
 
 export default function assertFm27TacticFreeDebrief(output, context) {
   const meta = context?.providerResponse?.metadata ?? {};
@@ -47,13 +62,19 @@ export default function assertFm27TacticFreeDebrief(output, context) {
   ].join('\n');
 
   const formationMatch = chunks.match(FORMATION_PATTERN);
-  const roleMatch = chunks.match(ROLE_OR_PHASE_PATTERN);
+  const roleMatch =
+    chunks.match(MULTI_WORD_ROLE_PATTERN) ?? chunks.match(GENERIC_POSITION_TITLE_CASE_PATTERN);
+  const phaseMatch =
+    chunks.match(PARENTHESIZED_PHASE_TAG_PATTERN) ?? chunks.match(STANDALONE_PHASE_TAG_PATTERN);
   const violations = [];
   if (formationMatch) {
     violations.push(`Invented formation "${formationMatch[0]}" in tactic-free debrief.`);
   }
   if (roleMatch) {
     violations.push(`Invented FM27 IP/OOP role "${roleMatch[0]}" in tactic-free debrief.`);
+  }
+  if (phaseMatch) {
+    violations.push(`Invented FM27 phase marker "${phaseMatch[0]}" in tactic-free debrief.`);
   }
   if (violations.length > 0) {
     return {
