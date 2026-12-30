@@ -713,7 +713,7 @@ export const SeasonPlayerSpotlightPanel: React.FC<SeasonPlayerSpotlightPanelProp
                     <div className="rounded-lg border border-slate-800 surface-recessed p-3 flex flex-col gap-1">
                       <span className="type-label uppercase text-slate-400">Apps</span>
                       <span className="type-kpi-value text-slate-100 tabular-nums">
-                        {activePlayer.appearances.trim() || MISSING_VALUE}
+                        {String(activePlayer.appearances ?? '').trim() || MISSING_VALUE}
                       </span>
                     </div>
                     <div className="rounded-lg border border-slate-800 surface-recessed p-3 flex flex-col gap-1">

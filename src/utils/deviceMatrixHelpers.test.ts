@@ -201,6 +201,8 @@ describe('device-matrix-helpers (R729)', () => {
   test('R891: MATRIX_SEEDED_VIEWS covers populated sub-views and modals and collectTabFailures uses per-view openError', () => {
     const labels = MATRIX_SEEDED_VIEWS.map((view) => view.label);
     assert.ok(labels.includes('Hub — Finances'));
+    assert.ok(labels.includes('League — Player Leaders'));
+    assert.ok(labels.includes('Squad — Analytics'));
     assert.ok(labels.includes('Squad — Progression'));
     assert.ok(labels.includes('Squad — Training'));
     assert.ok(labels.includes('Tactics — Match Prep'));

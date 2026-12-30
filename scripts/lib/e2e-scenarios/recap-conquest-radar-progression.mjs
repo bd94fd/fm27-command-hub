@@ -26,6 +26,7 @@ import {
 
 const PROGRESSION_ARCHIVE_KEY = 'fm27_command_hub_progression_archive_v1';
 const RADAR_DISMISSALS_KEY = 'fm27_manager_action_radar_dismissals_v1';
+const SAVED_MATCH_TABLES_KEY = 'fm27_saved_match_tables_v1';
 
 export async function runRecapConquestRadarProgressionScenario({
   client,
@@ -183,6 +184,301 @@ export async function runRecapConquestRadarProgressionScenario({
     );
 
     // -------------------------------------------------------------------------
+    // R882: SavedMatchTablesBar (save, apply, rename, reload, delete) & inline managerNote reload persistence
+    // -------------------------------------------------------------------------
+    await client.evaluate(
+      `localStorage.removeItem(${JSON.stringify(SAVED_MATCH_TABLES_KEY)}); true;`,
+    );
+    const savedBarReady = Boolean(
+      await client
+        .waitFor(`Boolean(document.querySelector('[data-purpose="saved-record-tables-bar"]'))`, {
+          timeout: 10000,
+          interval: 150,
+          label: 'R882 SavedMatchTablesBar visible',
+        })
+        .catch(() => false),
+    );
+
+    let r882TableSaved = false;
+    let r882TableRenamed = false;
+    let r882TablePersisted = false;
+    let r882TableDeleted = false;
+    let r882NotePersisted = false;
+    if (savedBarReady) {
+      // Save current view
+      const openedCreate = Boolean(
+        await client.evaluate(`(() => {
+          const bar = document.querySelector('[data-purpose="saved-record-tables-bar"]');
+          if (!bar) return false;
+          const btn = [...bar.querySelectorAll('button')].find(
+            (b) => b.getClientRects().length > 0 && /Save Current View/i.test(b.textContent || ''),
+          );
+          if (!btn) return false;
+          btn.click();
+          return true;
+        })()`),
+      );
+      if (openedCreate) {
+        await client
+          .waitFor(
+            `Boolean(document.querySelector('form[data-purpose="save-record-table-form"]'))`,
+            {
+              timeout: 8000,
+              interval: 120,
+              label: 'R882 save-record-table-form visible',
+            },
+          )
+          .catch(() => false);
+        await client.evaluate(`(() => {
+          const form = document.querySelector('form[data-purpose="save-record-table-form"]');
+          const input = form?.querySelector('input[type="text"]');
+          if (!form || !input) return false;
+          const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set;
+          if (setter) setter.call(input, 'R882 E2E Table');
+          else input.value = 'R882 E2E Table';
+          input.dispatchEvent(new Event('input', { bubbles: true }));
+          const submit = form.querySelector('button[type="submit"]');
+          if (submit) submit.click();
+          return true;
+        })()`);
+        r882TableSaved = Boolean(
+          await client
+            .waitFor(
+              `(() => {
+                const cards = [...document.querySelectorAll('[data-purpose="saved-record-table-card"]')];
+                return cards.some((c) => (c.innerText || '').includes('R882 E2E Table'));
+              })()`,
+              { timeout: 8000, interval: 120, label: 'R882 saved table card rendered' },
+            )
+            .catch(() => false),
+        );
+      }
+
+      if (r882TableSaved) {
+        // Apply and rename the saved table
+        await client.evaluate(`(() => {
+          const card = [...document.querySelectorAll('[data-purpose="saved-record-table-card"]')].find(
+            (c) => (c.innerText || '').includes('R882 E2E Table'),
+          );
+          if (!card) return false;
+          const renameBtn = [...card.querySelectorAll('button')].find(
+            (b) => /Rename/i.test((b.getAttribute('aria-label') || b.textContent || '').trim()),
+          );
+          if (renameBtn) renameBtn.click();
+          return Boolean(renameBtn);
+        })()`);
+
+        const renameInputReady = Boolean(
+          await client
+            .waitFor(
+              `Boolean(document.querySelector('[data-purpose="saved-record-table-card"] input[type="text"]'))`,
+              { timeout: 8000, interval: 120, label: 'R882 rename input visible' },
+            )
+            .catch(() => false),
+        );
+        if (renameInputReady) {
+          await client.evaluate(`(() => {
+            const input = document.querySelector('[data-purpose="saved-record-table-card"] input[type="text"]');
+            const form = input?.closest('form');
+            if (!input || !form) return false;
+            const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set;
+            if (setter) setter.call(input, 'R882 Renamed Table');
+            else input.value = 'R882 Renamed Table';
+            input.dispatchEvent(new Event('input', { bubbles: true }));
+            const submit = form.querySelector('button[type="submit"]');
+            if (submit) submit.click();
+            return true;
+          })()`);
+          r882TableRenamed = Boolean(
+            await client
+              .waitFor(
+                `(() => {
+                  const cards = [...document.querySelectorAll('[data-purpose="saved-record-table-card"]')];
+                  return cards.some((c) => (c.innerText || '').includes('R882 Renamed Table'));
+                })()`,
+                { timeout: 8000, interval: 120, label: 'R882 renamed table card visible' },
+              )
+              .catch(() => false),
+          );
+        }
+      }
+
+      // Add an inline managerNote on a match card
+      const noteStripReady = Boolean(
+        await client
+          .waitFor(
+            `(() => {
+              const strip = document.querySelector('[data-purpose="manager-note-strip"]');
+              if (strip && strip.getClientRects().length > 0) return true;
+              const expandBtn = [...document.querySelectorAll('main button[aria-expanded="false"]')].find(
+                (b) => b.getClientRects().length > 0 && /Bournemouth|Chelsea|Liverpool|Newcastle|Nottingham/i.test(b.textContent || ''),
+              );
+              if (expandBtn) expandBtn.click();
+              return false;
+            })()`,
+            { timeout: 10000, interval: 150, label: 'R882 manager-note-strip visible' },
+          )
+          .catch(() => false),
+      );
+      if (noteStripReady) {
+        await client.evaluate(`(() => {
+          const strip = document.querySelector('[data-purpose="manager-note-strip"]');
+          const btn = strip
+            ? [...strip.querySelectorAll('button')].find((b) => /Add Note|Edit Note/i.test(b.textContent || ''))
+            : null;
+          if (btn) btn.click();
+          return Boolean(btn);
+        })()`);
+        const noteFormReady = Boolean(
+          await client
+            .waitFor(
+              `Boolean(document.querySelector('form[data-purpose="inline-manager-note-form"]'))`,
+              {
+                timeout: 8000,
+                interval: 120,
+                label: 'R882 inline-manager-note-form visible',
+              },
+            )
+            .catch(() => false),
+        );
+        if (noteFormReady) {
+          await client.evaluate(`(() => {
+            const form = document.querySelector('form[data-purpose="inline-manager-note-form"]');
+            const input = form?.querySelector('input[aria-label="Manager Note"]');
+            if (!form || !input) return false;
+            const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set;
+            if (setter) setter.call(input, 'R882 high-press tactical takeaway');
+            else input.value = 'R882 high-press tactical takeaway';
+            input.dispatchEvent(new Event('input', { bubbles: true }));
+            const submit = form.querySelector('button[type="submit"]');
+            if (submit) submit.click();
+            return true;
+          })()`);
+          await client
+            .waitFor(
+              `(() => {
+                const strip = document.querySelector('[data-purpose="manager-note-strip"]');
+                const stateRaw = localStorage.getItem('fm27_command_hub_state_v1') || '';
+                return Boolean(
+                  strip &&
+                  (strip.innerText || '').includes('R882 high-press tactical takeaway') &&
+                  stateRaw.includes('R882 high-press tactical takeaway'),
+                );
+              })()`,
+              { timeout: 10000, interval: 150, label: 'R882 inline managerNote saved to storage' },
+            )
+            .catch(() => false);
+        }
+      }
+
+      // Reload and confirm both saved table and managerNote persist across full page reload
+      await reloadAndWaitHydrated(client, 'R882 reload persistence on Matches');
+      await client
+        .waitFor(`Boolean(document.querySelector('[data-purpose="saved-record-tables-bar"]'))`, {
+          timeout: 12000,
+          interval: 150,
+          label: 'R882 SavedMatchTablesBar remounted after reload',
+        })
+        .catch(() => false);
+
+      r882TablePersisted = Boolean(
+        await client
+          .waitFor(
+            `(() => {
+              const stored = localStorage.getItem(${JSON.stringify(SAVED_MATCH_TABLES_KEY)}) || '';
+              const cards = [...document.querySelectorAll('[data-purpose="saved-record-table-card"]')];
+              return (
+                stored.includes('R882 Renamed Table') &&
+                cards.some((c) => (c.innerText || '').includes('R882 Renamed Table'))
+              );
+            })()`,
+            { timeout: 10000, interval: 150, label: 'R882 saved table persisted after reload' },
+          )
+          .catch(() => false),
+      );
+
+      r882NotePersisted = Boolean(
+        await client
+          .waitFor(
+            `(() => {
+              const stateRaw = localStorage.getItem('fm27_command_hub_state_v1') || '';
+              const mainText = (document.querySelector('main')?.innerText || '').replace(/\\s+/g, ' ');
+              if (mainText.includes('R882 high-press tactical takeaway')) {
+                return stateRaw.includes('R882 high-press tactical takeaway');
+              }
+              const expandBtn = [...document.querySelectorAll('main button[aria-expanded="false"]')].find(
+                (b) => b.getClientRects().length > 0 && /Bournemouth|Chelsea|Liverpool|Newcastle|Nottingham/i.test(b.textContent || ''),
+              );
+              if (expandBtn) expandBtn.click();
+              return false;
+            })()`,
+            { timeout: 10000, interval: 150, label: 'R882 managerNote persisted after reload' },
+          )
+          .catch(() => false),
+      );
+
+      // Delete the saved table via inline confirm and verify removal
+      if (r882TablePersisted) {
+        await client.evaluate(`(() => {
+          const card = [...document.querySelectorAll('[data-purpose="saved-record-table-card"]')].find(
+            (c) => (c.innerText || '').includes('R882 Renamed Table'),
+          );
+          if (!card) return false;
+          const delBtn = [...card.querySelectorAll('button')].find(
+            (b) => /Delete/i.test((b.getAttribute('aria-label') || b.textContent || '').trim()),
+          );
+          if (delBtn) delBtn.click();
+          return Boolean(delBtn);
+        })()`);
+        const armedConfirm = Boolean(
+          await client
+            .waitFor(
+              `(() => {
+                const btn = [...document.querySelectorAll('[data-purpose="saved-record-table-card"] button')].find(
+                  (b) => b.getClientRects().length > 0 && /Confirm Delete/i.test(b.textContent || ''),
+                );
+                if (!btn) return false;
+                btn.click();
+                return true;
+              })()`,
+              { timeout: 8000, interval: 120, label: 'R882 Confirm Delete saved table' },
+            )
+            .catch(() => false),
+        );
+        r882TableDeleted =
+          armedConfirm &&
+          Boolean(
+            await client
+              .waitFor(
+                `(() => {
+                  const cards = [...document.querySelectorAll('[data-purpose="saved-record-table-card"]')];
+                  return !cards.some((c) => (c.innerText || '').includes('R882 Renamed Table'));
+                })()`,
+                { timeout: 8000, interval: 120, label: 'R882 saved table removed after delete' },
+              )
+              .catch(() => false),
+          );
+      }
+    }
+
+    const r882Boundary = await hasErrorBoundary(client);
+    check(
+      'R882 SavedMatchTablesBar saves, renames, persists across reload, and deletes cleanly alongside inline managerNote reload persistence',
+      Boolean(
+        savedBarReady &&
+        r882TableSaved &&
+        r882TableRenamed &&
+        r882TablePersisted &&
+        r882TableDeleted &&
+        r882NotePersisted &&
+        !r882Boundary,
+      ),
+      r882Boundary
+        ? 'AppErrorBoundary rendered'
+        : `bar=${savedBarReady}, saved=${r882TableSaved}, renamed=${r882TableRenamed}, tablePersisted=${r882TablePersisted}, deleted=${r882TableDeleted}, notePersisted=${r882NotePersisted}`,
+    );
+
+    // -------------------------------------------------------------------------
     // R801: Since-Last-Save Manager Action Radar dismiss, reload persistence, and restore
     // -------------------------------------------------------------------------
     await client.evaluate(
@@ -313,6 +609,57 @@ export async function runRecapConquestRadarProgressionScenario({
         dismissClicked && restoreAppeared && persistedAfterReload && restoredOk,
       );
       radarDetail = `dismiss=${dismissClicked}, restoreBtn=${restoreAppeared}, persisted=${persistedAfterReload}, restored=${restoredOk}`;
+
+      // Click a ManagerActionRadarCard alert CTA and confirm cross-tab navigation + section focus
+      if (restoredOk) {
+        const beforeUrl = String((await client.evaluate(`window.location.href`)) || '');
+        const beforeTab = String(
+          (await client.evaluate(
+            `document.querySelector('main[data-active-tab]')?.getAttribute('data-active-tab') || ''`,
+          )) || '',
+        );
+        const ctaClicked = Boolean(
+          await client.evaluate(`(() => {
+            const root = document.querySelector(${JSON.stringify(radarSelector)});
+            if (!root) return false;
+            const cta = [...root.querySelectorAll('button')].find((b) => {
+              if (b.getClientRects().length === 0) return false;
+              const aria = b.getAttribute('aria-label') || '';
+              const text = (b.textContent || '').replace(/\\s+/g, ' ').trim();
+              if (/^Dismiss /i.test(aria) || /Restore\\s+\\d+\\s+dismissed/i.test(text)) return false;
+              if (b.hasAttribute('aria-expanded') || b.hasAttribute('aria-pressed')) return false;
+              return text.length > 0;
+            });
+            if (!cta) return false;
+            cta.scrollIntoView({ block: 'center' });
+            cta.click();
+            return true;
+          })()`),
+        );
+        const ctaNavigated =
+          ctaClicked &&
+          Boolean(
+            await client
+              .waitFor(
+                `(() => {
+                  const main = document.querySelector('main[data-active-tab]');
+                  const tab = main?.getAttribute('data-active-tab') || '';
+                  const href = window.location.href;
+                  return href !== ${JSON.stringify(beforeUrl)} || tab !== ${JSON.stringify(beforeTab)};
+                })()`,
+                { timeout: 10000, interval: 150, label: 'R801 Radar alert CTA navigated' },
+              )
+              .catch(() => false),
+          );
+        const ctaBoundary = await hasErrorBoundary(client);
+        check(
+          'R801 Manager Action Radar alert CTA navigates cleanly to target panel without errors',
+          Boolean(ctaClicked && ctaNavigated && !ctaBoundary),
+          ctaBoundary
+            ? 'AppErrorBoundary rendered'
+            : `ctaClicked=${ctaClicked}, ctaNavigated=${ctaNavigated}`,
+        );
+      }
     }
 
     const r801Boundary = await hasErrorBoundary(client);
@@ -510,6 +857,7 @@ export async function runRecapConquestRadarProgressionScenario({
         `(() => {
         localStorage.removeItem(${JSON.stringify(PROGRESSION_ARCHIVE_KEY)});
         localStorage.removeItem(${JSON.stringify(RADAR_DISMISSALS_KEY)});
+        localStorage.removeItem(${JSON.stringify(SAVED_MATCH_TABLES_KEY)});
         return true;
       })()`,
       )

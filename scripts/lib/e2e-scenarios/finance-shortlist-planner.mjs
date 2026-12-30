@@ -356,27 +356,52 @@ export async function runFinanceShortlistPlannerScenario({ client, args, seedJso
             )
             .catch(() => null);
 
-          // Navigate to Hub Finances and confirm Finance Sandbox reflects exported moves
-          await client.navigate(financesUrl, 0);
-          const sandboxVisible = Boolean(
+          // Click window-plan-open-finances-btn to navigate to Hub Finances and confirm Finance Sandbox reflects exported moves
+          const clickedOpenFinances = Boolean(
             await client
               .waitFor(
                 `(() => {
-                  const text = (document.querySelector('main')?.innerText || '').replace(/\\s+/g, ' ');
-                  const stored = localStorage.getItem(${JSON.stringify(TRANSFER_PLAN_KEY)}) || '';
-                  return /What if|Finance Sandbox|Transfer Plan/i.test(text) && stored.length > 20;
+                  const btn = document.querySelector('[data-testid="window-plan-open-finances-btn"]');
+                  if (!btn || btn.getClientRects().length === 0) return false;
+                  btn.scrollIntoView({ block: 'center' });
+                  btn.click();
+                  return true;
                 })()`,
                 {
-                  timeout: 12000,
-                  interval: 200,
-                  label: 'R766 Finance Sandbox shows exported window plan',
+                  timeout: 8000,
+                  interval: 120,
+                  label: 'R766 window-plan-open-finances-btn clicked',
                 },
               )
               .catch(() => false),
           );
+          const sandboxVisible =
+            clickedOpenFinances &&
+            Boolean(
+              await client
+                .waitFor(
+                  `(() => {
+                    const params = new URLSearchParams(window.location.search);
+                    const text = (document.querySelector('main')?.innerText || '').replace(/\\s+/g, ' ');
+                    const stored = localStorage.getItem(${JSON.stringify(TRANSFER_PLAN_KEY)}) || '';
+                    return (
+                      params.get('tab') === 'sync' &&
+                      params.get('panel') === 'finances' &&
+                      /What if|Finance Sandbox|Transfer Plan/i.test(text) &&
+                      stored.length > 20
+                    );
+                  })()`,
+                  {
+                    timeout: 12000,
+                    interval: 200,
+                    label: 'R766 Finance Sandbox shows exported window plan after CTA navigation',
+                  },
+                )
+                .catch(() => false),
+            );
 
-          plannerExportOk = Boolean(statusText && sandboxVisible);
-          plannerDetail = `status=${Boolean(statusText)}, sandboxVisible=${sandboxVisible}`;
+          plannerExportOk = Boolean(statusText && clickedOpenFinances && sandboxVisible);
+          plannerDetail = `status=${Boolean(statusText)}, openFinancesBtn=${clickedOpenFinances}, sandboxVisible=${sandboxVisible}`;
         } else {
           plannerDetail = 'window-plan-export-btn not enabled';
         }

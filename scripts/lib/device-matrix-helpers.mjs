@@ -38,6 +38,19 @@ export const MATRIX_SEEDED_VIEWS = [
   },
   {
     kind: 'subview',
+    label: 'League — Player Leaders',
+    tab: 'Hub & Analyst',
+    subTabMatch: '^League\\b',
+    viewModeMatch: '^Player Leaders$',
+  },
+  {
+    kind: 'subview',
+    label: 'Squad — Analytics',
+    tab: 'Squad',
+    subTabMatch: '^Analytics\\b',
+  },
+  {
+    kind: 'subview',
     label: 'Squad — Progression',
     tab: 'Squad',
     subTabMatch: '^Progress(?:ion)?\\b',
@@ -320,9 +333,57 @@ export async function openMatrixSeededView(evaluate, sleep, clickTab, view) {
         await sleep(500);
         subOpened = await evaluate(findAndClickSubTab);
       }
+      if (!subOpened) {
+        const openedMore = await evaluate(`(() => {
+          const trigger = document.querySelector(
+            'button[aria-controls="mobile-more-sheet"], button[aria-label="Open navigation menu"]',
+          );
+          if (!trigger || trigger.getClientRects().length === 0) return false;
+          trigger.click();
+          return true;
+        })()`);
+        if (openedMore) {
+          await sleep(500);
+          subOpened = await evaluate(`(() => {
+            const re = new RegExp(${JSON.stringify(view.subTabMatch)}, 'i');
+            const sheet = document.getElementById('mobile-more-sheet') || document.querySelector('[role="dialog"]');
+            if (!sheet) return false;
+            const btn = [...sheet.querySelectorAll('button')].find(
+              (b) =>
+                b.getClientRects().length > 0 &&
+                re.test((b.innerText || b.textContent || '').replace(/\\s+/g, ' ').trim()),
+            );
+            if (!btn) return false;
+            btn.click();
+            return true;
+          })()`);
+        }
+      }
     }
     if (!subOpened) {
       return { opened: false, openError: `sub-view selector /${view.subTabMatch}/i not found` };
+    }
+    await sleep(700);
+  }
+
+  if (view.viewModeMatch) {
+    const modeOpened = await evaluate(`(() => {
+      const re = new RegExp(${JSON.stringify(view.viewModeMatch)}, 'i');
+      const btn = [...document.querySelectorAll('main [role="group"] button, main button')].find(
+        (el) =>
+          el.getClientRects().length > 0 &&
+          re.test((el.innerText || el.textContent || '').replace(/\\s+/g, ' ').trim()),
+      );
+      if (!btn) return false;
+      btn.scrollIntoView({ block: 'center' });
+      btn.click();
+      return true;
+    })()`);
+    if (!modeOpened) {
+      return {
+        opened: false,
+        openError: `view mode selector /${view.viewModeMatch}/i not found`,
+      };
     }
     await sleep(700);
   }

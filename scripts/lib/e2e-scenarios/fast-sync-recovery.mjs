@@ -8,7 +8,12 @@
  */
 
 import { buildFastSyncCampaignSeed } from '../campaign-seed.mjs';
-import { hasErrorBoundary, seedAndReload, SEEDED_HYDRATED_EXPR } from './helpers.mjs';
+import {
+  applyProfileEmulation,
+  hasErrorBoundary,
+  seedAndReload,
+  SEEDED_HYDRATED_EXPR,
+} from './helpers.mjs';
 
 export async function runFastSyncRecoveryScenario({ client, profile, args, seedJson, check }) {
   try {
@@ -171,21 +176,226 @@ export async function runFastSyncRecoveryScenario({ client, profile, args, seedJ
       'Loaned-out season stats pending (Fast Sync)',
       'R806 Loaned Out Fast Sync guard',
     );
+    const spotlightGuarded = await checkTabGuard(
+      'Player Spotlight',
+      'Player spotlight stats pending (Fast Sync)',
+      'R884 Player Spotlight Fast Sync guard',
+    );
+    const spotlightTestIdPresent = Boolean(
+      spotlightGuarded &&
+      (await client.evaluate(
+        `Boolean(document.querySelector('[data-testid="season-recap-spotlight-fast-sync-notice"]'))`,
+      )),
+    );
     const r806Boundary = await hasErrorBoundary(client);
 
     check(
-      'R806 SeasonRecapAwardsCard guards Fast Sync zero-stat Overview, Manager Card, Data Graphics, Squad Grades, and Loaned Out tabs',
+      'R806 & R884 SeasonRecapAwardsCard guards Fast Sync zero-stat Overview, Manager Card, Data Graphics, Squad Grades, Loaned Out, and Player Spotlight tabs',
       Boolean(
         overviewGuarded &&
         managerCardGuarded &&
         dataGraphicsGuarded &&
         squadGradesGuarded &&
         loanedOutGuarded &&
+        spotlightGuarded &&
+        spotlightTestIdPresent &&
         !r806Boundary,
       ),
       r806Boundary
         ? 'AppErrorBoundary rendered'
-        : `overview=${overviewGuarded}, manager=${managerCardGuarded}, charts=${dataGraphicsGuarded}, grades=${squadGradesGuarded}, loans=${loanedOutGuarded}`,
+        : `overview=${overviewGuarded}, manager=${managerCardGuarded}, charts=${dataGraphicsGuarded}, grades=${squadGradesGuarded}, loans=${loanedOutGuarded}, spotlight=${spotlightGuarded}, spotlightTestId=${spotlightTestIdPresent}`,
+    );
+
+    // 4. Additional Fast Sync notices: SquadAnalyticsView, PlayVsInstructionsCard, ShareReportModal, SharedReportView
+    const squadAnalyticsUrl = new URL('?tab=squad&panel=analytics', args.url).toString();
+    await client.navigate(squadAnalyticsUrl, 0);
+    const squadAnalyticsNoticeOk = Boolean(
+      await client
+        .waitFor(
+          `(() => {
+            const text = (document.querySelector('main')?.innerText || '').replace(/\\s+/g, ' ');
+            return /Fast Sync/i.test(text) && /Full Sync/i.test(text);
+          })()`,
+          { timeout: 12000, interval: 150, label: 'SquadAnalyticsView Fast Sync notice' },
+        )
+        .catch(() => false),
+    );
+
+    const tacticsUrl = new URL('?tab=tactics&panel=pitch', args.url).toString();
+    await client.navigate(tacticsUrl, 0);
+    // On mobile, PlayVsInstructionsCard is inside a collapsible disclosure button
+    await client
+      .waitFor(
+        `(() => {
+          const existing = document.querySelector('[data-testid="play-vs-instructions-fast-sync-notice"]');
+          if (existing && existing.getClientRects().length > 0) return true;
+          const toggle = [...document.querySelectorAll('main button')].find(
+            (b) =>
+              b.getClientRects().length > 0 &&
+              /Play vs Instructions/i.test(b.innerText || b.textContent || '') &&
+              /\\bView\\b/i.test(b.innerText || b.textContent || ''),
+          );
+          if (toggle) {
+            toggle.scrollIntoView({ block: 'center' });
+            toggle.click();
+            return true;
+          }
+          return false;
+        })()`,
+        {
+          timeout: 10000,
+          interval: 150,
+          label: 'PlayVsInstructionsCard ready or expanded on mobile',
+        },
+      )
+      .catch(() => false);
+    const playVsInstructionsNoticeOk = Boolean(
+      await client
+        .waitFor(
+          `(() => {
+            const el = document.querySelector('[data-testid="play-vs-instructions-fast-sync-notice"]');
+            return Boolean(el && el.getClientRects().length > 0);
+          })()`,
+          {
+            timeout: 12000,
+            interval: 150,
+            label: 'PlayVsInstructionsCard Fast Sync notice',
+          },
+        )
+        .catch(() => false),
+    );
+
+    // ShareReportModal Fast Sync notice
+    const openedShareModal = Boolean(
+      await client.evaluate(`(async () => {
+        const direct = [...document.querySelectorAll('button')].find(
+          (b) => b.getClientRects().length > 0 && /Share and export/i.test(b.getAttribute('aria-label') || ''),
+        );
+        if (direct) {
+          direct.click();
+          return true;
+        }
+        const overflowBtn = [...document.querySelectorAll('header button')].find(
+          (b) => b.getClientRects().length > 0 && /More actions/i.test(b.getAttribute('aria-label') || ''),
+        );
+        if (overflowBtn) {
+          overflowBtn.click();
+          await new Promise((r) => setTimeout(r, 250));
+          const menu = document.getElementById('desktop-header-overflow-menu') || document;
+          const item = [...menu.querySelectorAll('[role="menuitem"], button')].find(
+            (b) => b.getClientRects().length > 0 && /Share/i.test((b.textContent || '') + (b.getAttribute('aria-label') || '')),
+          );
+          if (item) {
+            item.click();
+            return true;
+          }
+        }
+        const menuBtn = document.querySelector('button[aria-label="Open navigation menu"]');
+        const nav = document.querySelector('nav[aria-label="Mobile navigation"]');
+        const more =
+          (menuBtn && menuBtn.getClientRects().length > 0 ? menuBtn : null) ||
+          (nav ? [...nav.querySelectorAll('button')].find((b) => (b.textContent || '').trim() === 'More') : null);
+        if (more) {
+          more.click();
+          await new Promise((r) => setTimeout(r, 350));
+          const sheet = document.getElementById('mobile-more-sheet') || document;
+          const item = [...sheet.querySelectorAll('button')].find(
+            (b) => b.getClientRects().length > 0 && /Share/i.test((b.textContent || '') + (b.getAttribute('aria-label') || '')),
+          );
+          if (item) {
+            item.click();
+            return true;
+          }
+        }
+        return false;
+      })()`),
+    );
+    let shareModalNoticeOk = false;
+    if (openedShareModal) {
+      shareModalNoticeOk = Boolean(
+        await client
+          .waitFor(
+            `(() => {
+              const el = document.querySelector('[data-testid="share-fast-sync-notice"]');
+              return Boolean(el && el.getClientRects().length > 0);
+            })()`,
+            { timeout: 10000, interval: 150, label: 'ShareReportModal Fast Sync notice' },
+          )
+          .catch(() => false),
+      );
+      await client.pressEscape();
+      await client
+        .waitFor(`!document.querySelector('[role="dialog"][aria-modal="true"]')`, {
+          timeout: 6000,
+          interval: 100,
+          label: 'ShareReportModal closed',
+        })
+        .catch(() => false);
+    }
+
+    // SharedReportView Fast Sync badge via v2 club share token with fastSync: true
+    let sharedBadgeOk = false;
+    let fastShareTab = null;
+    try {
+      const fastSharePayload = {
+        v: 2,
+        mode: 'club',
+        fastSync: true,
+        club: 'Arsenal Fast Sync',
+        saveDate: '2026-11-15',
+        squad: 14,
+        staff: 0,
+        wageBillPw: null,
+        wageBudgetPw: null,
+        balance: null,
+        runway: '--',
+        currency: '£',
+        top: [{ n: 'Bukayo Saka', p: 'AM (R)', r: '4.5' }],
+        created: '2026-11-15',
+      };
+      const fastToken = Buffer.from(JSON.stringify(fastSharePayload), 'utf8').toString('base64url');
+      const fastShareUrl = new URL(`/?share=${fastToken}`, args.url).toString();
+      fastShareTab = await client.openTab('about:blank');
+      await fastShareTab.send('Page.enable');
+      await fastShareTab.send('Runtime.enable');
+      await fastShareTab.send('Network.enable');
+      await fastShareTab.send('DOM.enable');
+      await applyProfileEmulation(fastShareTab, profile);
+      await fastShareTab.navigate(fastShareUrl, 0);
+      sharedBadgeOk = Boolean(
+        await fastShareTab
+          .waitFor(
+            `(() => {
+              const badge = document.querySelector('[data-testid="shared-fast-sync-badge"]');
+              return Boolean(badge && badge.getClientRects().length > 0);
+            })()`,
+            { timeout: 12000, interval: 150, label: 'SharedReportView Fast Sync badge' },
+          )
+          .catch(() => false),
+      );
+    } finally {
+      if (fastShareTab) {
+        try {
+          fastShareTab.close();
+        } catch {
+          // Best-effort secondary tab cleanup
+        }
+      }
+    }
+
+    const extraNoticesBoundary = await hasErrorBoundary(client);
+    check(
+      'Fast Sync notices render across SquadAnalyticsView, PlayVsInstructionsCard, ShareReportModal, and SharedReportView',
+      Boolean(
+        squadAnalyticsNoticeOk &&
+        playVsInstructionsNoticeOk &&
+        shareModalNoticeOk &&
+        sharedBadgeOk &&
+        !extraNoticesBoundary,
+      ),
+      extraNoticesBoundary
+        ? 'AppErrorBoundary rendered'
+        : `squadAnalytics=${squadAnalyticsNoticeOk}, playVsInstructions=${playVsInstructionsNoticeOk}, shareModal=${shareModalNoticeOk}, sharedBadge=${sharedBadgeOk}`,
     );
   } finally {
     await seedAndReload(client, seedJson, 're-seed full Arsenal after Fast Sync recovery scenario');

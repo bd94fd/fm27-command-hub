@@ -172,7 +172,7 @@ export function buildSeasonPlayerCardModel({
       : 'ACTIVE SQUAD';
 
   const ratingDisplay = player.rating !== null ? player.rating.toFixed(2) : MISSING_VALUE;
-  const appsDisplay = player.appearances.trim() || MISSING_VALUE;
+  const appsDisplay = String(player.appearances ?? '').trim() || MISSING_VALUE;
   const minutesDisplay = formatPlayedMinutes(player.minutes);
 
   const stats: SeasonPlayerCardStatTile[] = [

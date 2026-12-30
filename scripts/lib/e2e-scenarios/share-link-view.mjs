@@ -41,6 +41,105 @@ function buildValidClubShareToken({ demo = false } = {}) {
   return Buffer.from(JSON.stringify(payload), 'utf8').toString('base64url');
 }
 
+function buildValidTacticsShareToken() {
+  const payload = {
+    v: 2,
+    mode: 'tactics',
+    club: 'Arsenal Tactics Share',
+    saveDate: '2026-11-15',
+    created: '2026-11-15',
+    f: '4-3-3 DM Wide',
+    p: 'Home Control',
+    m: 'Positive',
+    rds: '2-3 Rest-Defence',
+    rd: 84,
+    af: 88,
+    ti: {
+      ip: ['Shorter Passing', 'Work Ball Into Box'],
+      tr: ['Counter-Press'],
+      oop: ['High Press'],
+    },
+    slots: [
+      {
+        id: 'GK',
+        l: 'GK',
+        n: 'David Raya',
+        ip: 'Sweeper Keeper',
+        oop: 'Sweeper Keeper',
+        f: 91,
+        s: 4.0,
+      },
+      {
+        id: 'DCR',
+        l: 'RCB',
+        n: 'William Saliba',
+        ip: 'Ball-Playing Defender',
+        oop: 'Central Defender',
+        f: 94,
+        s: 4.5,
+      },
+      {
+        id: 'DM',
+        l: 'DM',
+        n: 'Declan Rice',
+        ip: 'Defensive Midfielder',
+        oop: 'Anchor',
+        f: 93,
+        s: 4.5,
+      },
+      {
+        id: 'AMR',
+        l: 'RW',
+        n: 'Bukayo Saka',
+        ip: 'Inside Forward',
+        oop: 'Winger',
+        f: 95,
+        s: 4.5,
+      },
+    ],
+  };
+  return Buffer.from(JSON.stringify(payload), 'utf8').toString('base64url');
+}
+
+function buildValidShortlistShareToken() {
+  const payload = {
+    v: 2,
+    mode: 'shortlist',
+    club: 'Arsenal Shortlist Share',
+    saveDate: '2026-11-15',
+    created: '2026-11-15',
+    name: 'Winter Striker Targets',
+    desc: 'Visible-only recruitment shortlist without raw CA/PA.',
+    total: 2,
+    currency: '£',
+    targets: [
+      {
+        n: 'Benjamin Sesko',
+        p: 'ST',
+        a: 23,
+        cl: 'RB Leipzig',
+        t: 'Priority',
+        r: 'Advanced Forward',
+        f: 89,
+        fe: '£58M',
+        co: '2029',
+      },
+      {
+        n: 'Martin Zubimendi',
+        p: 'DM',
+        a: 27,
+        cl: 'Real Sociedad',
+        t: 'Strong Fit',
+        r: 'Deep-Lying Playmaker',
+        f: 91,
+        fe: '£51M',
+        co: '2027',
+      },
+    ],
+  };
+  return Buffer.from(JSON.stringify(payload), 'utf8').toString('base64url');
+}
+
 function findForbiddenOutboundRequests(tab) {
   const attempts = Array.isArray(tab.outboundRequests) ? tab.outboundRequests : tab.requests;
   return attempts.filter((req) => FORBIDDEN_SHARE_OUTBOUND_RE.test(req.url || ''));
@@ -332,6 +431,136 @@ export async function runShareLinkViewScenario({ client, profile, args, check })
   } finally {
     if (invalidShareTab) {
       invalidShareTab.close();
+    }
+  }
+
+  // Verify v2 tactics share link renders SharedTacticsPitchView without hub shell,
+  // forbidden outbound requests, or analytics storage writes
+  const tacticsToken = buildValidTacticsShareToken();
+  const tacticsShareUrl = new URL(`/?share=${tacticsToken}`, args.url).toString();
+  let tacticsShareTab = null;
+
+  await clearPreexistingAnalyticsKeys(client);
+
+  try {
+    tacticsShareTab = await client.openTab('about:blank');
+    await tacticsShareTab.send('Page.enable');
+    await tacticsShareTab.send('Runtime.enable');
+    await tacticsShareTab.send('Network.enable');
+    await tacticsShareTab.send('DOM.enable');
+    await applyProfileEmulation(tacticsShareTab, profile);
+
+    await tacticsShareTab.navigate(tacticsShareUrl, 0);
+
+    const tacticsRendered = Boolean(
+      await tacticsShareTab
+        .waitFor(
+          `(() => {
+            const text = (document.body?.innerText || '').replace(/\\s+/g, ' ');
+            const rdBadge = document.querySelector('[data-testid="shared-rest-defense-badge"]');
+            return (
+              text.includes('Arsenal Tactics Share') &&
+              /Tactic link/i.test(text) &&
+              text.includes('4-3-3 DM Wide') &&
+              Boolean(rdBadge && /Rest-Defence\\s+84\\/100/i.test(rdBadge.textContent || ''))
+            );
+          })()`,
+          { timeout: 15000, interval: 150, label: 'SharedTacticsPitchView read-only render' },
+        )
+        .catch(() => false),
+    );
+
+    const hasHubShellDuringTactics = Boolean(
+      await tacticsShareTab.evaluate(`Boolean(document.querySelector('main[data-active-tab]'))`),
+    );
+    const forbiddenTacticsOutbound = findForbiddenOutboundRequests(tacticsShareTab);
+    const forbiddenTacticsStorage = await findForbiddenStorageKeys(tacticsShareTab);
+    const tacticsBoundary = await hasErrorBoundary(tacticsShareTab);
+    const tacticsErrorsClean =
+      tacticsShareTab.consoleErrors.length === 0 && tacticsShareTab.httpErrors.length === 0;
+
+    check(
+      '?share= v2 tactics link renders SharedTacticsPitchView without hub runtime, telemetry requests, or analytics storage',
+      Boolean(
+        tacticsRendered &&
+        !hasHubShellDuringTactics &&
+        forbiddenTacticsOutbound.length === 0 &&
+        forbiddenTacticsStorage.length === 0 &&
+        !tacticsBoundary &&
+        tacticsErrorsClean,
+      ),
+      !tacticsErrorsClean
+        ? `tacticsShareTab errors: console=${tacticsShareTab.consoleErrors.length}, http=${tacticsShareTab.httpErrors.length}`
+        : `rendered=${tacticsRendered}, hubShellEarly=${hasHubShellDuringTactics}, forbiddenOutbound=${forbiddenTacticsOutbound.map((r) => r.url).join(',') || 'none'}, forbiddenStorage=${forbiddenTacticsStorage.join(',') || 'none'}`,
+    );
+  } finally {
+    if (tacticsShareTab) {
+      tacticsShareTab.close();
+    }
+  }
+
+  // Verify v2 shortlist share link renders SharedShortlistView without hub shell,
+  // forbidden outbound requests, or analytics storage writes
+  const shortlistToken = buildValidShortlistShareToken();
+  const shortlistShareUrl = new URL(`/?share=${shortlistToken}`, args.url).toString();
+  let shortlistShareTab = null;
+
+  await clearPreexistingAnalyticsKeys(client);
+
+  try {
+    shortlistShareTab = await client.openTab('about:blank');
+    await shortlistShareTab.send('Page.enable');
+    await shortlistShareTab.send('Runtime.enable');
+    await shortlistShareTab.send('Network.enable');
+    await shortlistShareTab.send('DOM.enable');
+    await applyProfileEmulation(shortlistShareTab, profile);
+
+    await shortlistShareTab.navigate(shortlistShareUrl, 0);
+
+    const shortlistRendered = Boolean(
+      await shortlistShareTab
+        .waitFor(
+          `(() => {
+            const text = (document.body?.innerText || '').replace(/\\s+/g, ' ');
+            return (
+              text.includes('Arsenal Shortlist Share') &&
+              /Shortlist link/i.test(text) &&
+              text.includes('Winter Striker Targets') &&
+              text.includes('Benjamin Sesko') &&
+              text.includes('Martin Zubimendi')
+            );
+          })()`,
+          { timeout: 15000, interval: 150, label: 'SharedShortlistView read-only render' },
+        )
+        .catch(() => false),
+    );
+
+    const hasHubShellDuringShortlist = Boolean(
+      await shortlistShareTab.evaluate(`Boolean(document.querySelector('main[data-active-tab]'))`),
+    );
+    const forbiddenShortlistOutbound = findForbiddenOutboundRequests(shortlistShareTab);
+    const forbiddenShortlistStorage = await findForbiddenStorageKeys(shortlistShareTab);
+    const shortlistBoundary = await hasErrorBoundary(shortlistShareTab);
+    const shortlistErrorsClean =
+      shortlistShareTab.consoleErrors.length === 0 && shortlistShareTab.httpErrors.length === 0;
+
+    check(
+      '?share= v2 shortlist link renders SharedShortlistView without hub runtime, telemetry requests, or analytics storage',
+      Boolean(
+        shortlistRendered &&
+        !hasHubShellDuringShortlist &&
+        forbiddenShortlistOutbound.length === 0 &&
+        forbiddenShortlistStorage.length === 0 &&
+        !shortlistBoundary &&
+        shortlistErrorsClean,
+      ),
+      !shortlistErrorsClean
+        ? `shortlistShareTab errors: console=${shortlistShareTab.consoleErrors.length}, http=${shortlistShareTab.httpErrors.length}`
+        : `rendered=${shortlistRendered}, hubShellEarly=${hasHubShellDuringShortlist}, forbiddenOutbound=${forbiddenShortlistOutbound.map((r) => r.url).join(',') || 'none'}, forbiddenStorage=${forbiddenShortlistStorage.join(',') || 'none'}`,
+    );
+  } finally {
+    if (shortlistShareTab) {
+      shortlistShareTab.close();
     }
   }
 }

@@ -89,6 +89,7 @@ import { runMentoringMapMarketScenario } from './lib/e2e-scenarios/mentoring-map
 import { runMultiTabClearSyncScenario } from './lib/e2e-scenarios/multi-tab-clear-sync.mjs';
 import { runOfflinePwaAndUpdateDeferralScenario } from './lib/e2e-scenarios/offline-pwa-and-update-deferral.mjs';
 import { runPersonalPlaybookManagerScenario } from './lib/e2e-scenarios/personal-playbook-manager.mjs';
+import { runPrivacyOptOutAndTelemetryScenario } from './lib/e2e-scenarios/privacy-opt-out-and-telemetry.mjs';
 import { runRecapAndYouthRadarScenario } from './lib/e2e-scenarios/recap-and-youth-radar.mjs';
 import { runRecapConquestRadarProgressionScenario } from './lib/e2e-scenarios/recap-conquest-radar-progression.mjs';
 import { runSaveChronicleScenario } from './lib/e2e-scenarios/save-chronicle.mjs';
@@ -97,6 +98,8 @@ import { runSetPieceImportAuditScenario } from './lib/e2e-scenarios/set-piece-im
 import { runShareLinkViewScenario } from './lib/e2e-scenarios/share-link-view.mjs';
 import { runShareReportModalScenario } from './lib/e2e-scenarios/share-report-modal.mjs';
 import { runShortlistPassportRecheckScenario } from './lib/e2e-scenarios/shortlist-passport-recheck.mjs';
+import { runSquadAnalyticsWageValueScenario } from './lib/e2e-scenarios/squad-analytics-wage-value.mjs';
+import { runStaffMarketScenario } from './lib/e2e-scenarios/staff-market.mjs';
 import { runTacticsMutationsScenario } from './lib/e2e-scenarios/tactics-mutations.mjs';
 import { runVirtualizedShortlistScenario } from './lib/e2e-scenarios/virtualized-shortlist.mjs';
 
@@ -502,6 +505,18 @@ async function runProfile(client, profile, args, seedJson, bundleName, axeSource
         expectedTab: 'staff',
         expectedPanel: 'chart',
       },
+      {
+        label: 'Staff — Hire Targets',
+        query: '?tab=staff&panel=targets',
+        expectedTab: 'staff',
+        expectedPanel: 'targets',
+      },
+      {
+        label: 'Staff — Job Market',
+        query: '?tab=staff&panel=jobs',
+        expectedTab: 'staff',
+        expectedPanel: 'jobs',
+      },
     ]) {
       const targetUrl = new URL(urlSubView.query, args.url).toString();
       await client.navigate(targetUrl, 0);
@@ -567,6 +582,8 @@ async function runProfile(client, profile, args, seedJson, bundleName, axeSource
       for (const subTab of [
         { label: 'Matrix', re: '^(Training & Dept Matrix|Matrix)$' },
         { label: 'Org Chart', re: '^Org Chart$' },
+        { label: 'Hire Targets', re: '^Hire Targets' },
+        { label: 'Job Market', re: '^Job Market' },
       ]) {
         const switched = await selectSubTabDeterministic(
           client,
@@ -1363,6 +1380,9 @@ async function runProfile(client, profile, args, seedJson, bundleName, axeSource
     await runRecapConquestRadarProgressionScenario(scenarioCtx);
     await runFmDecodeCancellationScenario(scenarioCtx);
     await runCompanionCrossTabSyncScenario(scenarioCtx);
+    await runSquadAnalyticsWageValueScenario(scenarioCtx);
+    await runStaffMarketScenario(scenarioCtx);
+    await runPrivacyOptOutAndTelemetryScenario(scenarioCtx);
     await runOfflinePwaAndUpdateDeferralScenario(scenarioCtx);
 
     // 9. Corrupt localStorage state boots cleanly to empty onboarding
