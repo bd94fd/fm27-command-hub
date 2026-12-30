@@ -215,7 +215,8 @@ export type FullSyncCtaSourceValue =
   | 'loan_watch'
   | 'match_log_archive'
   | 'season_recap'
-  | 'play_vs_instructions';
+  | 'play_vs_instructions'
+  | 'squad_medical';
 export type PlayVsInstructionsHandoffTargetValue = 'analyst' | 'knowledge_base';
 export type PlayVsInstructionsHandoffStatusValue =
   'aligned' | 'drifting' | 'mismatch' | 'insufficient_sample' | 'fast_sync';
@@ -630,7 +631,7 @@ I:Scouted|Shortlisted|Agent Enquiry|Bid Submitted|Contract Talks|Agreed|Rejected
 U2:Extremely Interested|Very Interested|Interested|Unsure|Dubious|No Interest
 HP:analyst|league|finances|journey|quality
 JD:toast|hub_tab|mobile_home_tile
-FS:finances_panel|mobile_club_home|baseline_strip|match_prep|market_scan|staff_hire_targets|career_job_market|squad_stats_notice|player_contract_tab|club_governance|league_report|loan_watch|match_log_archive|season_recap|play_vs_instructions
+FS:finances_panel|mobile_club_home|baseline_strip|match_prep|market_scan|staff_hire_targets|career_job_market|squad_stats_notice|player_contract_tab|club_governance|league_report|loan_watch|match_log_archive|season_recap|play_vs_instructions|squad_medical
 PVHT:analyst|knowledge_base
 PVHS:aligned|drifting|mismatch|insufficient_sample|fast_sync
 PS:manual|follow_up_chip|journey_handoff|league_report|staff_audit|mobile_home|action_radar|compare_tray|squad_compare|quick_compare|other

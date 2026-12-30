@@ -1034,6 +1034,7 @@ function AppMainContentInner(props: AppMainContentProps) {
                 onOpenKnowledgeBase={onOpenKnowledgeBase}
                 nextCompetitionName={upcomingFixtures?.[0]?.competition ?? null}
                 isFastSync={isFastSync}
+                importCoverage={importCoverage}
                 playedMatchesCount={decoded?.playedMatches?.length ?? matches.length}
                 onSelectPlayer={onSelectPlayer}
                 shortlists={shortlists}

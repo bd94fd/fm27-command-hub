@@ -13,7 +13,7 @@ import { getTabPanelProps } from '../hooks/useRovingTablist';
 import { MobileSubTabBar } from './mobile/MobileSubTabBar';
 import { EmptyStatePanel } from './EmptyStatePanel';
 import { SectionHeading } from './ui/SectionHeading';
-import { EMPTY_STATES } from '../utils/emptyStateCopy';
+import { EMPTY_STATES, type ImportCoverage } from '../utils/emptyStateCopy';
 import { PlayerRecord, ShortlistRecord } from '../types/fm27';
 import type {
   ClubGovernanceState,
@@ -221,6 +221,7 @@ interface SquadAnalyticsTableProps {
   onChangeImportedTrainingSchedule?: (schedule: PersistedImportedTrainingSchedule | null) => void;
   nextCompetitionName?: string | null;
   isFastSync?: boolean;
+  importCoverage?: ImportCoverage;
   playedMatchesCount?: number;
   onSelectPlayer?: (player: PlayerRecord) => void;
   onAskAnalyst?: (prompt: string, source?: AnalystPromptSourceValue) => void;
@@ -275,6 +276,7 @@ const SquadAnalyticsTableInner: React.FC<SquadAnalyticsTableProps> = ({
   onChangeImportedTrainingSchedule,
   nextCompetitionName = null,
   isFastSync = false,
+  importCoverage,
   playedMatchesCount,
   onSelectPlayer,
 }) => {
@@ -1476,6 +1478,10 @@ const SquadAnalyticsTableInner: React.FC<SquadAnalyticsTableProps> = ({
                 activeSuspensions={activeSuspensions}
                 upcomingFixtures={upcomingFixtures}
                 onSelectPlayer={onSelectPlayer}
+                isFastSync={isFastSync}
+                onRequestFullSync={onRequestFullSync}
+                importCoverage={importCoverage}
+                onRequestImport={onRequestImport}
               />
             </LazyBoundary>
           ) : (

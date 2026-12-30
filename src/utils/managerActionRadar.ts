@@ -813,8 +813,8 @@ function evaluateSquadAndStaffAlerts(
         'squad_staff',
         'Squad Availability',
         parts.join(' · '),
-        { tab: 'squad', panel: 'table' },
-        'Open Squad',
+        { tab: 'squad', panel: 'medical' },
+        'Open Medical',
         `We have ${parts.join(' and ')} ahead of the next fixture. Recommend rotation cover.`,
       ),
     );
