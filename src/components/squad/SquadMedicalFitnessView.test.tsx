@@ -81,6 +81,18 @@ const FIXTURES: UpcomingFixtureRecord[] = [
   },
 ];
 
+function readSummaryMetrics(): Record<string, string> {
+  const list = document.querySelector('dl[aria-label="Squad medical summary"]');
+  assert.ok(list, 'Expected Squad medical summary InlineMetricStrip <dl>');
+  const result: Record<string, string> = {};
+  for (const dt of list.querySelectorAll('dt')) {
+    const label = (dt.textContent ?? '').trim();
+    const dd = dt.nextElementSibling;
+    result[label] = (dd?.textContent ?? '').trim();
+  }
+  return result;
+}
+
 describe('SquadMedicalFitnessView', () => {
   let harness: ComponentTestHarness;
 
@@ -183,10 +195,14 @@ describe('SquadMedicalFitnessView', () => {
       />,
     );
 
-    // Summary line reflects First Team scope by default
-    assert.ok(
-      screen.getByText('1 Injured · 1 Banned · 1 Load Risk · 1 Low Condition · 1 Low Sharpness'),
-    );
+    // Summary strip reflects First Team scope by default
+    assert.deepEqual(readSummaryMetrics(), {
+      Injured: '1',
+      Banned: '1',
+      'Load Risk': '1',
+      'Low Condition': '1',
+      'Low Sharpness': '1',
+    });
 
     // All 5 section headings present
     assert.ok(screen.getByRole('heading', { name: 'Active Injuries & Return Timeline' }));
@@ -207,9 +223,13 @@ describe('SquadMedicalFitnessView', () => {
     assert.equal(fullPoolBtn.getAttribute('aria-pressed'), 'false');
     fireEvent.click(fullPoolBtn);
     assert.equal(fullPoolBtn.getAttribute('aria-pressed'), 'true');
-    assert.ok(
-      screen.getByText('1 Injured · 1 Banned · 1 Load Risk · 2 Low Condition · 2 Low Sharpness'),
-    );
+    assert.deepEqual(readSummaryMetrics(), {
+      Injured: '1',
+      Banned: '1',
+      'Load Risk': '1',
+      'Low Condition': '2',
+      'Low Sharpness': '2',
+    });
     assert.ok(screen.getAllByText('Myles Lewis-Skelly').length >= 1);
 
     // Zero new localStorage keys written
@@ -387,9 +407,13 @@ describe('SquadMedicalFitnessView', () => {
     );
 
     assert.equal(screen.queryByTestId('squad-medical-partial-save-notice'), null);
-    assert.ok(
-      screen.getByText('0 Injured · 0 Banned · 0 Load Risk · 0 Low Condition · 0 Low Sharpness'),
-    );
+    assert.deepEqual(readSummaryMetrics(), {
+      Injured: '0',
+      Banned: '0',
+      'Load Risk': '0',
+      'Low Condition': '0',
+      'Low Sharpness': '0',
+    });
     assert.ok(screen.getByText('No active injuries in this scope.'));
     assert.ok(screen.getByText('No active suspensions in this scope.'));
     assert.ok(screen.getByText('No available players below 90% condition.'));
@@ -477,11 +501,13 @@ describe('SquadMedicalFitnessView', () => {
 
     assert.ok(screen.getByTestId('squad-medical-partial-save-notice'));
     assert.ok(screen.getByText('Partial medical coverage from Squad View import'));
-    assert.ok(
-      screen.getByText(
-        '0 Injured · 0 Banned · 1 Load Risk · Condition Unavailable · Sharpness Unavailable',
-      ),
-    );
+    assert.deepEqual(readSummaryMetrics(), {
+      Injured: '0',
+      Banned: '0',
+      'Load Risk': '1',
+      'Low Condition': 'Unavailable',
+      'Low Sharpness': 'Unavailable',
+    });
 
     // Injury-Prone Starters remains visible
     assert.ok(screen.getByText('Takehiro Tomiyasu'));
@@ -508,7 +534,7 @@ describe('SquadMedicalFitnessView', () => {
         'Match sharpness data is not included in Squad View imports. Import a full .fm save to monitor match sharpness.',
       ),
     );
-    assert.equal(screen.getAllByText('Unavailable').length, 2);
+    assert.equal(screen.getAllByText('Unavailable').length, 4);
 
     fireEvent.click(screen.getByRole('button', { name: 'Import Full Save' }));
     assert.equal(importClicks, 1);
@@ -533,11 +559,13 @@ describe('SquadMedicalFitnessView', () => {
     );
 
     assert.equal(screen.queryByTestId('squad-medical-partial-save-notice'), null);
-    assert.ok(
-      screen.getByText(
-        '0 Injured · 0 Banned · 0 Load Risk · Condition Unavailable · Sharpness Unavailable',
-      ),
-    );
+    assert.deepEqual(readSummaryMetrics(), {
+      Injured: '0',
+      Banned: '0',
+      'Load Risk': '0',
+      'Low Condition': 'Unavailable',
+      'Low Sharpness': 'Unavailable',
+    });
     assert.ok(screen.getByText('Condition data is unavailable in the current save.'));
     assert.ok(screen.getByText('Match sharpness data is unavailable in the current save.'));
     assert.equal(screen.queryByText('No available players below 90% condition.'), null);
@@ -560,11 +588,13 @@ describe('SquadMedicalFitnessView', () => {
       />,
     );
 
-    assert.ok(
-      screen.getByText(
-        '0 Injured · 0 Banned · 0 Load Risk · 0 Low Condition · Sharpness Unavailable',
-      ),
-    );
+    assert.deepEqual(readSummaryMetrics(), {
+      Injured: '0',
+      Banned: '0',
+      'Load Risk': '0',
+      'Low Condition': '0',
+      'Low Sharpness': 'Unavailable',
+    });
     assert.ok(screen.getByText('No available players below 90% condition.'));
     assert.ok(screen.getByText('Match sharpness data is unavailable in the current save.'));
   });
@@ -752,12 +782,18 @@ describe('SquadMedicalFitnessView', () => {
     assert.equal(liveStatus.getAttribute('aria-atomic'), 'true');
     assert.equal(liveStatus.textContent, '');
 
-    // Visible summary paragraph remains free of live-region attributes to prevent duplicate announcements
-    const visibleSummary = screen.getByText(
-      '0 Injured · 0 Banned · 0 Load Risk · 1 Low Condition · 0 Low Sharpness',
-    );
+    // Visible summary strip remains free of live-region attributes to prevent duplicate announcements
+    const visibleSummary = document.querySelector('dl[aria-label="Squad medical summary"]');
+    assert.ok(visibleSummary);
     assert.equal(visibleSummary.getAttribute('role'), null);
     assert.equal(visibleSummary.getAttribute('aria-live'), null);
+    assert.deepEqual(readSummaryMetrics(), {
+      Injured: '0',
+      Banned: '0',
+      'Load Risk': '0',
+      'Low Condition': '1',
+      'Low Sharpness': '0',
+    });
 
     // Interactive scope toggle buttons sit outside role="status"
     const firstTeamBtn = screen.getByRole('button', { name: 'First Team' });

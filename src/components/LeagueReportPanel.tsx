@@ -68,6 +68,7 @@ import {
 import type { PositionGroupFilter } from '../utils/positionGroup';
 import { SectionHeading } from './ui/SectionHeading';
 import { StatusBadge } from './ui/StatusBadge';
+import { InlineMetricStrip, type InlineMetricItem } from './shell/InlineMetricStrip';
 import { getStatusBadgeClass } from '../design/statusTokens';
 import type { MatchEvidenceFilter, MatchEvidenceStatFilter } from '../utils/leagueMatchEvidence';
 
@@ -1636,44 +1637,38 @@ export const LeagueReportPanel: React.FC<LeagueReportPanelProps> = React.memo(
               </div>
             )}
 
-            {/* Home & Away Split Summary Pills */}
+            {/* Home & Away Split Summary Strip */}
             {isTableView && (leagueStanding?.homeSplit || leagueStanding?.awaySplit) && (
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                {leagueStanding.homeSplit && (
-                  <div
-                    data-surface="elevated"
-                    className="surface-elevated border rounded-lg px-3 py-2 flex items-center justify-between gap-2"
-                  >
-                    <span className="type-label uppercase tracking-wider text-slate-400">
-                      Home Split
-                    </span>
-                    <span className="font-mono text-xs text-slate-200 tabular-nums">
-                      {leagueStanding.homeSplit.played}GP {leagueStanding.homeSplit.won}W-
-                      {leagueStanding.homeSplit.drawn}D-{leagueStanding.homeSplit.lost}L ·{' '}
-                      <strong className="text-emerald-400 font-semibold">
-                        {leagueStanding.homeSplit.points} Pts
-                      </strong>
-                    </span>
-                  </div>
-                )}
-                {leagueStanding.awaySplit && (
-                  <div
-                    data-surface="elevated"
-                    className="surface-elevated border rounded-lg px-3 py-2 flex items-center justify-between gap-2"
-                  >
-                    <span className="type-label uppercase tracking-wider text-slate-400">
-                      Away Split
-                    </span>
-                    <span className="font-mono text-xs text-slate-200 tabular-nums">
-                      {leagueStanding.awaySplit.played}GP {leagueStanding.awaySplit.won}W-
-                      {leagueStanding.awaySplit.drawn}D-{leagueStanding.awaySplit.lost}L ·{' '}
-                      <strong className="text-amber-400 font-semibold">
-                        {leagueStanding.awaySplit.points} Pts
-                      </strong>
-                    </span>
-                  </div>
-                )}
-              </div>
+              <InlineMetricStrip
+                size="summary"
+                ariaLabel="Home and away split summary"
+                gridClassName="grid-cols-1 sm:grid-cols-2"
+                className="surface-elevated border rounded-xl px-4 py-2"
+                items={[
+                  ...(leagueStanding.homeSplit
+                    ? [
+                        {
+                          id: 'home-split',
+                          label: 'Home Split',
+                          value: `${leagueStanding.homeSplit.points} Pts`,
+                          valueClassName: 'text-emerald-400',
+                          sublabel: `${leagueStanding.homeSplit.played}GP ${leagueStanding.homeSplit.won}W-${leagueStanding.homeSplit.drawn}D-${leagueStanding.homeSplit.lost}L`,
+                        } satisfies InlineMetricItem,
+                      ]
+                    : []),
+                  ...(leagueStanding.awaySplit
+                    ? [
+                        {
+                          id: 'away-split',
+                          label: 'Away Split',
+                          value: `${leagueStanding.awaySplit.points} Pts`,
+                          valueClassName: 'text-amber-400',
+                          sublabel: `${leagueStanding.awaySplit.played}GP ${leagueStanding.awaySplit.won}W-${leagueStanding.awaySplit.drawn}D-${leagueStanding.awaySplit.lost}L`,
+                        } satisfies InlineMetricItem,
+                      ]
+                    : []),
+                ]}
+              />
             )}
 
             {normalizedStandings.isFallbackTop5 && (

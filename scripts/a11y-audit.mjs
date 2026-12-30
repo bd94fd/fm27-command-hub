@@ -1792,7 +1792,6 @@ async function runLoadedSaveChecks(
           /Manchester City|Liverpool|Chelsea|Tottenham|Newcastle/i.test((b.textContent || '').trim()),
       );
       if (!btn) return false;
-      btn.scrollIntoView({ block: 'center' });
       btn.click();
       return true;
     })()`);

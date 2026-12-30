@@ -439,10 +439,10 @@ export const MatchdayCompanionView: React.FC<MatchdayCompanionViewProps> = ({
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
         {/* Set-Piece Aerial & Taker Quick Card */}
         <div className="lg:col-span-5 rounded-xl border border-slate-800 bg-slate-900/70 p-4 space-y-3">
-          <div className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-sky-300">
-            <Flag className="w-4 h-4" />
-            Set-Piece Aerial &amp; Taker Assignments
-          </div>
+          <SectionHeading level={3} scale="card" className="flex items-center gap-1.5 text-sky-300">
+            <Flag className="w-4 h-4 shrink-0" aria-hidden="true" />
+            <span>Set-Piece Aerial &amp; Taker Assignments</span>
+          </SectionHeading>
 
           <div className="space-y-2 text-xs">
             <div className="flex flex-wrap items-center justify-between gap-2 min-w-0 rounded-lg surface-recessed border border-slate-800 px-3 py-2">
@@ -482,10 +482,14 @@ export const MatchdayCompanionView: React.FC<MatchdayCompanionViewProps> = ({
         {/* Interactive 62'/75' Matchday Touchline Checklist */}
         <div className="lg:col-span-7 rounded-xl border border-slate-800 bg-slate-900/70 p-4 space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2 min-w-0">
-            <div className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-emerald-300">
-              <Timer className="w-4 h-4" />
-              Live Touchline &amp; 62&apos;/75&apos; Substitution Checklist
-            </div>
+            <SectionHeading
+              level={3}
+              scale="card"
+              className="flex items-center gap-1.5 text-emerald-300"
+            >
+              <Timer className="w-4 h-4 shrink-0" aria-hidden="true" />
+              <span>Live Touchline &amp; 62&apos;/75&apos; Substitution Checklist</span>
+            </SectionHeading>
             <span className="type-meta font-mono text-slate-400">Select to check off in-game</span>
           </div>
 
@@ -519,7 +523,7 @@ export const MatchdayCompanionView: React.FC<MatchdayCompanionViewProps> = ({
                         {step.minute}
                       </span>
                       <span
-                        className={`heading-card ${
+                        className={`text-sm font-semibold ${
                           done ? 'line-through text-slate-400' : 'text-white'
                         }`}
                       >

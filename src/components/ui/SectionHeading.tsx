@@ -20,7 +20,7 @@ export const ALLOWED_SCALES_BY_LEVEL: Record<SectionHeadingLevel, readonly Secti
     1: ['page'],
     2: ['page', 'section'],
     3: ['card'],
-    4: ['eyebrow'],
+    4: ['card', 'eyebrow'],
   };
 
 const SCALE_CLASS: Record<SectionHeadingScale, string> = {
@@ -73,7 +73,7 @@ export type SectionHeadingProps = SectionHeadingBaseProps &
     | { level: 1; scale?: Exclude<SectionHeadingScale, 'eyebrow'> }
     | { level: 2; scale?: 'page' | 'section' }
     | { level: 3; scale?: 'card' }
-    | { level: 4; scale?: 'eyebrow' }
+    | { level: 4; scale?: 'card' | 'eyebrow' }
     | { level: SectionHeadingLevel; scale?: Exclude<SectionHeadingScale, 'eyebrow'> }
   );
 

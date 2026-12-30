@@ -330,6 +330,105 @@ test('R235/R366 AST typography ratchet: 0 non-pitch text-3xs, 0 non-pitch sub-12
   );
   assert.deepEqual(validHeadingCardAndEyebrows.violations, []);
 
+  // Desktop title-body inversion guard extensions: <summary>, <SectionHeading scale="eyebrow">, and nested-container text-xs headers
+  const invertedSummaryTitle = scanSourceTypography(
+    'src/components/FakeInvertedSummary.tsx',
+    `export const Help = () => (
+      <details>
+        <summary className="flex min-h-[44px] items-center justify-between px-4 text-xs font-semibold text-slate-200">
+          Where is my save file?
+        </summary>
+        <div className="px-4 pb-3 type-body text-slate-400">Guide copy.</div>
+      </details>
+    );`,
+  );
+  assert.equal(invertedSummaryTitle.violations.length, 1);
+  assert.match(
+    invertedSummaryTitle.violations[0],
+    /<summary> uses text-xs bold\/semibold title above type-body prose/,
+  );
+
+  const validSummaryTitle = scanSourceTypography(
+    'src/components/FakeValidSummary.tsx',
+    `export const Help = () => (
+      <details>
+        <summary className="flex min-h-[44px] items-center justify-between px-4 text-sm font-semibold text-slate-200">
+          Where is my save file?
+        </summary>
+        <div className="px-4 pb-3 type-body text-slate-400">Guide copy.</div>
+      </details>
+    );`,
+  );
+  assert.deepEqual(validSummaryTitle.violations, []);
+
+  const invertedEyebrowHeading = scanSourceTypography(
+    'src/components/FakeEyebrowCard.tsx',
+    `export const RuleCard = () => (
+      <div className="space-y-2">
+        <SectionHeading level={4} scale="eyebrow" className="text-white">
+          Rest Defense Rule
+        </SectionHeading>
+        <p className="type-body text-slate-300">Keep three behind the ball.</p>
+      </div>
+    );`,
+  );
+  assert.equal(invertedEyebrowHeading.violations.length, 1);
+  assert.match(
+    invertedEyebrowHeading.violations[0],
+    /<SectionHeading scale="eyebrow"> is placed directly above type-body prose/,
+  );
+
+  const validCardLevel4Heading = scanSourceTypography(
+    'src/components/FakeCardLevel4.tsx',
+    `export const RuleCard = () => (
+      <div className="space-y-2">
+        <SectionHeading level={4} scale="card" className="text-white">
+          Rest Defense Rule
+        </SectionHeading>
+        <p className="type-body text-slate-300">Keep three behind the ball.</p>
+      </div>
+    );`,
+  );
+  assert.deepEqual(validCardLevel4Heading.violations, []);
+
+  const invertedNestedListHeader = scanSourceTypography(
+    'src/components/FakeNestedListCard.tsx',
+    `export const Panel = ({ items }: { items: Array<{ id: string; title: string; detail: string }> }) => (
+      <div className="rounded-xl p-4 space-y-3">
+        <div className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-emerald-300">
+          Top Strengths
+        </div>
+        <div className="space-y-2">
+          {items.map((item) => (
+            <div key={item.id}>
+              <span className="heading-card text-white">{item.title}</span>
+              <p className="type-body text-slate-400">{item.detail}</p>
+            </div>
+          ))}
+        </div>
+      </div>
+    );`,
+  );
+  assert.equal(invertedNestedListHeader.violations.length, 1);
+  assert.match(
+    invertedNestedListHeader.violations[0],
+    /uses text-xs bold\/semibold header above nested type-body\/heading-card items/,
+  );
+
+  const validEyebrowAboveLargerHeading = scanSourceTypography(
+    'src/components/FakeEyebrowAboveKpi.tsx',
+    `export const KpiCard = () => (
+      <div className="space-y-2">
+        <div className="type-label text-slate-400">Wage Room</div>
+        <div className="space-y-1">
+          <div className="type-kpi-value text-white">£45k/w</div>
+          <p className="type-body text-slate-400">Projected headroom after June expiries.</p>
+        </div>
+      </div>
+    );`,
+  );
+  assert.deepEqual(validEyebrowAboveLargerHeading.violations, []);
+
   // R876: AST flat KPI strip guard rejects type-label paired with text-xs KPI values while allowing stepped-up KPIs and type-meta helper lines
   const flatKpiTile = scanSourceTypography(
     'src/components/FakeFlatKpi.tsx',
@@ -425,6 +524,68 @@ test('R235/R366 AST typography ratchet: 0 non-pitch text-3xs, 0 non-pitch sub-12
   );
   assert.equal(flatTypeMetaTile.violations.length, 1);
   assert.match(flatTypeMetaTile.violations[0], /inherited text-xs bold KPI value with a type-meta/);
+
+  // Desktop flat-KPI AST extensions: span/p tags, nested flex/grid wrappers after type-label, and non-inherited type-meta pairs
+  const flatSpanAndParagraphKpi = scanSourceTypography(
+    'src/components/FakeSpanParagraphKpi.tsx',
+    `export const Strip = () => (
+      <div>
+        <div className="flex items-center justify-between gap-2">
+          <span className="type-label text-slate-400">Home Split</span>
+          <span className="font-mono text-xs text-slate-200 tabular-nums">28 Pts</span>
+        </div>
+        <div>
+          <p className="type-label text-slate-400">Away Split</p>
+          <p className="font-mono text-xs text-slate-200 tabular-nums">19 Pts</p>
+        </div>
+      </div>
+    );`,
+  );
+  assert.equal(flatSpanAndParagraphKpi.violations.length, 2);
+  assert.match(
+    flatSpanAndParagraphKpi.violations[0],
+    /<span> pairs a text-xs KPI value with a type-label header/,
+  );
+  assert.match(
+    flatSpanAndParagraphKpi.violations[1],
+    /<p> pairs a text-xs KPI value with a type-label header/,
+  );
+
+  const flatNestedFlexWrapperKpi = scanSourceTypography(
+    'src/components/FakeNestedFlexKpi.tsx',
+    `export const Counterfactual = () => (
+      <div className="rounded-xl p-3 space-y-2">
+        <div className="flex items-center justify-between">
+          <span className="type-label uppercase text-slate-400">Counterfactual Outcome</span>
+        </div>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="font-mono text-xs text-slate-400 tabular-nums">Actual: 4th (42 pts)</div>
+        </div>
+      </div>
+    );`,
+  );
+  assert.equal(flatNestedFlexWrapperKpi.violations.length, 1);
+  assert.match(
+    flatNestedFlexWrapperKpi.violations[0],
+    /inside a nested flex\/grid wrapper pairs a text-xs KPI value with a type-label header/,
+  );
+
+  const flatNonInheritedTypeMetaKpi = scanSourceTypography(
+    'src/components/FakeAuditStrip.tsx',
+    `export const AuditStrip = () => (
+      <div className="grid grid-cols-3 gap-2 p-3">
+        <div className="space-y-0.5">
+          <div className="type-meta text-slate-400">Fit Score</div>
+          <div className="text-xs font-semibold text-emerald-400 tabular-nums">5 of 6 Matched</div>
+        </div>
+      </div>
+    );`,
+  );
+  assert.equal(flatNonInheritedTypeMetaKpi.violations.length, 1);
+  assert.match(
+    flatNonInheritedTypeMetaKpi.violations[0],
+    /pairs a text-xs bold tabular KPI value with a type-meta label/,
+  );
 
   const allowedNonKpiRows = scanSourceTypography(
     'src/components/FakeAllowedRows.tsx',

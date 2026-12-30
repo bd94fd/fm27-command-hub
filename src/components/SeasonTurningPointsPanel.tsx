@@ -9,7 +9,7 @@
  */
 
 import React, { useMemo, useState } from 'react';
-import { ArrowRight, RotateCcw, Upload } from 'lucide-react';
+import { RotateCcw, Upload } from 'lucide-react';
 import type { CompetitionRegistrationRules } from '../types/fmSave';
 import type { StandingsZone } from '../utils/divisionComparison';
 import { formatOrdinal } from '../utils/formatting';
@@ -22,6 +22,7 @@ import {
 import { useInlineFocusHandoff } from '../hooks/useInlineFocusHandoff';
 import { ScrollableTableRegion } from './ScrollableTableRegion';
 import { ToggleButton } from './ToggleButton';
+import { InlineMetricStrip } from './shell/InlineMetricStrip';
 import { PartialSaveNotice } from './ui/PartialSaveNotice';
 import { SectionHeading } from './ui/SectionHeading';
 import { StatusBadge } from './ui/StatusBadge';
@@ -415,23 +416,31 @@ export const SeasonTurningPointsPanel: React.FC<SeasonTurningPointsPanelProps> =
             )}
           </div>
 
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="font-mono text-xs text-slate-400 tabular-nums">
-              Actual:{' '}
-              <span className="text-slate-100 font-semibold">
-                {formatOrdinal(summary.actualPosition)} ({summary.actualPoints} pts)
-              </span>
-            </div>
-            <ArrowRight className={`w-4 h-4 shrink-0 ${summaryToneClass}`} aria-hidden="true" />
-            <div className={`font-mono text-xs font-semibold tabular-nums ${summaryToneClass}`}>
-              Simulated: {formatOrdinal(summary.simulatedPosition)} ({summary.simulatedPoints} pts ·{' '}
-              {formatPlaceDelta(summary.positionDelta)}
-              {summary.goalDiffDelta !== 0
-                ? ` · ${formatSignedNumber(summary.goalDiffDelta)} GD`
-                : ''}
-              {simulatedZoneLabel ? ` · ${simulatedZoneLabel}` : ''})
-            </div>
-          </div>
+          <InlineMetricStrip
+            size="summary"
+            ariaLabel="Counterfactual outcome comparison"
+            gridClassName="grid-cols-1 sm:grid-cols-2"
+            items={[
+              {
+                id: 'actual',
+                label: 'Actual',
+                value: formatOrdinal(summary.actualPosition),
+                sublabel: `${summary.actualPoints} pts${actualZoneLabel ? ` · ${actualZoneLabel}` : ''}`,
+                valueClassName: 'text-slate-100',
+              },
+              {
+                id: 'simulated',
+                label: 'Simulated',
+                value: formatOrdinal(summary.simulatedPosition),
+                sublabel: `${summary.simulatedPoints} pts · ${formatPlaceDelta(summary.positionDelta)}${
+                  summary.goalDiffDelta !== 0
+                    ? ` · ${formatSignedNumber(summary.goalDiffDelta)} GD`
+                    : ''
+                }${simulatedZoneLabel ? ` · ${simulatedZoneLabel}` : ''}`,
+                valueClassName: summaryToneClass,
+              },
+            ]}
+          />
         </div>
 
         <div className="rounded-xl border border-slate-800 bg-slate-900/70 overflow-hidden">

@@ -2657,8 +2657,8 @@ describe('SeasonRecapAwardsCard (R767)', () => {
 
     // Baseline summary shows Actual 2nd (78 pts) -> Simulated 2nd (78 pts)
     const summaryEl = screen.getByTestId('turning-points-counterfactual-summary');
-    assert.match(summaryEl.textContent ?? '', /Actual:\s*2nd \(78 pts\)/);
-    assert.match(summaryEl.textContent ?? '', /Simulated:\s*2nd \(78 pts/);
+    assert.match(summaryEl.textContent ?? '', /Actual\s*2nd\s*78 pts/);
+    assert.match(summaryEl.textContent ?? '', /Simulated\s*2nd\s*78 pts/);
 
     // Flip Match #1 (vs Arsenal) from Loss to Win
     const winToggle = within(card1).getByRole('button', { name: 'Win' });
@@ -2668,7 +2668,7 @@ describe('SeasonRecapAwardsCard (R767)', () => {
     assert.equal(resetBtn.disabled, false);
 
     // Summary immediately reflects 1st (81 pts · +1 place · +2 GD · Title / Promotion)
-    assert.match(summaryEl.textContent ?? '', /Simulated:\s*1st \(81 pts · \+1 place · \+2 GD/);
+    assert.match(summaryEl.textContent ?? '', /Simulated\s*1st\s*81 pts · \+1 place · \+2 GD/);
 
     // Standings table updates BOTH FC Tactical (1st, 81 pts, +1) and Arsenal (2nd, 77 pts, -1)
     const table = screen.getByTestId('turning-points-standings-table');
@@ -2679,7 +2679,7 @@ describe('SeasonRecapAwardsCard (R767)', () => {
     // Clicking Reset flips restores actual standings with zero residual overrides
     fireEvent.click(resetBtn);
     assert.equal(resetBtn.disabled, true);
-    assert.match(summaryEl.textContent ?? '', /Simulated:\s*2nd \(78 pts · 0 places/);
+    assert.match(summaryEl.textContent ?? '', /Simulated\s*2nd\s*78 pts · 0 places/);
     const restoredRows = within(table).getAllByRole('row').slice(1);
     assert.match(restoredRows[0].textContent ?? '', /1.*Arsenal.*80/);
     assert.match(restoredRows[1].textContent ?? '', /2.*FC Tactical.*78/);
@@ -2981,7 +2981,7 @@ describe('SeasonRecapAwardsCard (R767)', () => {
     assert.ok(relBadge.className.includes('emerald'));
     assert.match(
       screen.getByTestId('turning-points-counterfactual-summary').textContent ?? '',
-      /· Safety\)/,
+      /· Safety(?:\b|$)/,
     );
     relegationRender.unmount();
 
@@ -3034,7 +3034,7 @@ describe('SeasonRecapAwardsCard (R767)', () => {
     assert.ok(promBadge.className.includes('amber'));
     assert.match(
       screen.getByTestId('turning-points-counterfactual-summary').textContent ?? '',
-      /· Mid-table\)/,
+      /· Mid-table(?:\b|$)/,
     );
     promotionRender.unmount();
 
@@ -3087,7 +3087,7 @@ describe('SeasonRecapAwardsCard (R767)', () => {
     assert.ok(playoffBadge.className.includes('amber'));
     assert.match(
       screen.getByTestId('turning-points-counterfactual-summary').textContent ?? '',
-      /· Mid-table\)/,
+      /· Mid-table(?:\b|$)/,
     );
     playoffRender.unmount();
   });

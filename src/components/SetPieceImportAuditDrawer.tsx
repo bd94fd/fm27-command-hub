@@ -9,6 +9,7 @@ import React, { useEffect, useState } from 'react';
 import { AlertTriangle, CheckCircle2, FileWarning, Pencil, Shield, Upload } from 'lucide-react';
 import { useInlineConfirm } from '../hooks/useInlineConfirm';
 import { captureEvent } from '../utils/telemetry';
+import { InlineMetricStrip } from './shell/InlineMetricStrip';
 import { SlideOverDrawerShell } from './ui/SlideOverDrawerShell';
 import { StatusBadge } from './ui/StatusBadge';
 import { ActionButton, PrimaryButton } from './ui/PrimaryButton';
@@ -291,26 +292,33 @@ export const SetPieceImportAuditDrawer: React.FC<SetPieceImportAuditDrawerProps>
             </div>
 
             {/* Compact 3-Column Summary Strip */}
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 p-3 rounded-xl bg-slate-900/70 border border-slate-800">
-              <div className="space-y-0.5 min-w-0">
-                <div className="type-meta text-slate-400">Delivery</div>
-                <div className="text-xs font-semibold text-slate-100 break-words">
-                  {activeRoutine.deliveryLabel}
-                </div>
-              </div>
-              <div className="space-y-0.5 min-w-0 sm:border-l sm:border-slate-800 sm:pl-3">
-                <div className="type-meta text-slate-400">Taker Foot</div>
-                <div className="text-xs font-semibold text-slate-100 break-words">
-                  {activeRoutine.takerFootLabel}
-                </div>
-              </div>
-              <div className="space-y-0.5 min-w-0 sm:border-l sm:border-slate-800 sm:pl-3">
-                <div className="type-meta text-slate-400">Fit Score</div>
-                <div className="text-xs font-semibold text-emerald-400 tabular-nums">
-                  {activeRoutine.matchedCount} of {activeRoutine.totalSlots} Slots Matched
-                </div>
-              </div>
-            </div>
+            <InlineMetricStrip
+              ariaLabel="Imported routine summary"
+              gridClassName="grid-cols-1 sm:grid-cols-3"
+              className="rounded-xl bg-slate-900/70 border border-slate-800 px-3 py-2"
+              items={[
+                {
+                  id: 'delivery',
+                  label: 'Delivery',
+                  value: activeRoutine.deliveryLabel,
+                  valueClassName: 'text-slate-100',
+                },
+                {
+                  id: 'taker-foot',
+                  label: 'Taker Foot',
+                  value: activeRoutine.takerFootLabel,
+                  valueClassName: 'text-slate-100',
+                  className: 'sm:border-l sm:border-slate-800 sm:pl-3',
+                },
+                {
+                  id: 'fit-score',
+                  label: 'Fit Score',
+                  value: `${activeRoutine.matchedCount} of ${activeRoutine.totalSlots} Slots Matched`,
+                  valueClassName: 'text-emerald-400',
+                  className: 'sm:border-l sm:border-slate-800 sm:pl-3',
+                },
+              ]}
+            />
 
             {/* Side-by-Side Slot Comparison List */}
             <div className="space-y-2">

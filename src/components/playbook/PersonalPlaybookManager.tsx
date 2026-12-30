@@ -731,7 +731,7 @@ export const PersonalPlaybookManager: React.FC = () => {
         </div>
 
         <div className="rounded-xl border border-slate-800 surface-recessed p-3 space-y-1.5">
-          <div className="type-label font-bold text-sky-400">Club Aims &amp; Recruitment</div>
+          <div className="heading-card text-sky-400">Club Aims &amp; Recruitment</div>
           <p className="text-xs text-slate-200 leading-relaxed">
             {activePlaybook.clubAims || 'No club aims set yet.'}
           </p>
@@ -772,7 +772,7 @@ export const PersonalPlaybookManager: React.FC = () => {
                 <span>{rule.section || 'Playbook Law'}</span>
                 <span className="font-mono text-emerald-400 font-semibold">{rule.tag}</span>
               </div>
-              <SectionHeading level={4} scale="eyebrow" className="text-white">
+              <SectionHeading level={4} scale="card" className="text-white">
                 {rule.title}
               </SectionHeading>
               <p className="type-body text-slate-300 leading-relaxed">{rule.summary}</p>
