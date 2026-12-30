@@ -14,6 +14,8 @@ import {
 } from '../test/domTestHarness';
 import { makeComponentMatch, makeComponentPlayer } from '../test/componentFixtures';
 import type { LastMatchTacticBlueprint } from '../types/fmSave';
+import { initTelemetry, resetTelemetryStateForTests } from '../utils/telemetry';
+import { setUsageSignalsEnabled } from '../utils/usageSignals';
 import { PlayVsInstructionsCard } from './PlayVsInstructionsCard';
 
 function makeTactic(overrides: Partial<LastMatchTacticBlueprint> = {}): LastMatchTacticBlueprint {
@@ -215,5 +217,108 @@ describe('R591 PlayVsInstructionsCard behavioral DOM suite', () => {
     assert.ok(screen.getByText(/0\/3 logged/i));
     assert.ok(screen.queryByTestId('play-vs-instructions-fast-sync-notice') === null);
     assert.ok(screen.queryByRole('button', { name: /Run Full Sync/i }) === null);
+  });
+
+  test('emits full_sync_cta_clicked and play_vs_instructions_handoff without tactic names or prompt text, and respects opt-out', async () => {
+    const captured: Array<{ event: string; properties?: Record<string, unknown> }> = [];
+    resetTelemetryStateForTests();
+    await initTelemetry(
+      { posthogKey: 'phc_play_vs_instructions_test' },
+      {
+        loadPostHog: async () => ({
+          init: () => {},
+          capture: (event, properties) => {
+            captured.push({ event, properties });
+          },
+        }),
+      },
+    );
+
+    try {
+      let fullSyncClicks = 0;
+      const kbCalls: Array<string | undefined> = [];
+      const analystCalls: string[] = [];
+
+      // 1. Fast Sync mode: Full Sync CTA + FM27 Why (status: fast_sync, check_count: 0)
+      const { rerender } = render(
+        <PlayVsInstructionsCard
+          matches={[]}
+          tactic={makeTactic({ tacticName: 'Secret Zelzate Press' })}
+          isFastSync={true}
+          onRequestFullSync={() => {
+            fullSyncClicks += 1;
+          }}
+          onOpenKnowledgeBase={(q) => kbCalls.push(q)}
+          onAskAnalyst={(prompt) => analystCalls.push(prompt)}
+        />,
+      );
+
+      fireEvent.click(screen.getByRole('button', { name: /Run Full Sync/i }));
+      assert.equal(fullSyncClicks, 1);
+      assert.deepEqual(
+        captured.filter((e) => e.event === 'full_sync_cta_clicked').map((e) => e.properties),
+        [{ app_version: '1.0.0', source: 'play_vs_instructions' }],
+      );
+
+      fireEvent.click(screen.getByRole('button', { name: /FM27 Why/i }));
+      assert.deepEqual<Array<string | undefined>>(kbCalls, ['dual-phase pressing']);
+      assert.deepEqual(
+        captured.filter((e) => e.event === 'play_vs_instructions_handoff').map((e) => e.properties),
+        [
+          {
+            app_version: '1.0.0',
+            target: 'knowledge_base',
+            status: 'fast_sync',
+            check_count: 0,
+          },
+        ],
+      );
+
+      // 2. Aligned matches: Ask Analyst + FM27 Why emit status + check_count with zero tactic/prompt strings
+      const alignedMatches = [1, 2, 3, 4].map((idx) =>
+        makeComponentMatch({
+          id: `tele-aligned-${idx}`,
+          possession: 58,
+          passCompletion: 86,
+          xGFor: 2.0,
+          xGAgainst: 0.7,
+          shotsFor: '16 (7)',
+          shotsAgainst: '6 (2)',
+        }),
+      );
+      rerender(
+        <PlayVsInstructionsCard
+          matches={alignedMatches}
+          tactic={makeTactic({ tacticName: 'Secret Zelzate Press' })}
+          players={[makeComponentPlayer({ pressuresAttempted: 24, pressuresPer90: 14.2 })]}
+          onOpenKnowledgeBase={(q) => kbCalls.push(q)}
+          onAskAnalyst={(prompt) => analystCalls.push(prompt)}
+        />,
+      );
+
+      fireEvent.click(screen.getByRole('button', { name: /Ask Analyst/i }));
+      assert.equal(analystCalls.length, 1);
+      const handoffEvents = captured.filter((e) => e.event === 'play_vs_instructions_handoff');
+      assert.equal(handoffEvents.length, 2);
+      const analystProps = handoffEvents[1]?.properties;
+      assert.equal(analystProps?.target, 'analyst');
+      assert.equal(analystProps?.status, 'aligned');
+      assert.equal(typeof analystProps?.check_count, 'number');
+      assert.ok((analystProps?.check_count as number) > 0);
+      assert.equal(JSON.stringify(captured).includes('Secret Zelzate Press'), false);
+      assert.equal(JSON.stringify(captured).includes('Review our Play vs Instructions'), false);
+
+      // 3. Opt-out suppresses events while callbacks still execute
+      const countBeforeOptOut = captured.length;
+      setUsageSignalsEnabled(false);
+      fireEvent.click(screen.getByRole('button', { name: /FM27 Why/i }));
+      fireEvent.click(screen.getByRole('button', { name: /Ask Analyst/i }));
+      assert.equal(kbCalls.length, 2);
+      assert.equal(analystCalls.length, 2);
+      assert.equal(captured.length, countBeforeOptOut);
+    } finally {
+      setUsageSignalsEnabled(true);
+      resetTelemetryStateForTests();
+    }
   });
 });

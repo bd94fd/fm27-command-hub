@@ -17,6 +17,7 @@ import {
 import { injectLazyModuleFault, resetLazyModuleFaults } from '../utils/lazyModuleCache';
 import type { StaffRecord } from '../types/fm27';
 import { EMPTY_STATES, PARTIAL_IMPORT_EMPTY_STATES } from '../utils/emptyStateCopy';
+import { initTelemetry, resetTelemetryStateForTests } from '../utils/telemetry';
 import { AppErrorBoundary } from './AppErrorBoundary';
 import { StaffDirectory } from './StaffDirectory';
 
@@ -535,5 +536,191 @@ describe('StaffDirectory hook stability and state transition tests', () => {
     assert.ok(missingBtns.length > 0, 'expected interactive missing-role buttons in Org Chart');
     fireEvent.click(missingBtns[0]!);
     assert.equal(viewChanges.at(-1), 'targets');
+  });
+
+  test('emits privacy-safe staff_audit_action_clicked across Action Plan, Training Matrix, Org Chart, and Directory Vacancies', async () => {
+    const captured: Array<{ event: string; properties?: Record<string, unknown> }> = [];
+    resetTelemetryStateForTests();
+    await initTelemetry(
+      { posthogKey: 'phc_staff_audit_actions_test' },
+      {
+        loadPostHog: async () => ({
+          init: () => {},
+          capture: (event, properties) => {
+            captured.push({ event, properties });
+          },
+        }),
+      },
+    );
+
+    try {
+      const vacancies = [
+        {
+          role: 'Manager',
+          club: 'Secret Rival Club',
+          verifiedOpenManager: true,
+        },
+      ];
+      // Single coach with weak attributes guarantees Action Plan missing roles, overloaded/matrix CTA, and weakest unit CTA
+      const thinStaff: StaffRecord[] = [
+        makeStaff({
+          id: 'staff-thin-1',
+          name: 'Secret Coach Name',
+          role: 'Coach',
+          attributes: {
+            attacking: 8,
+            defending: 8,
+            fitness: 8,
+            goalkeeping: 5,
+            mental: 8,
+            possession: 8,
+            set_pieces: 8,
+            tactical: 8,
+            technical: 8,
+            working_with_youngsters: 8,
+            adaptability: 8,
+            authority: 8,
+            determination: 8,
+            judging_player_ability: 8,
+            judging_player_potential: 8,
+            judging_staff_ability: 8,
+            man_management: 8,
+            motivating: 8,
+            negotiating: 8,
+            physiotherapy: 6,
+            sports_science: 6,
+            tactical_knowledge: 8,
+            analysing_data: 6,
+          },
+        }),
+      ];
+
+      render(
+        <StaffDirectory
+          staff={thinStaff}
+          clubName="Secret Managed Club"
+          saveDate="14/03/2027"
+          jobVacancies={vacancies}
+          onSelectStaff={() => {}}
+        />,
+      );
+
+      // 1. Directory Open Job Market button
+      const summaryEl = screen.getByText(/Open Market Vacancies \(1\)/).closest('summary');
+      assert.ok(summaryEl);
+      fireEvent.click(summaryEl);
+      fireEvent.click(screen.getByRole('button', { name: 'Open Job Market' }));
+
+      // Return to directory to interact with Action Plan
+      fireEvent.click(screen.getByRole('tab', { name: /^Directory$/i }));
+
+      // 2. Action Plan: expand details, then trigger Open Matrix, Find Missing Role, Find Unit Upgrade
+      const expandActionPlanBtns = screen.getAllByRole('button', {
+        name: 'Show action plan details',
+      });
+      assert.ok(expandActionPlanBtns.length > 0, 'Expected Action Plan expand button');
+      fireEvent.click(expandActionPlanBtns[0]!);
+
+      const openMatrixBtns = screen.getAllByRole('button', { name: 'Open Matrix' });
+      assert.ok(openMatrixBtns.length > 0, 'Expected Action Plan Open Matrix button');
+      fireEvent.click(openMatrixBtns[0]!);
+
+      fireEvent.click(screen.getByRole('tab', { name: /^Directory$/i }));
+      const actionPlanMissingBtns = screen.getAllByRole('button', {
+        name: /^Find hire targets for /i,
+      });
+      assert.ok(actionPlanMissingBtns.length > 0, 'Expected Action Plan missing-role CTA');
+      fireEvent.click(actionPlanMissingBtns[0]!);
+
+      // Return to directory for Action Plan weakest-unit upgrade CTA
+      fireEvent.click(screen.getByRole('tab', { name: /^Directory$/i }));
+      const actionPlanUpgradeBtns = screen.getAllByRole('button', {
+        name: /^Find hire targets to upgrade /i,
+      });
+      assert.ok(actionPlanUpgradeBtns.length > 0, 'Expected Action Plan weakest-unit CTA');
+      fireEvent.click(actionPlanUpgradeBtns[0]!);
+
+      // 3. Training Matrix: Find Upgrade
+      fireEvent.click(screen.getByRole('tab', { name: /Training & Dept Matrix/i }));
+      const matrixUpgradeBtns = screen.getAllByRole('button', { name: /^Find Upgrade for /i });
+      assert.ok(matrixUpgradeBtns.length > 0);
+      fireEvent.click(matrixUpgradeBtns[0]!);
+
+      // 4. Org Chart: Find Missing Role
+      fireEvent.click(screen.getByRole('tab', { name: /Org Chart/i }));
+      const orgPanel = screen.getByRole('tabpanel');
+      const orgMissingBtns = Array.from(
+        orgPanel.querySelectorAll('button[aria-label^="Find hire targets for"]'),
+      );
+      assert.ok(orgMissingBtns.length > 0);
+      fireEvent.click(orgMissingBtns[0] as HTMLElement);
+
+      const auditEvents = captured
+        .filter((e) => e.event === 'staff_audit_action_clicked')
+        .map((e) => e.properties);
+
+      assert.ok(
+        auditEvents.some(
+          (p) =>
+            p?.surface === 'directory_vacancies' &&
+            p?.action === 'open_job_market' &&
+            p?.target_view === 'jobs',
+        ),
+        'Expected directory_vacancies open_job_market event',
+      );
+      assert.ok(
+        auditEvents.some(
+          (p) =>
+            p?.surface === 'action_plan' &&
+            p?.action === 'open_matrix' &&
+            p?.target_view === 'matrix',
+        ),
+        'Expected action_plan open_matrix event',
+      );
+      assert.ok(
+        auditEvents.some(
+          (p) =>
+            p?.surface === 'action_plan' &&
+            p?.action === 'find_missing_role' &&
+            p?.target_view === 'targets',
+        ),
+        'Expected action_plan find_missing_role event',
+      );
+      assert.ok(
+        auditEvents.some(
+          (p) =>
+            p?.surface === 'action_plan' &&
+            p?.action === 'find_unit_upgrade' &&
+            p?.target_view === 'targets',
+        ),
+        'Expected action_plan find_unit_upgrade event',
+      );
+      assert.ok(
+        auditEvents.some(
+          (p) =>
+            p?.surface === 'training_matrix' &&
+            p?.action === 'find_unit_upgrade' &&
+            p?.target_view === 'targets',
+        ),
+        'Expected training_matrix find_unit_upgrade event',
+      );
+      assert.ok(
+        auditEvents.some(
+          (p) =>
+            p?.surface === 'org_chart' &&
+            p?.action === 'find_missing_role' &&
+            p?.target_view === 'targets',
+        ),
+        'Expected org_chart find_missing_role event',
+      );
+
+      // Privacy check: zero staff/club/role strings in captured payloads
+      const serialized = JSON.stringify(captured);
+      assert.equal(serialized.includes('Secret Coach Name'), false);
+      assert.equal(serialized.includes('Secret Managed Club'), false);
+      assert.equal(serialized.includes('Secret Rival Club'), false);
+    } finally {
+      resetTelemetryStateForTests();
+    }
   });
 });

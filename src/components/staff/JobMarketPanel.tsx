@@ -163,8 +163,23 @@ export const JobMarketPanel: React.FC<JobMarketPanelProps> = ({
 
   const handleResetFilters = () => {
     focusHandoff.requestFocus(['search-input']);
+    const hadActiveFilters = filter !== 'all' || search.trim().length > 0;
     setSearch('');
     setFilter('all');
+    if (hadActiveFilters) {
+      const nextRows = filterAndSortManagerJobs(verifiedJobs, {
+        filter: 'all',
+        search: '',
+        sortBy,
+      });
+      captureEvent('job_market_filtered', {
+        control: 'reset',
+        filter: 'all',
+        sort_by: sortBy,
+        has_search: false,
+        result_count: nextRows.length,
+      });
+    }
   };
 
   const handleSelectVacancy = (job: JobVacancyEntry, surface: JobMarketSelectionSurfaceValue) => {

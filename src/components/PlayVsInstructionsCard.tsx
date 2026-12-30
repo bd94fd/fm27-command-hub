@@ -15,6 +15,7 @@ import { PartialSaveNotice } from './ui/PartialSaveNotice';
 import { SectionHeading } from './ui/SectionHeading';
 import { StatusBadge } from './ui/StatusBadge';
 import type { SemanticTone } from '../design/statusTokens';
+import { captureEvent } from '../utils/telemetry';
 
 export interface PlayVsInstructionsCardProps {
   matches: MatchLogEntry[];
@@ -87,7 +88,14 @@ const PlayVsInstructionsCardInner: React.FC<PlayVsInstructionsCardProps> = ({
           {onOpenKnowledgeBase && (
             <button
               type="button"
-              onClick={() => onOpenKnowledgeBase('dual-phase pressing')}
+              onClick={() => {
+                captureEvent('play_vs_instructions_handoff', {
+                  target: 'knowledge_base',
+                  status: headerStatus,
+                  check_count: report.checks.length,
+                });
+                onOpenKnowledgeBase('dual-phase pressing');
+              }}
               aria-label="FM27 Why — Open FM27 Knowledge Base for Dual-Phase Tactics & Pressing"
               className="min-h-[44px] desktop-shell:min-h-[36px] px-3 py-1.5 rounded-lg border border-slate-700 bg-slate-900/70 text-slate-300 hover:text-white hover:border-slate-600 text-xs font-medium inline-flex items-center gap-1 cursor-pointer"
             >
@@ -98,11 +106,16 @@ const PlayVsInstructionsCardInner: React.FC<PlayVsInstructionsCardProps> = ({
           {report.hasEnoughData && onAskAnalyst && (
             <button
               type="button"
-              onClick={() =>
+              onClick={() => {
+                captureEvent('play_vs_instructions_handoff', {
+                  target: 'analyst',
+                  status: headerStatus,
+                  check_count: report.checks.length,
+                });
                 onAskAnalyst(
                   `Review our Play vs Instructions check for ${report.tacticName} (${report.sampleSize} competitive matches). Which specific in-possession or out-of-possession instruction should I adjust first, and why?`,
-                )
-              }
+                );
+              }}
               className="min-h-[44px] desktop-shell:min-h-[36px] px-3 py-1.5 rounded-lg border border-sky-500/40 bg-sky-500/15 text-sky-300 hover:bg-sky-500/25 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
             >
               <MessageSquare className="w-3.5 h-3.5" aria-hidden="true" />
@@ -136,6 +149,8 @@ const PlayVsInstructionsCardInner: React.FC<PlayVsInstructionsCardProps> = ({
           description="Fast Sync skips match logs to keep decoding fast. Run Full Sync to compare your recent competitive matches against your active tactical instructions."
           actionLabel="Run Full Sync"
           onAction={onRequestFullSync}
+          telemetryEventName="full_sync_cta_clicked"
+          telemetrySource="play_vs_instructions"
         />
       )}
 

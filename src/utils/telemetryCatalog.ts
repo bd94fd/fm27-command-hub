@@ -212,7 +212,11 @@ export type FullSyncCtaSourceValue =
   | 'league_report'
   | 'loan_watch'
   | 'match_log_archive'
-  | 'season_recap';
+  | 'season_recap'
+  | 'play_vs_instructions';
+export type PlayVsInstructionsHandoffTargetValue = 'analyst' | 'knowledge_base';
+export type PlayVsInstructionsHandoffStatusValue =
+  'aligned' | 'drifting' | 'mismatch' | 'insufficient_sample' | 'fast_sync';
 export type AnalystPromptSourceValue =
   | 'manual'
   | 'follow_up_chip'
@@ -258,7 +262,11 @@ type LeagueReportSortKeyValue =
   | 'avgAge';
 type SortDirectionValue = 'asc' | 'desc';
 type LeagueReportAnalystHandoffKindValue = 'benchmark' | 'rival' | 'bargain_market';
-type StaffDirectoryViewValue = 'directory' | 'matrix' | 'chart' | 'jobs' | 'targets';
+export type StaffDirectoryViewValue = 'directory' | 'matrix' | 'chart' | 'jobs' | 'targets';
+export type StaffAuditSurfaceValue =
+  'action_plan' | 'training_matrix' | 'org_chart' | 'directory_vacancies';
+export type StaffAuditActionValue =
+  'find_missing_role' | 'find_unit_upgrade' | 'open_job_market' | 'open_matrix';
 type StaffDirectoryFilterValue = 'all' | 'coaching' | 'scouting' | 'medical' | 'board' | 'expiring';
 type ContractDecisionTelemetryValue = 'renew' | 'sell' | 'release' | 'cleared';
 type ContractTargetKindValue = 'player' | 'staff';
@@ -539,7 +547,7 @@ export type StaffHireAffinityFilterValue =
   | 'director_of_football'
   | 'technical_director'
   | 'manager';
-export type JobMarketFilterControlValue = 'realism' | 'sort';
+export type JobMarketFilterControlValue = 'realism' | 'sort' | 'reset';
 export type JobMarketFilterValue =
   'all' | 'step_up' | 'Step-Up' | 'Stretch' | 'Realistic' | 'Rebuilding';
 export type JobMarketSortKeyValue =
@@ -606,7 +614,9 @@ I:Scouted|Shortlisted|Agent Enquiry|Bid Submitted|Contract Talks|Agreed|Rejected
 U2:Extremely Interested|Very Interested|Interested|Unsure|Dubious|No Interest
 HP:analyst|league|finances|journey|quality
 JD:toast|hub_tab|mobile_home_tile
-FS:finances_panel|mobile_club_home|baseline_strip|match_prep|market_scan|staff_hire_targets|career_job_market|squad_stats_notice|player_contract_tab|club_governance|league_report|loan_watch|match_log_archive|season_recap
+FS:finances_panel|mobile_club_home|baseline_strip|match_prep|market_scan|staff_hire_targets|career_job_market|squad_stats_notice|player_contract_tab|club_governance|league_report|loan_watch|match_log_archive|season_recap|play_vs_instructions
+PVHT:analyst|knowledge_base
+PVHS:aligned|drifting|mismatch|insufficient_sample|fast_sync
 PS:manual|follow_up_chip|journey_handoff|league_report|staff_audit|mobile_home|action_radar|compare_tray|squad_compare|quick_compare|other
 JS:from|to
 JM:avgAbility|totalWagePw|xgDiff|leaguePosition
@@ -618,6 +628,8 @@ LK:position|clubName|played|won|drawn|lost|goalsFor|goalsAgainst|goalDifference|
 SD:asc|desc
 LH:benchmark|rival|bargain_market
 SV:directory|matrix|chart|jobs|targets
+SAS:action_plan|training_matrix|org_chart|directory_vacancies
+SAA:find_missing_role|find_unit_upgrade|open_job_market|open_matrix
 SF:all|coaching|scouting|medical|board|expiring
 CE:renew|sell|release|cleared
 CK:player|staff
@@ -740,7 +752,7 @@ SHR:all|coaching|set_piece_coach|goalkeeping_coach|fitness_coach|scouting|medica
 SHU:all|att_tac|att_tech|def_tac|def_tech|pos_tac|pos_tech|set_pieces|goalkeeping|fitness|scouting|analysis|medical
 SHMS:0|2.5|3|3.5|4
 SHAF:all|coach|assistant_manager|set_piece_coach|goalkeeping_coach|fitness_coach|scout|chief_data_analyst|physio|sports_scientist|head_of_youth_development|loan_manager|director_of_football|technical_director|manager
-JMFC:realism|sort
+JMFC:realism|sort|reset
 JMF:all|step_up|Step-Up|Stretch|Realistic|Rebuilding
 JMS:reputation|balance|transferBudget|squadStrength|advertisedDate
 JMRT:Step-Up|Stretch|Realistic|Rebuilding|unknown
@@ -849,6 +861,7 @@ captaincy_audit_analyst_handoff:has_concerns=b,candidate_count=i
 staff_view_changed:view=SV
 staff_filter_changed:filter=SF
 staff_analyst_handoff:view=SV
+staff_audit_action_clicked:surface=SAS,action=SAA,target_view=SV
 contract_decision_saved:decision=CE,target_kind=CK
 contract_plan_cleared:cleared_count=i
 analyst_prompt_submitted:reasoning_mode=R,image_count=i,fm_file_count=i,is_fm_save_import=b,is_journey_comparison=b,is_retry=b,prompt_source=PS
@@ -887,6 +900,7 @@ tactics_fit_view_changed:view=TFV,candidate_count=i
 tactics_fit_shape_applied:rank=i,is_top_ranked=b,sharpness_filter_active=b
 tactics_preset_instructions_updated:action=TPIA,phase=TPIP,active_instruction_count=i
 tactics_preset_instructions_reset:
+play_vs_instructions_handoff:target=PVHT,status=PVHS,check_count=i
 role_weight_editor_opened:source=RWS,has_custom_weights=b
 role_weight_profile_selected:is_default=b,profile_count=i
 role_weight_profile_created:profile_count=i
@@ -1148,6 +1162,11 @@ export type AnalyticsEventProperties = {
   staff_view_changed: { view: StaffDirectoryViewValue };
   staff_filter_changed: { filter: StaffDirectoryFilterValue };
   staff_analyst_handoff: { view: StaffDirectoryViewValue };
+  staff_audit_action_clicked: {
+    surface: StaffAuditSurfaceValue;
+    action: StaffAuditActionValue;
+    target_view: StaffDirectoryViewValue;
+  };
   contract_decision_saved: {
     decision: ContractDecisionTelemetryValue;
     target_kind: ContractTargetKindValue;
@@ -1767,6 +1786,11 @@ export type AnalyticsEventProperties = {
     action: PlayerChartInspectActionValue;
     slice_category?: PlayerChartSliceCategoryValue;
     has_compare: boolean;
+  };
+  play_vs_instructions_handoff: {
+    target: PlayVsInstructionsHandoffTargetValue;
+    status: PlayVsInstructionsHandoffStatusValue;
+    check_count: number;
   };
 };
 

@@ -443,6 +443,7 @@ describe('PostHog dashboard specification (R494)', () => {
           t.sourceKind === 'TrendsQuery' &&
           t.events.includes('staff_view_changed') &&
           t.events.includes('staff_analyst_handoff') &&
+          t.events.includes('staff_audit_action_clicked') &&
           t.events.includes('contract_decision_saved'),
       ),
       'Missing staff & contracts workflow tile',
@@ -764,6 +765,7 @@ describe('PostHog dashboard specification (R494)', () => {
     assertR714TrendsTile('fm27-tactics-blueprint-adoption', [
       'tactics_blueprint_toggled',
       'tactics_blueprint_action',
+      'play_vs_instructions_handoff',
     ]);
     assertR714TrendsTile('fm27-tactics-matchday-companion-adoption', [
       'tactics_companion_mode_toggled',
@@ -1519,5 +1521,31 @@ describe('PostHog dashboard sync CLI & idempotency (R494)', () => {
       ),
       'Client crashes tile must exclude fm27-command-hub-server',
     );
+  });
+
+  test('covers play_vs_instructions_handoff, staff_audit_action_clicked, and play_vs_instructions Full Sync CTA source', () => {
+    const spec = loadDashboardSpec(DEFAULT_POSTHOG_SPEC_PATH, REPO_ROOT) as DashboardSpec;
+    const result = validateDashboardSpecAgainstCatalog(spec, ANALYTICS_EVENT_CATALOG);
+    assert.equal(result.valid, true, `Spec validation errors:\n${result.errors.join('\n')}`);
+
+    const primary = spec.dashboards.find((d) => d.slug === 'fm27-activation-retention');
+    assert.ok(primary);
+
+    const tacticsTile = primary.tiles.find((t) => t.slug === 'fm27-tactics-blueprint-adoption');
+    assert.ok(tacticsTile, 'Expected fm27-tactics-blueprint-adoption tile');
+    assert.ok(
+      extractTileQueryReferences(tacticsTile.query).events.includes('play_vs_instructions_handoff'),
+      'Expected play_vs_instructions_handoff on fm27-tactics-blueprint-adoption tile',
+    );
+
+    const staffTile = primary.tiles.find((t) => t.slug === 'fm27-workflow-staff-contracts');
+    assert.ok(staffTile, 'Expected fm27-workflow-staff-contracts tile');
+    assert.ok(
+      extractTileQueryReferences(staffTile.query).events.includes('staff_audit_action_clicked'),
+      'Expected staff_audit_action_clicked on fm27-workflow-staff-contracts tile',
+    );
+
+    const fullSyncTile = primary.tiles.find((t) => t.slug === 'fm27-full-sync-cta-by-source');
+    assert.ok(fullSyncTile?.description?.includes('play_vs_instructions'));
   });
 });

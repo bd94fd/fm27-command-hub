@@ -4,6 +4,7 @@ import { act, createComponentTestHarness, fireEvent, render } from '../../test/d
 import { activateAndAssertFocusPreserved } from '../../test/focusPreservation';
 import { JobMarketPanel } from './JobMarketPanel';
 import type { JobVacancyEntry } from '../../types/fmSave';
+import { initTelemetry, resetTelemetryStateForTests } from '../../utils/telemetry';
 
 const sampleJobs: JobVacancyEntry[] = [
   {
@@ -553,5 +554,78 @@ describe('JobMarketPanel', () => {
     });
     assert.equal(mobileMore.queryByTestId('job-market-pagination') === null, true);
     mobileMore.unmount();
+  });
+
+  test('emits job_market_filtered with control reset preserving sort_by and post-reset result_count without club names', async () => {
+    const captured: Array<{ event: string; properties?: Record<string, unknown> }> = [];
+    resetTelemetryStateForTests();
+    await initTelemetry(
+      { posthogKey: 'phc_job_market_reset_test' },
+      {
+        loadPostHog: async () => ({
+          init: () => {},
+          capture: (event, properties) => {
+            captured.push({ event, properties });
+          },
+        }),
+      },
+    );
+
+    try {
+      const view = render(<JobMarketPanel jobVacancies={sampleJobs} currentClub={currentClub} />);
+
+      // Change sort to balance, filter to Step-Up Only, and search for a nonexistent club
+      await act(async () => {
+        fireEvent.change(view.getByLabelText('Sort open manager jobs'), {
+          target: { value: 'balance' },
+        });
+        fireEvent.click(view.getByText('Step-Up Only (2)'));
+        fireEvent.change(view.getByLabelText('Filter club or league'), {
+          target: { value: 'NoSuchClubXYZ' },
+        });
+      });
+
+      assert.ok(view.getByText('No open manager roles match your filters'));
+
+      await act(async () => {
+        fireEvent.click(view.getByRole('button', { name: 'Reset Filters' }));
+      });
+
+      const resetEvents = captured
+        .filter((e) => e.event === 'job_market_filtered' && e.properties?.control === 'reset')
+        .map((e) => e.properties);
+      assert.deepEqual(resetEvents, [
+        {
+          app_version: '1.0.0',
+          control: 'reset',
+          filter: 'all',
+          sort_by: 'balance',
+          has_search: false,
+          result_count: sampleJobs.length,
+        },
+      ]);
+
+      // Filter-only empty state (Rebuilding has 0 matches) -> reset emits control: 'reset'
+      await act(async () => {
+        fireEvent.click(view.getByRole('button', { name: /^Rebuilding\b/i }));
+      });
+      await act(async () => {
+        fireEvent.click(view.getByRole('button', { name: 'Reset Filters' }));
+      });
+      const resetEventsAfter = captured
+        .filter((e) => e.event === 'job_market_filtered' && e.properties?.control === 'reset')
+        .map((e) => e.properties);
+      assert.equal(resetEventsAfter.length, 2);
+      assert.equal(resetEventsAfter[1]?.sort_by, 'balance');
+      assert.equal(resetEventsAfter[1]?.result_count, sampleJobs.length);
+
+      // Privacy check: zero club or search strings in captured payloads
+      const serialized = JSON.stringify(captured);
+      assert.equal(serialized.includes('NoSuchClubXYZ'), false);
+      assert.equal(serialized.includes('Aston Villa'), false);
+      assert.equal(serialized.includes('Real Sociedad'), false);
+    } finally {
+      resetTelemetryStateForTests();
+    }
   });
 });

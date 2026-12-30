@@ -3562,7 +3562,7 @@ describe('telemetry', () => {
       { workspace: 'matches', subtab: 'matches' },
     );
 
-    // 2. full_sync_cta_clicked supports all 9 sources and rejects unknown
+    // 2. full_sync_cta_clicked supports all sources and rejects unknown
     const allSources = [
       'finances_panel',
       'mobile_club_home',
@@ -3573,6 +3573,12 @@ describe('telemetry', () => {
       'career_job_market',
       'squad_stats_notice',
       'player_contract_tab',
+      'club_governance',
+      'league_report',
+      'loan_watch',
+      'match_log_archive',
+      'season_recap',
+      'play_vs_instructions',
     ] as const;
     for (const source of allSources) {
       assert.deepEqual(
@@ -6866,5 +6872,164 @@ describe('telemetry', () => {
       has_compare: false,
     });
     assert.equal(captured.length, 1, 'Opt-out must suppress all Squad List & Charts events');
+  });
+
+  test('Play vs Instructions handoff, Staff audit links, and Job Market reset allowlist, sanitization, and opt-out', async () => {
+    // 1. play_vs_instructions_handoff schema & sanitization
+    assert.equal(isAllowListedAnalyticsEvent('play_vs_instructions_handoff'), true);
+    assert.ok(ANALYTICS_EVENT_CATALOG.play_vs_instructions_handoff);
+    for (const target of ['analyst', 'knowledge_base'] as const) {
+      for (const status of [
+        'aligned',
+        'drifting',
+        'mismatch',
+        'insufficient_sample',
+        'fast_sync',
+      ] as const) {
+        assert.deepEqual(
+          sanitizeAnalyticsProperties('play_vs_instructions_handoff', {
+            target,
+            status,
+            check_count: status === 'fast_sync' ? 0 : 4,
+            tacticName: '4-3-3 Secret Press',
+            prompt: 'Which instruction should I change for KVV Zelzate?',
+            clubName: 'KVV Zelzate',
+          }),
+          {
+            target,
+            status,
+            check_count: status === 'fast_sync' ? 0 : 4,
+          },
+        );
+      }
+    }
+    assert.equal(
+      sanitizeAnalyticsProperties('play_vs_instructions_handoff', {
+        target: 'free_text',
+        status: 'unknown',
+        check_count: -1,
+      }),
+      undefined,
+    );
+
+    // 2. staff_audit_action_clicked schema & sanitization
+    assert.equal(isAllowListedAnalyticsEvent('staff_audit_action_clicked'), true);
+    assert.ok(ANALYTICS_EVENT_CATALOG.staff_audit_action_clicked);
+    for (const surface of [
+      'action_plan',
+      'training_matrix',
+      'org_chart',
+      'directory_vacancies',
+    ] as const) {
+      for (const action of [
+        'find_missing_role',
+        'find_unit_upgrade',
+        'open_job_market',
+        'open_matrix',
+      ] as const) {
+        assert.deepEqual(
+          sanitizeAnalyticsProperties('staff_audit_action_clicked', {
+            surface,
+            action,
+            target_view: 'targets',
+            staffName: 'Graham Bell',
+            role: 'Assistant Manager',
+            department: 'Coaching',
+            clubName: 'FC Northbridge',
+          }),
+          {
+            surface,
+            action,
+            target_view: 'targets',
+          },
+        );
+      }
+    }
+    assert.equal(
+      sanitizeAnalyticsProperties('staff_audit_action_clicked', {
+        surface: 'unknown_surface',
+        action: 'unknown_action',
+        target_view: 'unknown_view',
+      }),
+      undefined,
+    );
+
+    // 3. job_market_filtered accepts control: 'reset' and strips club names
+    assert.deepEqual(
+      sanitizeAnalyticsProperties('job_market_filtered', {
+        control: 'reset',
+        filter: 'all',
+        sort_by: 'balance',
+        has_search: false,
+        result_count: 12,
+        clubName: 'Aston Villa',
+        searchQuery: 'Premier League',
+      }),
+      {
+        control: 'reset',
+        filter: 'all',
+        sort_by: 'balance',
+        has_search: false,
+        result_count: 12,
+      },
+    );
+
+    // 4. Opt-out compliance
+    const captured: Array<{ event: string; properties?: Record<string, unknown> }> = [];
+    await initTelemetry(
+      { posthogKey: 'phc_pvi_staff_optout_test' },
+      {
+        loadPostHog: async () => ({
+          init: () => {},
+          capture: (event, properties) => {
+            captured.push({ event, properties });
+          },
+        }),
+      },
+    );
+
+    captureEvent('play_vs_instructions_handoff', {
+      target: 'analyst',
+      status: 'aligned',
+      check_count: 4,
+    });
+    captureEvent('staff_audit_action_clicked', {
+      surface: 'action_plan',
+      action: 'find_missing_role',
+      target_view: 'targets',
+    });
+    captureEvent('job_market_filtered', {
+      control: 'reset',
+      filter: 'all',
+      sort_by: 'reputation',
+      has_search: false,
+      result_count: 3,
+    });
+    assert.equal(captured.length, 3);
+
+    setUsageSignalsEnabled(false);
+    captureEvent('full_sync_cta_clicked', { source: 'play_vs_instructions' });
+    captureEvent('play_vs_instructions_handoff', {
+      target: 'knowledge_base',
+      status: 'fast_sync',
+      check_count: 0,
+    });
+    captureEvent('staff_audit_action_clicked', {
+      surface: 'org_chart',
+      action: 'find_missing_role',
+      target_view: 'targets',
+    });
+    captureEvent('job_market_filtered', {
+      control: 'reset',
+      filter: 'all',
+      sort_by: 'balance',
+      has_search: false,
+      result_count: 3,
+    });
+    assert.equal(
+      captured.length,
+      3,
+      'Opt-out must suppress Play vs Instructions, Staff audit, and Job Market reset events',
+    );
   });
 });

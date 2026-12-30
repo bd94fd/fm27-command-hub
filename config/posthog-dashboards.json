@@ -2189,7 +2189,7 @@
         {
           "slug": "fm27-workflow-staff-contracts",
           "name": "Core workflow: Staff & contract decisions",
-          "description": "Tracks staff_view_changed, staff_analyst_handoff, and contract_decision_saved totals.",
+          "description": "Tracks staff_view_changed, staff_analyst_handoff, staff_audit_action_clicked, and contract_decision_saved totals.",
           "tags": [
             "fm27-managed",
             "fm27-tile:fm27-workflow-staff-contracts"
@@ -2226,6 +2226,12 @@
                 },
                 {
                   "kind": "EventsNode",
+                  "event": "staff_audit_action_clicked",
+                  "name": "Staff audit action clicked",
+                  "math": "total"
+                },
+                {
+                  "kind": "EventsNode",
                   "event": "contract_decision_saved",
                   "name": "Contract decision saved",
                   "math": "total"
@@ -2241,7 +2247,7 @@
         {
           "slug": "fm27-full-sync-cta-by-source",
           "name": "Full Sync recovery: Upgrade CTA clicks by surface",
-          "description": "Breaks down full_sync_cta_clicked by source (finances_panel, mobile_club_home, baseline_strip, match_prep, market_scan, staff_hire_targets, career_job_market, squad_stats_notice, player_contract_tab, club_governance).",
+          "description": "Breaks down full_sync_cta_clicked by source (finances_panel, mobile_club_home, baseline_strip, match_prep, market_scan, staff_hire_targets, career_job_market, squad_stats_notice, player_contract_tab, club_governance, league_report, loan_watch, match_log_archive, season_recap, play_vs_instructions).",
           "tags": [
             "fm27-managed",
             "fm27-tile:fm27-full-sync-cta-by-source"
@@ -4076,7 +4082,7 @@
         {
           "slug": "fm27-tactics-blueprint-adoption",
           "name": "Tactics workflow: Last Match Tactic Blueprint engagement",
-          "description": "Tracks tactics_blueprint_toggled and tactics_blueprint_action totals across blueprint expand/collapse, tactic/phase switches, role confirmations, and AI Analyst audits.",
+          "description": "Tracks tactics_blueprint_toggled, tactics_blueprint_action, and play_vs_instructions_handoff totals across blueprint expand/collapse, tactic/phase switches, role confirmations, AI Analyst audits, and Play vs Instructions handoffs.",
           "tags": [
             "fm27-managed",
             "fm27-tile:fm27-tactics-blueprint-adoption"
@@ -4109,6 +4115,12 @@
                   "kind": "EventsNode",
                   "event": "tactics_blueprint_action",
                   "name": "Blueprint action",
+                  "math": "total"
+                },
+                {
+                  "kind": "EventsNode",
+                  "event": "play_vs_instructions_handoff",
+                  "name": "Play vs Instructions handoff",
                   "math": "total"
                 }
               ],
