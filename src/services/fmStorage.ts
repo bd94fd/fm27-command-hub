@@ -42,12 +42,14 @@ import {
 import {
   COMPANION_STORE_KEYS,
   CORE_RESET_STORAGE_KEYS,
+  CROSS_TAB_IDB_BEACON_KEYS,
   CROSS_TAB_IDB_BEACON_STORAGE_KEYS,
   FM27_HYDRATED_SAVE_KEY,
   FM27_IMPORTED_SCOUTING_TARGETS_KEY,
   FM27_STORAGE_KEY,
   FM27_STORAGE_META_KEY,
   FM27_TRACKED_TARGETS_KEY,
+  SAVE_CACHE_DB_NAME,
   type CompanionStoreKeyId,
 } from './storageKeyRegistry';
 
@@ -72,11 +74,18 @@ export {
   FM27_STORAGE_KEY,
   FM27_STORAGE_META_KEY,
   FM27_TRACKED_TARGETS_KEY,
+  SAVE_CACHE_DB_NAME,
 };
 
 export interface ClearCoreLocalStorageFallbackOptions {
   isDemoMode?: boolean;
 }
+
+export interface ClearSaveCacheDatabaseFallbackOptions extends ClearCoreLocalStorageFallbackOptions {
+  timeoutMs?: number;
+}
+
+const OFFLINE_SAVE_CACHE_DELETE_TIMEOUT_MS = 1_500;
 
 /** Zero-import synchronous fallback sweep for offline reset / error-boundary recovery. */
 export function clearCoreLocalStorageFallback(
@@ -101,6 +110,104 @@ export function clearCoreLocalStorageFallback(
     }
   }
   return allCleared;
+}
+
+/**
+ * Minimal static offline fallback that deletes the save-cache IndexedDB
+ * database (`fm27_command_hub_save_cache_v1`) with a bounded blocked/error
+ * timeout without statically importing `saveCache.ts` or `saveCacheDb.ts`.
+ */
+export async function clearSaveCacheDatabaseFallback(
+  options?: ClearSaveCacheDatabaseFallbackOptions,
+): Promise<boolean> {
+  if (options?.isDemoMode || isDemoSessionStorageActive()) {
+    return true;
+  }
+  const idb = resolveIndexedDbFactory();
+  if (!idb || typeof idb.deleteDatabase !== 'function') {
+    return true;
+  }
+  const timeoutMs =
+    typeof options?.timeoutMs === 'number' && options.timeoutMs > 0
+      ? options.timeoutMs
+      : OFFLINE_SAVE_CACHE_DELETE_TIMEOUT_MS;
+  return new Promise<boolean>((resolve) => {
+    let settled = false;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const finish = (ok: boolean) => {
+      if (settled) return;
+      settled = true;
+      if (timer !== null) {
+        globalThis.clearTimeout(timer);
+        timer = null;
+      }
+      resolve(ok);
+    };
+    try {
+      const req = idb.deleteDatabase(SAVE_CACHE_DB_NAME);
+      timer = globalThis.setTimeout(() => finish(false), timeoutMs);
+      req.onsuccess = () => finish(true);
+      req.onerror = () => finish(false);
+      req.onblocked = () => {
+        // Bounded timer prevents blocked connections from hanging offline reload.
+      };
+    } catch {
+      finish(false);
+    }
+  });
+}
+
+/**
+ * Minimal static offline fallback that writes cross-tab clear beacons for
+ * IndexedDB save-cache stores (`CROSS_TAB_IDB_BEACON_KEYS`) and removes the
+ * temporary beacon keys afterward without statically importing `crossTabSync.ts`.
+ */
+export function broadcastOfflineClearBeaconsFallback(
+  options?: ClearCoreLocalStorageFallbackOptions,
+): boolean {
+  if (options?.isDemoMode || isDemoSessionStorageActive()) {
+    return true;
+  }
+  const storage = resolvePersistentBrowserStorage();
+  if (!storage) return true;
+  const sourceTabId = `offline-clear-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+  const syncedAt = new Date().toISOString();
+  let allSucceeded = true;
+  for (const [storeId, beaconKey] of Object.entries(CROSS_TAB_IDB_BEACON_KEYS)) {
+    const payload = JSON.stringify({
+      storeId,
+      revision: 0,
+      sourceTabId,
+      syncedAt,
+      action: 'clear',
+    });
+    try {
+      storage.setItem(beaconKey, payload);
+    } catch {
+      allSucceeded = false;
+    }
+    try {
+      storage.removeItem(beaconKey);
+    } catch {
+      allSucceeded = false;
+    }
+  }
+  return allSucceeded;
+}
+
+/**
+ * Composed static offline fallback that deletes `fm27_command_hub_save_cache_v1`
+ * and broadcasts cross-tab clear beacons for `CROSS_TAB_IDB_BEACON_KEYS`.
+ */
+export async function clearOfflineSaveCacheAndBroadcastFallback(
+  options?: ClearSaveCacheDatabaseFallbackOptions,
+): Promise<boolean> {
+  if (options?.isDemoMode || isDemoSessionStorageActive()) {
+    return true;
+  }
+  const saveCacheCleared = await clearSaveCacheDatabaseFallback(options);
+  broadcastOfflineClearBeaconsFallback(options);
+  return saveCacheCleared;
 }
 
 export const CURRENT_SCHEMA_VERSION = 3;

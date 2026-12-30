@@ -7,9 +7,6 @@
     "src/CommandHubApp.tsx": {
       "functions": 76
     },
-    "src/components/AppErrorBoundary.tsx": {
-      "functions": 79
-    },
     "src/components/InlineAiErrorBanner.tsx": {
       "functions": 75
     },

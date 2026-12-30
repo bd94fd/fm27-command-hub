@@ -6,6 +6,7 @@
 import { useRef, useState } from 'react';
 import {
   clearCoreLocalStorageFallback,
+  clearOfflineSaveCacheAndBroadcastFallback,
   clearPersistedFmStateFromIndexedDb,
 } from '../services/fmStorage';
 import { isDemoSessionStorageActive } from '../utils/browserStorage';
@@ -80,7 +81,10 @@ export function useClearAllData({
       cancelPendingRestore();
       const localCleared = clearCoreLocalStorageFallback({ isDemoMode: false });
       const idbCleared = await clearPersistedFmStateFromIndexedDb().catch(() => false);
-      if (localCleared && idbCleared) {
+      const saveCacheCleared = await clearOfflineSaveCacheAndBroadcastFallback({
+        isDemoMode: false,
+      });
+      if (localCleared && idbCleared && saveCacheCleared) {
         onCleared();
         onResetNonce();
       }

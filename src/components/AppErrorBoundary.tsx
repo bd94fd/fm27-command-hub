@@ -5,6 +5,7 @@
 
 import {
   Component,
+  type ContextType,
   type ErrorInfo,
   Fragment,
   type ReactNode,
@@ -12,6 +13,10 @@ import {
   useId,
   useRef,
 } from 'react';
+import {
+  getActivePersistenceResetControls,
+  PersistenceResetControlContext,
+} from '../context/PersistenceResetControlContext';
 import { useModalDialog } from '../hooks/useModalDialog';
 import { isDemoSessionStorageActive } from '../utils/demoSessionScope';
 import type { ErrorReport } from '../utils/errorReport';
@@ -185,6 +190,9 @@ class FallbackChunkErrorBoundary extends Component<
 }
 
 export class AppErrorBoundary extends Component<AppErrorBoundaryProps, AppErrorBoundaryState> {
+  public static override contextType = PersistenceResetControlContext;
+  declare public context: ContextType<typeof PersistenceResetControlContext>;
+
   public override state: AppErrorBoundaryState = {
     ...IDLE_ERROR_STATE,
     retryCount: 0,
@@ -228,6 +236,22 @@ export class AppErrorBoundary extends Component<AppErrorBoundaryProps, AppErrorB
 
   private handleResetComplete = (): void => {
     this.setState(IDLE_ERROR_STATE);
+  };
+
+  private handlePauseAutosave = (): void => {
+    const callback =
+      this.props.onPauseAutosave ??
+      this.context?.pauseAutosave ??
+      getActivePersistenceResetControls()?.pauseAutosave;
+    callback?.();
+  };
+
+  private handleCancelPendingRestore = (): void => {
+    const callback =
+      this.props.onCancelPendingRestore ??
+      this.context?.cancelPendingRestore ??
+      getActivePersistenceResetControls()?.cancelPendingRestore;
+    callback?.();
   };
 
   public override render(): ReactNode {
@@ -276,8 +300,8 @@ export class AppErrorBoundary extends Component<AppErrorBoundaryProps, AppErrorB
             isDemoMode={this.state.isDemoMode}
             onRetry={this.handleRetry}
             onClose={onClose}
-            onPauseAutosave={this.props.onPauseAutosave}
-            onCancelPendingRestore={this.props.onCancelPendingRestore}
+            onPauseAutosave={this.handlePauseAutosave}
+            onCancelPendingRestore={this.handleCancelPendingRestore}
             onResetComplete={this.handleResetComplete}
           />
         </Suspense>

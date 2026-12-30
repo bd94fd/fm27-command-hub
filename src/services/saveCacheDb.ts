@@ -15,10 +15,10 @@ import {
   getIdbTransactionError,
   isInvalidStateError,
 } from './indexedDbConnection';
+import { SAVE_CACHE_DB_NAME } from './storageKeyRegistry';
 
-export { isInvalidStateError, isQuotaExceededError as isQuotaError };
+export { isInvalidStateError, isQuotaExceededError as isQuotaError, SAVE_CACHE_DB_NAME };
 
-export const SAVE_CACHE_DB_NAME = 'fm27_command_hub_save_cache_v1';
 export const SAVE_CACHE_DB_VERSION = 4;
 export const SAVE_CACHE_STORE = 'parsed_saves';
 export const SNAPSHOT_HISTORY_STORE = 'snapshot_history';

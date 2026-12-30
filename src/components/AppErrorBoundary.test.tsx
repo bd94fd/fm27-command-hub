@@ -852,4 +852,310 @@ describe('AppErrorBoundary interactive component tests', () => {
       resetLazyModuleFaults();
     }
   });
+
+  test('R923: crashed child boundary inside PersistenceResetControlProvider pauses useSavePersistence before pagehide and does not re-mount crashed child before reload', async () => {
+    const { PersistenceResetControlProvider } =
+      await import('../context/PersistenceResetControlContext');
+    const { useSavePersistence } = await import('../hooks/useSavePersistence');
+    const { FM27_STORAGE_KEY } = await import('../services/fmStorage');
+    const { act } = await import('../test/domTestHarness');
+
+    let reloadCalls = 0;
+    let crashedChildRenderCount = 0;
+    let triggerCrash!: () => void;
+    let triggerEdit!: () => void;
+
+    Object.defineProperty(harness.window.location, 'reload', {
+      value: () => {
+        reloadCalls += 1;
+        // Simulate real browser navigation firing pagehide right as reload begins.
+        harness.window.dispatchEvent(new harness.window.Event('pagehide'));
+      },
+      configurable: true,
+      writable: true,
+    });
+
+    function TrackedCrashingChild({ shouldThrow }: { shouldThrow: boolean }) {
+      crashedChildRenderCount += 1;
+      if (shouldThrow) {
+        throw new Error('Child tab crashed with dirty state');
+      }
+      return <div data-testid="healthy-child">Healthy tab</div>;
+    }
+
+    function SimulatedCommandHubShell() {
+      const [clubName, setClubName] = React.useState('Initial Club');
+      const [shouldCrash, setShouldCrash] = React.useState(false);
+
+      triggerEdit = () => setClubName('Corrupted Unsaved Club');
+      triggerCrash = () => setShouldCrash(true);
+
+      const snapshot = React.useMemo(
+        () => ({
+          clubName,
+          players: [],
+          staff: [],
+          matches: [],
+          recruitmentCases: [],
+          shortlist: [],
+        }),
+        [clubName],
+      );
+
+      const persistence = useSavePersistence({
+        snapshot: snapshot as unknown as Parameters<typeof useSavePersistence>[0]['snapshot'],
+        isDemoMode: false,
+        onRestore: () => {},
+      });
+
+      return (
+        <PersistenceResetControlProvider
+          pauseAutosave={persistence.pauseAutosave}
+          cancelPendingRestore={persistence.cancelPendingRestore}
+        >
+          {/* Intentionally omit onPauseAutosave and onCancelPendingRestore like production call sites */}
+          <AppErrorBoundary scopeLabel="Squad Workspace">
+            <TrackedCrashingChild shouldThrow={shouldCrash} />
+          </AppErrorBoundary>
+        </PersistenceResetControlProvider>
+      );
+    }
+
+    render(<SimulatedCommandHubShell />);
+    assert.ok(screen.getByTestId('healthy-child'));
+
+    // Seed localStorage and create a pending unsaved edit so useSavePersistence arms its 180ms timer + pagehide listener.
+    harness.window.localStorage.setItem(
+      FM27_STORAGE_KEY,
+      JSON.stringify({ clubName: 'Corrupted Saved Club', syncRevision: 2 }),
+    );
+    act(() => {
+      triggerEdit();
+    });
+    act(() => {
+      triggerCrash();
+    });
+
+    const resetBtn = await screen.findByRole('button', { name: 'Reset Local Cache & Reload' });
+    const renderCountAtCrash = crashedChildRenderCount;
+
+    fireEvent.click(resetBtn);
+    fireEvent.click(screen.getByRole('button', { name: 'Tap Again to Confirm Reset' }));
+
+    await waitFor(() => {
+      assert.equal(reloadCalls, 1);
+    });
+
+    // Boundary remained in error state until reload — crashed child was never re-mounted.
+    assert.equal(crashedChildRenderCount, renderCountAtCrash);
+    assert.ok(screen.getByRole('alert'));
+
+    // pagehide fired during reload, and autosave was already paused so localStorage stayed empty.
+    assert.equal(harness.window.localStorage.getItem(FM27_STORAGE_KEY), null);
+  });
+
+  test('R923: top-level AppErrorBoundary falls back to module registry and explicit props still override context', async () => {
+    const {
+      PersistenceResetControlProvider,
+      registerPersistenceResetControls,
+      unregisterPersistenceResetControls,
+    } = await import('../context/PersistenceResetControlContext');
+
+    let reloadCalls = 0;
+    Object.defineProperty(harness.window.location, 'reload', {
+      value: () => {
+        reloadCalls += 1;
+      },
+      configurable: true,
+      writable: true,
+    });
+
+    // Case 1: Shell boundary above provider uses module-level registry fallback.
+    const calls: string[] = [];
+    const token = Symbol('shell-registry');
+    registerPersistenceResetControls(token, {
+      pauseAutosave: () => calls.push('registry-pause'),
+      cancelPendingRestore: () => calls.push('registry-cancel'),
+    });
+
+    try {
+      const view1 = render(
+        <AppErrorBoundary scopeLabel="FM27 Command Hub Shell" headingLevel={1}>
+          <CrashingChild shouldThrow message="Shell crash" />
+        </AppErrorBoundary>,
+      );
+
+      fireEvent.click(await screen.findByRole('button', { name: 'Reset Local Cache & Reload' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Tap Again to Confirm Reset' }));
+      await waitFor(() => {
+        assert.equal(reloadCalls, 1);
+      });
+      assert.deepEqual(calls, ['registry-pause', 'registry-cancel']);
+      view1.unmount();
+
+      // Case 2: Explicit props override both context and registry.
+      calls.length = 0;
+      const view2 = render(
+        <PersistenceResetControlProvider
+          pauseAutosave={() => calls.push('context-pause')}
+          cancelPendingRestore={() => calls.push('context-cancel')}
+        >
+          <AppErrorBoundary
+            scopeLabel="Override Test"
+            onPauseAutosave={() => calls.push('prop-pause')}
+            onCancelPendingRestore={() => calls.push('prop-cancel')}
+          >
+            <CrashingChild shouldThrow message="Override crash" />
+          </AppErrorBoundary>
+        </PersistenceResetControlProvider>,
+      );
+
+      fireEvent.click(await screen.findByRole('button', { name: 'Reset Local Cache & Reload' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Tap Again to Confirm Reset' }));
+      await waitFor(() => {
+        assert.equal(reloadCalls, 2);
+      });
+      assert.deepEqual(calls, ['prop-pause', 'prop-cancel']);
+      view2.unmount();
+    } finally {
+      unregisterPersistenceResetControls(token);
+    }
+  });
+
+  test('R923: offline catch path deletes fm27_command_hub_save_cache_v1, emits cross-tab clear beacons, and calls onCancelPendingRestore on early failure', async () => {
+    const { CROSS_TAB_IDB_BEACON_KEYS, SAVE_CACHE_DB_NAME } =
+      await import('../services/storageKeyRegistry');
+
+    let reloadCalls = 0;
+    let cancelCalls = 0;
+    const deletedDatabases: string[] = [];
+    const writtenBeacons: Array<{ key: string; value: string }> = [];
+
+    const baseStorage = harness.window.localStorage;
+    Object.defineProperty(harness.window, 'localStorage', {
+      configurable: true,
+      writable: true,
+      value: {
+        getItem: (key: string) => baseStorage.getItem(key),
+        setItem: (key: string, value: string) => {
+          if (Object.values(CROSS_TAB_IDB_BEACON_KEYS).includes(key as never)) {
+            writtenBeacons.push({ key, value: String(value) });
+          }
+          baseStorage.setItem(key, value);
+        },
+        removeItem: (key: string) => baseStorage.removeItem(key),
+        clear: () => baseStorage.clear(),
+        key: (index: number) => baseStorage.key(index),
+        get length() {
+          return baseStorage.length;
+        },
+      },
+    });
+
+    const fakeDb = {
+      objectStoreNames: { contains: () => true },
+      transaction: () => {
+        const tx: {
+          objectStore: () => { delete: (k: string) => void };
+          oncomplete: (() => void) | null;
+          onerror: (() => void) | null;
+          onabort: (() => void) | null;
+        } = {
+          objectStore: () => ({ delete: () => {} }),
+          oncomplete: null,
+          onerror: null,
+          onabort: null,
+        };
+        queueMicrotask(() => tx.oncomplete?.());
+        return tx;
+      },
+      close: () => {},
+    };
+    const fakeIdb = {
+      open: () => {
+        const req: {
+          result: typeof fakeDb;
+          onsuccess: (() => void) | null;
+          onerror: (() => void) | null;
+          onupgradeneeded: (() => void) | null;
+          onblocked: (() => void) | null;
+        } = {
+          result: fakeDb,
+          onsuccess: null,
+          onerror: null,
+          onupgradeneeded: null,
+          onblocked: null,
+        };
+        queueMicrotask(() => req.onsuccess?.());
+        return req;
+      },
+      deleteDatabase: (name: string) => {
+        deletedDatabases.push(name);
+        const req: {
+          onsuccess: (() => void) | null;
+          onerror: (() => void) | null;
+          onblocked: (() => void) | null;
+        } = {
+          onsuccess: null,
+          onerror: null,
+          onblocked: null,
+        };
+        queueMicrotask(() => req.onsuccess?.());
+        return req;
+      },
+    };
+    Object.defineProperty(harness.window, 'indexedDB', {
+      configurable: true,
+      writable: true,
+      value: fakeIdb,
+    });
+    Object.defineProperty(harness.window.location, 'reload', {
+      value: () => {
+        reloadCalls += 1;
+      },
+      configurable: true,
+      writable: true,
+    });
+
+    render(
+      <AppErrorBoundary
+        scopeLabel="Offline Fallback Test"
+        onPauseAutosave={() => {
+          throw new Error('Force early failure into offline catch path');
+        }}
+        onCancelPendingRestore={() => {
+          cancelCalls += 1;
+        }}
+      >
+        <CrashingChild shouldThrow message="Offline crash" />
+      </AppErrorBoundary>,
+    );
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Reset Local Cache & Reload' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Tap Again to Confirm Reset' }));
+
+    await waitFor(() => {
+      assert.equal(reloadCalls, 1);
+    });
+
+    assert.equal(cancelCalls, 1);
+    assert.deepEqual(deletedDatabases, [SAVE_CACHE_DB_NAME]);
+    assert.equal(writtenBeacons.length, Object.keys(CROSS_TAB_IDB_BEACON_KEYS).length);
+    for (const [storeId, beaconKey] of Object.entries(CROSS_TAB_IDB_BEACON_KEYS)) {
+      const match = writtenBeacons.find((entry) => entry.key === beaconKey);
+      assert.ok(match, `expected offline clear beacon for ${storeId}`);
+      const parsed = JSON.parse(match.value) as {
+        storeId: string;
+        revision: number;
+        sourceTabId: string;
+        action: string;
+      };
+      assert.equal(parsed.storeId, storeId);
+      assert.equal(parsed.revision, 0);
+      assert.equal(parsed.action, 'clear');
+      assert.ok(parsed.sourceTabId.length > 0);
+      // Beacon key is cleaned up after broadcasting so no stale keys remain.
+      assert.equal(harness.window.localStorage.getItem(beaconKey), null);
+    }
+  });
 });

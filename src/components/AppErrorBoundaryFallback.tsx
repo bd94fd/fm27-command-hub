@@ -10,6 +10,7 @@ import { useInlineFocusHandoff } from '../hooks/useInlineFocusHandoff';
 import { useModalDialog } from '../hooks/useModalDialog';
 import {
   clearCoreLocalStorageFallback,
+  clearOfflineSaveCacheAndBroadcastFallback,
   clearPersistedFmStateFromIndexedDb,
 } from '../services/fmStorage';
 import { isShareLinkSession } from '../hooks/useShareSummary';
@@ -309,18 +310,45 @@ export function AppErrorBoundaryFallback({
     }
     setConfirmResetPending(false);
     setIsResetting(true);
+    let pausedAutosave = false;
+    let cancelledPendingRestore = false;
+    const invokePauseAutosave = () => {
+      pausedAutosave = true;
+      onPauseAutosave?.();
+    };
+    const invokeCancelPendingRestore = () => {
+      cancelledPendingRestore = true;
+      onCancelPendingRestore?.();
+    };
     void clearAllBrowserStorage({
       isDemoMode: false,
-      pauseAutosave: onPauseAutosave,
-      cancelPendingRestore: onCancelPendingRestore,
+      pauseAutosave: invokePauseAutosave,
+      cancelPendingRestore: invokeCancelPendingRestore,
     })
       .catch(async () => {
+        if (effectiveDemoMode || isDemoSessionStorageActive()) {
+          return;
+        }
+        if (!pausedAutosave) {
+          try {
+            invokePauseAutosave();
+          } catch {
+            // Best-effort pause if clearAllBrowserStorage failed early
+          }
+        }
+        if (!cancelledPendingRestore) {
+          try {
+            invokeCancelPendingRestore();
+          } catch {
+            // Best-effort cancel if clearAllBrowserStorage failed early
+          }
+        }
         clearCoreLocalStorageFallback({ isDemoMode: false });
         await clearPersistedFmStateFromIndexedDb().catch(() => false);
+        await clearOfflineSaveCacheAndBroadcastFallback({ isDemoMode: false });
       })
       .finally(() => {
         setIsResetting(false);
-        onResetComplete();
         if (typeof window !== 'undefined') window.location.reload();
       });
   };

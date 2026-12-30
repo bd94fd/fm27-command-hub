@@ -15,6 +15,7 @@ export const FM27_STORAGE_KEY = 'fm27_command_hub_state_v1';
 export const FM27_STORAGE_META_KEY = 'fm27_command_hub_state_meta_v1';
 export const FM27_HYDRATED_SAVE_KEY = 'fm27_command_hub_hydrated_save_v1';
 export const FM27_TRACKED_TARGETS_KEY = 'fm27_command_hub_tracked_targets_v1';
+export const SAVE_CACHE_DB_NAME = 'fm27_command_hub_save_cache_v1';
 
 export const COMPANION_STORE_KEYS = {
   chatHistory: 'fm27_command_hub_chat_history_v1',
