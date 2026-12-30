@@ -30,6 +30,7 @@ import { EmptyStatePanel } from './EmptyStatePanel';
 import { SectionHeading } from './ui/SectionHeading';
 import { StatusBadge } from './ui/StatusBadge';
 import { EMPTY_STATES, type ImportCoverage } from '../utils/emptyStateCopy';
+import { formatDisplayDate } from '../utils/dateFormat';
 import { CustomSetPieceRoutinesByCategory, MatchLogEntry, PlayerRecord } from '../types/fm27';
 import { isFirstTeamPlayer } from '../utils/squadPoolSummary';
 import { ActiveSuspensionRecord, CompetitionRegistrationRules } from '../types/fmSave';
@@ -971,7 +972,7 @@ const TacticalWarRoomInner: React.FC<TacticalWarRoomProps> = ({
                           : ''}
                       </span>
                       <span className="font-mono type-meta text-sky-300">
-                        Save Date: {saveDate}
+                        Save Date: {formatDisplayDate(saveDate)}
                       </span>
                     </div>
                   )}

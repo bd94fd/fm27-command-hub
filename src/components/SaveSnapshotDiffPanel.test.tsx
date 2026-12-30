@@ -1365,10 +1365,12 @@ describe('SaveSnapshotDiffPanel interactive component tests', () => {
     const positionEl = screen.getByText('#2');
     assert.ok(positionEl.className.split(/\s+/).includes('type-kpi-value'));
 
-    // Contracts tab formats both previous and current weekly wages with formatExactWeeklyWage
+    // Contracts tab formats weekly wages with compact density, exact tooltip, and canonical ISO expiry dates
     const contractsTab = screen.getByRole('button', { name: /Contracts/ });
     fireEvent.click(contractsTab);
-    assert.ok(screen.getByText(/£12,000\/wk\s*→\s*£18,500\/wk/));
+    assert.ok(screen.getByText(/Exp:\s*2027-06-30\s*→\s*2030-06-30/));
+    const contractWageEl = screen.getByText(/£12\.0K\/wk\s*→\s*£18\.5K\/wk/);
+    assert.equal(contractWageEl.getAttribute('title'), '£12,000/wk → £18,500/wk');
 
     await act(async () => {
       await harness.flushMicrotasks(10);

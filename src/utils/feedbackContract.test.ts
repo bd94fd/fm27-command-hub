@@ -448,7 +448,7 @@ test('autosave persistence failure clears memory badge, shows dismissible storag
       onDismissInstall: () => {},
     }),
   );
-  assert.match(offlineUpdateHtml, /14\/03\/2027/);
+  assert.match(offlineUpdateHtml, /2027-03-14/);
   assert.match(offlineUpdateHtml, /Update/i);
 
   // R577 follow-up: workspace-replacement transitions invoke resetImportBaseline (not only setRecoveryPreview(null))

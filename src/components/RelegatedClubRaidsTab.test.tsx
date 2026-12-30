@@ -178,9 +178,7 @@ describe('R696 RelegatedClubRaidsTab player actions and expand toggle', () => {
         currencySymbol="£"
       />,
     );
-    assert.ok(
-      screen.getByText(/No relegated clubs detected between 01\/05\/2026 and 15\/08\/2026/),
-    );
+    assert.ok(screen.getByText(/No relegated clubs detected between 2026-05-01 and 2026-08-15/));
 
     const scoutedClubs: RelegatedClubRaidEntry[] = [];
     const inspected: RecruitmentTarget[] = [];

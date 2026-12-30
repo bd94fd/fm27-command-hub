@@ -10,6 +10,7 @@ import { ArrowRight, Eye, Link2, ShieldCheck, Sparkles } from 'lucide-react';
 import { PrimaryButton } from '../ui/PrimaryButton';
 import { SectionHeading } from '../ui/SectionHeading';
 import { StatusBadge } from '../ui/StatusBadge';
+import { formatDisplayDate } from '../../utils/dateFormat';
 
 interface SharedModeChromeProps {
   club: string;
@@ -65,7 +66,7 @@ export const SharedModeChrome: React.FC<SharedModeChromeProps> = ({
           </SectionHeading>
           <div className="flex flex-wrap items-center gap-2 text-xs text-slate-400">
             <span className="tabular-nums">
-              {saveDate || 'Save date not shared'}
+              {saveDate ? formatDisplayDate(saveDate) : 'Save date not shared'}
               {created ? ` · shared ${created}` : ''}
             </span>
             <span

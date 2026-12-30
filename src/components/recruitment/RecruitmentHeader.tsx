@@ -12,6 +12,7 @@ import { useIsMobileViewport } from '../../hooks/useIsMobileViewport';
 import {
   MISSING_VALUE,
   formatCompactWeeklyWageOrZero,
+  formatDisplayDate,
   formatSignedWeeklyWageDelta,
   formatWeeklyWage,
 } from '../../utils/formatting';
@@ -271,7 +272,7 @@ export const RecruitmentHeader: React.FC<RecruitmentHeaderProps> = ({
           <SectionHeading level={2} scale="section" className="text-white">
             Club Strategy &amp; Finances
           </SectionHeading>
-          <span className="type-meta font-mono text-slate-400">{saveDate}</span>
+          <span className="type-meta font-mono text-slate-400">{formatDisplayDate(saveDate)}</span>
         </div>
       )}
 

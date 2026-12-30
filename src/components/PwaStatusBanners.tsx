@@ -12,6 +12,7 @@ import {
 import type { SaveRevisionConflictReason } from '../services/fmStorage';
 import type { PartialRecoveryPreview } from '../hooks/useFmSaveImport';
 import { formatCheckpointStageLabel } from '../utils/checkpointStageLabel';
+import { formatDisplayDate } from '../utils/dateFormat';
 import { StatusBanner } from './StatusBanner';
 import { ActionButton, PrimaryButton } from './ui/PrimaryButton';
 
@@ -275,7 +276,7 @@ export const PwaStatusBanners: React.FC<PwaStatusBannersProps> = ({
                 <span className="font-semibold text-amber-200">Offline mode — </span>
                 {hasLoadedSave
                   ? `showing the ${clubName} save stored on this device${
-                      saveDate ? `, last updated in game on ${saveDate}` : ''
+                      saveDate ? `, last updated in game on ${formatDisplayDate(saveDate)}` : ''
                     }. Nothing is being sent anywhere. AI Analyst will use instant offline briefings until signal returns.`
                   : 'no internet connection detected. Cached screens still work, and you can import a local .fm save directly on your device.'}
               </p>

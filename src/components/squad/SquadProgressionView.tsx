@@ -25,7 +25,12 @@ import { STATUS_TONE_CLASSES } from '../../design/statusTokens';
 import type { PlayerRecord } from '../../types/fm27';
 import type { RecruitmentTarget } from '../../types/fmSave';
 import { parseFmDate } from '../../utils/fmDate';
-import { formatClubMoney, formatDisplayDate, MISSING_VALUE } from '../../utils/formatting';
+import {
+  formatClubMoney,
+  formatDisplayDate,
+  formatPlayedMinutes,
+  MISSING_VALUE,
+} from '../../utils/formatting';
 import { nextWindowLimit, takeLeadingWindow } from '../../utils/listWindow';
 import { matchesPositionGroup, type PositionGroupFilter } from '../../utils/positionGroup';
 import { MAX_PROGRESSION_SNAPSHOTS } from '../../utils/progressionArchiveSchema';
@@ -1126,7 +1131,7 @@ export const SquadProgressionView: React.FC<SquadProgressionViewProps> = ({
                               </span>
                               <span className="text-xs font-mono tabular-nums text-slate-300">
                                 {prospect.minutes !== null
-                                  ? `${prospect.minutes} mins`
+                                  ? formatPlayedMinutes(prospect.minutes)
                                   : `Mins ${MISSING_VALUE}`}
                               </span>
                             </div>

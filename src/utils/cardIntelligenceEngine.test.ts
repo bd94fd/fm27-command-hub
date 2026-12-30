@@ -1216,6 +1216,6 @@ test('R906: evaluateScoutTargetCard renders Wage TBD for unknown wages, uses cur
     currencySymbol: '£',
   });
   assert.equal(currentWageCard.cost3YrLabel, '£12.48M / 3y');
-  assert.ok(currentWageCard.promiseTag?.includes('+£30000/wk'));
+  assert.ok(currentWageCard.promiseTag?.includes('+£30.0K/wk'));
   assert.ok(currentWageCard.contractSummary.includes('£80.0K/wk'));
 });

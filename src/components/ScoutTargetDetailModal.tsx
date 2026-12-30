@@ -3,7 +3,12 @@ import { useRovingTablist } from '../hooks/useRovingTablist';
 import { ToggleButton } from './ToggleButton';
 import { PrimaryButton } from './ui/PrimaryButton';
 import { useCurrency } from '../context/CurrencyContext';
-import { formatExactWeeklyWage, formatWeeklyWage, MISSING_VALUE } from '../utils/formatting';
+import {
+  formatExactWeeklyWage,
+  formatPlayedMinutes,
+  formatWeeklyWage,
+  MISSING_VALUE,
+} from '../utils/formatting';
 import {
   AlertTriangle,
   Bookmark,
@@ -688,7 +693,7 @@ export const ScoutTargetDetailModal: React.FC<ScoutTargetDetailModalProps> = ({
                   </div>
                   {target.seasonStats ? (
                     <div className="type-meta font-mono tabular-nums text-slate-400 mt-0.5">
-                      {target.seasonStats.minutes.toLocaleString()} mins ·{' '}
+                      {formatPlayedMinutes(target.seasonStats.minutes)} ·{' '}
                       {target.seasonStats.starts} ({target.seasonStats.subApps}) apps
                     </div>
                   ) : null}

@@ -31,6 +31,7 @@ import { DisclosureButton } from '../DisclosureButton';
 import { IconButton } from '../IconButton';
 import { PrimaryButton } from '../ui/PrimaryButton';
 import { StatusBadge } from '../ui/StatusBadge';
+import { formatDisplayDate } from '../../utils/dateFormat';
 import type { HubPanel } from '../../utils/navigationUrl';
 import {
   RADAR_TIER_LABELS,
@@ -249,7 +250,9 @@ export const MobileClubHome: React.FC<MobileClubHomeProps> = ({
           <div className="flex items-center justify-between gap-2">
             <div className="min-w-0">
               <div className="type-label font-mono text-emerald-400">
-                {isDemoMode ? `Demo Mode · ${saveDate}` : `Live Save · ${saveDate}`}
+                {isDemoMode
+                  ? `Demo Mode · ${formatDisplayDate(saveDate)}`
+                  : `Live Save · ${formatDisplayDate(saveDate)}`}
               </div>
               <SectionHeading
                 level={resolvedHeadingLevel}

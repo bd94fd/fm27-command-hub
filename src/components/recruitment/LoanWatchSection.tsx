@@ -7,6 +7,7 @@ import { ArrowDownLeft, ArrowUpRight, Eye, Sparkles } from 'lucide-react';
 import type { SemanticTone } from '../../design/statusTokens';
 import type { LoanWatchItem, LoanWatchSummary, LoanWatchTone } from '../../utils/loanWatch';
 import { formatDisplayDate } from '../../utils/dateFormat';
+import { formatPlayedMinutes } from '../../utils/formatting';
 import { PartialSaveNotice } from '../ui/PartialSaveNotice';
 import { SectionHeading } from '../ui/SectionHeading';
 import { StatusBadge } from '../ui/StatusBadge';
@@ -67,7 +68,7 @@ function LoanCard({
       </div>
       {!item.statsPending && (
         <div className="type-meta font-mono text-slate-200">
-          {item.apps} apps · {item.minutes} mins · rating{' '}
+          {item.apps} apps · {formatPlayedMinutes(item.minutes)} · rating{' '}
           {item.rating !== null ? item.rating.toFixed(2) : '--'} · {item.goals}G {item.assists}A
         </div>
       )}
