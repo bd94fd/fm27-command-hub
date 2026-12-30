@@ -196,13 +196,23 @@ test('R516: DECODER_FIELD_EXPECTATIONS matches adapter verified builds, staff sc
     new URL('../../public/fm_fmsave_adapter.py', import.meta.url),
     'utf8',
   );
+  const fallbackBuildConsts = new Map<string, string>();
+  for (const constMatch of adapterSource.matchAll(
+    /(_FALLBACK_FM27_[A-Z0-9_]+_BUILD)(?:\s*:\s*[^=]+)?\s*=\s*['"](\d+\.\d+\.\d+)(?:\+[^'"]*)?['"]/g,
+  )) {
+    fallbackBuildConsts.set(constMatch[1], constMatch[2]);
+  }
   const buildsMatch = adapterSource.match(
     /_FALLBACK_FM27_VERIFIED_BUILDS(?:\s*:\s*[^=]+)?\s*=\s*\(([\s\S]*?)\)/,
   );
   assert.ok(buildsMatch, 'Expected _FALLBACK_FM27_VERIFIED_BUILDS in public/fm_fmsave_adapter.py');
-  const verifiedBuildCores = [
-    ...buildsMatch[1].matchAll(/['"](\d+\.\d+\.\d+)(?:\+[^'"]*)?['"]/g),
-  ].map((match) => match[1]);
+  const literalCores = [...buildsMatch[1].matchAll(/['"](\d+\.\d+\.\d+)(?:\+[^'"]*)?['"]/g)].map(
+    (match) => match[1],
+  );
+  const referencedCores = [...buildsMatch[1].matchAll(/\b(_FALLBACK_FM27_[A-Z0-9_]+_BUILD)\b/g)]
+    .map((match) => fallbackBuildConsts.get(match[1]))
+    .filter((core): core is string => Boolean(core));
+  const verifiedBuildCores = [...new Set([...literalCores, ...referencedCores])];
   assert.ok(verifiedBuildCores.length > 0, 'Expected at least one adapter verified build');
 
   // 1. scoutingKnowledge belongs exclusively to Staff.
@@ -405,8 +415,8 @@ test('R900: future-contract notes reflect R815 offer_status filtering and docs/d
     /(?:disabled|empty|build-gated)\s+on\s+[^;)\n]*?\bin\s+`?fmsave\s+(\d+\.\d+\.\d+)`?/gi;
   const versions = [...doc.matchAll(activeGateVersionRe)].map((m) => m[1]);
   assert.ok(
-    versions.length >= 3,
-    `Expected at least 3 active build-gate clauses in docs/decoder-field-coverage.md, got ${versions.length}`,
+    versions.length >= 2,
+    `Expected at least 2 active build-gate clauses in docs/decoder-field-coverage.md, got ${versions.length}`,
   );
   for (const version of versions) {
     assert.equal(

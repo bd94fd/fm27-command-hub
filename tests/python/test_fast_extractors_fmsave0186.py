@@ -242,8 +242,8 @@ class TestVerifiedBuildHelperUnit(unittest.TestCase):
             self.assertFalse(mapper._fmsave_adapter.should_read_fm27_grades(3999, "27.2.1+2536568"))
             self.assertTrue(mapper._fmsave_adapter.has_verified_training_intensity("27.2.1+2536568"))
             self.assertTrue(mapper._fmsave_adapter.should_allow_calendar_variants("27.2.1+2536568"))
+            self.assertTrue(mapper._fmsave_adapter.should_allow_calendar_variants("27.2.0+2531741"))
             self.assertFalse(mapper._fmsave_adapter.should_allow_calendar_variants("27.1.1+2511875"))
-            self.assertFalse(mapper._fmsave_adapter.should_allow_calendar_variants("27.2.0+2531741"))
             self.assertFalse(mapper._fmsave_adapter.should_allow_calendar_variants(None))
         self.assertEqual(builds, ("27.1.1+2511875", "27.2.0+2531741", "27.2.1+2536568"))
 
@@ -315,7 +315,7 @@ class TestFastExtractorsFmsave0186Parity(unittest.TestCase):
 
         for build, expected_grades, expected_cal_variants in (
             (FM27_27_1_1_BUILD, True, False),
-            (FM27_27_2_0_BUILD, True, False),
+            (FM27_27_2_0_BUILD, True, True),
             (FM27_27_2_1_BUILD, True, True),
         ):
             with self.subTest(build=build):

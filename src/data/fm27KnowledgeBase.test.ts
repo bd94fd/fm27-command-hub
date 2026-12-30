@@ -922,13 +922,23 @@ test('R516: knowledge base attributes scoutingKnowledge to Staff and matches ada
     new URL('../../public/fm_fmsave_adapter.py', import.meta.url),
     'utf8',
   );
+  const fallbackBuildConsts = new Map<string, string>();
+  for (const constMatch of adapterSource.matchAll(
+    /(_FALLBACK_FM27_[A-Z0-9_]+_BUILD)(?:\s*:\s*[^=]+)?\s*=\s*['"](\d+\.\d+\.\d+)(?:\+[^'"]*)?['"]/g,
+  )) {
+    fallbackBuildConsts.set(constMatch[1], constMatch[2]);
+  }
   const buildsMatch = adapterSource.match(
     /_FALLBACK_FM27_VERIFIED_BUILDS(?:\s*:\s*[^=]+)?\s*=\s*\(([\s\S]*?)\)/,
   );
   assert.ok(buildsMatch, 'Expected _FALLBACK_FM27_VERIFIED_BUILDS in public/fm_fmsave_adapter.py');
-  const verifiedBuildCores = [
-    ...buildsMatch[1].matchAll(/['"](\d+\.\d+\.\d+)(?:\+[^'"]*)?['"]/g),
-  ].map((match) => match[1]);
+  const literalCores = [...buildsMatch[1].matchAll(/['"](\d+\.\d+\.\d+)(?:\+[^'"]*)?['"]/g)].map(
+    (match) => match[1],
+  );
+  const referencedCores = [...buildsMatch[1].matchAll(/\b(_FALLBACK_FM27_[A-Z0-9_]+_BUILD)\b/g)]
+    .map((match) => fallbackBuildConsts.get(match[1]))
+    .filter((core): core is string => Boolean(core));
+  const verifiedBuildCores = [...new Set([...literalCores, ...referencedCores])];
   assert.ok(verifiedBuildCores.length > 0, 'Expected at least one adapter verified build');
 
   for (const entry of FM27_KNOWLEDGE_BASE) {

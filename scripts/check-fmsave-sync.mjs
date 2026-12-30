@@ -15,7 +15,7 @@
  *   - src/data/fm27KnowledgeBase.ts (verified FM27 patch entries and dedicated patch entry)
  *   - src/data/fm27PatchVersion.ts & src/data/fm27GuidanceRegistry.ts (VERIFIED_FM27_PATCH constant)
  *   - docs/save-compatibility-matrix.md (Verified status for latest build family)
- *   - docs/data-parity-contract-map.md (rows 123-124 active build-gate fmsave version clauses)
+ *   - docs/data-parity-contract-map.md (rows 103 & 109 active build-gate fmsave version clauses)
  *   - docs/upstream-fmsave-watch.md
  *   - docs/release-process.md (fmsave==<version> pins)
  *   - AGENTS.md (fmsave==<version> pins)
@@ -513,7 +513,7 @@ export async function checkFmsaveSync(rootDir = defaultRepoRoot) {
     }
   }
 
-  // 13. Active build-gate fmsave version clauses in src/utils/decoderFieldCoverage.ts, docs/decoder-field-coverage.md, and docs/data-parity-contract-map.md (rows 123-124)
+  // 13. Active build-gate fmsave version clauses in src/utils/decoderFieldCoverage.ts, docs/decoder-field-coverage.md, and docs/data-parity-contract-map.md (rows 103 & 109)
   const activeBuildGateVersionRe =
     /(?:disabled|empty|build-gated)\s+on\s+[^;)\n]*?\bin\s+`?fmsave\s+(\d+\.\d+\.\d+)`?/gi;
 
@@ -540,7 +540,7 @@ export async function checkFmsaveSync(rootDir = defaultRepoRoot) {
   const parityMapDoc = await readText('docs/data-parity-contract-map.md');
   if (parityMapDoc !== null) {
     const parityRows = parseMarkdownTableRows(parityMapDoc);
-    for (const rowId of ['123', '124']) {
+    for (const rowId of ['103', '109']) {
       const row = parityRows.find((cells) => cells[0] === rowId);
       if (!row) {
         errors.push(`docs/data-parity-contract-map.md: missing parity row ${rowId}`);

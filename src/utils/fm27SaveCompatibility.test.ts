@@ -580,13 +580,23 @@ test('R516: matrix and save-compatibility-matrix.md attribute scoutingKnowledge 
     new URL('../../public/fm_fmsave_adapter.py', import.meta.url),
     'utf8',
   );
+  const fallbackBuildConsts = new Map<string, string>();
+  for (const constMatch of adapterSource.matchAll(
+    /(_FALLBACK_FM27_[A-Z0-9_]+_BUILD)(?:\s*:\s*[^=]+)?\s*=\s*['"](\d+\.\d+\.\d+)(?:\+[^'"]*)?['"]/g,
+  )) {
+    fallbackBuildConsts.set(constMatch[1], constMatch[2]);
+  }
   const buildsMatch = adapterSource.match(
     /_FALLBACK_FM27_VERIFIED_BUILDS(?:\s*:\s*[^=]+)?\s*=\s*\(([\s\S]*?)\)/,
   );
   assert.ok(buildsMatch, 'Expected _FALLBACK_FM27_VERIFIED_BUILDS in public/fm_fmsave_adapter.py');
-  const verifiedBuildCores = [
-    ...buildsMatch[1].matchAll(/['"](\d+\.\d+\.\d+)(?:\+[^'"]*)?['"]/g),
-  ].map((match) => match[1]);
+  const literalCores = [...buildsMatch[1].matchAll(/['"](\d+\.\d+\.\d+)(?:\+[^'"]*)?['"]/g)].map(
+    (match) => match[1],
+  );
+  const referencedCores = [...buildsMatch[1].matchAll(/\b(_FALLBACK_FM27_[A-Z0-9_]+_BUILD)\b/g)]
+    .map((match) => fallbackBuildConsts.get(match[1]))
+    .filter((core): core is string => Boolean(core));
+  const verifiedBuildCores = [...new Set([...literalCores, ...referencedCores])];
   assert.ok(verifiedBuildCores.length > 0, 'Expected at least one adapter verified build');
 
   const docText = readFileSync(
@@ -692,31 +702,25 @@ test('R599: resolveSaveCompatibility supports injected matrix override without a
   assert.equal(globalAfter.level, 'verified');
 });
 
-test('R682 / R700 / R734 / R803: save-compatibility-matrix.md documents fmsave 0.26.1 build gates and additive capabilities', () => {
+test('R682 / R700 / R734 / R803 / R925: save-compatibility-matrix.md documents fmsave 0.26.2 build gates and additive capabilities', () => {
   const doc = readFileSync(
     new URL('../../docs/save-compatibility-matrix.md', import.meta.url),
     'utf8',
   );
-  assert.match(doc, /fmsave 0\.26\.1 build gates/);
+  assert.match(doc, /fmsave 0\.26\.2 build gates/);
   assert.match(doc, /ContractOfferStatus/);
   assert.match(doc, /Save\.reader_availability\(\)/);
   assert.match(doc, /SaveInfo\.career_id/);
   assert.match(doc, /TeamType/);
   assert.match(doc, /UnknownBuildWarning/);
-  assert.match(doc, /disabled on `27\.2\.1`/);
+  assert.match(doc, /empty on `27\.2\.0` and `27\.2\.1`/);
 });
 
-test('R706: all five FM27 save compatibility surfaces document every declared fmsave build gate and contain zero unverified 27.3 layout claims', () => {
-  assert.equal(FM27_FMSAVE_BUILD_GATES.length, 5);
+test('R706 / R925: all five FM27 save compatibility surfaces document every declared fmsave build gate and contain zero unverified 27.3 layout claims', () => {
+  assert.equal(FM27_FMSAVE_BUILD_GATES.length, 2);
   assert.deepEqual(
     FM27_FMSAVE_BUILD_GATES.map((g) => g.id),
-    [
-      'individualTrainingIntensity',
-      'facilityGrades',
-      'loanWageShares',
-      'promisePositionRoleLabels',
-      'boardRejectionNews',
-    ],
+    ['promisePositionRoleLabels', 'boardRejectionNews'],
   );
 
   const row2711 = FM27_SAVE_COMPATIBILITY_MATRIX.find((r) => r.id === '27.1.1');
@@ -789,6 +793,34 @@ test('R706: all five FM27 save compatibility surfaces document every declared fm
         );
       }
     }
+  }
+
+  // R925: verify 27.2.1 unlocked support for individualTrainingIntensity, facilityGrades, and loanWageShares across matrix, KB, and doc
+  for (const surface of [
+    { name: 'FM27_SAVE_COMPATIBILITY_MATRIX[27.2]', text: matrixText272 },
+    { name: 'docs/save-compatibility-matrix.md', text: compatDoc },
+    { name: 'src/data/fm27KnowledgeBase.ts (patch-27-1-1-save-and-training)', text: kbEntryText },
+  ]) {
+    assert.match(
+      surface.text,
+      /individualTrainingIntensity|individual training intensity/i,
+      `${surface.name} must document 27.2.1 individual training intensity support`,
+    );
+    assert.match(
+      surface.text,
+      /1\.\.20|1–20|facility grades/i,
+      `${surface.name} must document 27.2.1 facility grades support`,
+    );
+    assert.match(
+      surface.text,
+      /playingWagePercent|unusedWagePercent|loan (?:offer )?wage share/i,
+      `${surface.name} must document 27.2.1 loan wage share support`,
+    );
+    assert.doesNotMatch(
+      surface.text,
+      /disabled on `?27\.2\.1`?/i,
+      `${surface.name} must not carry stale disabled-on-27.2.1 claims`,
+    );
   }
 
   // Verify zero unverified 27.3 layout/build-check claims across all five surfaces
