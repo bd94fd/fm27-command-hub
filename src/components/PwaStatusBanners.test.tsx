@@ -123,7 +123,7 @@ test('PwaStatusBanners covers partial recovery, cross-tab conflict, storage warn
     assert.equal(exported, 1);
     assert.equal(dismissedStorage, 1);
 
-    assert.ok(screen.getByText(/last updated in game on 3 Oct 2027/i));
+    assert.ok(screen.getByText(/last updated in game on 2027-10-03/i));
 
     fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
     fireEvent.click(screen.getByRole('button', { name: 'Dismiss update notice' }));

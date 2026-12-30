@@ -550,7 +550,7 @@ export function buildHeadToHeadComparison(
       category: 'Wage Efficiency',
       winner: cheaper,
       winnerName: cheaperProfile.name,
-      detail: `${cheaperProfile.name} costs ${formatWeeklyWage(saving, currencySymbol)} less per week (${left.wageLabel} vs ${right.wageLabel}).`,
+      detail: `${cheaperProfile.name} costs ${formatWeeklyWage(saving, currencySymbol)} less (${left.wageLabel} vs ${right.wageLabel}).`,
     });
   } else if (left.age !== null && right.age !== null && Math.abs(left.age - right.age) >= 2) {
     const younger: HeadToHeadSide = left.age < right.age ? 'left' : 'right';

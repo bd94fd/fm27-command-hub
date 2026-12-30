@@ -4253,7 +4253,9 @@ const ShortlistViewInner: React.FC<ShortlistViewProps> = ({
           title="Club Strategy & Finances"
           headerContent={
             saveDate ? (
-              <p className="type-meta font-mono text-slate-400 mt-0.5">{saveDate}</p>
+              <p className="type-meta font-mono text-slate-400 mt-0.5">
+                {formatDisplayDate(saveDate)}
+              </p>
             ) : undefined
           }
           closeButtonAriaLabel="Close Club Strategy & Finances"

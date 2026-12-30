@@ -1219,7 +1219,7 @@ describe('R802: SquadProgressionView Stalled U23 Prospects triage card and filte
     assert.ok(screen.getByText('Loan Out'));
     assert.ok(screen.getByText('Increase Minutes'));
     assert.ok(screen.getByText('Sell-High'));
-    assert.ok(screen.getByText('64 mins'));
+    assert.ok(screen.getByText('64m'));
 
     // Click stalled player row in table -> triggers onSelectPlayer
     fireEvent.click(screen.getByRole('button', { name: /Callum Reid/i }));

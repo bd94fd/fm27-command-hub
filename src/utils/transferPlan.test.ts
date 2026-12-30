@@ -124,6 +124,7 @@ test('a wage change is the difference between the new wage and the saved one', (
   );
   assert.equal(rise.wageDeltaWeekly, 250);
   assert.equal(rise.squadSizeAfter, squad.length);
+  assert.equal(rise.moves[0].detail, 'adds £250/wk');
 
   const cut = buildPlanImpact(
     squad,
@@ -131,6 +132,7 @@ test('a wage change is the difference between the new wage and the saved one', (
     finance,
   );
   assert.equal(cut.wageDeltaWeekly, -250);
+  assert.equal(cut.moves[0].detail, 'frees £250/wk');
 });
 
 test('moves stack into one combined impact', () => {

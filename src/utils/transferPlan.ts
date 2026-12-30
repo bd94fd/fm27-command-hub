@@ -2,7 +2,11 @@ import { PlayerRecord } from '../types/fm27';
 import { classifyPositionGroup, type PositionGroupFilter } from './positionGroup';
 import { FinanceScenarioProjection, projectFinanceScenario } from './financeScenarios';
 import { isActiveClubPlayer, resolveClubWeeklyWageShare } from './loanSemantics';
-import { formatSignedWeeklyWageDelta, resolveCurrencySymbol } from './formatting';
+import {
+  formatCompactWeeklyWage,
+  formatSignedWeeklyWageDelta,
+  resolveCurrencySymbol,
+} from './formatting';
 
 export type PlanMoveKind = 'sign' | 'sell' | 'release' | 'wage';
 
@@ -188,10 +192,12 @@ export function buildPlanImpact(
       } else {
         const newWage = isWage(move.wagePw) ? move.wagePw : squadWage;
         wageDelta = newWage - squadWage;
+        const roundedDelta = Math.round(wageDelta);
+        const resolvedCurrency = resolveCurrencySymbol(finance.currencySymbol);
         detail =
-          wageDelta === 0
+          roundedDelta === 0
             ? 'no change'
-            : `${wageDelta > 0 ? 'adds' : 'frees'} ${Math.abs(Math.round(wageDelta))} per week`;
+            : `${roundedDelta > 0 ? 'adds' : 'frees'} ${formatCompactWeeklyWage(Math.abs(roundedDelta), resolvedCurrency)}`;
       }
     }
 

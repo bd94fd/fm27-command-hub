@@ -55,6 +55,7 @@ import {
   MISSING_VALUE,
   formatClubMoney,
   formatCompactWeeklyWage,
+  formatCompactWeeklyWageOrZero,
   formatExactMoney,
   formatExactWeeklyWage,
   formatSignedClubMoney,
@@ -793,7 +794,7 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
 
     const formatVal = (v: number) => {
       if (timelineMetric === 'avgAbility') return formatStarRating(v);
-      if (timelineMetric === 'totalWagePw') return formatExactWeeklyWage(v, currencySymbol);
+      if (timelineMetric === 'totalWagePw') return formatCompactWeeklyWageOrZero(v, currencySymbol);
       if (timelineMetric === 'xgDiff') return `${v >= 0 ? '+' : ''}${v.toFixed(2)}`;
       return `#${Math.round(v)}`;
     };
@@ -806,7 +807,7 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
         return formatStarRating(netDelta, { signed: true });
       }
       if (timelineMetric === 'totalWagePw') {
-        return formatSignedWeeklyWageDelta(netDelta, currencySymbol);
+        return formatSignedWeeklyWageDelta(netDelta, currencySymbol, 'compact');
       }
       if (timelineMetric === 'xgDiff') {
         return `${netDelta >= 0 ? '+' : ''}${netDelta.toFixed(2)} xGD`;
@@ -848,6 +849,11 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
               <StatusBadge
                 tone={netIsGood ? 'positive' : 'critical'}
                 className="font-mono font-bold"
+                title={
+                  timelineMetric === 'totalWagePw'
+                    ? `${formatExactWeeklyWage(firstVal, currencySymbol)} → ${formatExactWeeklyWage(lastVal, currencySymbol)} (${formatSignedWeeklyWageDelta(netDelta, currencySymbol, 'exact')})`
+                    : undefined
+                }
               >
                 {formatVal(firstVal)} → {formatVal(lastVal)} ({netDeltaLabel})
               </StatusBadge>
@@ -934,6 +940,9 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
                 />
                 {coords.map((c, idx) => (
                   <g key={`${c.pt.cacheKey}-${idx}`}>
+                    {timelineMetric === 'totalWagePw' && (
+                      <title>{formatExactWeeklyWage(c.v, currencySymbol)}</title>
+                    )}
                     <circle
                       cx={c.x}
                       cy={c.y}
@@ -1793,7 +1802,8 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
                             <div className="font-mono type-meta text-slate-300 tabular-nums">
                               {c.previousExpires !== c.currentExpires && (
                                 <span className="mr-3 text-sky-300">
-                                  Exp: {c.previousExpires} → {c.currentExpires}
+                                  Exp: {formatDisplayDate(c.previousExpires)} →{' '}
+                                  {formatDisplayDate(c.currentExpires)}
                                 </span>
                               )}
                               {c.wageDeltaPw !== 0 && (
@@ -1801,9 +1811,10 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
                                   className={
                                     c.wageDeltaPw > 0 ? 'text-amber-300' : 'text-emerald-400'
                                   }
+                                  title={`${formatExactWeeklyWage(c.previousWagePw, currencySymbol)} → ${formatExactWeeklyWage(c.currentWagePw, currencySymbol)}`}
                                 >
-                                  {formatExactWeeklyWage(c.previousWagePw, currencySymbol)} →{' '}
-                                  {formatExactWeeklyWage(c.currentWagePw, currencySymbol)}
+                                  {formatCompactWeeklyWageOrZero(c.previousWagePw, currencySymbol)}{' '}
+                                  → {formatCompactWeeklyWageOrZero(c.currentWagePw, currencySymbol)}
                                 </span>
                               )}
                             </div>

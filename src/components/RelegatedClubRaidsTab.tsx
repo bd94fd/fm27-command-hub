@@ -26,6 +26,7 @@ import { normalizeClubUid } from '../utils/clubKey';
 import { formatContractExpiry } from '../utils/displayValue';
 import { resolveRivalPlayerToRecruitmentTarget } from '../utils/rivalTargetResolver';
 import {
+  formatDisplayDate,
   formatStarRating,
   formatWeeklyWage,
   MISSING_VALUE,
@@ -74,7 +75,8 @@ export const RelegatedClubRaidsTab: React.FC<RelegatedClubRaidsTabProps> = ({
   if (report.relegatedClubs.length === 0) {
     return (
       <div className="p-4 text-xs text-slate-400">
-        No relegated clubs detected between {fromDate} and {toDate}
+        No relegated clubs detected between {formatDisplayDate(fromDate)} and{' '}
+        {formatDisplayDate(toDate)}
         {report.fromDivisionName ? ` in ${report.fromDivisionName}` : ''}. Compare snapshots across
         two seasons to surface relegated fire-sale targets.
       </div>

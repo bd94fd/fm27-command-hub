@@ -792,8 +792,8 @@ export function evaluateSeasonProduction(
   let finishingNote: string | null = null;
   if (player.xG > 0.5) {
     const diff = player.goals - player.xG;
-    if (diff >= 1.0) finishingNote = `Clinical — scoring +${diff.toFixed(1)} above xG`;
-    else if (diff <= -1.0) finishingNote = `Cold finishing — ${diff.toFixed(1)} below xG`;
+    if (diff >= 1.0) finishingNote = `Clinical — scoring +${diff.toFixed(2)} above xG`;
+    else if (diff <= -1.0) finishingNote = `Cold finishing — ${diff.toFixed(2)} below xG`;
     else finishingNote = 'Finishing right in line with xG';
   }
 

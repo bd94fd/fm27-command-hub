@@ -6,6 +6,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useModalDialog } from '../hooks/useModalDialog';
 import { trapTabKey } from '../utils/focusTrap';
+import { formatDisplayDate } from '../utils/dateFormat';
 import { StatusBadge } from './ui/StatusBadge';
 import {
   BookOpen,
@@ -295,7 +296,7 @@ export const MobileMoreSheet: React.FC<MobileMoreSheetProps> = ({
             <h2 className="text-base font-bold text-white truncate">More</h2>
             <p className="type-body text-slate-400 truncate">
               {hasLoadedSave
-                ? `${clubName}${saveDate && saveDate !== '--' ? ` · ${saveDate}` : ''}`
+                ? `${clubName}${saveDate && saveDate !== '--' ? ` · ${formatDisplayDate(saveDate)}` : ''}`
                 : 'Awaiting .fm Save'}
             </p>
           </div>

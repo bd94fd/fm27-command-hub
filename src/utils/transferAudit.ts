@@ -9,6 +9,7 @@ import {
   formatDisplayDate,
   formatExactMoney,
   formatMonthlyMoney,
+  formatPlayedMinutes,
   formatStarRating,
   formatWeeklyWage,
   resolveCurrencySymbol,
@@ -1502,7 +1503,7 @@ function computeSquadTransferAudit(
       const dynamicsHighlights: string[] = [];
       if (isInFormPerformer && typeof p.rating === 'number') {
         dynamicsHighlights.push(
-          `${p.rating.toFixed(2)} avg rating (${p.goals}G/${p.assists}A in ${p.minutes}')`,
+          `${p.rating.toFixed(2)} avg rating (${p.goals}G/${p.assists}A in ${formatPlayedMinutes(p.minutes)})`,
         );
       }
       if (isNamedCaptain || isSquadLeader) {

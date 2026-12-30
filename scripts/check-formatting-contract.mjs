@@ -35,7 +35,6 @@ const PERIOD_SUFFIX_DEFINITION_ALLOWLIST = new Set([
   'src/utils/moneyFormat.ts',
   'src/utils/analystContextGuards.ts',
   // Legacy prose/prompt/export utility builders outside R877 UI drift sites:
-  'src/utils/cardIntelligenceEngine.ts',
   'src/utils/hydrateAnalystContext.ts',
   'src/utils/reportExport.ts',
   'src/utils/shortlistBidRealism.ts',
@@ -52,6 +51,7 @@ const RAW_DATE_UTIL_ALLOWLIST = new Set([
   'src/utils/fmSaveUiHelpers.ts',
   'src/utils/hydrateAnalystContext.ts',
   'src/utils/mobileClubHomeSummary.ts',
+  'src/utils/offlineBriefingAsync.ts',
   'src/utils/reportExport.ts',
   'src/utils/seasonRecapAwards.ts',
   'src/utils/shareSummary.ts',
@@ -60,6 +60,20 @@ const RAW_DATE_UTIL_ALLOWLIST = new Set([
 ]);
 
 const ONE_DECIMAL_XG_ALLOWLIST = new Set([]);
+
+const RAW_MINUTES_UNIT_ALLOWLIST = new Set([
+  // Legacy prose, briefing, and chart utilities outside audited desktop UI drift sites:
+  'src/components/charts/AgeMinutesCurveChart.tsx',
+  'src/components/LeaguePlayerLeadersView.tsx',
+  'src/utils/loanWatch.ts',
+  'src/utils/managerActionRadar.ts',
+  'src/utils/managerReportCard.ts',
+  'src/utils/mentoringOptimizer.ts',
+  'src/utils/mobileClubHomeSummary.ts',
+  'src/utils/offlineBriefingAsync.ts',
+  'src/utils/playerOutputPizza.ts',
+  'src/utils/seasonRecapAwards.ts',
+]);
 
 const XG_ONE_DECIMAL_RX =
   /(?:\b(?:x[gGaA]\w*|expected(?:Goals|Assists)\w*)|\b[a-zA-Z_$][\w$]*(?:Xg|Xa|XG|XA)\w*)\.toFixed\(\s*1\s*\)/;
@@ -269,28 +283,35 @@ const HARDCODED_CURRENCY_RX =
   /[£€]|(?<!\\)\$(?=\s*(?:\d{2,}|0\b|\d+(?:\.\d+)?[KkMm]\b|\d+,\d+))|['"`]\$['"`]|(?<=[\s'"`(])\$(?=[\s'"`),])/;
 
 const RAW_DATE_PROP_NAMES =
-  'dateDmy|saveDateLabel|saveDate|baselineSaveDate|latestSaveDate|fromDate|toDate|lastFacedDate|loanEnd|inGameDate|contractEnd|dueDateDmy';
-const RAW_DATE_PROP_RX = new RegExp(`\\.(?:${RAW_DATE_PROP_NAMES})\\b`, 'g');
+  'dateDmy|saveDateLabel|saveDate|baselineSaveDate|latestSaveDate|fromDate|toDate|lastFacedDate|loanEnd|inGameDate|contractEnd|dueDateDmy|previousExpires|currentExpires';
+const RAW_DATE_BARE_NAMES = 'saveDate|fromDate|toDate|previousExpires|currentExpires';
+const RAW_DATE_EXPR_RX = new RegExp(
+  `(?:\\.(?:${RAW_DATE_PROP_NAMES})|\\b(?<!\\.)(?:${RAW_DATE_BARE_NAMES}))\\b`,
+  'g',
+);
 const RAW_DATE_PROP_FORWARD_RX = new RegExp(
-  `^\\s*[a-zA-Z_$][\\w$-]*=\\{\\s*[\\w$.?]+\\.(?:${RAW_DATE_PROP_NAMES})\\b`,
+  `^\\s*[a-zA-Z_$][\\w$-]*=\\{\\s*(?:[\\w$.?]+\\.(?:${RAW_DATE_PROP_NAMES})|(?:${RAW_DATE_BARE_NAMES}))\\b`,
 );
 
 function hasUnformattedRawDateDisplay(line, prevLine = '', nextLine = '') {
   if (isCommentLine(line)) return false;
-  RAW_DATE_PROP_RX.lastIndex = 0;
-  if (!RAW_DATE_PROP_RX.test(line)) return false;
-  // Ignore React keys, cache/status/dedup keys, and non-display prop forwarding (e.g. `saveDate={x.saveDate}`).
+  RAW_DATE_EXPR_RX.lastIndex = 0;
+  if (!RAW_DATE_EXPR_RX.test(line)) return false;
+  // Ignore React keys, cache/status/dedup keys, pipe/double-colon scalar keys, and non-display prop forwarding (e.g. `saveDate={x.saveDate}` or `saveDate={saveDate}`).
   if (/(?:\b(?:key|refreshKey|refreshToken)|[a-zA-Z_$][\w$]*Key)\s*[:=]/.test(line)) return false;
   if (/(?:\b(?:key|refreshKey|refreshToken)|[a-zA-Z_$][\w$]*Key)\s*[:=]/.test(prevLine))
+    return false;
+  if (/(?:\|\$\{|\$\{[^}]*\}\||::\$\{|\$\{[^}]*\}::|\$\{[^}]+\}:\$\{[^}]+\}:\$\{)/.test(line))
     return false;
   if (RAW_DATE_PROP_FORWARD_RX.test(line)) {
     return false;
   }
-  // Check each raw date property occurrence on the line: flag when inside a JSX `{...}` or template `${...}` display expression
+  // Check each raw date property or bare identifier occurrence on the line: flag when inside a JSX `{...}` or template `${...}` display expression
   // and not already wrapped in `formatDisplayDate(...)`, `formatShortChartDate(...)`, `formatContractExpiry(...)`, or `formatContractYear(...)`.
-  RAW_DATE_PROP_RX.lastIndex = 0;
+  RAW_DATE_EXPR_RX.lastIndex = 0;
   let match;
-  while ((match = RAW_DATE_PROP_RX.exec(line)) !== null) {
+  while ((match = RAW_DATE_EXPR_RX.exec(line)) !== null) {
+    const isPropAccess = match[0].startsWith('.');
     const before = line.slice(0, match.index);
     const wrappedInFormatter =
       /\bformat(?:DisplayDate|ShortChartDate|ContractExpiry|ContractYear)\s*\([^)]*$/.test(before);
@@ -298,19 +319,30 @@ function hasUnformattedRawDateDisplay(line, prevLine = '', nextLine = '') {
     // Detect template interpolation `${...prop...}` or JSX child expression `{...prop...}` (not object literal or prop assignment).
     const inTemplateInterpolation = /\$\{[^}]*$/.test(before);
     const lastBraceIdx = before.lastIndexOf('{');
+    const beforeBrace = lastBraceIdx >= 0 ? before.slice(0, lastBraceIdx) : '';
     const insideBraceText = lastBraceIdx >= 0 ? before.slice(lastBraceIdx + 1) : '';
     const isObjectLiteralProp = /(?:^|,)\s*[a-zA-Z_$][\w$]*\s*:/.test(insideBraceText);
+    const after = line.slice(match.index + match[0].length);
+    const isBareDestructureOrObject =
+      !isPropAccess &&
+      !inTemplateInterpolation &&
+      (/\b(?:const|let|var|return|import|export|function|type|interface)\s*$/.test(
+        beforeBrace.trimEnd(),
+      ) ||
+        /(?:=>\s*\(|^\s*[a-zA-Z_$][\w$]*\s*:|\?\s*)\s*$/.test(beforeBrace) ||
+        /,/.test(insideBraceText) ||
+        /^\s*(?:,|:(?!:)|=(?!=))/.test(after) ||
+        /^\s*\}\s*(?:=|:(?!:)|\)\s*(?::|=>|\{))/.test(after));
     const inJsxExpression =
       /(?:^|[\s>([[])\{[^{}]*$/.test(before) &&
       !/\b[a-zA-Z_$][\w$-]*=\s*\{[^{}]*$/.test(before) &&
-      !isObjectLiteralProp;
+      !isObjectLiteralProp &&
+      !isBareDestructureOrObject;
     if (inTemplateInterpolation || inJsxExpression) {
-      // Allow ternary/boolean/comparison guard conditions like `{nem.lastFacedDate ? ... : ''}` or `{turn.inGameDate !== '--' && ...}`.
-      const after = line.slice(match.index + match[0].length);
+      // Allow ternary/boolean/comparison guard conditions like `{nem.lastFacedDate ? ... : ''}`, `{turn.inGameDate !== '--' && ...}`, or `${saveDate && saveDate !== '--' ? ... : ''}`.
       if (
-        !inTemplateInterpolation &&
-        (/^\s*(?:\?(?!\?)|&&|\|\||===|!==|==|!=)/.test(after) ||
-          (/^\s*$/.test(after) && /^\s*(?:\?(?!\?)|&&|\|\|)/.test(nextLine)))
+        /^\s*(?:\?(?!\?)|&&|===|!==|==|!=)/.test(after) ||
+        (!inTemplateInterpolation && /^\s*$/.test(after) && /^\s*(?:\?(?!\?)|&&)/.test(nextLine))
       ) {
         continue;
       }
@@ -344,21 +376,43 @@ const RULES = [
     id: 'manual-period-suffix',
     scope: 'all',
     description:
-      'manual "/wk" or "/yr" suffix concatenation (use formatCompactWeeklyWage, formatSignedWeeklyWageDelta, or formatCompactAnnualMoney)',
-    test(line, rel) {
+      'manual "/wk", "/yr", "/mo", or prose "per week" suffix concatenation (use formatCompactWeeklyWage, formatSignedWeeklyWageDelta, formatMonthlyMoney, or formatCompactAnnualMoney)',
+    test(line, rel, prevLine) {
       if (PERIOD_SUFFIX_DEFINITION_ALLOWLIST.has(rel)) return false;
       if (isCommentLine(line)) return false;
       const codeOnly = line.replace(/\/\/.*$/, '');
       // Ignore unit labels such as `Wage (${currencySymbol}/wk)` that only display the currency unit, not a formatted amount.
       const withoutUnitLabels = codeOnly.replace(
-        /\$\{\s*(?:currencySymbol|resolvedCurrency|symbol)\s*\}\s*\/(?:wk|yr)\b/g,
+        /\$\{\s*(?:currencySymbol|resolvedCurrency|symbol)\s*\}\s*\/(?:wk|yr|mo)\b/g,
         '',
       );
-      return (
+      if (
         /\$\{[^}]+\}\s*\/(?:wk|yr)\b/.test(withoutUnitLabels) ||
-        /\+\s*['"`]\/(?:wk|yr)\b/.test(withoutUnitLabels) ||
+        /\+\s*['"`]\/(?:wk|yr|mo)\b/.test(withoutUnitLabels) ||
         /\}\s*\/(?:wk|yr)\b/.test(withoutUnitLabels)
+      ) {
+        return true;
+      }
+      // Flag raw `/mo` concatenation while allowing compact `formatClubMoney`/`formatSignedClubMoney` + `/mo`.
+      const withoutCompactMonthly = withoutUnitLabels.replace(
+        /\$\{\s*format(?:Signed)?ClubMoney\([^}]+\)\s*\}\s*\/mo\b/g,
+        '',
       );
+      if (/\$\{[^}]+\}\s*\/mo\b/.test(withoutCompactMonthly)) {
+        return true;
+      }
+      if (
+        /\}\s*\/mo\b/.test(withoutCompactMonthly) &&
+        !/\bformat(?:Signed)?ClubMoney\s*\(/.test(prevLine) &&
+        !/^\s*\)\}\s*\/mo\b/.test(withoutCompactMonthly)
+      ) {
+        return true;
+      }
+      // Flag prose `per week` appended to interpolated values (e.g. `${formatWeeklyWage(...)} less per week`, `${delta} per week`).
+      if (/(?:\$\{[^}]+\}|\})\s*(?:(?:more|less)\s+)?per\s+week\b/i.test(withoutUnitLabels)) {
+        return true;
+      }
+      return false;
     },
   },
   {
@@ -384,6 +438,12 @@ const RULES = [
       if (
         /\.expected\.toFixed\(\s*1\s*\)/.test(codeOnly) &&
         /\b(?:xG|xA|expectedLabel)\b/.test(codeOnly)
+      ) {
+        return true;
+      }
+      if (
+        /\.toFixed\(\s*1\s*\)\}?\s*(?:[a-zA-Z]+\s+){0,3}(?:xG|xA)\b/.test(codeOnly) ||
+        /\b(?:xG|xA)\b[^.]{0,30}\.toFixed\(\s*1\s*\)/.test(codeOnly)
       ) {
         return true;
       }
@@ -468,6 +528,29 @@ const RULES = [
     test(line) {
       if (isCommentLine(line)) return false;
       return /\.toFixed\(2\)\}?\s*★/.test(line);
+    },
+  },
+  {
+    id: 'raw-minutes-unit',
+    scope: 'all',
+    description:
+      'raw "mins" or "\'" played-minutes suffix (use formatPlayedMinutes from src/utils/formatting)',
+    test(line, rel) {
+      if (RAW_MINUTES_UNIT_ALLOWLIST.has(rel)) return false;
+      if (isCommentLine(line)) return false;
+      const codeOnly = line.replace(/\/\/.*$/, '');
+      const withoutPlaceholder = codeOnly.replace(/\{\s*MISSING_VALUE\s*\}\s+mins\b/g, '');
+      if (/(?:\$\{[^}]+\}|\})\s+mins\b/i.test(withoutPlaceholder)) {
+        return true;
+      }
+      if (
+        /(?:\$\{[^}]*\b(?:min(?:ute)?s?)\b[^}]*\}|\{[^}]*\b(?:min(?:ute)?s?)\b[^}]*\})'/.test(
+          codeOnly,
+        )
+      ) {
+        return true;
+      }
+      return false;
     },
   },
 ];

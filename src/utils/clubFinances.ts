@@ -13,6 +13,7 @@ import { MISSING_VALUE } from './displayValue';
 import {
   DEFAULT_CURRENCY_SYMBOL,
   formatCompactWeeklyWageOrZero,
+  formatMonthlyMoney,
   formatSignedWeeklyWageDelta,
   resolveCurrencySymbol,
   type CurrencySymbol,
@@ -314,8 +315,7 @@ export function resolveCanonicalClubFinances(
         ? input.transferBudgetRemaining
         : null,
     monthlyBurnRate,
-    monthlyBurnLabel:
-      monthlyBurnRate !== null ? `${currencySymbol}${monthlyBurnRate.toLocaleString()}/mo` : '--',
+    monthlyBurnLabel: formatMonthlyMoney(monthlyBurnRate, resolveCurrencySymbol(currencySymbol)),
     runwayMonths: input.financialRunway?.runwayMonths ?? null,
     runwayStatus: input.financialRunway?.status ?? null,
   };

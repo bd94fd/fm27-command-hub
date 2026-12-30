@@ -485,6 +485,123 @@ test('R914: check-formatting-contract catches generic-variable .toFixed(1) insid
   assert.deepEqual(checkFormattingSource(cleanXgCode, 'src/utils/playerLeaderboard.ts'), []);
 });
 
+test('desktop formatting contract guard catches bare raw dates, cardIntelligenceEngine manual wages, /mo & per-week prose, inline xG .toFixed(1), and raw minutes units', () => {
+  // 1. raw-date-display: bare saveDate, fromDate, toDate, and previousExpires/currentExpires
+  const rawDateCases = [
+    '<span>Save Date: {saveDate}</span>',
+    '<div>No relegated clubs between {fromDate} and {toDate}</div>',
+    "<span>{saveDate || 'Save date not shared'}</span>",
+    'const msg = `last updated on ${saveDate}`;',
+    '<span>Exp: {c.previousExpires} → {c.currentExpires}</span>',
+    '<span>Exp: {previousExpires} → {currentExpires}</span>',
+  ];
+  for (const snippet of rawDateCases) {
+    const hits: string[] = checkFormattingSource(snippet, 'src/components/ExamplePanel.tsx');
+    assert.ok(
+      hits.some((h) => h.includes('[raw-date-display]')),
+      `Expected [raw-date-display] for: ${snippet}`,
+    );
+  }
+
+  // Non-display prop forwarding, destructuring, object shorthand, cache keys, and formatted dates must not trigger false positives.
+  const cleanDateCases = [
+    'const Foo = ({ saveDate, fromDate, toDate }: Props) => {',
+    'const { saveDate } = props;',
+    'const opts = saveDate ? { saveDate } : undefined;',
+    'return <Child saveDate={saveDate} fromDate={fromDate} />;',
+    'const cacheKey = `${clubName}|${saveDate}|${runCount}`;',
+    '<span>Save Date: {formatDisplayDate(saveDate)}</span>',
+    '<span>Exp: {formatDisplayDate(c.previousExpires)} → {formatDisplayDate(c.currentExpires)}</span>',
+    "<span>{saveDate ? formatDisplayDate(saveDate) : 'Save date not shared'}</span>",
+  ];
+  assert.deepEqual(
+    checkFormattingSource(cleanDateCases.join('\n'), 'src/components/ExamplePanel.tsx'),
+    [],
+  );
+
+  // 2. cardIntelligenceEngine.ts is no longer exempt from manual-period-suffix
+  const cardIntelHits: string[] = checkFormattingSource(
+    'const w = `+${currencySymbol}${comparison.wageDelta}/wk`;',
+    'src/utils/cardIntelligenceEngine.ts',
+  );
+  assert.ok(cardIntelHits.some((h) => h.includes('[manual-period-suffix]')));
+
+  // 3. manual-period-suffix: raw /mo concatenation and prose "per week" interpolations
+  const monthlyHit: string[] = checkFormattingSource(
+    'const label = `${currencySymbol}${monthlyBurnRate.toLocaleString()}/mo`;',
+    'src/utils/clubFinances.ts',
+  );
+  assert.ok(monthlyHit.some((h) => h.includes('[manual-period-suffix]')));
+
+  const perWeekLessHit: string[] = checkFormattingSource(
+    'const detail = `costs ${formatWeeklyWage(saving, currencySymbol)} less per week`;',
+    'src/utils/headToHeadComparison.ts',
+  );
+  assert.ok(perWeekLessHit.some((h) => h.includes('[manual-period-suffix]')));
+
+  const perWeekDeltaHit: string[] = checkFormattingSource(
+    'const detail = `adds ${Math.abs(wageDelta)} per week`;',
+    'src/utils/transferPlan.ts',
+  );
+  assert.ok(perWeekDeltaHit.some((h) => h.includes('[manual-period-suffix]')));
+
+  // Legitimate static prose labels and compact formatClubMoney/formatSignedClubMoney /mo labels pass cleanly.
+  const cleanPeriodCases = [
+    'const hint = "Enter weekly wage budget per week";',
+    'const unit = `Wage (${currencySymbol}/mo)`;',
+    'const net = `${formatSignedClubMoney(avgNet, currencySymbol)}/mo`;',
+  ];
+  assert.deepEqual(
+    checkFormattingSource(cleanPeriodCases.join('\n'), 'src/utils/clubFinances.ts'),
+    [],
+  );
+
+  // 4. one-decimal-xg: generic diff.toFixed(1) on lines mentioning xG or xA
+  const xgDiffHits: string[] = checkFormattingSource(
+    [
+      'const clinical = `Clinical — scoring +${diff.toFixed(1)} above xG`;',
+      'const cold = `Cold finishing — ${diff.toFixed(1)} below xG`;',
+      'const xaNote = `xA delta: ${diff.toFixed(1)}`;',
+    ].join('\n'),
+    'src/utils/playerCardAnalysis.ts',
+  );
+  assert.equal(xgDiffHits.length, 3);
+  for (const hit of xgDiffHits) {
+    assert.match(hit, /\[one-decimal-xg\]/);
+  }
+
+  // Multi-metric line with .toFixed(1) for xPts and .toFixed(2) for xG must not false-positive.
+  const cleanMultiMetric =
+    'const v = `You are ${Math.abs(pointsDelta).toFixed(1)} pts below xPts and ${Math.abs(finishingDelta).toFixed(2)} goals under xG.`;';
+  assert.deepEqual(checkFormattingSource(cleanMultiMetric, 'src/utils/seasonInsights.ts'), []);
+
+  // 5. raw-minutes-unit: raw "mins" or prime "'" suffixes
+  const rawMinutesCases = [
+    '<div>{target.seasonStats.minutes.toLocaleString()} mins</div>',
+    '<div>{item.minutes} mins</div>',
+    'const label = `${prospect.minutes} mins`;',
+    "const summary = `${p.goals}G/${p.assists}A in ${p.minutes}'`;",
+  ];
+  for (const snippet of rawMinutesCases) {
+    const hits: string[] = checkFormattingSource(snippet, 'src/components/ExampleModal.tsx');
+    assert.ok(
+      hits.some((h) => h.includes('[raw-minutes-unit]')),
+      `Expected [raw-minutes-unit] for: ${snippet}`,
+    );
+  }
+
+  // Canonical formatPlayedMinutes and non-numeric prose/possessives pass cleanly.
+  const cleanMinutesCases = [
+    '<div>{formatPlayedMinutes(target.seasonStats.minutes)}</div>',
+    "const note = `${player.name}'s contract expires soon`;",
+    'const label = "Minutes played";',
+  ];
+  assert.deepEqual(
+    checkFormattingSource(cleanMinutesCases.join('\n'), 'src/components/ExampleModal.tsx'),
+    [],
+  );
+});
+
 test('R778: formatOrdinal normalizes negative and fractional inputs and handles English teen suffixes', () => {
   assert.equal(formatOrdinal(1), '1st');
   assert.equal(formatOrdinal(2), '2nd');

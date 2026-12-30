@@ -17,6 +17,7 @@ import { readValidMarketValue } from './valuationGuards';
 import {
   DEFAULT_CURRENCY_SYMBOL,
   MISSING_VALUE,
+  formatDisplayDate,
   formatExactWeeklyWage,
   formatSignedClubMoney,
   formatSignedWeeklyWageDelta,
@@ -884,7 +885,7 @@ export function buildDeepJourneyReport(
         .slice(0, 3)
         .map(
           (c) =>
-            `${c.name} (${formatSignedWeeklyWageDelta(c.wageDeltaPw, currencySymbol)}, exp ${c.currentExpires})`,
+            `${c.name} (${formatSignedWeeklyWageDelta(c.wageDeltaPw, currencySymbol)}, exp ${formatDisplayDate(c.currentExpires)})`,
         )
         .join(' · '),
     });

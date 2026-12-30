@@ -90,7 +90,12 @@ describe('headToHeadComparison (R117)', () => {
     assert.ok(model.outputRows.length >= 5);
     assert.ok(model.edges.some((e) => e.category === 'Attacking Output' && e.winner === 'left'));
     assert.ok(model.edges.some((e) => e.category === 'Pressing Volume' && e.winner === 'left'));
-    assert.ok(model.edges.some((e) => e.category === 'Wage Efficiency' && e.winner === 'left'));
+    const wageEdge = model.edges.find(
+      (e) => e.category === 'Wage Efficiency' && e.winner === 'left',
+    );
+    assert.ok(wageEdge);
+    assert.doesNotMatch(wageEdge.detail, /per week/i);
+    assert.match(wageEdge.detail, /\/wk less\b/);
     assert.match(model.verdict, /Midfielder A edges this matchup/);
 
     const prompt = buildHeadToHeadAnalystPrompt(model);

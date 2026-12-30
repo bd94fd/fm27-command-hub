@@ -5,7 +5,13 @@ import {
   LastMatchTacticBlueprint,
   RecruitmentTarget,
 } from '../types/fmSave';
-import { DEFAULT_CURRENCY_SYMBOL, formatClubMoney, type CurrencySymbol } from './formatting';
+import {
+  DEFAULT_CURRENCY_SYMBOL,
+  formatClubMoney,
+  formatCompactWeeklyWage,
+  formatSignedWeeklyWageDelta,
+  type CurrencySymbol,
+} from './formatting';
 import { evaluatePlayerClubDna } from './clubDnaEngine';
 import {
   buildScoutTargetPlayerRecord,
@@ -594,9 +600,9 @@ export function evaluateScoutTargetCard(
   const wageDeltaLabel =
     comparison?.wageDelta == null
       ? 'Wage TBD'
-      : comparison.wageDelta <= 0
-        ? `${currencySymbol}${Math.abs(comparison.wageDelta)}/wk cheaper`
-        : `+${currencySymbol}${comparison.wageDelta}/wk`;
+      : comparison.wageDelta < 0
+        ? `${formatCompactWeeklyWage(Math.abs(comparison.wageDelta), currencySymbol)} cheaper`
+        : formatSignedWeeklyWageDelta(comparison.wageDelta, currencySymbol, 'compact');
 
   const promiseTag =
     options?.governance && options.governance.promisesAtRiskCount > 0 && isOverstocked

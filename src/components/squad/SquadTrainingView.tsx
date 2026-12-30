@@ -17,6 +17,7 @@ import { ToggleButton } from '../ToggleButton';
 import { SectionHeading } from '../ui/SectionHeading';
 import { StatusBadge } from '../ui/StatusBadge';
 import { EMPTY_STATES } from '../../utils/emptyStateCopy';
+import { formatDisplayDate } from '../../utils/dateFormat';
 import { VERIFIED_FM27_PATCH_LABEL } from '../../data/fm27GuidanceRegistry';
 import type { PlayerRecord } from '../../types/fm27';
 import type { RecruitmentTarget } from '../../types/fmSave';
@@ -373,7 +374,7 @@ export const SquadTrainingView: React.FC<SquadTrainingViewProps> = ({
                   <div>
                     <div className="flex flex-wrap items-center gap-2">
                       <SectionHeading level={2} scale="section" className="text-slate-100">
-                        7-Day Training Planner &amp; Recovery ({saveDate})
+                        7-Day Training Planner &amp; Recovery ({formatDisplayDate(saveDate)})
                       </SectionHeading>
                       {importedSchedule && (
                         <StatusBadge tone="positive" size="sm">
