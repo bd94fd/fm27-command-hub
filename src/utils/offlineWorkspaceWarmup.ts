@@ -120,8 +120,17 @@ export function getCoreOfflineWorkspaceLoaders(): readonly ChunkLoader[] {
     () => import('../components/MatchLogArchive'),
     () => import('../components/StaffDirectory'),
     () => import('./offlineBriefingAsync').then((m) => m.buildOfflineTacticalBriefingAsync),
+    () =>
+      import('./offlineBriefingAsync').then((m) => m.getOfflineBriefingDependencyLoaders()[0]?.()),
+    () =>
+      import('./offlineBriefingAsync').then((m) => m.getOfflineBriefingDependencyLoaders()[1]?.()),
+    () =>
+      import('./offlineBriefingAsync').then((m) => m.getOfflineBriefingDependencyLoaders()[2]?.()),
     () => import('../components/PlayerDetailModal'),
+    () => import('../components/player-detail/AttributesTab'),
     () => import('../components/StaffDetailModal'),
+    () => import('../components/analyst/AnalystChatFeed'),
+    () => import('../hooks/backupTransferRuntime'),
   ];
 }
 

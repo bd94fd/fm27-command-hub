@@ -664,9 +664,33 @@ function appendPlaybookEntries(
   }
 }
 
+export interface OfflineBriefingModuleLoaders {
+  loadSaveCompatibility?: () => Promise<typeof import('./fm27SaveCompatibility')>;
+  loadKnowledgeBase?: () => Promise<typeof import('../data/fm27KnowledgeBase')>;
+  loadKnowledgeGrounding?: () => Promise<typeof import('./knowledgeGrounding')>;
+  loadSyncEngine?: () => Promise<typeof import('./fmSyncEngine')>;
+  loadStaffActionPlan?: () => Promise<typeof import('./staffActionPlan')>;
+  loadStaffRatings?: () => Promise<typeof import('./staffRatings')>;
+}
+
 export interface OfflineBriefingAsyncOptions {
   signal?: AbortSignal;
   sliceBudgetMs?: number;
+  /** Optional dependency loader overrides for offline failure regression tests. */
+  moduleLoaders?: OfflineBriefingModuleLoaders;
+}
+
+/**
+ * Co-located lazy loaders for dynamic briefing sub-chunks not statically
+ * covered by other warmed workspace routes (R924). Kept lazy so importing
+ * `offlineBriefingAsync` never pulls knowledge-base or set-piece code eagerly.
+ */
+export function getOfflineBriefingDependencyLoaders(): readonly (() => Promise<unknown>)[] {
+  return [
+    () => import('../data/fm27KnowledgeBase'),
+    () => import('./knowledgeGrounding'),
+    () => import('./fmSyncEngine'),
+  ];
 }
 
 function findOfflinePositionBucket(query: string): PositionBucketCode | null {
@@ -839,10 +863,16 @@ export async function buildOfflineTacticalBriefingAsync(
   const decoded = hydrated?.decodedPayload ?? null;
   const deps: OfflineBriefingDomainDeps = {};
 
+  const moduleLoaders = asyncOptions.moduleLoaders;
+
   if (decoded?.meta) {
-    const compatMod = await import('./fm27SaveCompatibility');
+    const compatMod = await (
+      moduleLoaders?.loadSaveCompatibility ?? (() => import('./fm27SaveCompatibility'))
+    )().catch(() => undefined);
     if (asyncOptions.signal?.aborted) return null;
-    deps.resolveSaveCompatibility = compatMod.resolveSaveCompatibility;
+    if (compatMod) {
+      deps.resolveSaveCompatibility = compatMod.resolveSaveCompatibility;
+    }
   }
 
   const activeBuild =
@@ -876,14 +906,20 @@ export async function buildOfflineTacticalBriefingAsync(
   const loadKnowledgeBase = async () => {
     if (deps.searchGroundedKnowledge) return;
     const [kbMod, groundingMod] = await Promise.all([
-      import('../data/fm27KnowledgeBase'),
-      import('./knowledgeGrounding'),
+      (moduleLoaders?.loadKnowledgeBase ?? (() => import('../data/fm27KnowledgeBase')))().catch(
+        () => undefined,
+      ),
+      (moduleLoaders?.loadKnowledgeGrounding ?? (() => import('./knowledgeGrounding')))().catch(
+        () => undefined,
+      ),
     ]);
-    deps.searchGroundedKnowledge = createSearchGroundedKnowledge(
-      kbMod.searchFm27KnowledgeBase,
-      kbMod.FM27_KNOWLEDGE_BASE.length,
-      groundingMod.filterKnowledgeEntriesForGrounding,
-    );
+    if (kbMod && groundingMod) {
+      deps.searchGroundedKnowledge = createSearchGroundedKnowledge(
+        kbMod.searchFm27KnowledgeBase,
+        kbMod.FM27_KNOWLEDGE_BASE.length,
+        groundingMod.filterKnowledgeEntriesForGrounding,
+      );
+    }
   };
 
   if (needsKbForClassification) {
@@ -909,19 +945,25 @@ export async function buildOfflineTacticalBriefingAsync(
   }
   if (needsSetPieces) {
     loaders.push(
-      import('./fmSyncEngine').then((m) => {
-        deps.buildDynamicSetPieceRoutines = m.buildDynamicSetPieceRoutines;
-      }),
+      (moduleLoaders?.loadSyncEngine ?? (() => import('./fmSyncEngine')))()
+        .then((m) => {
+          deps.buildDynamicSetPieceRoutines = m.buildDynamicSetPieceRoutines;
+        })
+        .catch(() => undefined),
     );
   }
   if (needsStaffPlan) {
     loaders.push(
-      import('./staffActionPlan').then((m) => {
-        deps.buildStaffActionPlan = m.buildStaffActionPlan;
-      }),
-      import('./staffRatings').then((m) => {
-        deps.formatStars = m.formatStars;
-      }),
+      (moduleLoaders?.loadStaffActionPlan ?? (() => import('./staffActionPlan')))()
+        .then((m) => {
+          deps.buildStaffActionPlan = m.buildStaffActionPlan;
+        })
+        .catch(() => undefined),
+      (moduleLoaders?.loadStaffRatings ?? (() => import('./staffRatings')))()
+        .then((m) => {
+          deps.formatStars = m.formatStars;
+        })
+        .catch(() => undefined),
     );
   }
   if (loaders.length > 0) {
@@ -2020,6 +2062,24 @@ export function buildOfflineTacticalBriefingCore(
         );
       }
 
+      if (!deps.buildStaffActionPlan) {
+        lines.push(
+          `- **Backroom Staff (${resolvedStaff.length} staff loaded):** Detailed staff action scoring is unavailable offline until the staff analysis module is cached. Reconnect briefly to refresh offline staff analysis, or inspect your staff directly in the Staff tab.`,
+        );
+        return respond(
+          lines,
+          localScreen('Backroom Staff Review'),
+          [
+            'Staff -> Directory -> Review Coaching, Scouting & Medical Coverage',
+            'Staff -> Coaching -> Check Training Star Ratings & Coach Workloads',
+          ],
+          [FOLLOW_UP_FINANCES, FOLLOW_UP_CONTRACTS],
+          ['Staff · Directory'],
+          localTitle('Staff Review'),
+          `${resolvedStaff.length} Staff Loaded`,
+        );
+      }
+
       const formatStaffStars = deps.formatStars ?? ((n: number) => `${n.toFixed(1)}★`);
       const {
         headlineVerdict,
@@ -2030,7 +2090,7 @@ export function buildOfflineTacticalBriefingCore(
         letExpireOrUpgrade,
         payrollWatch,
         totalActionCount,
-      } = deps.buildStaffActionPlan!(resolvedStaff, saveDate, club, currencySymbol);
+      } = deps.buildStaffActionPlan(resolvedStaff, saveDate, club, currencySymbol);
       lines.push(`- **Headline Verdict (${resolvedStaff.length} staff):** ${headlineVerdict}`);
       if (missingRoles.length > 0) {
         lines.push(

@@ -5,11 +5,12 @@
 // forced past the version glob 11 expects) silently produced a service worker
 // with an empty precache list: the app still built, still served, and lost
 // offline support. See docs/dependency-security.md.
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { parseSync } from 'oxc-parser';
 
 const DIST_DIR = 'dist';
+const ASSETS_DIR = path.join(DIST_DIR, 'assets');
 const SW = path.join(DIST_DIR, 'sw.js');
 const MIN_ENTRIES = 20;
 
@@ -40,6 +41,167 @@ if (urls.some((u) => u.endsWith('.map'))) {
 }
 
 /**
+ * Resolves a relative or root-anchored module specifier against a dist-relative file path.
+ *
+ * @param {string} relUrl
+ * @param {string} specifier
+ * @returns {string | null}
+ */
+function resolveModuleSpecifier(relUrl, specifier) {
+  const cleanSpec = specifier.split(/[?#]/)[0];
+  if (!cleanSpec.startsWith('./') && !cleanSpec.startsWith('../') && !cleanSpec.startsWith('/')) {
+    return null;
+  }
+  const baseDir = path.posix.dirname(relUrl);
+  return cleanSpec.startsWith('/')
+    ? path.posix.normalize(cleanSpec).replace(/^\/+/, '')
+    : path.posix.normalize(path.posix.join(baseDir, cleanSpec)).replace(/^\.\//, '');
+}
+
+/**
+ * Extracts a static string value from a Literal or 0-expression TemplateLiteral AST node.
+ *
+ * @param {Record<string, unknown> | null | undefined} node
+ * @returns {string | null}
+ */
+function extractStaticString(node) {
+  if (!node || typeof node !== 'object') return null;
+  if (node.type === 'Literal' && typeof node.value === 'string') {
+    return node.value;
+  }
+  if (
+    node.type === 'TemplateLiteral' &&
+    Array.isArray(node.expressions) &&
+    node.expressions.length === 0 &&
+    Array.isArray(node.quasis) &&
+    node.quasis.length === 1
+  ) {
+    const quasi = node.quasis[0];
+    const value = quasi?.value;
+    if (typeof value?.cooked === 'string') return value.cooked;
+    if (typeof value?.raw === 'string') return value.raw;
+  }
+  return null;
+}
+
+/**
+ * Recursively collects dist-relative dynamic import targets from an AST subtree.
+ *
+ * @param {unknown} node
+ * @param {string} relUrl
+ * @param {Set<string>} out
+ */
+function collectDynamicImportsFromAst(node, relUrl, out) {
+  if (!node || typeof node !== 'object') return;
+  if (Array.isArray(node)) {
+    for (const item of node) collectDynamicImportsFromAst(item, relUrl, out);
+    return;
+  }
+  const record = /** @type {Record<string, unknown>} */ (node);
+  if (record.type === 'ImportExpression') {
+    const specifier = extractStaticString(
+      /** @type {Record<string, unknown> | undefined} */ (record.source),
+    );
+    if (specifier) {
+      const resolved = resolveModuleSpecifier(relUrl, specifier);
+      if (resolved) out.add(resolved);
+    }
+  }
+  for (const key of Object.keys(record)) {
+    if (key === 'loc' || key === 'start' || key === 'end') continue;
+    const val = record[key];
+    if (val && typeof val === 'object') {
+      collectDynamicImportsFromAst(val, relUrl, out);
+    }
+  }
+}
+
+/**
+ * Finds the AST declaration node for a named export in a parsed ES module program.
+ *
+ * @param {{ body: Array<Record<string, unknown>> }} program
+ * @param {string} exportName
+ * @returns {Record<string, unknown> | null}
+ */
+function findExportedBindingNode(program, exportName) {
+  let localName = null;
+  for (const stmt of program.body) {
+    if (stmt.type !== 'ExportNamedDeclaration') continue;
+    const decl = /** @type {Record<string, unknown> | null} */ (stmt.declaration);
+    if (decl?.type === 'FunctionDeclaration') {
+      const id = /** @type {{ name?: string } | null} */ (decl.id);
+      if (id?.name === exportName) return decl;
+    }
+    if (decl?.type === 'VariableDeclaration' && Array.isArray(decl.declarations)) {
+      for (const declarator of decl.declarations) {
+        if (declarator?.id?.name === exportName) return declarator;
+      }
+    }
+    if (Array.isArray(stmt.specifiers)) {
+      for (const spec of stmt.specifiers) {
+        if (spec?.exported?.name === exportName && typeof spec?.local?.name === 'string') {
+          localName = spec.local.name;
+        }
+      }
+    }
+  }
+  if (!localName) return null;
+  for (const stmt of program.body) {
+    if (stmt.type === 'FunctionDeclaration') {
+      const id = /** @type {{ name?: string } | null} */ (stmt.id);
+      if (id?.name === localName) return stmt;
+    }
+    if (stmt.type === 'VariableDeclaration' && Array.isArray(stmt.declarations)) {
+      for (const declarator of stmt.declarations) {
+        if (declarator?.id?.name === localName) return declarator;
+      }
+    }
+  }
+  return null;
+}
+
+/**
+ * Extracts dynamic-import target sets for each loader element returned by an array-returning function.
+ *
+ * @param {Record<string, unknown> | null} bindingNode
+ * @param {string} relUrl
+ * @returns {Array<Set<string>>}
+ */
+function extractReturnedLoaderArrayTargets(bindingNode, relUrl) {
+  if (!bindingNode) return [];
+  let arrayExpr = null;
+  /** @param {unknown} node */
+  function findArrayReturn(node) {
+    if (!node || typeof node !== 'object' || arrayExpr) return;
+    if (Array.isArray(node)) {
+      for (const item of node) findArrayReturn(item);
+      return;
+    }
+    const rec = /** @type {Record<string, unknown>} */ (node);
+    if (rec.type === 'ReturnStatement' && rec.argument?.type === 'ArrayExpression') {
+      arrayExpr = rec.argument;
+      return;
+    }
+    if (rec.type === 'ArrowFunctionExpression' && rec.body?.type === 'ArrayExpression') {
+      arrayExpr = rec.body;
+      return;
+    }
+    for (const key of Object.keys(rec)) {
+      if (key === 'loc' || key === 'start' || key === 'end') continue;
+      const val = rec[key];
+      if (val && typeof val === 'object') findArrayReturn(val);
+    }
+  }
+  findArrayReturn(bindingNode);
+  if (!arrayExpr || !Array.isArray(arrayExpr.elements)) return [];
+  return arrayExpr.elements.map((element) => {
+    const targets = new Set();
+    collectDynamicImportsFromAst(element, relUrl, targets);
+    return targets;
+  });
+}
+
+/**
  * Extracts normalized dist-relative static ES module dependencies from a built JS file.
  *
  * @param {string} relUrl
@@ -56,7 +218,6 @@ function getStaticDeps(relUrl, cache) {
   const code = readFileSync(fullPath, 'utf8');
   const parsed = parseSync(relUrl, code, { sourceType: 'module' });
   const deps = new Set();
-  const baseDir = path.posix.dirname(relUrl);
 
   for (const node of parsed.program.body) {
     let specifier = null;
@@ -70,19 +231,43 @@ function getStaticDeps(relUrl, cache) {
       specifier = node.source.value;
     }
     if (!specifier) continue;
-    const cleanSpec = specifier.split(/[?#]/)[0];
-    if (!cleanSpec.startsWith('./') && !cleanSpec.startsWith('../') && !cleanSpec.startsWith('/')) {
-      continue;
-    }
-    const resolved = cleanSpec.startsWith('/')
-      ? path.posix.normalize(cleanSpec).replace(/^\/+/, '')
-      : path.posix.normalize(path.posix.join(baseDir, cleanSpec)).replace(/^\.\//, '');
-    deps.add(resolved);
+    const resolved = resolveModuleSpecifier(relUrl, specifier);
+    if (resolved) deps.add(resolved);
   }
 
   const list = [...deps];
   cache.set(relUrl, list);
   return list;
+}
+
+/**
+ * Computes the transitive static closure of a set of dist-relative JS entry URLs.
+ *
+ * @param {Iterable<string>} entryUrls
+ * @param {Map<string, string[]>} cache
+ * @returns {Set<string>}
+ */
+function collectStaticClosure(entryUrls, cache) {
+  const visited = new Set();
+  const queue = [];
+  for (const url of entryUrls) {
+    if (!visited.has(url)) {
+      visited.add(url);
+      queue.push(url);
+    }
+  }
+  while (queue.length > 0) {
+    const current = queue.shift();
+    for (const dep of getStaticDeps(current, cache)) {
+      if (!visited.has(dep)) {
+        visited.add(dep);
+        if (existsSync(path.join(DIST_DIR, dep))) {
+          queue.push(dep);
+        }
+      }
+    }
+  }
+  return visited;
 }
 
 const staticDepsCache = new Map();
@@ -119,6 +304,79 @@ for (const entryUrl of precachedJsUrls) {
   }
 }
 
+// Verify every dynamic import of the built offlineBriefingAsync chunk is covered
+// by either the install-time precache or the warmed static closure of offlineWorkspaceWarmup.
+let verifiedBriefingDynamicCount = 0;
+if (!existsSync(ASSETS_DIR)) {
+  problems.push(`${ASSETS_DIR} directory is missing`);
+} else {
+  const assetFiles = readdirSync(ASSETS_DIR);
+  const briefingFile = assetFiles.find(
+    (name) => name.startsWith('offlineBriefingAsync-') && name.endsWith('.js'),
+  );
+  const warmupFile = assetFiles.find(
+    (name) => name.startsWith('offlineWorkspaceWarmup-') && name.endsWith('.js'),
+  );
+
+  if (!briefingFile) {
+    problems.push(`no built offlineBriefingAsync-*.js chunk found in ${ASSETS_DIR}`);
+  }
+  if (!warmupFile) {
+    problems.push(`no built offlineWorkspaceWarmup-*.js chunk found in ${ASSETS_DIR}`);
+  }
+
+  if (briefingFile && warmupFile) {
+    const briefingRel = path.posix.join('assets', briefingFile);
+    const warmupRel = path.posix.join('assets', warmupFile);
+
+    const briefingCode = readFileSync(path.join(DIST_DIR, briefingRel), 'utf8');
+    const briefingAst = parseSync(briefingRel, briefingCode, { sourceType: 'module' });
+    const briefingDynamicTargets = new Set();
+    collectDynamicImportsFromAst(briefingAst.program, briefingRel, briefingDynamicTargets);
+
+    const depLoadersNode = findExportedBindingNode(
+      briefingAst.program,
+      'getOfflineBriefingDependencyLoaders',
+    );
+    const depLoaderTargetsByIndex = extractReturnedLoaderArrayTargets(depLoadersNode, briefingRel);
+
+    const warmupCode = readFileSync(path.join(DIST_DIR, warmupRel), 'utf8');
+    const warmupAst = parseSync(warmupRel, warmupCode, { sourceType: 'module' });
+    const warmupEntryUrls = new Set([warmupRel]);
+    collectDynamicImportsFromAst(warmupAst.program, warmupRel, warmupEntryUrls);
+
+    const indexedBriefingDepCalls = [
+      ...warmupCode.matchAll(/getOfflineBriefingDependencyLoaders\(\)\[(\d+)\]/g),
+    ].map((match) => Number(match[1]));
+    if (indexedBriefingDepCalls.length > 0) {
+      for (const idx of indexedBriefingDepCalls) {
+        const targets = depLoaderTargetsByIndex[idx];
+        if (targets) {
+          for (const target of targets) warmupEntryUrls.add(target);
+        }
+      }
+    } else if (/getOfflineBriefingDependencyLoaders\s*\(/.test(warmupCode)) {
+      for (const targets of depLoaderTargetsByIndex) {
+        for (const target of targets) warmupEntryUrls.add(target);
+      }
+    }
+
+    const warmedClosure = collectStaticClosure(warmupEntryUrls, staticDepsCache);
+    const coveredSet = new Set([...precachedSet, ...warmedClosure]);
+    const uncoveredBriefingDeps = [...briefingDynamicTargets]
+      .filter((dep) => !coveredSet.has(dep))
+      .sort();
+
+    if (uncoveredBriefingDeps.length > 0) {
+      problems.push(
+        `offlineBriefingAsync (${briefingRel}) has dynamic imports missing from precache and offlineWorkspaceWarmup closure: ${uncoveredBriefingDeps.join(', ')}`,
+      );
+    } else {
+      verifiedBriefingDynamicCount = briefingDynamicTargets.size;
+    }
+  }
+}
+
 if (problems.length > 0) {
   console.error(`FAIL: service worker precache looks wrong (${urls.length} entries):`);
   for (const problem of problems) console.error(`  - ${problem}`);
@@ -127,5 +385,5 @@ if (problems.length > 0) {
 
 const bytes = Buffer.byteLength(source);
 console.log(
-  `ok: ${urls.length} files precached (${precachedJsUrls.length} JS chunks with verified static closure), sw.js is ${(bytes / 1024).toFixed(1)} KiB`,
+  `ok: ${urls.length} files precached (${precachedJsUrls.length} JS chunks with verified static closure; ${verifiedBriefingDynamicCount} offlineBriefingAsync dynamic imports covered), sw.js is ${(bytes / 1024).toFixed(1)} KiB`,
 );

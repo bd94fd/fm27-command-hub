@@ -194,19 +194,42 @@ test('getOfflineShellWarmupLoaders returns the 9 pre-save landing, overlay, and 
   assert.ok(settled.every((result) => result.status === 'fulfilled'));
 });
 
-test('getCoreOfflineWorkspaceLoaders returns the 8 post-save workspace & detail modal loaders without backupTransferRuntime', async () => {
+test('getCoreOfflineWorkspaceLoaders returns the 14 post-save workspace, briefing dependency, nested panel, and backup runtime loaders', async () => {
+  const { getOfflineBriefingDependencyLoaders } = await import('./offlineBriefingAsync.ts');
+  const briefingDepLoaders = getOfflineBriefingDependencyLoaders();
+  assert.equal(briefingDepLoaders.length, 3);
+
   const loaders = getCoreOfflineWorkspaceLoaders();
-  assert.equal(loaders.length, 8);
+  assert.equal(loaders.length, 14);
   const sources = loaders.map((load) => load.toString()).join('\n');
   for (const loader of loaders) {
     assert.equal(typeof loader, 'function');
-    assert.doesNotMatch(loader.toString(), /backupTransferRuntime/);
   }
   assert.match(sources, /PlayerDetailModal/);
+  assert.match(sources, /player-detail\/AttributesTab/);
   assert.match(sources, /StaffDetailModal/);
+  assert.match(sources, /analyst\/AnalystChatFeed/);
+  assert.match(sources, /backupTransferRuntime/);
+  const briefingDepSlots = loaders.filter((load) =>
+    /getOfflineBriefingDependencyLoaders/.test(load.toString()),
+  );
+  assert.equal(briefingDepSlots.length, briefingDepLoaders.length);
   const settled = await Promise.allSettled(loaders.map((load) => load()));
-  assert.equal(settled.length, 8);
+  assert.equal(settled.length, 14);
   assert.ok(settled.every((result) => result.status === 'fulfilled'));
+});
+
+test('offline warmup contract keeps BackupRestoreConfirmModal paired with backupTransferRuntime', () => {
+  const allWarmupSources = [...getOfflineShellWarmupLoaders(), ...getCoreOfflineWorkspaceLoaders()]
+    .map((load) => load.toString())
+    .join('\n');
+  if (/BackupRestoreConfirmModal/.test(allWarmupSources)) {
+    assert.match(
+      allWarmupSources,
+      /backupTransferRuntime/,
+      'BackupRestoreConfirmModal is warmed without backupTransferRuntime',
+    );
+  }
 });
 
 test('scheduleOfflineWorkspaceWarmup uses setTimeout fallback, yields per step, resets failed tier to idle for non-forced retry, and prevents duplicates', async () => {
@@ -756,7 +779,7 @@ test('scheduleOfflineWorkspaceWarmup runs default two-tier warmup on direct load
       cancelPreSave();
       assert.equal(getOfflineWorkspaceWarmupState('shell'), 'idle');
 
-      // Direct loaded-save schedule finishes remaining 8 shell loaders + 8 workspace loaders = 16 turns.
+      // Direct loaded-save schedule finishes remaining 8 shell loaders + 14 workspace loaders = 22 turns.
       scheduledCbs.length = 0;
       const cancelLoaded = scheduleOfflineWorkspaceWarmup({
         hasLoadedSave: true,
@@ -766,12 +789,12 @@ test('scheduleOfflineWorkspaceWarmup runs default two-tier warmup on direct load
       assert.equal(getOfflineWorkspaceWarmupState('workspace'), 'scheduled');
 
       let turns = 0;
-      while (scheduledCbs.length > 0 && turns < 20) {
+      while (scheduledCbs.length > 0 && turns < 30) {
         turns += 1;
         scheduledCbs.shift()!();
         await new Promise((resolve) => setTimeout(resolve, 25));
       }
-      assert.equal(turns, 16);
+      assert.equal(turns, 22);
       assert.equal(getOfflineWorkspaceWarmupState('shell'), 'completed');
       assert.equal(getOfflineWorkspaceWarmupState('workspace'), 'completed');
       cancelLoaded();
