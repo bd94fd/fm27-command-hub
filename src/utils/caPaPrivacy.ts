@@ -134,7 +134,32 @@ function isRawCaPaTableCell(rawCell: string): boolean {
   return isRawCaPaCellPart(cleaned, false);
 }
 
-function scanPipeTables(text: string, matches?: string[]): string {
+export interface MarkdownPipeTableScanOptions {
+  /**
+   * Given a cleaned header cell (markdown wrappers stripped and trimmed),
+   * returns a non-empty label if this column should be scanned, or null otherwise.
+   */
+  resolveHeader: (cleanedCell: string) => string | null;
+  /**
+   * Given a raw cell string from a data row under a matched column header,
+   * returns true if the cell contains a sensitive numeric value.
+   */
+  isSensitiveCell: (rawCell: string) => boolean;
+  /**
+   * Optional callback invoked for each detected sensitive cell.
+   * When omitted, the cell is redacted in-place with `[redacted]`.
+   */
+  onMatch?: (headerLabel: string, rawCell: string) => void;
+}
+
+/**
+ * Lightweight, dependency-free header-aware Markdown pipe-table scanner
+ * shared by CA/PA and hidden-attribute privacy utilities.
+ */
+export function scanMarkdownPipeTables(
+  text: string,
+  options: MarkdownPipeTableScanOptions,
+): string {
   if (!text.includes('|')) return text;
   const segments = text.split(/(\r?\n)/);
   let activeCols: Map<number, string> | null = null;
@@ -165,8 +190,11 @@ function scanPipeTables(text: string, matches?: string[]): string {
       nonEmpty++;
       if (TABLE_SEP_CELL_RE.test(cell)) {
         sepCount++;
-      } else if (TABLE_CA_PA_HEADER_RE.test(cell)) {
-        headerCols.set(c, cell);
+      } else {
+        const headerLabel = options.resolveHeader(cell);
+        if (headerLabel) {
+          headerCols.set(c, headerLabel);
+        }
       }
     }
 
@@ -186,9 +214,9 @@ function scanPipeTables(text: string, matches?: string[]): string {
       if (colIdx >= cellCount) continue;
       const partIdx = lead + colIdx;
       const rawCell = parts[partIdx];
-      if (!isRawCaPaTableCell(rawCell)) continue;
-      if (matches) {
-        matches.push(`${headerLabel}: ${rawCell.trim()}`);
+      if (!options.isSensitiveCell(rawCell)) continue;
+      if (options.onMatch) {
+        options.onMatch(headerLabel, rawCell);
       } else {
         parts[partIdx] = rawCell.replace(/\S(?:[\s\S]*\S)?/, '[redacted]');
         lineChanged = true;
@@ -202,6 +230,20 @@ function scanPipeTables(text: string, matches?: string[]): string {
   }
 
   return changed ? segments.join('') : text;
+}
+
+function scanPipeTables(text: string, matches?: string[]): string {
+  return scanMarkdownPipeTables(text, {
+    resolveHeader: (cell) => (TABLE_CA_PA_HEADER_RE.test(cell) ? cell : null),
+    isSensitiveCell: isRawCaPaTableCell,
+    ...(matches
+      ? {
+          onMatch: (headerLabel, rawCell) => {
+            matches.push(`${headerLabel}: ${rawCell.trim()}`);
+          },
+        }
+      : {}),
+  });
 }
 
 function isPlainRecord(value: unknown): value is Record<string, unknown> {
@@ -254,13 +296,17 @@ export function scrubRawCaPaInPayload<T>(value: T, options?: ScrubRawCaPaPayload
 }
 
 /**
- * Detects any raw numeric CA/PA tokens matching the canonical pattern list.
+ * Detects any raw numeric CA/PA tokens matching the canonical pattern list
+ * across both prose and header-aware Markdown pipe tables.
  */
-export function detectRawCaPaTokens(text: string): string[] {
+export function detectRawCaPaTokens(
+  text: string,
+  patterns: readonly RegExp[] = RAW_CA_PA_PATTERNS,
+): string[] {
   if (!text) return [];
   const matches: string[] = [];
   let remaining = text;
-  for (const pattern of RAW_CA_PA_PATTERNS) {
+  for (const pattern of patterns) {
     pattern.lastIndex = 0;
     remaining = remaining.replace(pattern, (hit) => {
       matches.push(hit);

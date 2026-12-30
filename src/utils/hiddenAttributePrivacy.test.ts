@@ -1,0 +1,204 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  CANONICAL_HIDDEN_ATTRIBUTES,
+  detectHiddenAttributeNames,
+  findHiddenAttributeLeak,
+  HIDDEN_ATTRIBUTE_LEAK_PATTERNS,
+  scrubHiddenAttributesInPayload,
+  scrubHiddenAttributeTokens,
+} from './hiddenAttributePrivacy.ts';
+
+test('hiddenAttributePrivacy detects and scrubs all 13 canonical hidden attributes across prose, parenthesized, reversed, markdown, and table formats', () => {
+  assert.equal(CANONICAL_HIDDEN_ATTRIBUTES.length, 13);
+
+  const multiLeak =
+    'Start Jane Doe because of Consistency: 17 and Important Matches: 16 despite Injury Proneness: 14.';
+  assert.deepEqual(detectHiddenAttributeNames(multiLeak), [
+    'Consistency',
+    'Important Matches',
+    'Injury Proneness',
+  ]);
+  const scrubbedMulti = scrubHiddenAttributeTokens(multiLeak);
+  assert.equal(
+    scrubbedMulti,
+    'Start Jane Doe because of [redacted] and [redacted] despite [redacted].',
+  );
+  assert.deepEqual(detectHiddenAttributeNames(scrubbedMulti), []);
+
+  const allThirteenSamples: Array<{ input: string; expected: string; forbiddenDigits: string[] }> =
+    [
+      {
+        input: '**Consistency**: 17 across the year.',
+        expected: 'Consistency',
+        forbiddenDigits: ['17'],
+      },
+      {
+        input: 'Big Matches (16) and Important Matches: 16.',
+        expected: 'Important Matches',
+        forbiddenDigits: ['16'],
+      },
+      {
+        input: '_Injury Proneness: 14_ is a concern.',
+        expected: 'Injury Proneness',
+        forbiddenDigits: ['14'],
+      },
+      {
+        input: '`Ambition: 18` drives his contract talks.',
+        expected: 'Ambition',
+        forbiddenDigits: ['18'],
+      },
+      {
+        input: 'Leader with 19/20 Professionalism.',
+        expected: 'Professionalism',
+        forbiddenDigits: ['19'],
+      },
+      {
+        input: 'Dirtiness 13/20 creates card risk.',
+        expected: 'Dirtiness',
+        forbiddenDigits: ['13'],
+      },
+      {
+        input: 'Adaptability around 15 helps abroad.',
+        expected: 'Adaptability',
+        forbiddenDigits: ['15'],
+      },
+      {
+        input: 'Controversy is 12 in media notes.',
+        expected: 'Controversy',
+        forbiddenDigits: ['12'],
+      },
+      { input: 'Loyalty of 18 keeps him settled.', expected: 'Loyalty', forbiddenDigits: ['18'] },
+      { input: 'Pressure = 16 in cup finals.', expected: 'Pressure', forbiddenDigits: ['16'] },
+      { input: 'Sportsmanship at 15 overall.', expected: 'Sportsmanship', forbiddenDigits: ['15'] },
+      { input: 'Temperament ~11 under fire.', expected: 'Temperament', forbiddenDigits: ['11'] },
+      {
+        input: '| Versatility | 14-16/20 |',
+        expected: 'Versatility',
+        forbiddenDigits: ['14', '16'],
+      },
+    ];
+
+  for (const { input, expected, forbiddenDigits } of allThirteenSamples) {
+    assert.deepEqual(
+      detectHiddenAttributeNames(input),
+      [expected],
+      `Expected canonical attribute "${expected}" for "${input}"`,
+    );
+    const scrubbed = scrubHiddenAttributeTokens(input);
+    assert.ok(
+      scrubbed.includes('[redacted]'),
+      `Expected redaction for "${input}" -> "${scrubbed}"`,
+    );
+    for (const digits of forbiddenDigits) {
+      assert.equal(
+        scrubbed.includes(digits),
+        false,
+        `Expected "${digits}" removed from "${input}" -> "${scrubbed}"`,
+      );
+    }
+    assert.deepEqual(detectHiddenAttributeNames(scrubbed), []);
+  }
+
+  assert.equal(scrubHiddenAttributeTokens(''), '');
+  assert.deepEqual(detectHiddenAttributeNames(''), []);
+});
+
+test('hiddenAttributePrivacy scans and redacts multi-row Markdown pipe tables while ignoring stars, percentages, descending scorelines, and qualitative cells', () => {
+  const leakyTable = [
+    '| Player | Consistency | Big Matches (1-20) | Injury Proneness | Pace |',
+    '| --- | ---: | ---: | ---: | ---: |',
+    '| Jane Doe | 17 | 16/20 | 14-16 | 15 |',
+    '| Alex Roe | **15** | ~18 | 12 | 14 |',
+    '| Short Row | 13 |',
+    '',
+    'We won big matches 2-1 against rivals.',
+  ].join('\n');
+
+  assert.deepEqual(detectHiddenAttributeNames(leakyTable), [
+    'Consistency',
+    'Important Matches',
+    'Injury Proneness',
+  ]);
+  assert.equal(findHiddenAttributeLeak(leakyTable), 'Consistency: 17');
+
+  const scrubbed = scrubHiddenAttributeTokens(leakyTable);
+  assert.ok(scrubbed.includes('| Jane Doe | [redacted] | [redacted] | [redacted] | 15 |'));
+  assert.ok(scrubbed.includes('| Alex Roe | [redacted] | [redacted] | [redacted] | 14 |'));
+  assert.ok(scrubbed.includes('| Short Row | [redacted] |'));
+  assert.ok(scrubbed.includes('We won big matches 2-1 against rivals.'));
+  assert.deepEqual(detectHiddenAttributeNames(scrubbed), []);
+
+  const safeTable = [
+    '| Player | Consistency | Big Matches | Pressure | Injury Proneness |',
+    '| --- | --- | --- | --- | --- |',
+    '| Jane Doe | 85% | 4.5★ | 2-1 | Low Risk |',
+    '| Alex Roe | 4/5 stars | 3-2 | 1-1 | Very Consistent |',
+    '| Sam Coe | 4.5 | 25 | 0 | High |',
+  ].join('\n');
+
+  assert.deepEqual(detectHiddenAttributeNames(safeTable), []);
+  assert.equal(findHiddenAttributeLeak(safeTable), null);
+  assert.equal(scrubHiddenAttributeTokens(safeTable), safeTable);
+});
+
+test('hiddenAttributePrivacy preserves match scorelines and clean prose while scrubbing mixed scoreline + leak text', () => {
+  const safeProse = [
+    'We won big matches 2-1 against title rivals.',
+    'They stayed composed under pressure 3-2 in the cup final.',
+    'We won important matches 3-1 at home.',
+    'We lost big matches 1-2 against rivals.',
+    'They went down under pressure 1-2 against Ajax.',
+    'Passing consistency 100% and pressure 15% above average.',
+    'He played 14 big matches this season and faced 10 pressure triggers.',
+  ];
+
+  for (const sample of safeProse) {
+    assert.deepEqual(detectHiddenAttributeNames(sample), [], `Expected clean prose: "${sample}"`);
+    assert.equal(scrubHiddenAttributeTokens(sample), sample);
+  }
+
+  const mixed = 'We won big matches 2-1, and his Consistency: 16 stood out.';
+  assert.deepEqual(detectHiddenAttributeNames(mixed), ['Consistency']);
+  assert.equal(
+    scrubHiddenAttributeTokens(mixed),
+    'We won big matches 2-1, and his [redacted] stood out.',
+  );
+});
+
+test('scrubHiddenAttributesInPayload recursively scrubs strings and optionally strips forbidden hidden-attribute JSON keys', () => {
+  const input = {
+    headline: 'Start Jane Doe (Consistency: 17, Injury Proneness: 14)',
+    consistency: 17,
+    importantMatches: 16,
+    big_matches: 16,
+    raw_injury_proneness: 14,
+    hidden_professionalism: 18,
+    pace: 16,
+    nested: {
+      notes: ['Important Matches: 16', 'Won big matches 2-1'],
+      meta: { count: 2, active: true, empty: null },
+    },
+  };
+
+  const keepKeys = scrubHiddenAttributesInPayload(input);
+  assert.equal(keepKeys.headline, 'Start Jane Doe ([redacted], [redacted])');
+  assert.equal(keepKeys.consistency, 17);
+  assert.equal(keepKeys.pace, 16);
+  assert.deepEqual(keepKeys.nested.notes, ['[redacted]', 'Won big matches 2-1']);
+  assert.deepEqual(keepKeys.nested.meta, { count: 2, active: true, empty: null });
+
+  const stripKeys = scrubHiddenAttributesInPayload(input, { stripForbiddenKeys: true }) as Record<
+    string,
+    unknown
+  >;
+  assert.equal('consistency' in stripKeys, false);
+  assert.equal('importantMatches' in stripKeys, false);
+  assert.equal('big_matches' in stripKeys, false);
+  assert.equal('raw_injury_proneness' in stripKeys, false);
+  assert.equal('hidden_professionalism' in stripKeys, false);
+  assert.equal(stripKeys.pace, 16);
+  assert.equal(stripKeys.headline, 'Start Jane Doe ([redacted], [redacted])');
+
+  assert.ok(HIDDEN_ATTRIBUTE_LEAK_PATTERNS.length > 0);
+});

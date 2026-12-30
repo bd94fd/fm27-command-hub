@@ -326,3 +326,10 @@ test('R905: table-header-aware privacy detects and scrubs raw CA/PA cells in pip
   assert.deepEqual(detectRawCaPaTokens(safeStarAndAttrTable), []);
   assert.equal(scrubRawCaPaTokens(safeStarAndAttrTable), safeStarAndAttrTable);
 });
+
+test('caPaPrivacy scope remains CA/PA-only without inheriting 1-20 hidden-attribute scrubbing', () => {
+  const hiddenOnly =
+    'Start Jane Doe because of Consistency: 17 and Important Matches: 16 despite Injury Proneness: 14.';
+  assert.deepEqual(detectRawCaPaTokens(hiddenOnly), []);
+  assert.equal(scrubRawCaPaTokens(hiddenOnly), hiddenOnly);
+});

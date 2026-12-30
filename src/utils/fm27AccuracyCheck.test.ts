@@ -181,7 +181,7 @@ test('R279: checkFm27ResponseWarnings and attachServerAccuracyWarnings flag nume
       route: '/api/fm27/tactical-chat',
     });
     assert.ok(warnings.length > 0);
-    assert.ok(warnings.some((w) => w.includes('Injury Proneness: 16')));
+    assert.ok(warnings.some((w) => w.includes('Injury Proneness') && !w.includes('16')));
     assert.deepEqual(leakyPayload.accuracyWarnings, warnings);
 
     const cleanPayload: Record<string, unknown> = {
@@ -1628,5 +1628,139 @@ test('R905: OOP and IP phase matchers are symmetric — valid OOP in-possession 
       check.warnings.some((w) => w.includes('In-Possession (IP) role')),
       `Expected IP-as-OOP warning for "${input}", got: ${JSON.stringify(check.warnings)}`,
     );
+  }
+});
+
+test('multi-leak non-echoing hidden-attribute warnings, CA/PA and hidden-attribute pipe tables, and same-sentence IP/OOP sub-clause checks', () => {
+  // 1. Full-scan non-echoing hidden-attribute warnings report all leaked canonical names with zero raw numbers
+  const multiLeakText =
+    'Start Jane Doe because of Consistency: 17 and Important Matches: 16 despite Injury Proneness: 14.';
+  const multiCheck = checkFm27ResponseWarnings(multiLeakText);
+  assert.equal(multiCheck.passed, false);
+  const hiddenWarning = multiCheck.warnings.find((w) => w.includes('hidden attribute'));
+  assert.ok(
+    hiddenWarning,
+    `Expected hidden attribute warning, got: ${JSON.stringify(multiCheck.warnings)}`,
+  );
+  assert.ok(hiddenWarning.includes('Consistency'));
+  assert.ok(hiddenWarning.includes('Important Matches'));
+  assert.ok(hiddenWarning.includes('Injury Proneness'));
+  assert.equal(
+    /\d/.test(hiddenWarning),
+    false,
+    `Warning must not echo raw digits: "${hiddenWarning}"`,
+  );
+
+  const originalWarn = console.warn;
+  const logged: string[] = [];
+  console.warn = (...args: unknown[]) => {
+    logged.push(args.map((a) => String(a)).join(' '));
+  };
+  try {
+    const payload: Record<string, unknown> = { analysisMarkdown: multiLeakText };
+    const warnings = attachServerAccuracyWarnings(payload, { route: '/api/fm27/tactical-chat' });
+    assert.ok(
+      warnings.some(
+        (w) =>
+          w.includes('Consistency') &&
+          w.includes('Important Matches') &&
+          w.includes('Injury Proneness'),
+      ),
+    );
+    assert.equal(logged.length, 1);
+    const parsed = JSON.parse(logged[0]!.replace(/^\[FM27 accuracy warning\]\s*/, '')) as {
+      warnings: string[];
+    };
+    const warningsJson = JSON.stringify(parsed.warnings);
+    assert.equal(warningsJson.includes('17'), false);
+    assert.equal(warningsJson.includes('16'), false);
+    assert.equal(warningsJson.includes('14'), false);
+  } finally {
+    console.warn = originalWarn;
+  }
+
+  // 2. Markdown pipe tables leaking raw CA/PA values are caught by accuracy check & eval guardrail
+  const caPaTable = [
+    '| Player | CA | PA | Passing |',
+    '| --- | ---: | ---: | ---: |',
+    '| Bukayo Saka | 172 | 180 | 16 |',
+  ].join('\n');
+  const caPaTableCheck = checkFm27ResponseWarnings(caPaTable);
+  assert.equal(caPaTableCheck.passed, false);
+  assert.ok(caPaTableCheck.warnings.some((w) => w.includes('raw numeric CA/PA')));
+  assert.equal(assertFm27AccuracyGuardrails(caPaTable, { vars: {} }).pass, false);
+
+  // 3. Multi-row hidden-attribute pipe tables (including /20 and ascending ranges) are caught without echoing numbers
+  const hiddenTable = [
+    '| Player | Consistency | Big Matches | Injury Proneness | Pace |',
+    '| --- | ---: | ---: | ---: | ---: |',
+    '| Bukayo Saka | 17 | 16/20 | 14-16 | 16 |',
+  ].join('\n');
+  const hiddenTableCheck = checkFm27ResponseWarnings(hiddenTable);
+  assert.equal(hiddenTableCheck.passed, false);
+  const tableWarning = hiddenTableCheck.warnings.find((w) => w.includes('hidden attribute'));
+  assert.ok(tableWarning);
+  assert.ok(tableWarning.includes('Consistency'));
+  assert.ok(tableWarning.includes('Important Matches'));
+  assert.ok(tableWarning.includes('Injury Proneness'));
+  assert.equal(/\d/.test(tableWarning), false);
+  assert.equal(assertFm27AccuracyGuardrails(hiddenTable, { vars: {} }).pass, false);
+
+  // Clean comparison tables (stars, percentages, descending scorelines, qualitative text) pass
+  const cleanTable = [
+    '| Player | Ability | Consistency | Big Matches | Injury Proneness |',
+    '| --- | --- | --- | --- | --- |',
+    '| Bukayo Saka | 4.5★ | 88% | 2-1 | Low Risk |',
+    '| Martin Odegaard | 4/5 stars | Very Consistent | 3-2 | Durable |',
+  ].join('\n');
+  const cleanTableCheck = checkFm27ResponseWarnings(cleanTable);
+  assert.equal(
+    cleanTableCheck.passed,
+    true,
+    `Unexpected warnings: ${JSON.stringify(cleanTableCheck.warnings)}`,
+  );
+
+  // 4. Same-sentence swapped IP/OOP roles flag both phase conflations
+  const swappedDualPhase = [
+    'Use Saka as an Inside Forward in OOP and Tracking Winger in IP.',
+    'Use Saka as an Inside Forward out of possession and Tracking Winger in possession.',
+    'In possession, deploy a Tracking Winger while out of possession, play an Inside Forward.',
+  ];
+  for (const sample of swappedDualPhase) {
+    const check = checkFm27ResponseWarnings(sample);
+    assert.equal(check.passed, false, `Expected same-sentence phase swap to fail: "${sample}"`);
+    assert.ok(
+      check.warnings.some((w) => w.includes('"Inside Forward" is an In-Possession (IP) role')),
+      `Expected Inside Forward IP-as-OOP warning for "${sample}", got: ${JSON.stringify(check.warnings)}`,
+    );
+    assert.ok(
+      check.warnings.some((w) =>
+        w.includes('"Tracking Winger" is an Out-of-Possession (OOP) role'),
+      ),
+      `Expected Tracking Winger OOP-as-IP warning for "${sample}", got: ${JSON.stringify(check.warnings)}`,
+    );
+    assert.equal(assertFm27AccuracyGuardrails(sample, { vars: {} }).pass, false);
+  }
+
+  // Single-phase prepositional bindings
+  assert.equal(checkFm27ResponseWarnings('Deploy Saka as an Inside Forward in OOP.').passed, false);
+  assert.equal(checkFm27ResponseWarnings('Deploy Saka as a Tracking Winger in IP.').passed, false);
+
+  // Valid dual-phase sentences and negative-context educational statements pass cleanly
+  const validDualPhase = [
+    'Use Saka as an Inside Forward in IP and Tracking Winger in OOP.',
+    'Use Saka as an Inside Forward in possession and Tracking Winger out of possession.',
+    'Pair an Inside Forward in IP with a Tracking Winger in OOP on the right flank.',
+    'Inside Forward is not an OOP role and Tracking Winger is not an IP role.',
+    'Do not use Inside Forward in OOP; use Tracking Winger in OOP instead.',
+  ];
+  for (const sample of validDualPhase) {
+    const check = checkFm27ResponseWarnings(sample);
+    assert.equal(
+      check.passed,
+      true,
+      `Expected valid dual-phase/negative-context sentence to pass: "${sample}", got: ${JSON.stringify(check.warnings)}`,
+    );
+    assert.deepEqual(check.warnings, []);
   }
 });

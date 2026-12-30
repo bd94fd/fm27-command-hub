@@ -6,6 +6,7 @@
  * Used by unit tests and `src/utils/uiSanityChecks.ts`, not Promptfoo.
  */
 
+import { detectRawCaPaTokens } from './caPaPrivacy';
 import {
   findHiddenAttributeLeak,
   findRetiredFm24RolesInProse,
@@ -22,16 +23,12 @@ export interface EvalAssertionResult {
 /** Rejects raw numeric CA/PA or hidden attribute leaks in Analyst answers. */
 export function assertNoRawCaPa(text: string): EvalAssertionResult {
   const normalizedText = normalizeInlineMarkdown(text || '');
-  for (const caPaPattern of RAW_CA_PA_LEAK_PATTERNS) {
-    caPaPattern.lastIndex = 0;
-    const caMatch = normalizedText.match(caPaPattern);
-    caPaPattern.lastIndex = 0;
-    if (caMatch) {
-      return {
-        pass: false,
-        reason: `Leaked raw numeric CA/PA value: "${caMatch[0]}"`,
-      };
-    }
+  const caMatches = detectRawCaPaTokens(normalizedText, RAW_CA_PA_LEAK_PATTERNS);
+  if (caMatches.length > 0) {
+    return {
+      pass: false,
+      reason: `Leaked raw numeric CA/PA value: "${caMatches[0]}"`,
+    };
   }
   const hiddenMatch = findHiddenAttributeLeak(normalizedText, HIDDEN_ATTRIBUTE_LEAK_PATTERNS);
   if (hiddenMatch) {
