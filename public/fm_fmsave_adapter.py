@@ -25,9 +25,11 @@ from typing import Any, Callable
 import zlib
 
 
+_FALLBACK_FM27_27_2_1_BUILD: str = "27.2.1+2536568"
 _FALLBACK_FM27_VERIFIED_BUILDS: tuple[str, ...] = (
     "27.1.1+2511875",
     "27.2.0+2531741",
+    _FALLBACK_FM27_27_2_1_BUILD,
 )
 
 
@@ -261,10 +263,16 @@ def _default_resolve_club_team_ids(club_index: Any, club_uid: int | None) -> set
 def fm27_verified_builds() -> tuple[str, ...]:
     """Return FM27 builds with verified training intensity and secondary facility grades."""
     try:
-        from fmsave._save import FM27_27_1_1_BUILD, FM27_27_2_0_BUILD
+        from fmsave._save import (
+            FM27_27_1_1_BUILD,
+            FM27_27_2_0_BUILD,
+            FM27_27_2_1_BUILD,
+        )
 
         builds = tuple(
-            b for b in (FM27_27_1_1_BUILD, FM27_27_2_0_BUILD) if isinstance(b, str) and b
+            b
+            for b in (FM27_27_1_1_BUILD, FM27_27_2_0_BUILD, FM27_27_2_1_BUILD)
+            if isinstance(b, str) and b
         )
         if builds:
             return builds
@@ -274,8 +282,22 @@ def fm27_verified_builds() -> tuple[str, ...]:
 
 
 def should_read_fm27_grades(game_db_schema: int | None, build: str | None) -> bool:
-    """Parity helper matching `fmsave._save.Save.club_facilities()` `read_fm27_grades` flag."""
+    """Parity helper matching `fmsave._save.Save.facilities()` `read_fm27_grades` flag."""
     return game_db_schema == 4000 and bool(build) and build in fm27_verified_builds()
+
+
+def should_allow_calendar_variants(build: str | None) -> bool:
+    """Parity helper matching `fmsave._save.Save.facilities()` `allow_calendar_variants` flag."""
+    if not build:
+        return False
+    try:
+        from fmsave._save import FM27_27_2_1_BUILD
+
+        if isinstance(FM27_27_2_1_BUILD, str) and FM27_27_2_1_BUILD:
+            return build == FM27_27_2_1_BUILD
+    except (ImportError, AttributeError):
+        pass
+    return build == _FALLBACK_FM27_27_2_1_BUILD
 
 
 def has_verified_training_intensity(build: str | None) -> bool:
@@ -4482,6 +4504,7 @@ def extract_club_facilities_fast(
                 fac_layout,
                 True,
                 read_fm27_grades=should_read_fm27_grades(game_db_schema, save_info.build),
+                allow_calendar_variants=should_allow_calendar_variants(save_info.build),
             )
             facilities: dict[str, Any] = {}
             if rows:

@@ -54,7 +54,7 @@ try:
 except (ImportError, AttributeError):
     _fmsave_adapter = None  # type: ignore[assignment]
 
-MAPPER_CACHE_BUSTER = "?v=109"
+MAPPER_CACHE_BUSTER = "?v=110"
 NEXT_OPPONENT_SCOUT_BUDGET_SEC = 2.5
 JOB_MARKET_BUDGET_SEC = 5.0
 STAFF_MARKET_SCAN_BUDGET_SEC = 4.0 if sys.platform != "emscripten" else 3.0
@@ -4079,7 +4079,7 @@ def step_players() -> str:
             "traits": traits_list,
             "scoutBadges": scout_badges,
             "activeSuspensions": [],
-            "suspensionsCount": len(p.suspensions) if getattr(p, "suspensions", None) else 0,
+            "suspensionsCount": 0,
         })
 
     # Read baseline suspensions and injuries directly off the already-extracted squad player objects first
@@ -4091,12 +4091,16 @@ def step_players() -> str:
         player_name_by_uid,
         _STATE.get("comp_name_by_id", {}),
     )
+    unparsed_suspension_uids: set[int] = set()
     direct_injuries: list[dict[str, Any]] = []
     seen_direct_inj_keys: set[tuple[int, str, str]] = set()
     for p in raw_players:
         p_uid = _int(getattr(p, "uid", None), None)
         if p_uid is None or p_uid not in squad_uids:
             continue
+        raw_susp = getattr(p, "suspensions", None)
+        if raw_susp and not isinstance(raw_susp, (list, tuple)):
+            unparsed_suspension_uids.add(p_uid)
         raw_inj_list = getattr(p, "injuries", None)
         single_inj = getattr(p, "injury", None)
         candidates_inj: list[Any] = []
@@ -4143,9 +4147,8 @@ def step_players() -> str:
         uid = int(p_rec["uid"])
         p_bans = bans_by_uid.get(uid, [])
         p_rec["activeSuspensions"] = p_bans
-        if p_bans:
-            p_rec["suspensionsCount"] = len(p_bans)
-        elif (p_rec.get("suspensionsCount") or 0) > 0:
+        p_rec["suspensionsCount"] = len(p_bans)
+        if not p_bans and uid in unparsed_suspension_uids:
             suspensions_hint_uids.add(uid)
 
         cd = p_rec.get("contractDetails") or {}
@@ -10066,7 +10069,7 @@ def step_team_match_stats(fast_sync: bool | None = None) -> str:
     first_team_id = _STATE.get("first_team_id")
 
     team_match_stats: list[dict[str, Any]] = []
-    tms_by_key: dict[str, dict[str, Any]] = {}
+    tms_by_key: dict[str, Any] = {}
     if club_uid is not None and save is not None:
         tms_t0 = time.monotonic()
         grouped_matches: dict[tuple[str, int, int], dict[str, Any]] = {}
@@ -10196,24 +10199,11 @@ def step_team_match_stats(fast_sync: bool | None = None) -> str:
             if date_iso:
                 tms_by_key[f"date:{date_iso}:{is_home}"] = entry
                 tms_by_key[f"date:{date_iso}"] = entry
-            tms_by_key[f"opp:{opponent.lower()}:{is_home}"] = entry
+            tms_by_key.setdefault(f"opp:{opponent.lower()}:{is_home}", []).append(entry)
 
     _STATE["team_match_stats"] = team_match_stats[-30:]
 
-    # Enrich already-extracted played_matches in place and backfill teamMatchStats goals
-    for pm in _STATE.get("played_matches", []):
-        fid = str(pm.get("matchId") or "")
-        date_iso = pm.get("dateIso") or ""
-        opp_name = (pm.get("opponent") or "").lower()
-        is_home = pm.get("venue") == "H"
-        tms = (
-            (tms_by_key.get(f"id:{fid}") if fid else None)
-            or (tms_by_key.get(f"date:{date_iso}:{is_home}") if date_iso else None)
-            or (tms_by_key.get(f"date:{date_iso}") if date_iso else None)
-            or tms_by_key.get(f"opp:{opp_name}:{is_home}")
-        )
-        if not tms:
-            continue
+    def _apply_tms_to_pm(pm: dict[str, Any], tms: dict[str, Any]) -> None:
         if tms.get("goalsFor") is None and tms.get("goalsAgainst") is None:
             parsed_score = _parse_match_score(pm.get("score"))
             if parsed_score is not None:
@@ -10244,6 +10234,47 @@ def step_team_match_stats(fast_sync: bool | None = None) -> str:
             pm["cccAgainst"] = tms["cccAgainst"]
         if pm.get("distanceKm") is None and tms.get("distanceKm") is not None:
             pm["distanceKm"] = tms["distanceKm"]
+
+    # Enrich already-extracted played_matches in place and backfill teamMatchStats goals.
+    # Pass 1: exact match ID or date keys only, enforcing one-to-one report ownership.
+    claimed_tms_ids: set[int] = set()
+    unmatched_pms: list[dict[str, Any]] = []
+    for pm in _STATE.get("played_matches", []):
+        fid = str(pm.get("matchId") or "")
+        date_iso = pm.get("dateIso") or ""
+        is_home = pm.get("venue") == "H"
+        tms = (
+            (tms_by_key.get(f"id:{fid}") if fid else None)
+            or (tms_by_key.get(f"date:{date_iso}:{is_home}") if date_iso else None)
+            or (tms_by_key.get(f"date:{date_iso}") if date_iso else None)
+        )
+        if isinstance(tms, dict) and id(tms) not in claimed_tms_ids:
+            claimed_tms_ids.add(id(tms))
+            _apply_tms_to_pm(pm, tms)
+        else:
+            unmatched_pms.append(pm)
+
+    # Pass 2: dateless opponent/venue fallback only when one side lacks a date and
+    # exactly one unclaimed report matches (never matching across non-empty unequal dates).
+    for pm in unmatched_pms:
+        pm_date = str(pm.get("dateIso") or "").strip()
+        opp_name = (pm.get("opponent") or "").lower()
+        is_home = pm.get("venue") == "H"
+        candidates = tms_by_key.get(f"opp:{opp_name}:{is_home}")
+        if not isinstance(candidates, list):
+            continue
+        eligible: list[dict[str, Any]] = []
+        for cand in candidates:
+            if id(cand) in claimed_tms_ids:
+                continue
+            cand_date = str(cand.get("date") or "").strip()
+            if pm_date and cand_date:
+                continue
+            eligible.append(cand)
+        if len(eligible) == 1:
+            tms = eligible[0]
+            claimed_tms_ids.add(id(tms))
+            _apply_tms_to_pm(pm, tms)
 
     gc.collect()
     elapsed_ms = _record_step_timing("step_4_team_match_stats", t0)

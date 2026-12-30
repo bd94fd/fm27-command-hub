@@ -232,12 +232,20 @@ class TestVerifiedBuildHelperUnit(unittest.TestCase):
         builds = mapper._fmsave_adapter.fm27_verified_builds()
         self.assertIn("27.1.1+2511875", builds)
         self.assertIn("27.2.0+2531741", builds)
+        self.assertIn("27.2.1+2536568", builds)
 
     def test_fm27_verified_builds_fallback_when_fmsave_save_missing_constants(self) -> None:
         stub_save_mod = types.ModuleType("fmsave._save")
         with mock.patch.dict(sys.modules, {"fmsave._save": stub_save_mod}):
             builds = mapper._fmsave_adapter.fm27_verified_builds()
-        self.assertEqual(builds, ("27.1.1+2511875", "27.2.0+2531741"))
+            self.assertTrue(mapper._fmsave_adapter.should_read_fm27_grades(4000, "27.2.1+2536568"))
+            self.assertFalse(mapper._fmsave_adapter.should_read_fm27_grades(3999, "27.2.1+2536568"))
+            self.assertTrue(mapper._fmsave_adapter.has_verified_training_intensity("27.2.1+2536568"))
+            self.assertTrue(mapper._fmsave_adapter.should_allow_calendar_variants("27.2.1+2536568"))
+            self.assertFalse(mapper._fmsave_adapter.should_allow_calendar_variants("27.1.1+2511875"))
+            self.assertFalse(mapper._fmsave_adapter.should_allow_calendar_variants("27.2.0+2531741"))
+            self.assertFalse(mapper._fmsave_adapter.should_allow_calendar_variants(None))
+        self.assertEqual(builds, ("27.1.1+2511875", "27.2.0+2531741", "27.2.1+2536568"))
 
 
 class TestFastExtractorsFmsave0186Parity(unittest.TestCase):
@@ -262,9 +270,9 @@ class TestFastExtractorsFmsave0186Parity(unittest.TestCase):
         return fallbacks
 
     def test_facilities_fast_parity_on_27_1_1_and_27_2_0_with_secondary_grades(self) -> None:
-        from fmsave._save import FM27_27_1_1_BUILD, FM27_27_2_0_BUILD, GAME_DB_SECTION
+        from fmsave._save import FM27_27_1_1_BUILD, FM27_27_2_0_BUILD, FM27_27_2_1_BUILD, GAME_DB_SECTION
 
-        for build in (FM27_27_1_1_BUILD, FM27_27_2_0_BUILD):
+        for build in (FM27_27_1_1_BUILD, FM27_27_2_0_BUILD, FM27_27_2_1_BUILD):
             with self.subTest(build=build):
                 fallbacks = self._capture_fallbacks()
                 game_db, ci, spans = _build_synthetic_facilities_game_db(
@@ -300,6 +308,59 @@ class TestFastExtractorsFmsave0186Parity(unittest.TestCase):
                 self.assertEqual(result.get("training"), "16/20")
                 self.assertEqual(result.get("youth"), "13/20")
                 self.assertIn("corporate", result)
+
+    def test_facilities_fast_passes_allow_calendar_variants_per_build(self) -> None:
+        import fmsave.readers.facilities as facilities_reader
+        from fmsave._save import FM27_27_1_1_BUILD, FM27_27_2_0_BUILD, FM27_27_2_1_BUILD, GAME_DB_SECTION
+
+        for build, expected_grades, expected_cal_variants in (
+            (FM27_27_1_1_BUILD, True, False),
+            (FM27_27_2_0_BUILD, True, False),
+            (FM27_27_2_1_BUILD, True, True),
+        ):
+            with self.subTest(build=build):
+                fallbacks = self._capture_fallbacks()
+                game_db, ci, spans = _build_synthetic_facilities_game_db(
+                    build,
+                    our_club_uid=50,
+                    our_club_index=3,
+                    corporate_raw=14,
+                    training_grade=16,
+                    youth_grade=13,
+                )
+                captured_kwargs: dict[str, Any] = {}
+                orig_read = facilities_reader.read_club_facilities
+
+                def _spy_read_club_facilities(*args: Any, **kwargs: Any) -> Any:
+                    captured_kwargs.update(kwargs)
+                    return orig_read(*args, **kwargs)
+
+                @contextlib.contextmanager
+                def _section(_name: str) -> Any:
+                    yield game_db
+
+                ctx = types.SimpleNamespace(
+                    info=types.SimpleNamespace(
+                        build=build,
+                        game="FM27",
+                        file_name="test.fm",
+                        section_schemas={GAME_DB_SECTION: 4000},
+                    ),
+                    section=_section,
+                    club_index=lambda: ci,
+                    own_club_record_spans=lambda: spans,
+                )
+                save = types.SimpleNamespace(_context=ctx)
+
+                with mock.patch.object(
+                    facilities_reader, "read_club_facilities", side_effect=_spy_read_club_facilities
+                ):
+                    result = mapper._extract_club_facilities_fast(save, 50)
+
+                self.assertEqual(fallbacks, [])
+                self.assertIsNotNone(result)
+                self.assertEqual(captured_kwargs.get("read_fm27_grades"), expected_grades)
+                self.assertEqual(captured_kwargs.get("allow_calendar_variants"), expected_cal_variants)
 
     def test_facilities_fast_disables_fm27_grades_on_unverified_build(self) -> None:
         from fmsave._layouts import fm27_27_1_0
@@ -343,11 +404,12 @@ class TestFastExtractorsFmsave0186Parity(unittest.TestCase):
 
     def test_players_fast_sets_has_verified_training_intensity_per_build(self) -> None:
         import fmsave.readers.players as players_reader
-        from fmsave._save import FM27_27_1_1_BUILD, FM27_27_2_0_BUILD, GAME_DB_SECTION
+        from fmsave._save import FM27_27_1_1_BUILD, FM27_27_2_0_BUILD, FM27_27_2_1_BUILD, GAME_DB_SECTION
 
         cases = [
             (FM27_27_1_1_BUILD, True),
             (FM27_27_2_0_BUILD, True),
+            (FM27_27_2_1_BUILD, True),
             ("27.0.0+2490000", False),
             ("27.1.0+2500000", False),
         ]

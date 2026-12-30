@@ -467,6 +467,7 @@ class TestStepPlayersR722(_MapperStateMixin):
             positions=SimpleNamespace(),  # empty object -> pos_ratings becomes None
             transfer_value=None,
             owner_team_id=1001,
+            suspensions=SimpleNamespace(matches_remaining=1),  # unparsed non-list container -> hint
         )
         p_bad_pos = self._make_player(
             4,
@@ -586,13 +587,16 @@ class TestStepPlayersR722(_MapperStateMixin):
         self.assertEqual(mapper._STATE["squad_history_selectors"][1], 111)
         self.assertEqual(mapper._STATE["squad_history_selectors"][6], 666)
         self.assertEqual(mapper._STATE["squad_omitted_history_selectors"], frozenset({999}))
-        self.assertIn(2, mapper._STATE["suspensions_hint_uids"])
+        self.assertNotIn(2, mapper._STATE["suspensions_hint_uids"])
+        self.assertIn(3, mapper._STATE["suspensions_hint_uids"])
 
         by_uid = {p["uid"]: p for p in mapper._STATE["players_out"]}
         self.assertEqual(by_uid[1]["positionRatings"], {"MC": 20, "DM": 15})
         self.assertEqual(by_uid[1]["marketValueState"], "capped")
         self.assertEqual(by_uid[2]["positionRatings"]["AMC"], 18)
         self.assertEqual(by_uid[2]["marketValueState"], "zero")
+        self.assertEqual(by_uid[2]["suspensionsCount"], 0)
+        self.assertEqual(by_uid[3]["suspensionsCount"], 0)
         self.assertIsNone(by_uid[3]["positionRatings"])
         self.assertIsNone(by_uid[4]["positionRatings"])
 
