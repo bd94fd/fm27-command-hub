@@ -44,7 +44,11 @@ import { StaffOrgChartView } from './staff/StaffOrgChartView';
 import { StaffActionPlanPanel } from './staff/StaffActionPlanPanel';
 import type { HireTargetDeepLink } from './staff/HireTargetsPanel';
 import { buildStaffActionPlan } from '../utils/staffActionPlan';
-import { captureEvent, type AnalystPromptSourceValue } from '../utils/telemetry';
+import {
+  captureEvent,
+  type AnalystPromptSourceValue,
+  type StaffAuditSurfaceValue,
+} from '../utils/telemetry';
 import { useSubtabTelemetry } from '../hooks/useSubtabTelemetry';
 import {
   getDefaultSortDir,
@@ -283,7 +287,16 @@ const StaffDirectoryInner: React.FC<StaffDirectoryProps> = ({
     handleSelectView,
   );
 
-  const handleFindMissingRole = (role: string, department: string) => {
+  const handleFindMissingRole = (
+    role: string,
+    department: string,
+    surface: StaffAuditSurfaceValue,
+  ) => {
+    captureEvent('staff_audit_action_clicked', {
+      surface,
+      action: 'find_missing_role',
+      target_view: 'targets',
+    });
     setHireTargetDeepLink({
       kind: 'missing_role',
       role,
@@ -294,7 +307,16 @@ const StaffDirectoryInner: React.FC<StaffDirectoryProps> = ({
     handleSelectView('targets');
   };
 
-  const handleFindUnitUpgrade = (unitKey: string, unitLabel: string) => {
+  const handleFindUnitUpgrade = (
+    unitKey: string,
+    unitLabel: string,
+    surface: StaffAuditSurfaceValue,
+  ) => {
+    captureEvent('staff_audit_action_clicked', {
+      surface,
+      action: 'find_unit_upgrade',
+      target_view: 'targets',
+    });
     setHireTargetDeepLink({
       kind: 'weak_unit',
       unitKey,
@@ -303,6 +325,36 @@ const StaffDirectoryInner: React.FC<StaffDirectoryProps> = ({
       nonce: Date.now(),
     });
     handleSelectView('targets');
+  };
+
+  const handleOpenMatrixFromActionPlan = () => {
+    captureEvent('staff_audit_action_clicked', {
+      surface: 'action_plan',
+      action: 'open_matrix',
+      target_view: 'matrix',
+    });
+    handleSelectView('matrix');
+  };
+
+  const handleActionPlanFindMissingRole = (role: string, department: string) => {
+    handleFindMissingRole(role, department, 'action_plan');
+  };
+
+  const handleActionPlanFindUnitUpgrade = (unitKey: string, unitLabel: string) => {
+    handleFindUnitUpgrade(unitKey, unitLabel, 'action_plan');
+  };
+
+  const handleOrgChartFindMissingRole = (role: string, department: string) => {
+    handleFindMissingRole(role, department, 'org_chart');
+  };
+
+  const handleOpenJobMarketFromDirectory = () => {
+    captureEvent('staff_audit_action_clicked', {
+      surface: 'directory_vacancies',
+      action: 'open_job_market',
+      target_view: 'jobs',
+    });
+    handleSelectView('jobs');
   };
 
   const staffById = useMemo(() => new Map(staff.map((member) => [member.id, member])), [staff]);
@@ -553,9 +605,9 @@ const StaffDirectoryInner: React.FC<StaffDirectoryProps> = ({
       <StaffActionPlanPanel
         plan={actionPlan}
         onSelectStaff={onSelectStaff}
-        onOpenMatrix={() => handleSelectView('matrix')}
-        onFindMissingRole={handleFindMissingRole}
-        onFindUnitUpgrade={handleFindUnitUpgrade}
+        onOpenMatrix={handleOpenMatrixFromActionPlan}
+        onFindMissingRole={handleActionPlanFindMissingRole}
+        onFindUnitUpgrade={handleActionPlanFindUnitUpgrade}
         onAskAnalyst={handleAskAnalystWithTelemetry}
         leadingSummary={<StaffMetrics kpi={kpi} inline />}
       />
@@ -640,9 +692,9 @@ const StaffDirectoryInner: React.FC<StaffDirectoryProps> = ({
         <StaffActionPlanPanel
           plan={actionPlan}
           onSelectStaff={onSelectStaff}
-          onOpenMatrix={() => handleSelectView('matrix')}
-          onFindMissingRole={handleFindMissingRole}
-          onFindUnitUpgrade={handleFindUnitUpgrade}
+          onOpenMatrix={handleOpenMatrixFromActionPlan}
+          onFindMissingRole={handleActionPlanFindMissingRole}
+          onFindUnitUpgrade={handleActionPlanFindUnitUpgrade}
           onAskAnalyst={handleAskAnalystWithTelemetry}
         />
       </div>
@@ -654,7 +706,7 @@ const StaffDirectoryInner: React.FC<StaffDirectoryProps> = ({
             staff={staff}
             saveDate={saveDate ?? ''}
             onSelectStaff={onSelectStaff}
-            onFindMissingRole={handleFindMissingRole}
+            onFindMissingRole={handleOrgChartFindMissingRole}
           />
         ) : activeView === 'jobs' ? (
           <LazyBoundary
@@ -944,7 +996,7 @@ const StaffDirectoryInner: React.FC<StaffDirectoryProps> = ({
                   <div>
                     <button
                       type="button"
-                      onClick={() => handleSelectView('jobs')}
+                      onClick={handleOpenJobMarketFromDirectory}
                       className="min-h-11 desktop-shell:min-h-9 inline-flex items-center gap-2 rounded-lg border border-sky-500/40 bg-sky-500/10 hover:bg-sky-500/20 px-3 py-1 text-xs font-semibold text-sky-300 transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400"
                     >
                       <Briefcase className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
@@ -1054,7 +1106,7 @@ const StaffDirectoryInner: React.FC<StaffDirectoryProps> = ({
                       </div>
                       <button
                         type="button"
-                        onClick={() => handleFindUnitUpgrade(row.key, row.label)}
+                        onClick={() => handleFindUnitUpgrade(row.key, row.label, 'training_matrix')}
                         aria-label={`Find Upgrade for ${row.label}`}
                         className="w-full min-h-11 desktop-shell:min-h-9 inline-flex items-center justify-center gap-1 rounded-lg border border-slate-700 bg-slate-800/70 hover:bg-slate-800 hover:border-emerald-500/40 px-3 py-1 text-xs font-semibold text-emerald-300 transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400"
                       >
