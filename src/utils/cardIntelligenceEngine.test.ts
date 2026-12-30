@@ -1219,3 +1219,84 @@ test('R906: evaluateScoutTargetCard renders Wage TBD for unknown wages, uses cur
   assert.ok(currentWageCard.promiseTag?.includes('+£30.0K/wk'));
   assert.ok(currentWageCard.contractSummary.includes('£80.0K/wk'));
 });
+
+test('evaluateScoutTargetCard does not award Priority Signing to unscouted or weak targets at Critical Gap positions, while high-fit targets still qualify', () => {
+  // Position with 0 strikers -> Critical Gap, starter === null
+  const noStrikerSquad = [makePlayer({ id: 'cb1', position: 'DC', status: 'Starter' })];
+  // Position with 1 striker -> Critical Gap, starter !== null
+  const thinStrikerSquad = [makeStriker('st1', 14)];
+
+  // 1. Completely unscouted target (dnaFitPct: null) with no starter and with a starter
+  const unscouted = makeScoutTarget({
+    uid: 99001,
+    name: 'Unscouted Striker',
+    primaryPosition: 'ST',
+    isFreeAgent: false,
+    contractExpiryMonths: 18,
+    attributes: {},
+  });
+  const unscoutedNoStarter = evaluateScoutTargetCard(unscouted, noStrikerSquad);
+  assert.equal(unscoutedNoStarter.depthPriority, 'Critical Gap');
+  assert.equal(unscoutedNoStarter.dnaFitPct, null);
+  assert.equal(unscoutedNoStarter.starterDnaDelta, null);
+  assert.notEqual(unscoutedNoStarter.verdictLabel, 'Priority Signing');
+  assert.equal(unscoutedNoStarter.verdictLabel, 'Monitor / Depth');
+
+  const unscoutedWithStarter = evaluateScoutTargetCard(unscouted, thinStrikerSquad);
+  assert.equal(unscoutedWithStarter.depthPriority, 'Critical Gap');
+  assert.equal(unscoutedWithStarter.dnaFitPct, null);
+  assert.equal(unscoutedWithStarter.starterDnaDelta, null);
+  assert.notEqual(unscoutedWithStarter.verdictLabel, 'Priority Signing');
+  assert.equal(unscoutedWithStarter.verdictLabel, 'Monitor / Depth');
+
+  // 2. Weak 3/20 target at a Critical Gap position (both with no starter and with a starter)
+  const weakTarget = makeScoutTarget({
+    uid: 99002,
+    name: 'Weak Striker',
+    primaryPosition: 'ST',
+    isFreeAgent: false,
+    contractExpiryMonths: 18,
+    attributes: makeFlatAttrs(3),
+  });
+  const weakNoStarter = evaluateScoutTargetCard(weakTarget, noStrikerSquad);
+  assert.equal(weakNoStarter.depthPriority, 'Critical Gap');
+  assert.ok(weakNoStarter.dnaFitPct !== null && weakNoStarter.dnaFitPct < 58);
+  assert.equal(weakNoStarter.starterDnaDelta, null);
+  assert.notEqual(weakNoStarter.verdictLabel, 'Priority Signing');
+  assert.equal(weakNoStarter.verdictLabel, 'Monitor / Depth');
+
+  const weakWithStarter = evaluateScoutTargetCard(weakTarget, thinStrikerSquad);
+  assert.equal(weakWithStarter.depthPriority, 'Critical Gap');
+  assert.ok(weakWithStarter.starterDnaDelta !== null && weakWithStarter.starterDnaDelta < 0);
+  assert.notEqual(weakWithStarter.verdictLabel, 'Priority Signing');
+
+  // 3. Legitimate high-fit target at a Critical Gap position still receives Priority Signing
+  const strongTarget = makeScoutTarget({
+    uid: 99003,
+    name: 'Strong Striker',
+    primaryPosition: 'ST',
+    isFreeAgent: false,
+    contractExpiryMonths: 18,
+    attributes: makeFlatAttrs(14),
+  });
+  const strongNoStarter = evaluateScoutTargetCard(strongTarget, noStrikerSquad);
+  assert.equal(strongNoStarter.depthPriority, 'Critical Gap');
+  assert.ok(strongNoStarter.dnaFitPct !== null && strongNoStarter.dnaFitPct >= 58);
+  assert.equal(strongNoStarter.verdictLabel, 'Priority Signing');
+  assert.equal(strongNoStarter.tone, 'emerald');
+
+  // 4. Verified upgrade over a modest starter at a Critical Gap position also receives Priority Signing
+  const upgradeTarget = makeScoutTarget({
+    uid: 99004,
+    name: 'Modest Upgrade Striker',
+    primaryPosition: 'ST',
+    isFreeAgent: false,
+    contractExpiryMonths: 18,
+    attributes: makeFlatAttrs(11),
+  });
+  const upgradeCard = evaluateScoutTargetCard(upgradeTarget, [makeStriker('st-low', 10)]);
+  assert.equal(upgradeCard.depthPriority, 'Critical Gap');
+  assert.ok(upgradeCard.starterDnaDelta !== null && upgradeCard.starterDnaDelta >= 0);
+  assert.equal(upgradeCard.verdictLabel, 'Priority Signing');
+  assert.equal(upgradeCard.tone, 'emerald');
+});

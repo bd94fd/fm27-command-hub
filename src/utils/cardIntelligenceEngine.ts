@@ -561,7 +561,8 @@ export function evaluateScoutTargetCard(
 
   if (
     isCriticalGap &&
-    ((dna.overallDnaScore !== null && dna.overallDnaScore >= 58) || (starterDnaDelta ?? 0) >= 0)
+    dna.overallDnaScore !== null &&
+    (dna.overallDnaScore >= 58 || (starterDnaDelta !== null && starterDnaDelta >= 0))
   ) {
     verdictLabel = 'Priority Signing';
     tone = 'emerald';
