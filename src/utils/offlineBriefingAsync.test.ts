@@ -8,6 +8,7 @@ import {
   type OfflineBriefingInput,
   type OfflineBriefingModuleLoaders,
 } from './offlineBriefingAsync.ts';
+import { buildOfflineTacticalBriefing } from './offlineBriefingEngine.ts';
 
 function makePlayer(overrides: Partial<PlayerRecord> = {}): PlayerRecord {
   return {
@@ -135,15 +136,17 @@ const ALL_REJECTING_LOADERS: OfflineBriefingModuleLoaders = {
   loadSyncEngine: () => Promise.reject(new Error('offline chunk fetch failed')),
   loadStaffActionPlan: () => Promise.reject(new Error('offline chunk fetch failed')),
   loadStaffRatings: () => Promise.reject(new Error('offline chunk fetch failed')),
+  loadSquadMedicalFitness: () => Promise.reject(new Error('offline chunk fetch failed')),
 };
 
-test('getOfflineBriefingDependencyLoaders exports lazy loaders for knowledge base, grounding, and sync engine that all settle', async () => {
+test('getOfflineBriefingDependencyLoaders exports lazy loaders for knowledge base, grounding, sync engine, and medical fitness that all settle', async () => {
   const loaders = getOfflineBriefingDependencyLoaders();
-  assert.equal(loaders.length, 3);
+  assert.equal(loaders.length, 4);
   const sources = loaders.map((load) => load.toString()).join('\n');
   assert.match(sources, /fm27KnowledgeBase/);
   assert.match(sources, /knowledgeGrounding/);
   assert.match(sources, /fmSyncEngine/);
+  assert.match(sources, /squadMedicalFitness/);
   const settled = await Promise.allSettled(loaders.map((load) => load()));
   assert.ok(settled.every((result) => result.status === 'fulfilled'));
 });
@@ -208,4 +211,128 @@ test('buildOfflineTacticalBriefingAsync still returns null when AbortSignal is a
     },
   );
   assert.equal(response, null);
+});
+
+test('offline injuries_and_availability and training_focus wire medical timelines, load-risk starters, and exclude sharpness 0 sentinels', async () => {
+  const medicalPlayers: PlayerRecord[] = [
+    makePlayer({
+      id: 'gk-1',
+      uid: 1000,
+      name: 'Jordan Keeper',
+      position: 'GK',
+      condition: 98,
+      sharpness: 92,
+    }),
+    makePlayer({
+      id: 'inj-1',
+      uid: 1001,
+      name: 'Tomas De Smet',
+      position: 'ST (C)',
+      status: 'Injured',
+      condition: 70,
+      sharpness: 50,
+    }),
+    makePlayer({
+      id: 'sent-1',
+      uid: 1002,
+      name: 'Bram Peeters',
+      position: 'M (C)',
+      status: 'Starter',
+      condition: 84,
+      sharpness: 0, // Missing-sharpness sentinel — must never appear as 0%
+      attributes: {
+        ...makePlayer().attributes,
+        stamina: 9,
+        naturalFitness: 8,
+      },
+    }),
+    makePlayer({
+      id: 'low-sharp-1',
+      uid: 1003,
+      name: 'Lukas Vermeulen',
+      position: 'D (C)',
+      status: 'Rotation',
+      condition: 95,
+      sharpness: 55,
+    }),
+  ];
+
+  const hydratedFmSave = {
+    decodedPayload: {
+      meta: {
+        gameVersion: '27.2.1',
+        buildNumber: 2536568,
+        gameDateIso: '2027-11-01',
+      },
+      activeInjuries: [
+        {
+          playerUid: 1001,
+          playerName: 'Tomas De Smet',
+          typeName: 'Pulled Hamstring',
+          severity: 'Moderate',
+          cause: 'Match',
+          expectedReturn: '2027-11-12',
+        },
+      ],
+      activeSuspensions: [],
+      upcomingFixtures: [
+        { dateIso: '2027-11-05', opponent: 'Lokeren', venue: 'A', competition: 'League' },
+        { dateIso: '2027-11-09', opponent: 'Deinze', venue: 'H', competition: 'League' },
+        { dateIso: '2027-11-15', opponent: 'Gent', venue: 'H', competition: 'League' },
+      ],
+    },
+  } as unknown as HydratedSaveState;
+
+  const availInput = makeBaseInput({
+    players: medicalPlayers,
+    hydratedFmSave,
+    userQuery: 'Who is injured and available for the next match?',
+  });
+  const availSync = buildOfflineTacticalBriefing(availInput);
+  const availAsync = await buildOfflineTacticalBriefingAsync(availInput);
+  assert.ok(availAsync);
+  assert.equal(availAsync.analysisMarkdown, availSync.analysisMarkdown);
+  assert.match(
+    availAsync.analysisMarkdown,
+    /Tomas De Smet \(Pulled Hamstring, Moderate, ret 12 Nov, misses 2m, back vs Gent \(H\)\)/,
+  );
+  assert.match(
+    availAsync.analysisMarkdown,
+    /Low Condition \(< 90%\):.*Bram Peeters \(M \(C\), 84%\)/,
+  );
+  assert.match(
+    availAsync.analysisMarkdown,
+    /Low Sharpness Watch \(< 70%\):.*Lukas Vermeulen \(D \(C\), 55%\)/,
+  );
+  assert.match(
+    availAsync.analysisMarkdown,
+    /Load-Risk & Injury-Prone Starters:.*Bram Peeters \(M \(C\), Load Risk:/,
+  );
+  assert.equal(availAsync.analysisMarkdown.includes('Bram Peeters (M (C), 0%)'), false);
+
+  const trainInput = makeBaseInput({
+    players: medicalPlayers,
+    hydratedFmSave,
+    userQuery: 'What should our weekly training focus be?',
+  });
+  const trainSync = buildOfflineTacticalBriefing(trainInput);
+  const trainAsync = await buildOfflineTacticalBriefingAsync(trainInput);
+  assert.ok(trainAsync);
+  assert.equal(trainAsync.analysisMarkdown, trainSync.analysisMarkdown);
+  assert.match(
+    trainAsync.analysisMarkdown,
+    /Match Sharpness Watch \(< 70%\):\*\* Lukas Vermeulen \(55%\)/,
+  );
+  assert.equal(trainAsync.analysisMarkdown.includes('Bram Peeters (0%)'), false);
+  assert.match(
+    trainAsync.analysisMarkdown,
+    /Load-Risk & Recovery Watch:.*Low Condition \(< 90%\): Bram Peeters \(84%\).*Load-Risk Starters: Bram Peeters \(Load Risk\)/,
+  );
+
+  // Even if dynamic medical chunk fails to load offline, sharpness 0 sentinel must never leak as 0%
+  const fallbackTrain = await buildOfflineTacticalBriefingAsync(trainInput, {
+    moduleLoaders: ALL_REJECTING_LOADERS,
+  });
+  assert.ok(fallbackTrain);
+  assert.equal(fallbackTrain.analysisMarkdown.includes('Bram Peeters (0%)'), false);
 });

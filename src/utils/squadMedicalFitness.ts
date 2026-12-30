@@ -196,7 +196,8 @@ function buildPlayerLookup(players: readonly PlayerRecord[]): {
     if (typeof player.uid === 'number' && Number.isFinite(player.uid) && player.uid > 0) {
       byUid.set(player.uid, player);
     }
-    const norm = normalizePlayerName(player.name);
+    const norm =
+      typeof player.name === 'string' && player.name ? normalizePlayerName(player.name) : '';
     if (norm && !byName.has(norm)) {
       byName.set(norm, player);
     }
@@ -462,5 +463,127 @@ export function buildSquadMedicalFitnessReport(
     injuryProneStarters,
     lowCondition,
     lowSharpness,
+  };
+}
+
+function fmtMedicalList<T>(
+  items: readonly T[],
+  limit: number,
+  fn: (item: T) => string,
+  sep = ', ',
+): string {
+  return items.slice(0, limit).map(fn).join(sep);
+}
+
+const fmtPlayerPct = (name: string, pos: string, pct: number) => `${name} (${pos}, ${pct}%)`;
+const fmtRiskItem = (r: InjuryProneStarterItem) =>
+  `${r.player.name} (${r.player.position}, ${r.riskBadge}: ${r.riskTags.join(', ')})`;
+
+export function formatMedicalInjurySummary(
+  item: ActiveInjuryItem,
+  includeReturnFixture = false,
+): string {
+  const parts = [item.typeName];
+  if (item.severity) parts.push(item.severity);
+  if (item.expectedReturnLabel) parts.push(`ret ${item.expectedReturnLabel}`);
+  if (item.matchesMissed !== null && item.matchesMissed > 0) {
+    parts.push(`misses ${item.matchesMissed}m`);
+  }
+  if (includeReturnFixture && item.returnFixture) parts.push(`back ${item.returnFixture.label}`);
+  const name = !item.player && item.playerName === 'Unknown Player' ? 'Player' : item.playerName;
+  return `${name} (${parts.join(', ')})`;
+}
+
+export function formatMedicalReadinessForAnalyst(
+  report: SquadMedicalFitnessReport,
+): { fullText: string; compactText: string } | null {
+  const lines: string[] = [];
+  const compact: string[] = [];
+  if (report.activeInjuries.length > 0) {
+    lines.push(
+      `Active Injuries (${report.activeInjuries.length}): ${fmtMedicalList(report.activeInjuries, 6, (i) => formatMedicalInjurySummary(i, true), ' | ')}`,
+    );
+    compact.push(`${report.activeInjuries.length} injured`);
+  }
+  if (report.lowCondition.length > 0) {
+    lines.push(
+      `Low Condition (<90%, ${report.lowCondition.length}): ${fmtMedicalList(report.lowCondition, 6, (c) => fmtPlayerPct(c.player.name, c.player.position, c.condition))}`,
+    );
+    compact.push(`${report.lowCondition.length} low-cond`);
+  }
+  if (report.lowSharpness.length > 0) {
+    lines.push(
+      `Low Sharpness (<70%, ${report.lowSharpness.length}): ${fmtMedicalList(report.lowSharpness, 6, (s) => fmtPlayerPct(s.player.name, s.player.position, s.sharpness))}`,
+    );
+    compact.push(`${report.lowSharpness.length} low-sharp`);
+  }
+  if (report.injuryProneStarters.length > 0) {
+    lines.push(
+      `Injury-Prone / Load-Risk Starters (${report.injuryProneStarters.length}): ${fmtMedicalList(report.injuryProneStarters, 6, fmtRiskItem, ' | ')}`,
+    );
+    compact.push(`${report.injuryProneStarters.length} load-risk`);
+  }
+  return lines.length > 0
+    ? {
+        fullText: `=== SQUAD MEDICAL & FITNESS READINESS ===\n${lines.join('\n')}`,
+        compactText: `Medical Readiness: ${compact.join(' · ')}`,
+      }
+    : null;
+}
+
+export function formatOfflineMedicalLines(report: SquadMedicalFitnessReport): {
+  injuries: string[];
+  availability: string[];
+  trainingSharpness: string;
+  recovery: string | null;
+} {
+  const injuries = report.activeInjuries
+    .slice(0, 5)
+    .map((item) => formatMedicalInjurySummary(item, true));
+  const availability: string[] = [];
+  const notes: string[] = [];
+  if (report.lowCondition.length > 0) {
+    availability.push(
+      `- **Low Condition (< 90%):** ${fmtMedicalList(report.lowCondition, 5, (c) => fmtPlayerPct(c.player.name, c.player.position, c.condition))}`,
+    );
+    notes.push(
+      `Low Condition (< 90%): ${fmtMedicalList(report.lowCondition, 4, (c) => `${c.player.name} (${c.condition}%)`)}`,
+    );
+  }
+  if (report.lowSharpness.length > 0) {
+    availability.push(
+      `- **Low Sharpness Watch (< 70%):** ${fmtMedicalList(report.lowSharpness, 5, (s) => fmtPlayerPct(s.player.name, s.player.position, s.sharpness))}`,
+    );
+  }
+  if (report.injuryProneStarters.length > 0) {
+    availability.push(
+      `- **Load-Risk & Injury-Prone Starters:** ${fmtMedicalList(report.injuryProneStarters, 5, fmtRiskItem)}`,
+    );
+    notes.push(
+      `Load-Risk Starters: ${fmtMedicalList(report.injuryProneStarters, 4, (r) => `${r.player.name} (${r.riskBadge})`)}`,
+    );
+  }
+  return {
+    injuries,
+    availability,
+    trainingSharpness: fmtMedicalList(
+      report.lowSharpness,
+      4,
+      (s) => `${s.player.name} (${s.sharpness}%)`,
+    ),
+    recovery: notes.length > 0 ? `- **Load-Risk & Recovery Watch:** ${notes.join(' | ')}` : null,
+  };
+}
+
+export function buildOfflineMedicalSummary(
+  input: Omit<SquadMedicalFitnessInput, 'scope'> & { scope?: SquadMedicalFitnessInput['scope'] },
+) {
+  const report = buildSquadMedicalFitnessReport({
+    ...input,
+    scope: input.scope ?? 'full_pool',
+  });
+  return {
+    injuredCount: report.activeInjuries.length,
+    ...formatOfflineMedicalLines(report),
   };
 }

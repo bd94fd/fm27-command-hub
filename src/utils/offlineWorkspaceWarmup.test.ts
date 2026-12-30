@@ -194,13 +194,13 @@ test('getOfflineShellWarmupLoaders returns the 9 pre-save landing, overlay, and 
   assert.ok(settled.every((result) => result.status === 'fulfilled'));
 });
 
-test('getCoreOfflineWorkspaceLoaders returns the 14 post-save workspace, briefing dependency, nested panel, and backup runtime loaders', async () => {
+test('getCoreOfflineWorkspaceLoaders returns the 15 post-save workspace, briefing dependency, nested panel, and backup runtime loaders', async () => {
   const { getOfflineBriefingDependencyLoaders } = await import('./offlineBriefingAsync.ts');
   const briefingDepLoaders = getOfflineBriefingDependencyLoaders();
-  assert.equal(briefingDepLoaders.length, 3);
+  assert.equal(briefingDepLoaders.length, 4);
 
   const loaders = getCoreOfflineWorkspaceLoaders();
-  assert.equal(loaders.length, 14);
+  assert.equal(loaders.length, 15);
   const sources = loaders.map((load) => load.toString()).join('\n');
   for (const loader of loaders) {
     assert.equal(typeof loader, 'function');
@@ -215,7 +215,7 @@ test('getCoreOfflineWorkspaceLoaders returns the 14 post-save workspace, briefin
   );
   assert.equal(briefingDepSlots.length, briefingDepLoaders.length);
   const settled = await Promise.allSettled(loaders.map((load) => load()));
-  assert.equal(settled.length, 14);
+  assert.equal(settled.length, 15);
   assert.ok(settled.every((result) => result.status === 'fulfilled'));
 });
 
@@ -794,7 +794,7 @@ test('scheduleOfflineWorkspaceWarmup runs default two-tier warmup on direct load
         scheduledCbs.shift()!();
         await new Promise((resolve) => setTimeout(resolve, 25));
       }
-      assert.equal(turns, 22);
+      assert.equal(turns, 23);
       assert.equal(getOfflineWorkspaceWarmupState('shell'), 'completed');
       assert.equal(getOfflineWorkspaceWarmupState('workspace'), 'completed');
       cancelLoaded();

@@ -190,6 +190,7 @@ export interface OfflineBriefingDomainDeps {
   buildDynamicSetPieceRoutines?: typeof import('./fmSyncEngine').buildDynamicSetPieceRoutines;
   buildStaffActionPlan?: typeof import('./staffActionPlan').buildStaffActionPlan;
   formatStars?: typeof import('./staffRatings').formatStars;
+  buildOfflineMedicalSummary?: typeof import('./squadMedicalFitness').buildOfflineMedicalSummary;
   searchGroundedKnowledge?: (
     query: string,
     limit: number,
@@ -671,6 +672,7 @@ export interface OfflineBriefingModuleLoaders {
   loadSyncEngine?: () => Promise<typeof import('./fmSyncEngine')>;
   loadStaffActionPlan?: () => Promise<typeof import('./staffActionPlan')>;
   loadStaffRatings?: () => Promise<typeof import('./staffRatings')>;
+  loadSquadMedicalFitness?: () => Promise<typeof import('./squadMedicalFitness')>;
 }
 
 export interface OfflineBriefingAsyncOptions {
@@ -690,6 +692,7 @@ export function getOfflineBriefingDependencyLoaders(): readonly (() => Promise<u
     () => import('../data/fm27KnowledgeBase'),
     () => import('./knowledgeGrounding'),
     () => import('./fmSyncEngine'),
+    () => import('./squadMedicalFitness'),
   ];
 }
 
@@ -903,14 +906,22 @@ export async function buildOfflineTacticalBriefingAsync(
         ),
       ));
 
+  const depLoaders = getOfflineBriefingDependencyLoaders();
+  const safe = <T>(p: Promise<T>) => p.catch(() => undefined);
   const loadKnowledgeBase = async () => {
     if (deps.searchGroundedKnowledge) return;
     const [kbMod, groundingMod] = await Promise.all([
-      (moduleLoaders?.loadKnowledgeBase ?? (() => import('../data/fm27KnowledgeBase')))().catch(
-        () => undefined,
+      safe(
+        (
+          moduleLoaders?.loadKnowledgeBase ??
+          (depLoaders[0] as () => Promise<typeof import('../data/fm27KnowledgeBase')>)
+        )(),
       ),
-      (moduleLoaders?.loadKnowledgeGrounding ?? (() => import('./knowledgeGrounding')))().catch(
-        () => undefined,
+      safe(
+        (
+          moduleLoaders?.loadKnowledgeGrounding ??
+          (depLoaders[1] as () => Promise<typeof import('./knowledgeGrounding')>)
+        )(),
       ),
     ]);
     if (kbMod && groundingMod) {
@@ -934,37 +945,47 @@ export async function buildOfflineTacticalBriefingAsync(
     );
   }
 
-  const needsKnowledgeForBody =
-    !hasLoadedSave || intent === 'playbook_guide' || intent === 'set_pieces';
-  const needsSetPieces = hasLoadedSave && (intent === 'set_pieces' || intent === 'full_briefing');
-  const needsStaffPlan = hasLoadedSave && intent === 'staff_review';
-
   const loaders: Array<Promise<void>> = [];
-  if (needsKnowledgeForBody && !deps.searchGroundedKnowledge) {
+  const tryLoad = <T>(load: () => Promise<T>, onOk: (m: T) => void) => {
+    loaders.push(safe(load().then(onOk)));
+  };
+  if (
+    (!hasLoadedSave || intent === 'playbook_guide' || intent === 'set_pieces') &&
+    !deps.searchGroundedKnowledge
+  ) {
     loaders.push(loadKnowledgeBase());
   }
-  if (needsSetPieces) {
-    loaders.push(
-      (moduleLoaders?.loadSyncEngine ?? (() => import('./fmSyncEngine')))()
-        .then((m) => {
+  if (hasLoadedSave) {
+    if (intent === 'set_pieces' || intent === 'full_briefing') {
+      tryLoad(
+        moduleLoaders?.loadSyncEngine ??
+          (depLoaders[2] as () => Promise<typeof import('./fmSyncEngine')>),
+        (m) => {
           deps.buildDynamicSetPieceRoutines = m.buildDynamicSetPieceRoutines;
-        })
-        .catch(() => undefined),
-    );
-  }
-  if (needsStaffPlan) {
-    loaders.push(
-      (moduleLoaders?.loadStaffActionPlan ?? (() => import('./staffActionPlan')))()
-        .then((m) => {
-          deps.buildStaffActionPlan = m.buildStaffActionPlan;
-        })
-        .catch(() => undefined),
-      (moduleLoaders?.loadStaffRatings ?? (() => import('./staffRatings')))()
-        .then((m) => {
-          deps.formatStars = m.formatStars;
-        })
-        .catch(() => undefined),
-    );
+        },
+      );
+    }
+    if (intent === 'staff_review') {
+      tryLoad(moduleLoaders?.loadStaffActionPlan ?? (() => import('./staffActionPlan')), (m) => {
+        deps.buildStaffActionPlan = m.buildStaffActionPlan;
+      });
+      tryLoad(moduleLoaders?.loadStaffRatings ?? (() => import('./staffRatings')), (m) => {
+        deps.formatStars = m.formatStars;
+      });
+    }
+    if (
+      intent === 'injuries_and_availability' ||
+      intent === 'training_focus' ||
+      intent === 'full_briefing'
+    ) {
+      tryLoad(
+        moduleLoaders?.loadSquadMedicalFitness ??
+          (depLoaders[3] as () => Promise<typeof import('./squadMedicalFitness')>),
+        (m) => {
+          deps.buildOfflineMedicalSummary = m.buildOfflineMedicalSummary;
+        },
+      );
+    }
   }
   if (loaders.length > 0) {
     await Promise.all(loaders);
@@ -1399,20 +1420,29 @@ export function buildOfflineTacticalBriefingCore(
   const formatActiveTacticLine = (t: NonNullable<ReturnType<typeof getLastTactic>>) =>
     `- **Active Save Tactic (${t.tacticName}${activeTacticSlotSuffix}):** IP ${t.inPossessionFormation} / OOP ${t.outOfPossessionFormation} · ${t.mentality} (${t.styleName}) · Effectiveness ${t.tacticalEffectivenessScore}/100`;
 
+  const getMedicalSummary = createLazy(() =>
+    deps.buildOfflineMedicalSummary?.({
+      players: input.players,
+      activeInjuries: decoded?.activeInjuries,
+      activeSuspensions: getActiveSuspensions(),
+      upcomingFixtures: decoded?.upcomingFixtures,
+    }),
+  );
+
   const getAvailability = createLazy(() => {
+    const medical = getMedicalSummary();
     const activeInjuries = decoded?.activeInjuries;
-    const injuredPlayers = activeInjuries?.length
-      ? null
-      : input.players.filter((p) => p.status === 'Injured');
-    const [injuredLabels, injuredCount] = activeInjuries?.length
-      ? [
-          activeInjuries.slice(0, 5).map((i) => `${i.playerName || 'Player'} (${i.typeName})`),
-          activeInjuries.length,
-        ]
-      : [
-          injuredPlayers!.slice(0, 5).map((p) => `${p.name} (${p.position})`),
-          injuredPlayers!.length,
-        ];
+    const [injuredLabels, injuredCount] = medical?.injuredCount
+      ? [medical.injuries, medical.injuredCount]
+      : activeInjuries?.length
+        ? [
+            activeInjuries.slice(0, 5).map((i) => `${i.playerName || 'Player'} (${i.typeName})`),
+            activeInjuries.length,
+          ]
+        : (() => {
+            const injured = input.players.filter((p) => p.status === 'Injured');
+            return [injured.slice(0, 5).map((p) => `${p.name} (${p.position})`), injured.length];
+          })();
 
     const banState = new Map<string | number, boolean>();
     for (const ban of getActiveSuspensions()) {
@@ -1611,7 +1641,8 @@ export function buildOfflineTacticalBriefingCore(
 
   const getAvailabilityLines = (): string[] => {
     const [injuredLabels, injuredCount, nextMatchBanned, otherCompBanned] = getAvailability();
-    return [
+    const medical = getMedicalSummary();
+    const lines: string[] = [
       nextFixtureLine,
       `- **Injuries (${injuredCount}):** ${injuredLabels.join(', ') || 'None reported'}`,
       `- **Suspended for Next Match (${nextMatchBanned.length}):** ${
@@ -1622,6 +1653,8 @@ export function buildOfflineTacticalBriefingCore(
           : ''
       }`,
     ];
+    if (medical) lines.push(...medical.availability);
+    return lines;
   };
 
   const getSetPieceLines = (): string[] => {
@@ -2417,9 +2450,16 @@ export function buildOfflineTacticalBriefingCore(
       const lastTactic = getLastTactic();
       const [, , weakSlots] = getXi();
       const [, injuredCount] = getAvailability();
-      const lowSharpnessPlayers = getEffectiveXiPlayers()
-        .filter((p) => typeof p.sharpness === 'number' && p.sharpness < 70)
-        .slice(0, 4);
+      const medical = getMedicalSummary();
+      const lowSharpnessText =
+        medical?.trainingSharpness ??
+        joinTop(
+          getEffectiveXiPlayers().filter(
+            (p) => typeof p.sharpness === 'number' && p.sharpness >= 1 && p.sharpness < 70,
+          ),
+          4,
+          (p) => `${p.name} (${Math.round(p.sharpness as number)}%)`,
+        );
       const lines = startLines(`### ${club} — Weekly Training Focus`, ...playbookSummaryLines);
       lines.push(
         getTrainingLine(),
@@ -2435,11 +2475,10 @@ export function buildOfflineTacticalBriefingCore(
       if (weakSlots.length > 0) {
         lines.push(`- **Role Familiarity Targets:** ${weakSlots.map(formatSlotGap).join(', ')}`);
       }
-      if (lowSharpnessPlayers.length > 0) {
-        lines.push(
-          `- **Match Sharpness Watch (< 70%):** ${lowSharpnessPlayers.map((p) => `${p.name} (${p.sharpness}%)`).join(', ')}`,
-        );
+      if (lowSharpnessText) {
+        lines.push(`- **Match Sharpness Watch (< 70%):** ${lowSharpnessText}`);
       }
+      if (medical?.recovery) lines.push(medical.recovery);
       lines.push(
         `- **Medical & Load Context:** ${injuredCount} injured player(s) · Next Fixture: ${input.nextFixture || '--'}`,
       );
