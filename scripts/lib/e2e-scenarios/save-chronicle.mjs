@@ -250,6 +250,26 @@ export async function runSaveChronicleScenario({ client, profile, args, seedJson
       ownerTeamType: 0,
     }));
 
+    const previousClubPoint = {
+      cacheKey: 'r883_seed_snap_sociedad',
+      saveName: 'RealSociedad_2026_05_20.fm',
+      inGameDate: '2026-05-20',
+      seasonLabel: '2025/26',
+      clubName: 'Real Sociedad',
+      capturedAt: '2026-05-20T12:00:00.000Z',
+      balance: '£64.2M',
+      balanceNum: 64200000,
+      wagePayrollWeekly: 1420000,
+      wageBudgetWeekly: 1550000,
+      transferBudgetRemaining: 28000000,
+      leaguePosition: 4,
+      played: 38,
+      won: 20,
+      drawn: 8,
+      lost: 10,
+      points: 68,
+      players: currentPlayers.slice(0, 5),
+    };
     const earlierPoint = {
       cacheKey: 'r716_seed_snap_1',
       saveName: 'Arsenal_2026_08_15.fm',
@@ -393,6 +413,7 @@ export async function runSaveChronicleScenario({ client, profile, args, seedJson
               }
               const tx = db.transaction(['snapshot_history'], 'readwrite');
               const store = tx.objectStore('snapshot_history');
+              store.put(${JSON.stringify(previousClubPoint)}, ${JSON.stringify(previousClubPoint.cacheKey)});
               store.put(${JSON.stringify(earlierPoint)}, ${JSON.stringify(earlierPoint.cacheKey)});
               store.put(${JSON.stringify(latestPoint)}, ${JSON.stringify(latestPoint.cacheKey)});
               tx.oncomplete = () => { db.close(); finish(true); };
@@ -469,6 +490,112 @@ export async function runSaveChronicleScenario({ client, profile, args, seedJson
             .catch(() => false);
           formerDiffOk = Boolean(formerState);
         }
+
+        // R883: Verify SaveChroniclePanel multi-club All Clubs scope, Road to Here strip, spell filter, and Show all spells
+        const allClubsClicked = Boolean(
+          await client
+            .waitFor(
+              `(() => {
+                const group = document.querySelector('[role="group"][aria-label="Chronicle scope"]');
+                if (!group) return false;
+                const btn = [...group.querySelectorAll('button')].find(
+                  (b) => b.getClientRects().length > 0 && /All Clubs/i.test(b.textContent || ''),
+                );
+                if (!btn) return false;
+                btn.scrollIntoView({ block: 'center' });
+                btn.click();
+                return true;
+              })()`,
+              { timeout: 12000, interval: 150, label: 'R883 All Clubs scope toggle' },
+            )
+            .catch(() => false),
+        );
+
+        let roadToHereOk = false;
+        let spellFilterOk = false;
+        let showAllSpellsOk = false;
+        if (allClubsClicked) {
+          roadToHereOk = Boolean(
+            await client
+              .waitFor(
+                `(() => {
+                  const spellsGroup = document.querySelector('[role="group"][aria-label="Career spells filter"]');
+                  if (!spellsGroup || spellsGroup.getClientRects().length === 0) return false;
+                  const text = (spellsGroup.innerText || '').replace(/\\s+/g, ' ');
+                  const mainText = (document.querySelector('main')?.innerText || '').replace(/\\s+/g, ' ');
+                  return (
+                    /Road to Here/i.test(mainText) &&
+                    /Real Sociedad/i.test(text) &&
+                    /Arsenal/i.test(text)
+                  );
+                })()`,
+                { timeout: 10000, interval: 150, label: 'R883 Road to Here multi-club spells' },
+              )
+              .catch(() => false),
+          );
+
+          if (roadToHereOk) {
+            const clickedSpell = Boolean(
+              await client.evaluate(`(() => {
+                const spellsGroup = document.querySelector('[role="group"][aria-label="Career spells filter"]');
+                if (!spellsGroup) return false;
+                const btn = [...spellsGroup.querySelectorAll('button')].find(
+                  (b) => b.getClientRects().length > 0 && /Real Sociedad/i.test(b.textContent || ''),
+                );
+                if (!btn) return false;
+                btn.click();
+                return true;
+              })()`),
+            );
+            spellFilterOk =
+              clickedSpell &&
+              Boolean(
+                await client
+                  .waitFor(
+                    `(() => {
+                      const resetBtn = [...document.querySelectorAll('main button')].find(
+                        (b) => b.getClientRects().length > 0 && /Show all spells/i.test(b.textContent || ''),
+                      );
+                      return Boolean(resetBtn);
+                    })()`,
+                    { timeout: 8000, interval: 150, label: 'R883 Show all spells button appears' },
+                  )
+                  .catch(() => false),
+              );
+
+            if (spellFilterOk) {
+              await client.evaluate(`(() => {
+                const resetBtn = [...document.querySelectorAll('main button')].find(
+                  (b) => b.getClientRects().length > 0 && /Show all spells/i.test(b.textContent || ''),
+                );
+                if (resetBtn) resetBtn.click();
+              })()`);
+              showAllSpellsOk = Boolean(
+                await client
+                  .waitFor(
+                    `(() => {
+                      const resetBtn = [...document.querySelectorAll('main button')].find(
+                        (b) => b.getClientRects().length > 0 && /Show all spells/i.test(b.textContent || ''),
+                      );
+                      return !resetBtn;
+                    })()`,
+                    { timeout: 8000, interval: 150, label: 'R883 Show all spells clears filter' },
+                  )
+                  .catch(() => false),
+              );
+            }
+          }
+        }
+        const r883Boundary = await hasErrorBoundary(client);
+        check(
+          'R883 Save Chronicle All Clubs scope renders Road to Here multi-club spells, filters by spell, and resets via Show all spells',
+          Boolean(
+            allClubsClicked && roadToHereOk && spellFilterOk && showAllSpellsOk && !r883Boundary,
+          ),
+          r883Boundary
+            ? 'AppErrorBoundary rendered'
+            : `allClubs=${allClubsClicked}, roadToHere=${roadToHereOk}, spellFilter=${spellFilterOk}, showAll=${showAllSpellsOk}`,
+        );
         formerDiffDetail = `tabClicked=${formerTabClicked}, content=${formerDiffOk}`;
 
         // Navigate away from Journey while /api/fm27/journey-report stub is still active,

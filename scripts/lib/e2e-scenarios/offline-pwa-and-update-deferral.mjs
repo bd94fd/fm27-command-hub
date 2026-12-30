@@ -394,7 +394,9 @@ export async function runOfflinePwaAndUpdateDeferralScenario({
             const squadOk = await selectTabDeterministic(client, 'Squad');
             const tacticsOk = await selectTabDeterministic(client, 'Tactics');
             const transfersOk = await selectTabDeterministic(client, 'Transfers');
-            offlineTabsOk = Boolean(squadOk && tacticsOk && transfersOk);
+            const matchesOk = await selectTabDeterministic(client, 'Matches');
+            const staffOk = await selectTabDeterministic(client, 'Staff');
+            offlineTabsOk = Boolean(squadOk && tacticsOk && transfersOk && matchesOk && staffOk);
 
             // R831: Offline Analyst briefing with plain-English local answer
             const analystReady = await openAnalystSurface(client, profile);

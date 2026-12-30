@@ -303,6 +303,81 @@ export async function runCommandPaletteScenario({ client, seedJson, check }) {
       },
     ];
 
+    const r901KeywordRoutes = [
+      {
+        query: 'action radar',
+        optionPattern: 'Hub & AI Tactical Analyst',
+        tab: 'sync',
+        panel: 'analyst',
+      },
+      {
+        query: 'budget ledger',
+        optionPattern: 'Club Finances, Wages & Runway',
+        tab: 'sync',
+        panel: 'finances',
+      },
+      {
+        query: 'player spotlight',
+        optionPattern: 'Save-to-Save Journey & AI Briefing',
+        tab: 'sync',
+        panel: 'journey',
+      },
+      {
+        query: 'window planner',
+        optionPattern: 'Contracts & Loan Decisions',
+        tab: 'recruitment',
+        panel: 'decisions',
+      },
+      { query: 'loan realism', optionPattern: 'Shortlist', tab: 'recruitment', panel: 'shortlist' },
+      { query: 'nemesis', optionPattern: 'Match Log Archive', tab: 'matches', panel: 'matches' },
+      {
+        query: 'conquest dex',
+        optionPattern: 'Match Log Archive',
+        tab: 'matches',
+        panel: 'matches',
+      },
+    ];
+    const r901Failures = [];
+    for (const kw of r901KeywordRoutes) {
+      const ok = await selectPaletteCommand(client, {
+        query: kw.query,
+        optionPattern: kw.optionPattern,
+        label: `R901 keyword "${kw.query}"`,
+      });
+      const synced =
+        ok &&
+        (await waitForUrlTabAndPanel(
+          client,
+          kw.tab,
+          kw.panel,
+          `R901 "${kw.query}" -> ?tab=${kw.tab}&panel=${kw.panel}`,
+        ));
+      if (!synced) r901Failures.push(kw.query);
+    }
+    const conquestDexSectionVisible = Boolean(
+      await client
+        .waitFor(
+          `(() => {
+            const sec = document.querySelector('section[aria-label="Opponent Conquest Dex and Nemesis"]');
+            return Boolean(sec && sec.getClientRects().length > 0);
+          })()`,
+          {
+            timeout: 8000,
+            interval: 150,
+            label: 'R901 Conquest Dex section visible after palette jump',
+          },
+        )
+        .catch(() => false),
+    );
+    const r901Boundary = await hasErrorBoundary(client);
+    check(
+      'R901 CommandPaletteModal resolves action radar, conquest dex, nemesis, budget ledger, player spotlight, window planner, and loan realism keywords',
+      Boolean(r901Failures.length === 0 && conquestDexSectionVisible && !r901Boundary),
+      r901Boundary
+        ? 'AppErrorBoundary rendered'
+        : `failedKeywords=${r901Failures.join(',') || 'none'}, conquestDexVisible=${conquestDexSectionVisible}`,
+    );
+
     const routeResults = [];
     for (const route of subPanelRoutes) {
       const selected = await selectPaletteCommand(client, {

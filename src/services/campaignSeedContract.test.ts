@@ -607,3 +607,84 @@ test('R891: buildBuiltinCampaignSeed seeds >=3 monthlyFinances records while bui
   };
   assert.deepEqual(fastSync.hydratedFmSave?.decodedPayload?.monthlyFinances, []);
 });
+
+test('R915: buildBuiltinCampaignSeed populates visible seasonStats on shortlistTargets plus 30+ staffMarket and 30+ verified jobVacancies', () => {
+  const raw = buildBuiltinCampaignSeed();
+  assert.doesNotMatch(
+    raw,
+    /"(?:currentAbility|potentialAbility|rawCa|rawPa|hiddenAttributes|ambition|professionalism|controversy|injuryProneness)"\s*:/i,
+    'enriched campaign seed must never contain raw CA/PA or hidden attributes',
+  );
+
+  const parsed = JSON.parse(raw) as {
+    hydratedFmSave?: HydratedSaveState & {
+      shortlistTargets?: RecruitmentTarget[];
+      staffMarket?: Array<Record<string, unknown>>;
+      jobVacancies?: Array<Record<string, unknown>>;
+    };
+  };
+  const hydrated = parsed.hydratedFmSave!;
+  const decoded = hydrated.decodedPayload!;
+
+  const targets = hydrated.shortlistTargets ?? [];
+  assert.ok(targets.length >= 6, 'expected at least 6 shortlistTargets');
+  for (const target of targets) {
+    const stats = target.seasonStats;
+    assert.ok(stats, `target ${target.name} missing seasonStats`);
+    assert.ok(
+      typeof stats.minutes === 'number' && stats.minutes > 0,
+      `target ${target.name} must have positive minutes`,
+    );
+    assert.ok(
+      typeof stats.goals === 'number' && stats.goals >= 0,
+      `target ${target.name} must have non-negative goals`,
+    );
+    assert.ok(
+      typeof stats.expectedGoals === 'number' && stats.expectedGoals >= 0,
+      `target ${target.name} must have non-negative expectedGoals`,
+    );
+    assert.ok(
+      typeof stats.assists === 'number' && stats.assists >= 0,
+      `target ${target.name} must have non-negative assists`,
+    );
+    assert.ok(
+      typeof stats.averageRating === 'number' && stats.averageRating > 0,
+      `target ${target.name} must have positive averageRating`,
+    );
+    assert.ok(
+      Number.isFinite(stats.goalsPer90) &&
+        Number.isFinite(stats.assistsPer90) &&
+        Number.isFinite(stats.goalsMinusXg) &&
+        Number.isFinite(stats.ratingVsLeaguePeer),
+      `target ${target.name} must have finite per-90 and peer-delta seasonStats fields`,
+    );
+  }
+
+  const staffMarket = hydrated.staffMarket ?? [];
+  const decodedStaffMarket = decoded.staffMarket ?? [];
+  assert.ok(staffMarket.length >= 30, `expected >= 30 staffMarket, got ${staffMarket.length}`);
+  assert.equal(decodedStaffMarket.length, staffMarket.length);
+  const availabilities = new Set(staffMarket.map((c) => c.availability));
+  assert.ok(availabilities.has('free_agent'));
+  assert.ok(availabilities.has('expiring'));
+  const cohorts = new Set(staffMarket.map((c) => c.marketCohort));
+  assert.ok(cohorts.has('coaching'));
+  assert.ok(cohorts.has('scouting'));
+  assert.ok(cohorts.has('medical'));
+
+  const jobVacancies = hydrated.jobVacancies ?? [];
+  const decodedJobVacancies = decoded.jobVacancies ?? [];
+  assert.ok(jobVacancies.length >= 30, `expected >= 30 jobVacancies, got ${jobVacancies.length}`);
+  assert.equal(decodedJobVacancies.length, jobVacancies.length);
+  for (const vacancy of jobVacancies) {
+    assert.equal(vacancy.verifiedOpenManager, true);
+    assert.equal(typeof vacancy.clubUid, 'number');
+    assert.equal(typeof vacancy.vacancyIndex, 'number');
+    assert.equal(typeof vacancy.visibleSquadStrength, 'number');
+  }
+  const tiers = new Set(jobVacancies.map((v) => v.realismTier));
+  assert.ok(tiers.has('Stretch'));
+  assert.ok(tiers.has('Step-Up'));
+  assert.ok(tiers.has('Realistic'));
+  assert.ok(tiers.has('Rebuilding'));
+});

@@ -23,6 +23,10 @@ const VIEW_MODES = [
     label: 'Bargain Markets',
     expectedText: /Eredivisie|Liga Portugal|Belgian Pro League|Your League/i,
   },
+  {
+    label: 'Player Leaders',
+    expectedText: /Bukayo Saka|Benjamin Sesko|Martin Zubimendi/i,
+  },
 ];
 
 export async function runLeagueRivalsProjectionsScenario({ client, args, check }) {
@@ -209,7 +213,7 @@ export async function runLeagueRivalsProjectionsScenario({ client, args, check }
 
   const boundary = await hasErrorBoundary(client);
   check(
-    'R596, R603 & R715 League Report toggles all six views (including Bargain Markets), opens/closes RivalSquadDrawer, and renders Poisson odds & trajectory chart',
+    'R596, R603, R715 & R881 League Report toggles all seven views (including Bargain Markets and Player Leaders), opens/closes RivalSquadDrawer, and renders Poisson odds & trajectory chart',
     Boolean(
       panelReady &&
       modeFailures.length === 0 &&
@@ -222,6 +226,140 @@ export async function runLeagueRivalsProjectionsScenario({ client, args, check }
     boundary
       ? 'AppErrorBoundary rendered'
       : `panel=${panelReady}, modeFailures=${modeFailures.join('; ') || 'none'}, trajectory=${trajectoryChartRendered}, rivalOpen=${rivalDrawerOpened}, rivalClose=${rivalDrawerClosed}, poisson=${poissonOddsRendered}`,
+  );
+
+  // R881: Verify LeaguePlayerLeadersView club + external rows, scope/metric filtering, and external target profile
+  let playerLeadersOk = false;
+  let playerLeadersDetail = '';
+  await client.navigate(leagueUrl, 0);
+  const leadersTabClicked = Boolean(
+    await client
+      .waitFor(
+        `(() => {
+          const group = document.querySelector('[role="group"][aria-label="Standings table view mode"]');
+          if (!group) return false;
+          const btn = [...group.querySelectorAll('button')].find(
+            (b) =>
+              b.getClientRects().length > 0 &&
+              (b.textContent || '').replace(/\\s+/g, ' ').trim().toLowerCase() === 'player leaders',
+          );
+          if (!btn) return false;
+          btn.click();
+          return true;
+        })()`,
+        { timeout: 12000, interval: 150, label: 'R881 Player Leaders view button' },
+      )
+      .catch(() => false),
+  );
+  if (leadersTabClicked) {
+    const bothRowsVisible = Boolean(
+      await client
+        .waitFor(
+          `(() => {
+            const text = (document.querySelector('main')?.innerText || '').replace(/\\s+/g, ' ');
+            const hasClub = /Bukayo Saka|Martin Odegaard|Declan Rice/i.test(text);
+            const hasExternal = /Benjamin Sesko|Martin Zubimendi|Jonathan David|Jeremie Frimpong/i.test(text);
+            return hasClub && hasExternal;
+          })()`,
+          { timeout: 10000, interval: 150, label: 'R881 Player Leaders club & external rows' },
+        )
+        .catch(() => false),
+    );
+
+    const switchedScope =
+      bothRowsVisible &&
+      Boolean(
+        await client.evaluate(`(() => {
+          const scopeGroup = document.querySelector('[role="group"][aria-label*="scope" i], [aria-label*="Player pool" i]');
+          const scopeBtn = scopeGroup
+            ? [...scopeGroup.querySelectorAll('button')].find(
+                (b) => b.getClientRects().length > 0 && /External|Scouted|Targets/i.test(b.textContent || ''),
+              )
+            : [...document.querySelectorAll('main button')].find(
+                (b) => b.getClientRects().length > 0 && /^(External|Shortlist|Scouted)$/i.test((b.textContent || '').trim()),
+              );
+          if (scopeBtn) {
+            scopeBtn.click();
+            return true;
+          }
+          const scopeSelect = document.querySelector('main select[aria-label*="scope" i]');
+          if (scopeSelect && scopeSelect.options.length > 1) {
+            scopeSelect.value = scopeSelect.options[scopeSelect.options.length - 1].value;
+            scopeSelect.dispatchEvent(new Event('change', { bubbles: true }));
+            return true;
+          }
+          return false;
+        })()`),
+      );
+
+    const externalOnlyVisible =
+      switchedScope &&
+      Boolean(
+        await client
+          .waitFor(
+            `(() => {
+              const text = (document.querySelector('main')?.innerText || '').replace(/\\s+/g, ' ');
+              return /Benjamin Sesko|Martin Zubimendi|Jonathan David|Jeremie Frimpong/i.test(text);
+            })()`,
+            { timeout: 8000, interval: 150, label: 'R881 External player leaders visible' },
+          )
+          .catch(() => false),
+      );
+
+    const openedExternalProfile =
+      externalOnlyVisible &&
+      Boolean(
+        await client.evaluate(`(() => {
+          const btn = [...document.querySelectorAll('main button')].find(
+            (b) =>
+              b.getClientRects().length > 0 &&
+              /Benjamin Sesko|Martin Zubimendi|Jonathan David|Jeremie Frimpong/i.test(b.textContent || ''),
+          );
+          if (!btn) return false;
+          btn.scrollIntoView({ block: 'center' });
+          btn.click();
+          return true;
+        })()`),
+      );
+
+    let profileModalOk = false;
+    if (openedExternalProfile) {
+      profileModalOk = Boolean(
+        await client
+          .waitFor(
+            `(() => {
+              const dialog = document.querySelector('[role="dialog"][aria-modal="true"]');
+              if (!dialog || dialog.getClientRects().length === 0) return false;
+              return /Benjamin Sesko|Martin Zubimendi|Jonathan David|Jeremie Frimpong/i.test(dialog.innerText || '');
+            })()`,
+            { timeout: 10000, interval: 150, label: 'R881 External target profile dialog' },
+          )
+          .catch(() => false),
+      );
+      await client.pressEscape();
+      await client
+        .waitFor(`!document.querySelector('[role="dialog"][aria-modal="true"]')`, {
+          timeout: 6000,
+          interval: 100,
+          label: 'R881 External target profile closed',
+        })
+        .catch(() => false);
+    }
+
+    const leadersBoundary = await hasErrorBoundary(client);
+    playerLeadersOk = Boolean(
+      bothRowsVisible && switchedScope && externalOnlyVisible && profileModalOk && !leadersBoundary,
+    );
+    playerLeadersDetail = leadersBoundary
+      ? 'AppErrorBoundary rendered'
+      : `bothRows=${bothRowsVisible}, switchedScope=${switchedScope}, externalOnly=${externalOnlyVisible}, profileModal=${profileModalOk}`;
+  } else {
+    playerLeadersDetail = 'Player Leaders button not found';
+  }
+  check(
+    'R881 League Player Leaders renders Arsenal + external shortlistTargets rows, switches scope filter, and opens external target profile',
+    playerLeadersOk,
+    playerLeadersDetail,
   );
 
   // R715: Verify TeamType squad unit chips/options on Squad (First Team, Reserves, U21)

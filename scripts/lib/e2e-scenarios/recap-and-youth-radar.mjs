@@ -12,6 +12,10 @@
  *    legacy fallback notice when worldwide intake data is absent
  */
 
+import { mkdtempSync, rmSync, statSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { waitForDownload } from '../browser.mjs';
 import { buildProgressionArchiveSeed } from '../campaign-seed.mjs';
 import {
   hasErrorBoundary,
@@ -150,6 +154,187 @@ export async function runRecapAndYouthRadarScenario({ client, args, seedJson, ch
       r767Boundary
         ? 'AppErrorBoundary rendered'
         : `overview=${overviewContentOk}, bestXi=${bestXiContentOk}, grades=${squadGradesContentOk}, loans=${loanedOutContentOk}`,
+    );
+
+    // -------------------------------------------------------------------------
+    // R884: Player Spotlight scope switching, Next/Previous stepping, and PNG download
+    // -------------------------------------------------------------------------
+    const spotlightDownloadDir = mkdtempSync(join(tmpdir(), 'fm27-e2e-spotlight-png-'));
+    let spotlightTabOk = false;
+    let spotlightStepOk = false;
+    let spotlightLoanScopeOk = false;
+    let spotlightPngOk = false;
+    let spotlightPngBytes = 0;
+    try {
+      spotlightTabOk = await clickRecapTab(client, 'Player Spotlight', 'Player Spotlight');
+      const spotlightMounted = Boolean(
+        spotlightTabOk &&
+        (await client
+          .waitFor(
+            `(() => {
+              const panel = document.querySelector('[data-testid="season-recap-player-spotlight"]');
+              const counter = document.querySelector('[data-testid="season-recap-spotlight-counter"]');
+              return Boolean(
+                panel &&
+                panel.getClientRects().length > 0 &&
+                /^1\\s+of\\s+\\d+$/i.test((counter?.textContent || '').trim()),
+              );
+            })()`,
+            { timeout: 10000, interval: 150, label: 'R884 Player Spotlight mounted' },
+          )
+          .catch(() => false)),
+      );
+
+      if (spotlightMounted) {
+        const initialPickerVal = String(
+          (await client.evaluate(
+            `document.getElementById('season-recap-spotlight-picker')?.value || ''`,
+          )) || '',
+        );
+
+        await client.evaluate(`(() => {
+          const panel = document.querySelector('[data-testid="season-recap-player-spotlight"]');
+          if (!panel) return false;
+          const nextBtn = [...panel.querySelectorAll('button')].find(
+            (b) => b.getClientRects().length > 0 && /^Next$/i.test((b.textContent || '').trim()),
+          );
+          if (nextBtn) nextBtn.click();
+          return Boolean(nextBtn);
+        })()`);
+
+        const steppedNext = Boolean(
+          await client
+            .waitFor(
+              `(() => {
+                const counter = (document.querySelector('[data-testid="season-recap-spotlight-counter"]')?.textContent || '').trim();
+                const val = document.getElementById('season-recap-spotlight-picker')?.value || '';
+                return /^2\\s+of\\s+\\d+$/i.test(counter) && val !== ${JSON.stringify(initialPickerVal)};
+              })()`,
+              { timeout: 8000, interval: 120, label: 'R884 Spotlight Next stepped to Player 2' },
+            )
+            .catch(() => false),
+        );
+
+        await client.evaluate(`(() => {
+          const panel = document.querySelector('[data-testid="season-recap-player-spotlight"]');
+          if (!panel) return false;
+          const prevBtn = [...panel.querySelectorAll('button')].find(
+            (b) => b.getClientRects().length > 0 && /^Previous$/i.test((b.textContent || '').trim()),
+          );
+          if (prevBtn) prevBtn.click();
+          return Boolean(prevBtn);
+        })()`);
+
+        const steppedPrev =
+          steppedNext &&
+          Boolean(
+            await client
+              .waitFor(
+                `(() => {
+                  const counter = (document.querySelector('[data-testid="season-recap-spotlight-counter"]')?.textContent || '').trim();
+                  return /^1\\s+of\\s+\\d+$/i.test(counter);
+                })()`,
+                {
+                  timeout: 8000,
+                  interval: 120,
+                  label: 'R884 Spotlight Previous returned to Player 1',
+                },
+              )
+              .catch(() => false),
+          );
+        spotlightStepOk = steppedPrev;
+
+        // Switch scope to Loaned Out and verify loaned-out player renders
+        await client.evaluate(`(() => {
+          const group = document.querySelector('[role="group"][aria-label="Spotlight player scope"]');
+          if (!group) return false;
+          const btn = [...group.querySelectorAll('button')].find(
+            (b) => b.getClientRects().length > 0 && /Loaned Out/i.test(b.textContent || ''),
+          );
+          if (btn) btn.click();
+          return Boolean(btn);
+        })()`);
+
+        spotlightLoanScopeOk = Boolean(
+          await client
+            .waitFor(
+              `(() => {
+                const panel = document.querySelector('[data-testid="season-recap-player-spotlight"]');
+                const text = (panel?.innerText || '').replace(/\\s+/g, ' ');
+                return /Fabio Vieira|Reiss Nelson/i.test(text);
+              })()`,
+              { timeout: 8000, interval: 150, label: 'R884 Spotlight Loaned Out scope populated' },
+            )
+            .catch(() => false),
+        );
+
+        // Switch back to Active Squad and verify Save Season Card PNG download
+        await client.evaluate(`(() => {
+          const group = document.querySelector('[role="group"][aria-label="Spotlight player scope"]');
+          if (!group) return false;
+          const btn = [...group.querySelectorAll('button')].find(
+            (b) => b.getClientRects().length > 0 && /Active Squad/i.test(b.textContent || ''),
+          );
+          if (btn) btn.click();
+          return Boolean(btn);
+        })()`);
+        await client
+          .waitFor(
+            `(() => {
+              const counter = (document.querySelector('[data-testid="season-recap-spotlight-counter"]')?.textContent || '').trim();
+              return /^1\\s+of\\s+\\d+$/i.test(counter);
+            })()`,
+            { timeout: 8000, interval: 150, label: 'R884 Spotlight Active Squad restored' },
+          )
+          .catch(() => false);
+
+        await client.send('Page.setDownloadBehavior', {
+          behavior: 'allow',
+          downloadPath: spotlightDownloadDir,
+        });
+        const clickedPng = Boolean(
+          await client.evaluate(`(() => {
+            const panel = document.querySelector('[data-testid="season-recap-player-spotlight"]');
+            if (!panel) return false;
+            const btn = [...panel.querySelectorAll('button')].find(
+              (b) => b.getClientRects().length > 0 && /Save Season Card PNG/i.test(b.textContent || ''),
+            );
+            if (!btn) return false;
+            btn.scrollIntoView({ block: 'center' });
+            btn.click();
+            return true;
+          })()`),
+        );
+        if (clickedPng) {
+          const downloadedPath = await waitForDownload(spotlightDownloadDir, {
+            timeout: 15000,
+            interval: 200,
+            extension: '.png',
+            minBytes: 1024,
+          }).catch(() => null);
+          if (downloadedPath) {
+            spotlightPngBytes = statSync(downloadedPath).size;
+            spotlightPngOk = spotlightPngBytes >= 1024;
+          }
+        }
+      }
+    } finally {
+      rmSync(spotlightDownloadDir, { recursive: true, force: true });
+    }
+
+    const r884Boundary = await hasErrorBoundary(client);
+    check(
+      'R884 Player Spotlight switches Active Squad/Loaned Out scopes, steps Next/Previous, and downloads a valid PNG card',
+      Boolean(
+        spotlightTabOk &&
+        spotlightStepOk &&
+        spotlightLoanScopeOk &&
+        spotlightPngOk &&
+        !r884Boundary,
+      ),
+      r884Boundary
+        ? 'AppErrorBoundary rendered'
+        : `tab=${spotlightTabOk}, step=${spotlightStepOk}, loanScope=${spotlightLoanScopeOk}, pngOk=${spotlightPngOk} (${spotlightPngBytes} bytes)`,
     );
 
     // -------------------------------------------------------------------------
