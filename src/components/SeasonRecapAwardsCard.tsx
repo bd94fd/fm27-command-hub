@@ -1234,7 +1234,10 @@ const SeasonRecapAwardsCardInner: React.FC<SeasonRecapAwardsCardProps> = ({
                         onClick={() => openSquadPlayerInSpotlight(player.id)}
                         className="hover:bg-slate-900/50 transition-colors cursor-pointer"
                       >
-                        <td className="py-3 px-3 whitespace-nowrap">
+                        <th
+                          scope="row"
+                          className="py-3 px-3 font-normal text-left whitespace-nowrap"
+                        >
                           <div className="flex items-center gap-2">
                             <button
                               type="button"
@@ -1255,7 +1258,7 @@ const SeasonRecapAwardsCardInner: React.FC<SeasonRecapAwardsCardProps> = ({
                               </StatusBadge>
                             )}
                           </div>
-                        </td>
+                        </th>
                         <td className="py-3 px-2 text-center">
                           <span
                             className={`inline-flex items-center justify-center w-7 h-7 rounded-lg border font-mono text-xs font-bold ${getGradeBadgeClasses(player.grade)}`}
@@ -1414,7 +1417,10 @@ const SeasonRecapAwardsCardInner: React.FC<SeasonRecapAwardsCardProps> = ({
                           onClick={() => openLoaneeInSpotlight(loanee.uid)}
                           className="hover:bg-slate-900/50 transition-colors cursor-pointer"
                         >
-                          <td className="py-3 px-3 whitespace-nowrap">
+                          <th
+                            scope="row"
+                            className="py-3 px-3 font-normal text-left whitespace-nowrap"
+                          >
                             <div className="flex items-center gap-2">
                               <button
                                 type="button"
@@ -1430,7 +1436,7 @@ const SeasonRecapAwardsCardInner: React.FC<SeasonRecapAwardsCardProps> = ({
                                 {loanee.position}
                               </StatusBadge>
                             </div>
-                          </td>
+                          </th>
                           <td className="py-3 px-3 whitespace-nowrap">
                             <div className="text-xs font-medium text-slate-100">
                               {loanee.loanClub ?? 'Loan Club'}

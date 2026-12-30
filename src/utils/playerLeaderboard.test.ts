@@ -862,7 +862,7 @@ describe('R881 playerLeaderboard selector', () => {
       const extRow = bodyRows.find((tr) => tr.textContent?.includes('Mohamed Salah'));
       assert.ok(ownRow && extRow, 'Expected both my_club and external rows');
 
-      const ownStickyCell = ownRow.querySelectorAll('td')[1];
+      const ownStickyCell = ownRow.querySelector('th[scope="row"]');
       assert.ok(ownStickyCell, 'Expected sticky player cell on my_club row');
       assert.ok(ownStickyCell.classList.contains('bg-emerald-950'));
       assert.ok(ownStickyCell.classList.contains('group-hover:bg-emerald-900'));
@@ -870,7 +870,7 @@ describe('R881 playerLeaderboard selector', () => {
       assert.ok(ownStickyCell.classList.contains('max-w-[168px]'));
       assert.ok(ownStickyCell.classList.contains('md:max-w-none'));
 
-      const extStickyCell = extRow.querySelectorAll('td')[1];
+      const extStickyCell = extRow.querySelector('th[scope="row"]');
       assert.ok(extStickyCell, 'Expected sticky player cell on external row');
       assert.ok(extStickyCell.classList.contains('bg-slate-900'));
       assert.ok(extStickyCell.classList.contains('group-hover:bg-slate-800'));

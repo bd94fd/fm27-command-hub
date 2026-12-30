@@ -203,9 +203,12 @@ export const FormationFitRetrainingDrawer: React.FC<FormationFitRetrainingDrawer
                             #{entry.rank}
                           </span>
                         </td>
-                        <td className="py-2 px-2 font-medium text-slate-100 whitespace-nowrap">
-                          {entry.shape}
-                        </td>
+                        <th
+                          scope="row"
+                          className="py-2 px-2 font-normal text-left text-slate-100 whitespace-nowrap"
+                        >
+                          <span className="font-medium">{entry.shape}</span>
+                        </th>
                         <td
                           className={`py-2 px-2 text-right font-mono font-semibold tabular-nums ${
                             isTop || isActive ? 'text-emerald-400' : 'text-slate-200'
@@ -365,9 +368,12 @@ export const FormationFitRetrainingDrawer: React.FC<FormationFitRetrainingDrawer
                       key={`${candidate.playerId}-${candidate.currentSlotId}-${candidate.targetRole}`}
                       className="hover:bg-slate-800 transition-colors"
                     >
-                      <td className="py-2 px-3 font-semibold text-slate-100 whitespace-nowrap">
-                        {candidate.playerName}
-                      </td>
+                      <th
+                        scope="row"
+                        className="py-2 px-3 font-normal text-left text-slate-100 whitespace-nowrap"
+                      >
+                        <span className="font-semibold">{candidate.playerName}</span>
+                      </th>
                       <td className="py-2 px-2 text-slate-300 whitespace-nowrap">
                         <span className="font-mono font-semibold text-slate-100">
                           {candidate.currentSlotLabel}

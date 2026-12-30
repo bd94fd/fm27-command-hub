@@ -3627,7 +3627,8 @@ describe('R374 LeagueReportPanel & ClubBaselineStrip integration', () => {
       assert.ok(standingsHeaderTokens.includes('sm:border-r-0'));
 
       const firstBodyRow = screen.getAllByRole('row')[1];
-      const standingsClubCell = firstBodyRow.querySelectorAll('td')[1];
+      const standingsClubCell = firstBodyRow.querySelector('th[scope="row"]') as HTMLElement | null;
+      assert.ok(standingsClubCell, 'Expected Club cell to render as <th scope="row">');
       const standingsCellTokens = standingsClubCell.className.split(/\s+/);
       assert.ok(standingsCellTokens.includes('sticky'));
       assert.ok(standingsCellTokens.includes('left-0'));

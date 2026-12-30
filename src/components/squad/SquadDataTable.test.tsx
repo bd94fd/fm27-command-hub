@@ -247,7 +247,7 @@ describe('SquadDataTable interactive controls', () => {
     assert.equal(noteEl.getAttribute('title'), longNote);
     assert.ok(noteEl.className.includes('truncate'));
 
-    const stickyCell = nameEl.closest('td');
+    const stickyCell = nameEl.closest('th[scope="row"]');
     assert.ok(stickyCell?.className.includes('sm:max-w-[240px]'));
   });
 
@@ -286,7 +286,7 @@ describe('SquadDataTable interactive controls', () => {
       </CurrencyProvider>,
     );
 
-    const stickyCell = screen.getByText('Sam Peeters').closest('td');
+    const stickyCell = screen.getByText('Sam Peeters').closest('th[scope="row"]');
     assert.ok(stickyCell?.className.includes('squad-sticky-player-cell'));
 
     const scrollContainer = container.querySelector('.overflow-x-auto') as HTMLDivElement | null;
@@ -324,5 +324,14 @@ describe('SquadDataTable interactive controls', () => {
       readsAfterMount,
       'Returning scrollLeft to 0 must not re-render DataTable rows',
     );
+
+    const bodyRows = Array.from(container.querySelectorAll('tbody tr'));
+    assert.ok(bodyRows.length > 0);
+    for (const tr of bodyRows) {
+      const rowHeaders = tr.querySelectorAll('th[scope="row"]');
+      assert.equal(rowHeaders.length, 1);
+      assert.match(rowHeaders[0]!.className, /\bfont-normal\b/);
+      assert.match(rowHeaders[0]!.className, /\bsticky\b/);
+    }
   });
 });

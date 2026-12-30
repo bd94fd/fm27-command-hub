@@ -3181,5 +3181,15 @@ describe('SeasonRecapAwardsCard (R767)', () => {
     });
 
     assert.equal(resetBtn.disabled, true);
+
+    const standingsTable = screen.getByTestId('turning-points-standings-table');
+    const bodyRows = Array.from(standingsTable.querySelectorAll('tbody tr')) as HTMLElement[];
+    assert.ok(bodyRows.length > 0);
+    for (const tr of bodyRows) {
+      const rowHeaders = tr.querySelectorAll('th[scope="row"]');
+      assert.equal(rowHeaders.length, 1);
+      assert.match(rowHeaders[0]!.className, /\bfont-normal\b/);
+      assert.match(rowHeaders[0]!.className, /\btext-left\b/);
+    }
   });
 });

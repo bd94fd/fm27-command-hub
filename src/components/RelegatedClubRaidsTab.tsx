@@ -200,7 +200,10 @@ export const RelegatedClubRaidsTab: React.FC<RelegatedClubRaidsTabProps> = ({
                             <td className="py-1 px-2 font-mono font-semibold text-sky-400 whitespace-nowrap">
                               {player.position}
                             </td>
-                            <td className="py-1 px-2 font-medium text-slate-100 whitespace-nowrap">
+                            <th
+                              scope="row"
+                              className="py-1 px-2 font-normal text-left text-slate-100 whitespace-nowrap"
+                            >
                               {onOpenShortlistTarget ? (
                                 <button
                                   type="button"
@@ -210,9 +213,9 @@ export const RelegatedClubRaidsTab: React.FC<RelegatedClubRaidsTabProps> = ({
                                   {player.name}
                                 </button>
                               ) : (
-                                player.name
+                                <span className="font-medium">{player.name}</span>
                               )}
-                            </td>
+                            </th>
                             <td className="py-1 px-2 text-right font-mono tabular-nums text-slate-400">
                               {player.age !== null ? player.age : MISSING_VALUE}
                             </td>

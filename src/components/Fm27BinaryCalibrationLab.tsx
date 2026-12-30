@@ -924,6 +924,7 @@ export const Fm27BinaryCalibrationLab: React.FC<Fm27BinaryCalibrationLabProps> =
                           id: 'slot',
                           header: 'Slot / Starter',
                           align: 'left',
+                          rowHeader: true,
                           cellClassName: 'align-top',
                           render: (sl, idx) => {
                             const ipPos = sl.position || `Slot ${idx + 1}`;
@@ -1263,6 +1264,7 @@ export const Fm27BinaryCalibrationLab: React.FC<Fm27BinaryCalibrationLabProps> =
                             id: 'signature',
                             header: 'Unit Signature',
                             align: 'left',
+                            rowHeader: true,
                             numeric: true,
                             cellClassName: 'text-slate-100',
                             render: (u) => u.signature,
@@ -1639,6 +1641,7 @@ export const Fm27BinaryCalibrationLab: React.FC<Fm27BinaryCalibrationLabProps> =
                                 id: 'anchor',
                                 header: 'Anchor',
                                 align: 'left',
+                                rowHeader: true,
                                 numeric: true,
                                 cellClassName: 'text-xs text-slate-200',
                                 render: (g) => `${g.section}.${g.anchorLabel}`,

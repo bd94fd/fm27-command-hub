@@ -210,7 +210,9 @@ export const LeagueMatchEvidenceTray: React.FC<LeagueMatchEvidenceTrayProps> = R
                         <span className="sr-only">{match.venue === 'H' ? 'Home' : 'Away'}</span>
                       </span>
                     </td>
-                    <td className="py-2 px-2 text-slate-100 font-medium">{match.opponentName}</td>
+                    <th scope="row" className="py-2 px-2 font-normal text-left text-slate-100">
+                      <span className="font-medium">{match.opponentName}</span>
+                    </th>
                     <td className="py-2 px-2 text-right font-mono tabular-nums text-slate-100 whitespace-nowrap">
                       <span>{match.scoreline}</span>
                       {activeFilter === 'goalsFor' && (

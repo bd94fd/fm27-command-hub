@@ -2112,3 +2112,55 @@ test('WCAG 2.2 SC 4.1.2 & 4.1.3: AST contract enforces DisclosureButton controls
   assert.deepEqual(repoMissingControls, []);
   assert.deepEqual(repoLiveInteractive, []);
 });
+
+test('WCAG 2.2 SC 1.3.1: all DataTable instances enable rowHeader and standalone tables emit <th scope="row">', () => {
+  const dataTableConsumers: ReadonlyArray<{ file: string; expectedCount: number }> = [
+    { file: 'src/components/LeagueReportPanel.tsx', expectedCount: 3 },
+    { file: 'src/components/squad/SquadDataTable.tsx', expectedCount: 1 },
+    { file: 'src/components/StaffDirectory.tsx', expectedCount: 1 },
+    { file: 'src/components/staff/JobMarketPanel.tsx', expectedCount: 1 },
+    { file: 'src/components/staff/HireTargetsPanel.tsx', expectedCount: 1 },
+    { file: 'src/components/LeaguePlayerLeadersView.tsx', expectedCount: 1 },
+    { file: 'src/components/squad/SquadCompareView.tsx', expectedCount: 1 },
+    { file: 'src/components/Fm27BinaryCalibrationLab.tsx', expectedCount: 3 },
+    { file: 'src/components/SetPiecesAndTraining.tsx', expectedCount: 2 },
+    { file: 'src/components/player-detail/ContractTab.tsx', expectedCount: 1 },
+    { file: 'src/components/calibration/CalibrationGovernanceTab.tsx', expectedCount: 1 },
+    { file: 'src/components/analyst/HubFinancesPanel.tsx', expectedCount: 1 },
+  ];
+
+  for (const { file, expectedCount } of dataTableConsumers) {
+    const src = read(file);
+    const matches = src.match(/\browHeader:\s*true\b/g) ?? [];
+    assert.equal(
+      matches.length,
+      expectedCount,
+      `Expected ${expectedCount} rowHeader: true declarations in ${file}, found ${matches.length}`,
+    );
+  }
+
+  const standaloneTables: ReadonlyArray<{ file: string; expectedCount: number }> = [
+    { file: 'src/components/SeasonTurningPointsPanel.tsx', expectedCount: 1 },
+    { file: 'src/components/squad/IndividualTrainingAuditPanel.tsx', expectedCount: 1 },
+    { file: 'src/components/LeagueMatchEvidenceTray.tsx', expectedCount: 1 },
+    { file: 'src/components/SeasonRecapAwardsCard.tsx', expectedCount: 2 },
+    { file: 'src/components/RelegatedClubRaidsTab.tsx', expectedCount: 1 },
+    { file: 'src/components/analyst/HubFinancesPanel.tsx', expectedCount: 1 },
+    { file: 'src/components/pitch/FormationFitRetrainingDrawer.tsx', expectedCount: 2 },
+    { file: 'src/components/pitch/PreMatchDiagnosticsPanel.tsx', expectedCount: 1 },
+  ];
+
+  for (const { file, expectedCount } of standaloneTables) {
+    const src = read(file);
+    const rowHeaderTags = src.match(/<th\b[^>]*\bscope="row"[^>]*>/g) ?? [];
+    assert.equal(
+      rowHeaderTags.length,
+      expectedCount,
+      `Expected ${expectedCount} <th scope="row"> elements in ${file}, found ${rowHeaderTags.length}`,
+    );
+    for (const tag of rowHeaderTags) {
+      assert.match(tag, /\bfont-normal\b/, `Expected font-normal on <th scope="row"> in ${file}`);
+      assert.match(tag, /\btext-left\b/, `Expected text-left on <th scope="row"> in ${file}`);
+    }
+  }
+});

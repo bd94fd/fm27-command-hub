@@ -458,6 +458,7 @@ const StaffDirectoryInner: React.FC<StaffDirectoryProps> = ({
         id: 'name',
         header: 'Name',
         align: 'left',
+        rowHeader: true,
         cellClassName: 'font-semibold text-white whitespace-nowrap',
         render: (s) => s.name,
       },

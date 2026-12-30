@@ -296,7 +296,7 @@ export const IndividualTrainingAuditPanel: React.FC<IndividualTrainingAuditPanel
               }`}
             >
               {/* Player */}
-              <td className="py-2 px-4">
+              <th scope="row" className="py-2 px-4 font-normal text-left">
                 {interactive ? (
                   <button
                     ref={focusHandoff.registerTarget(`desktop-player:${row.player.id}`)}
@@ -313,7 +313,7 @@ export const IndividualTrainingAuditPanel: React.FC<IndividualTrainingAuditPanel
                 ) : (
                   <div className="flex items-center gap-2">{playerIdentity}</div>
                 )}
-              </td>
+              </th>
 
               {/* Age / Nat. Fit */}
               <td className="py-2 px-3 text-center whitespace-nowrap">

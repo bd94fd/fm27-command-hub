@@ -589,6 +589,62 @@ describe('R380: DOM integration for bottom docks, sticky VS header, and DataTabl
     assert.equal(blankView.container.querySelector('table > caption'), null);
   });
 
+  test('WCAG 2.2 SC 1.3.1: DataTable renders <th scope="row"> with font-normal when rowHeader is true and <td> otherwise', () => {
+    interface Row {
+      id: string;
+      rank: number;
+      name: string;
+      points: number;
+    }
+    const columns: DataTableColumn<Row>[] = [
+      { id: 'rank', header: '#', align: 'right', render: (row) => row.rank },
+      {
+        id: 'name',
+        header: 'Club',
+        align: 'left',
+        rowHeader: true,
+        stickyLeft: true,
+        cellClassName: 'text-slate-100',
+        render: (row) => row.name,
+      },
+      {
+        id: 'points',
+        header: 'Pts',
+        align: 'right',
+        rowHeader: false,
+        render: (row) => row.points,
+      },
+    ];
+    const rows: Row[] = [
+      { id: '1', rank: 1, name: 'KVV Zelzate', points: 42 },
+      { id: '2', rank: 2, name: 'KSC Lokeren', points: 39 },
+    ];
+
+    const view = render(
+      <DataTable label="League standings" columns={columns} rows={rows} getRowKey={(r) => r.id} />,
+    );
+    const bodyRows = Array.from(view.container.querySelectorAll('tbody tr'));
+    assert.equal(bodyRows.length, 2);
+
+    for (const [idx, tr] of bodyRows.entries()) {
+      const rowHeaders = tr.querySelectorAll('th[scope="row"]');
+      assert.equal(rowHeaders.length, 1);
+      const th = rowHeaders[0]!;
+      assert.equal(th.textContent, rows[idx]!.name);
+      assert.match(th.className, /\bfont-normal\b/);
+      assert.match(th.className, /\btext-left\b/);
+      assert.match(th.className, /\bsticky\b/);
+      assert.match(th.className, /\bleft-0\b/);
+      assert.match(th.className, /\bz-10\b/);
+      assert.match(th.className, /\btext-slate-100\b/);
+
+      const dataCells = tr.querySelectorAll('td');
+      assert.equal(dataCells.length, 2);
+      assert.equal(dataCells[0]!.textContent, String(rows[idx]!.rank));
+      assert.equal(dataCells[1]!.textContent, String(rows[idx]!.points));
+    }
+  });
+
   test('R529: MetricInfoPopover supports inline props with info icon and renders h2 headings on desktop and mobile', () => {
     const view = render(
       <MetricInfoPopover

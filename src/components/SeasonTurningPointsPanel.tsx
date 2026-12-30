@@ -517,7 +517,10 @@ export const SeasonTurningPointsPanel: React.FC<SeasonTurningPointsPanelProps> =
                       <td className={`py-2 px-3 whitespace-nowrap ${posTextClass}`}>
                         {row.simulatedPosition}
                       </td>
-                      <td className="py-2 px-2 font-sans text-xs text-slate-100">
+                      <th
+                        scope="row"
+                        className="py-2 px-2 font-sans font-normal text-left text-xs text-slate-100"
+                      >
                         <div className="flex flex-wrap items-center gap-2 min-w-0">
                           <span
                             className={`truncate ${row.isManagedClub ? 'font-semibold text-white' : ''}`}
@@ -530,7 +533,7 @@ export const SeasonTurningPointsPanel: React.FC<SeasonTurningPointsPanelProps> =
                             </StatusBadge>
                           )}
                         </div>
-                      </td>
+                      </th>
                       <td className="py-2 px-2 text-right text-slate-400">{row.played}</td>
                       <td
                         className={`py-2 px-2 text-right ${

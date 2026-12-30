@@ -201,6 +201,7 @@ export const JobMarketPanel: React.FC<JobMarketPanelProps> = ({
         id: 'club',
         header: 'Club & League',
         align: 'left',
+        rowHeader: true,
         render: (job) => (
           <div className="min-w-0">
             <div className="font-semibold text-white truncate">{job.club || 'Unknown'}</div>

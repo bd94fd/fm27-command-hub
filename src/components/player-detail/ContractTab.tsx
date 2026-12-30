@@ -442,9 +442,10 @@ export function ContractTab({ player, analysis, onRequestFullSync }: ContractTab
                 id: 'season',
                 header: 'Season',
                 align: 'left',
+                rowHeader: true,
                 numeric: true,
-                cellClassName: 'font-medium text-white whitespace-nowrap',
-                render: (h) => h.season,
+                cellClassName: 'text-white whitespace-nowrap',
+                render: (h) => <span className="font-medium">{h.season}</span>,
               },
               {
                 id: 'club',

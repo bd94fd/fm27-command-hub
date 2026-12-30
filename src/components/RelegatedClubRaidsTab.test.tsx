@@ -244,7 +244,12 @@ describe('R696 RelegatedClubRaidsTab player actions and expand toggle', () => {
     assert.equal(scoutedClubs.length, 1);
     assert.equal(scoutedClubs[0]!.clubName, 'KFC Dessel');
 
-    fireEvent.click(screen.getByRole('button', { name: 'Bare Raid Target' }));
+    const bareTargetBtn = screen.getByRole('button', { name: 'Bare Raid Target' });
+    const rowHeader = bareTargetBtn.closest('th[scope="row"]');
+    assert.ok(rowHeader, 'Expected player name cell to be a <th scope="row">');
+    assert.match(rowHeader.className, /\bfont-normal\b/);
+    assert.match(rowHeader.className, /\btext-left\b/);
+    fireEvent.click(bareTargetBtn);
     assert.equal(inspected.length, 1);
     assert.equal(inspected[0]!.uid, 5999);
     assert.equal(inspected[0]!.contractExpiryMonths, 0);
