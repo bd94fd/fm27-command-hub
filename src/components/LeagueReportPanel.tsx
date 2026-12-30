@@ -801,6 +801,7 @@ export const LeagueReportPanel: React.FC<LeagueReportPanelProps> = React.memo(
         {
           id: 'clubName',
           header: renderSortHeader('clubName', 'Club'),
+          rowHeader: true,
           stickyLeft: isClubSticky,
           stickyLeftClassName: isAllView ? 'left-0 sm:left-16' : 'left-0',
           headerClassName: isAllView
@@ -1038,6 +1039,7 @@ export const LeagueReportPanel: React.FC<LeagueReportPanelProps> = React.memo(
         {
           id: 'clubName',
           header: renderProjSortHeader('clubName', 'Club'),
+          rowHeader: true,
           headerClassName: '!px-2 !py-1',
           cellClassName: 'whitespace-nowrap !px-2',
           ariaSort:
@@ -1294,6 +1296,7 @@ export const LeagueReportPanel: React.FC<LeagueReportPanelProps> = React.memo(
         {
           id: 'competitionName',
           header: renderBargainSortHeader('competitionName', 'League'),
+          rowHeader: true,
           ariaSort:
             bargainSortKey === 'competitionName'
               ? bargainSortAsc

@@ -209,10 +209,15 @@ describe('SquadTrainingView Individual Focus & Traits tab and OverviewTab sync (
     assert.equal(bodyRows[0].getAttribute('role'), null);
     assert.equal(bodyRows[0].getAttribute('tabindex'), null);
     assert.equal(bodyRows[0].getAttribute('aria-label'), null);
+    const rowHeader = within(bodyRows[0]).getByRole('rowheader');
+    assert.equal(rowHeader.tagName, 'TH');
+    assert.equal(rowHeader.getAttribute('scope'), 'row');
+    assert.match(rowHeader.className, /\bfont-normal\b/);
+    assert.match(rowHeader.className, /\btext-left\b/);
     const cells = within(bodyRows[0]).getAllByRole('cell');
-    assert.equal(cells.length, 6);
+    assert.equal(cells.length, 5);
 
-    const playerBtn = within(cells[0]).getByRole('button', {
+    const playerBtn = within(rowHeader).getByRole('button', {
       name: /Marcus Rashford.*inspect individual training details/i,
     });
     fireEvent.click(playerBtn);
@@ -220,12 +225,12 @@ describe('SquadTrainingView Individual Focus & Traits tab and OverviewTab sync (
     assert.equal(selected[0].id, 'p-rashford');
 
     // Clicking a non-button cell background still triggers row selection once
-    fireEvent.click(cells[1]);
+    fireEvent.click(cells[0]);
     assert.equal(selected.length, 2);
     assert.equal(selected[1].id, 'p-rashford');
 
     // Clicking an intensity or trait popover pill inside the row does not fire row selection
-    const intensityPill = within(cells[3]).getByRole('button', {
+    const intensityPill = within(cells[2]).getByRole('button', {
       name: /Explain Marcus Rashford intensity audit: Lower to Half · Injured/i,
     });
     assert.equal(intensityPill.getAttribute('title'), null);
@@ -252,10 +257,12 @@ describe('SquadTrainingView Individual Focus & Traits tab and OverviewTab sync (
       .getAllByRole('row')
       .filter((tr) => tr.closest('tbody') !== null);
     assert.equal(bodyRows.length, 3);
+    const firstRowHeader = within(bodyRows[0]).getByRole('rowheader');
+    assert.equal(firstRowHeader.getAttribute('scope'), 'row');
     const firstRowCells = within(bodyRows[0]).getAllByRole('cell');
-    assert.equal(firstRowCells.length, 6);
-    assert.equal(within(firstRowCells[0]).queryByRole('button'), null);
-    assert.ok(within(firstRowCells[0]).getByText('Marcus Rashford'));
+    assert.equal(firstRowCells.length, 5);
+    assert.equal(within(firstRowHeader).queryByRole('button'), null);
+    assert.ok(within(firstRowHeader).getByText('Marcus Rashford'));
   });
 
   test('R649: OverviewTab training popovers open without native title and Escape closes only the popover inside PlayerDetailModal', () => {
@@ -866,7 +873,7 @@ describe('SquadTrainingView Individual Focus & Traits tab and OverviewTab sync (
     assert.equal(bodyRows.length, players.length);
 
     for (const tr of bodyRows) {
-      const playerCell = within(tr).getAllByRole('cell')[0]!;
+      const playerCell = within(tr).getByRole('rowheader');
       const playerBtn = within(playerCell).getByRole('button');
       assert.equal(
         playerBtn.getAttribute('aria-label'),
@@ -930,7 +937,7 @@ describe('SquadTrainingView Individual Focus & Traits tab and OverviewTab sync (
     const getDesktopPlayerButtons = () =>
       Array.from(
         screen.getByTestId('individual-training-audit-desktop-table').querySelectorAll('tbody tr'),
-      ).map((tr) => within(within(tr as HTMLElement).getAllByRole('cell')[0]!).getByRole('button'));
+      ).map((tr) => within(within(tr as HTMLElement).getByRole('rowheader')).getByRole('button'));
 
     const showAllDesktopBtn = screen.getByRole('button', { name: 'Show all (60)' });
     activateAndAssertFocusPreserved(showAllDesktopBtn, {

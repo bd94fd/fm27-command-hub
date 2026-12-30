@@ -105,14 +105,14 @@ export const PreMatchDiagnosticsPanel: React.NamedExoticComponent<PreMatchDiagno
               <tbody className="divide-y divide-slate-800/70 text-xs">
                 {synergyReport.channels.map((row) => (
                   <tr key={row.channel} className="hover:bg-slate-900 transition-colors">
-                    <td className="py-2 px-3 align-top">
+                    <th scope="row" className="py-2 px-3 font-normal text-left align-top">
                       <div className="font-semibold text-slate-100">{row.channel}</div>
                       {row.summary && (
                         <p className="type-meta text-slate-400 mt-0.5 leading-snug">
                           {row.summary}
                         </p>
                       )}
-                    </td>
+                    </th>
                     <td className="py-2 px-2 align-top">
                       <StatusBadge tone={verdictTone(row.penetration)} size="sm" wrap={false}>
                         {row.penetration}

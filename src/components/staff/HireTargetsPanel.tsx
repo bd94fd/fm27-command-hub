@@ -158,6 +158,7 @@ export const HireTargetsPanel: React.FC<HireTargetsPanelProps> = ({
         id: 'name',
         header: 'Candidate',
         align: 'left',
+        rowHeader: true,
         render: (row) => (
           <div className="min-w-0">
             <div className="font-semibold text-white truncate">{row.candidate.name}</div>

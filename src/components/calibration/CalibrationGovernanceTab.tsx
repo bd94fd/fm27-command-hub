@@ -480,6 +480,7 @@ export const CalibrationGovernanceTab: React.FC<CalibrationGovernanceTabProps> =
                   id: 'section',
                   header: 'Section',
                   align: 'left',
+                  rowHeader: true,
                   numeric: true,
                   cellClassName: 'text-slate-200',
                   render: (sec) => sec.name,

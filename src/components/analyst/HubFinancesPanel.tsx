@@ -601,12 +601,18 @@ export const HubFinancesPanel: React.FC<HubFinancesPanelProps> = ({
                                 : 'text-slate-300';
                         return (
                           <tr key={item.id} className="hover:bg-slate-900/50 transition-colors">
-                            <td className="py-2 px-4 text-sm font-medium text-white">
-                              <span>{item.playerName}</span>
+                            <th
+                              scope="row"
+                              className="py-2 px-4 font-normal text-left text-sm text-white"
+                            >
+                              <span className="font-medium">{item.playerName}</span>
                               {item.otherClubName ? (
-                                <span className="text-slate-400"> · {item.otherClubName}</span>
+                                <span className="font-medium text-slate-400">
+                                  {' '}
+                                  · {item.otherClubName}
+                                </span>
                               ) : null}
-                            </td>
+                            </th>
                             <td className="py-2 px-4">
                               <StatusBadge tone={COMMITMENT_STAGE_TONE[item.stage]} size="xs" wrap>
                                 {item.stageLabel}
@@ -746,6 +752,7 @@ export const HubFinancesPanel: React.FC<HubFinancesPanelProps> = ({
                   id: 'month',
                   header: 'Month',
                   align: 'left',
+                  rowHeader: true,
                   cellClassName: 'font-sans font-semibold text-slate-200 whitespace-nowrap',
                   render: (row) => (
                     <>

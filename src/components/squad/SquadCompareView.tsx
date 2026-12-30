@@ -574,6 +574,7 @@ export const SquadCompareView: React.FC<SquadCompareViewProps> = ({
                           id: 'attribute',
                           header: 'Attribute',
                           align: 'left',
+                          rowHeader: true,
                           cellClassName: 'font-sans text-slate-300',
                           render: (row) => row.label,
                         },

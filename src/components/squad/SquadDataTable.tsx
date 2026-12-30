@@ -118,6 +118,7 @@ const SquadDataTableInner: React.FC<SquadDataTableProps> = ({
     const playerColumn: DataTableColumn<EnrichedSquadRow> = {
       id: 'player',
       align: 'left',
+      rowHeader: true,
       stickyLeft: true,
       stickyLeftClassName: hasSelection ? 'left-11' : 'left-0',
       ariaSort: sortBy === 'name' ? (sortDir === 'asc' ? 'ascending' : 'descending') : 'none',

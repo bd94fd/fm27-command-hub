@@ -620,10 +620,12 @@ describe('R371: SetPiecesAndTraining 10-category hub and FMF v8 export', () => {
     render(<SetPiecesAndTraining players={SAMPLE_SQUAD} clubName="AFC Ajax" />);
 
     const table = screen.getByRole('table', { name: /Set-piece assignments/i });
+    const firstRowHeader = table.querySelector('tbody tr:first-child th[scope="row"]');
+    assert.ok(firstRowHeader);
     const firstRowCells = table.querySelectorAll('tbody tr:first-child td');
-    assert.equal(firstRowCells.length, 5);
+    assert.equal(firstRowCells.length, 4);
+    assert.match(firstRowCells[0].className, /\btabular-nums\b/);
     assert.match(firstRowCells[1].className, /\btabular-nums\b/);
-    assert.match(firstRowCells[2].className, /\btabular-nums\b/);
   });
 
   test('R718: supports cloning up to 3 variants, renaming, deleting down to 1, resetting defaults, and editing frequency/swing/strategy/priority/tasks', () => {

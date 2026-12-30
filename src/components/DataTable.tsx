@@ -12,6 +12,8 @@ export interface DataTableColumn<T> {
   align?: 'left' | 'right';
   /** Defaults to true when align === 'right'. Applies font-mono tabular-nums text-right. */
   numeric?: boolean;
+  /** Marks this column as the semantic row header (<th scope="row">) for WCAG 2.2 SC 1.3.1. */
+  rowHeader?: boolean;
   /** Pins this column to the left edge during horizontal scroll (corner cell gets z-30). */
   stickyLeft?: boolean;
   /** Optional breakpoint at which left-pinning activates (defaults to 'always'). */
@@ -186,13 +188,18 @@ export function DataTable<T>({
                         : `sticky ${col.stickyLeftClassName ?? 'left-0'} z-10`
                     }${resolvedCellCls.includes('bg-') ? '' : ' bg-slate-900'}`
                   : '';
+                const cellCls = `${padClass} ${isRight ? 'text-right' : 'text-left'} ${
+                  col.rowHeader ? 'font-normal' : ''
+                } ${isNumeric ? 'font-mono tabular-nums' : ''} ${stickyCellCls} ${resolvedCellCls}`.trim();
+                if (col.rowHeader) {
+                  return (
+                    <th key={col.id} scope="row" className={cellCls}>
+                      {col.render(row, rowIndex)}
+                    </th>
+                  );
+                }
                 return (
-                  <td
-                    key={col.id}
-                    className={`${padClass} ${isRight ? 'text-right' : 'text-left'} ${
-                      isNumeric ? 'font-mono tabular-nums' : ''
-                    } ${stickyCellCls} ${resolvedCellCls}`.trim()}
-                  >
+                  <td key={col.id} className={cellCls}>
                     {col.render(row, rowIndex)}
                   </td>
                 );

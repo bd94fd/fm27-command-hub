@@ -122,5 +122,14 @@ describe('R877 PreMatchDiagnosticsPanel StatusBadge tone mapping', () => {
     );
     const badge = screen.getByText('1 ALERT');
     assert.match(badge.className, /rose-/);
+
+    const rows = Array.from(document.querySelectorAll('tbody tr'));
+    assert.ok(rows.length > 0);
+    for (const tr of rows) {
+      const rowHeaders = tr.querySelectorAll('th[scope="row"]');
+      assert.equal(rowHeaders.length, 1);
+      assert.match(rowHeaders[0]!.className, /\bfont-normal\b/);
+      assert.match(rowHeaders[0]!.className, /\btext-left\b/);
+    }
   });
 });

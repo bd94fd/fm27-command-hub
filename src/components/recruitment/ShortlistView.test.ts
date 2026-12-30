@@ -565,7 +565,10 @@ test('SquadDataTable pins checkbox column at left-0 and offsets player column to
     withSelectionHtml,
     /<td[^>]*sticky left-0 z-10[^>]*bg-slate-900[^>]*>[\s\S]*?Select Callum Vance/,
   );
-  assert.match(withSelectionHtml, /<td[^>]*sticky left-11 z-10[^>]*>[\s\S]*?Callum Vance/);
+  assert.match(
+    withSelectionHtml,
+    /<th[^>]*scope="row"[^>]*sticky left-11 z-10[^>]*>[\s\S]*?Callum Vance/,
+  );
 
   const withoutSelectionHtml = renderToStaticMarkup(
     React.createElement(
@@ -587,7 +590,10 @@ test('SquadDataTable pins checkbox column at left-0 and offsets player column to
     withoutSelectionHtml,
     /<th[^>]*sticky top-0 left-0 z-30[^>]*>[\s\S]*?<span>Player<\/span>/,
   );
-  assert.match(withoutSelectionHtml, /<td[^>]*sticky left-0 z-10[^>]*>[\s\S]*?Callum Vance/);
+  assert.match(
+    withoutSelectionHtml,
+    /<th[^>]*scope="row"[^>]*sticky left-0 z-10[^>]*>[\s\S]*?Callum Vance/,
+  );
   assert.equal(withoutSelectionHtml.includes('left-11'), false);
 });
 

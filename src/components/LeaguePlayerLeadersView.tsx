@@ -272,6 +272,7 @@ export const LeaguePlayerLeadersView: React.FC<LeaguePlayerLeadersViewProps> = R
           id: 'player',
           header: 'Player',
           align: 'left',
+          rowHeader: true,
           stickyLeft: true,
           headerClassName:
             'bg-slate-900 border-r border-slate-800 max-w-[168px] sm:max-w-[220px] md:max-w-none',
