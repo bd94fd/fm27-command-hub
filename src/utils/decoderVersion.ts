@@ -9,7 +9,7 @@
  * fingerprint decode cache without pulling `fmSaveHydrator.ts` into the
  * initial app bundle.
  */
-export const WORKER_CACHE_BUSTER = '?v=111';
+export const WORKER_CACHE_BUSTER = '?v=112';
 
 /**
  * Normalises `WORKER_CACHE_BUSTER` (e.g. `'?v=71'`) into a compact cache key

@@ -17,9 +17,9 @@ import { DECODED_CACHE_SCHEMA_VERSION } from '../services/saveCache';
  * MAPPER_CACHE_BUSTER in public/fm-save-mapper.py, then paste the new hashes.
  */
 const EXPECTED = {
-  'public/fm-save-worker.js': '3cb9fe8cef34a13d6495d5ad8a559352a7b0506be731861a5c8d6757b240f8f5',
-  'public/fm-save-mapper.py': 'bf00b5471c148c671cd0eb50daeb56e20690ce8f11e8b619beffca80345bb955',
-  'public/fm_fmsave_adapter.py': 'a7ef9295db3b7133493fb9a1396823cfd0dde8868b53c6c497e92ed68ecd2022',
+  'public/fm-save-worker.js': '43f7f2f624ed66c8acbf7ecbaf1ea7e098b43bc3adc5b567a4be4c8fa98ef18e',
+  'public/fm-save-mapper.py': '1ba9bd750000cfb695cb01b4adc4b4f9e465f5093ac7ef05d8c28c139af7cf79',
+  'public/fm_fmsave_adapter.py': 'a79f550790a1a22fbac5a16c91ee041df2a05e14791e27efc461bbe9f830135d',
   'public/fm_layout_patcher.py': 'c9ff51652e679c33147f600e91a1281086322ae1963101186bf0030efd2753d0',
 };
 

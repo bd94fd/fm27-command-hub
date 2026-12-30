@@ -54,7 +54,7 @@ try:
 except (ImportError, AttributeError):
     _fmsave_adapter = None  # type: ignore[assignment]
 
-MAPPER_CACHE_BUSTER = "?v=111"
+MAPPER_CACHE_BUSTER = "?v=112"
 NEXT_OPPONENT_SCOUT_BUDGET_SEC = 2.5
 JOB_MARKET_BUDGET_SEC = 5.0
 STAFF_MARKET_SCAN_BUDGET_SEC = 4.0 if sys.platform != "emscripten" else 3.0
@@ -1854,11 +1854,17 @@ def _append_club_loan_offers(
     save: Any,
     club_uid: int | None,
     active_offers_out: list[dict[str, Any]],
+    max_loan_offers: int = 20,
 ) -> list[dict[str, Any]]:
-    """Append active Save.loan_offers() involving club_uid including fmsave 0.18.0 wage %."""
+    """Append active Save.loan_offers() involving club_uid including fmsave 0.18.0 wage %.
+
+    Uses a dedicated loan offer cap independent of permanent transfer offers already in
+    active_offers_out so 20+ permanent offers never starve active loan offers.
+    """
     loan_offers_fn = getattr(save, "loan_offers", None)
-    if not callable(loan_offers_fn) or len(active_offers_out) >= 20:
+    if not callable(loan_offers_fn) or max_loan_offers <= 0:
         return active_offers_out
+    added_loans = 0
     try:
         raw_loans = loan_offers_fn() or ()
         for item in raw_loans:
@@ -1897,7 +1903,8 @@ def _append_club_loan_offers(
                     else "Active"
                 ),
             })
-            if len(active_offers_out) >= 20:
+            added_loans += 1
+            if added_loans >= max_loan_offers:
                 break
     except Exception as exc:
         _record_warning(f"loan_offers: {type(exc).__name__}")
@@ -8814,7 +8821,7 @@ def step_4_1_season_stats(fast_sync: bool | None = None) -> str:
         raw_xgp = getattr(st, "expected_goals_prevented", None)
         p["xGPrevented"] = (
             round(float(raw_xgp), 2)
-            if isinstance(raw_xgp, (int, float))
+            if isinstance(raw_xgp, (int, float)) and not isinstance(raw_xgp, bool)
             else None
         )
         saves_parts = [
