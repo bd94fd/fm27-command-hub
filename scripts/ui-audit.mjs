@@ -15,7 +15,14 @@
  */
 
 import { readFileSync } from 'node:fs';
-import { clickTab, connect, ensureBrowser, sleep } from './lib/browser.mjs';
+import {
+  clickTab,
+  connect,
+  ensureBrowser,
+  reloadAndWait,
+  SAVE_HYDRATED_MARKER_EXPR,
+  sleep,
+} from './lib/browser.mjs';
 import { buildBuiltinCampaignSeed } from './lib/campaign-seed.mjs';
 
 const MIN_TAP_PX = 36;
@@ -231,8 +238,18 @@ async function main() {
         ${seed ? `localStorage.setItem('fm27_command_hub_state_v1', ${JSON.stringify(seed)});` : ''}
         return true;
       })()`);
-      await send('Page.reload', { ignoreCache: true });
-      await sleep(2500);
+      await reloadAndWait(
+        client,
+        seed
+          ? SAVE_HYDRATED_MARKER_EXPR
+          : `document.readyState === 'complete' && Boolean(document.querySelector('main'))`,
+        {
+          timeout: 20_000,
+          interval: 250,
+          label: seed ? 'seeded campaign hydration' : 'initial main shell readiness',
+        },
+      );
+      await sleep(500);
 
       const tabs = {};
       for (const tab of TABS) {

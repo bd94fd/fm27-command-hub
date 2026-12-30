@@ -4,16 +4,23 @@
  */
 
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import { describe, test } from 'node:test';
+import {
+  AUDIT_URL_SUB_PANELS,
+  BROWSER_AUDIT_MANIFEST,
+  checkAuditManifestParity,
+} from '../../scripts/lib/browser-audit-manifest.mjs';
 import {
   MATRIX_SEEDED_VIEWS,
   MATRIX_TABS,
   MAX_SEED_FILE_BYTES,
   MIN_INPUT_FONT_PX,
   STATE_KEY,
+  WEBKIT_DEFAULT_ARGS,
+  WEBKIT_PROFILES,
   buildDeviceMatrixProbe,
   clearBrowserCaches,
   collectTabFailures,
@@ -66,22 +73,31 @@ describe('device-matrix-helpers (R729)', () => {
     // Defaults object must not be mutated
     assert.equal(chromiumDefaults.json, false);
 
-    const webkitDefaults = {
+    const parsedWebkit = parseMatrixArgs(
+      ['node', 'webkit-matrix.mjs', '--only=iphone-landscape-safari', '--seed=builtin'],
+      WEBKIT_DEFAULT_ARGS,
+    );
+    assert.deepEqual(parsedWebkit, {
       url: 'http://localhost:12000',
       json: false,
-      seed: null,
+      only: 'iphone-landscape-safari',
+      seed: 'builtin',
       screenshots: null,
-    };
+    });
     assert.throws(
-      () => parseMatrixArgs(['node', 'webkit-matrix.mjs', '--only=iphone-safari'], webkitDefaults),
-      /Unknown argument: --only=iphone-safari/,
+      () =>
+        parseMatrixArgs(
+          ['node', 'webkit-matrix.mjs', '--cdp=http://127.0.0.1:9222'],
+          WEBKIT_DEFAULT_ARGS,
+        ),
+      /Unknown argument: --cdp=http:\/\/127\.0\.0\.1:9222/,
     );
     assert.throws(
-      () => parseMatrixArgs(['node', 'webkit-matrix.mjs', '--seed'], webkitDefaults),
+      () => parseMatrixArgs(['node', 'webkit-matrix.mjs', '--seed'], WEBKIT_DEFAULT_ARGS),
       /Unknown argument: --seed/,
     );
     assert.throws(
-      () => parseMatrixArgs(['node', 'webkit-matrix.mjs', '--json=true'], webkitDefaults),
+      () => parseMatrixArgs(['node', 'webkit-matrix.mjs', '--json=true'], WEBKIT_DEFAULT_ARGS),
       /Unknown argument: --json=true/,
     );
   });
@@ -198,18 +214,28 @@ describe('device-matrix-helpers (R729)', () => {
     assert.match(probe, /style\.textOverflow === 'ellipsis'/);
   });
 
-  test('R891: MATRIX_SEEDED_VIEWS covers populated sub-views and modals and collectTabFailures uses per-view openError', () => {
+  test('R891/R917: MATRIX_SEEDED_VIEWS covers all 14 populated sub-views and modals with zero duplicates and collectTabFailures uses per-view openError', () => {
     const labels = MATRIX_SEEDED_VIEWS.map((view) => view.label);
-    assert.ok(labels.includes('Hub — Finances'));
-    assert.ok(labels.includes('League — Player Leaders'));
-    assert.ok(labels.includes('Squad — Analytics'));
-    assert.ok(labels.includes('Squad — Progression'));
-    assert.ok(labels.includes('Squad — Training'));
-    assert.ok(labels.includes('Tactics — Match Prep'));
-    assert.ok(labels.includes('Transfers — Shortlist'));
-    assert.ok(labels.includes('Transfers — Contract Horizon'));
-    assert.ok(labels.includes('Modal — Share Report'));
-    assert.ok(labels.includes('Modal — Scout Target Detail'));
+    assert.equal(labels.length, 14);
+    assert.equal(new Set(labels).size, 14, 'Expected unique labels in MATRIX_SEEDED_VIEWS');
+    for (const expected of [
+      'Hub — Finances',
+      'League — Player Leaders',
+      'Hub — Journey',
+      'Squad — Analytics',
+      'Squad — Progression',
+      'Squad — Training',
+      'Tactics — Match Prep',
+      'Tactics — Set Pieces',
+      'Transfers — Shortlist',
+      'Transfers — Contract Horizon',
+      'Matches — Trends & xG',
+      'Staff — Matrix',
+      'Modal — Share Report',
+      'Modal — Scout Target Detail',
+    ]) {
+      assert.ok(labels.includes(expected), `Missing seeded view: ${expected}`);
+    }
 
     const failures = collectTabFailures(
       [
@@ -229,5 +255,48 @@ describe('device-matrix-helpers (R729)', () => {
     assert.deepEqual(failures, [
       'Modal — Scout Target Detail: modal trigger "scout-target-detail" not found',
     ]);
+  });
+
+  test('R917: WEBKIT_PROFILES covers 6 Safari profiles including landscape, PWA standalone, and 200% text scaling', () => {
+    const names = WEBKIT_PROFILES.map((p) => p.name);
+    assert.deepEqual(names, [
+      'iphone-safari',
+      'iphone-se-safari',
+      'ipad-safari',
+      'iphone-landscape-safari',
+      'iphone-pwa-standalone',
+      'iphone-text-200',
+    ]);
+    const landscape = WEBKIT_PROFILES.find((p) => p.name === 'iphone-landscape-safari');
+    assert.deepEqual(landscape?.viewport, { width: 844, height: 390 });
+    const standalone = WEBKIT_PROFILES.find((p) => p.name === 'iphone-pwa-standalone');
+    assert.equal(standalone?.standalone, true);
+    const text200 = WEBKIT_PROFILES.find((p) => p.name === 'iphone-text-200');
+    assert.equal(text200?.rootFontScale, 2);
+  });
+
+  test('R917: BROWSER_AUDIT_MANIFEST aligns with every URL-mapped sub-panel in docs/app-map.json', () => {
+    const appMapPath = resolve(import.meta.dirname, '..', '..', 'docs', 'app-map.json');
+    const appMap = JSON.parse(readFileSync(appMapPath, 'utf8'));
+    assert.deepEqual(checkAuditManifestParity(appMap, BROWSER_AUDIT_MANIFEST), []);
+
+    const missingPanelManifest = {
+      ...BROWSER_AUDIT_MANIFEST,
+      urlSubPanels: AUDIT_URL_SUB_PANELS.filter((entry) => entry.key !== 'sync/quality'),
+    };
+    const missingErrors = checkAuditManifestParity(appMap, missingPanelManifest);
+    assert.equal(missingErrors.length, 1);
+    assert.match(missingErrors[0], /missing URL sub-panels -> sync\/quality/);
+
+    const stalePanelManifest = {
+      ...BROWSER_AUDIT_MANIFEST,
+      urlSubPanels: [
+        ...AUDIT_URL_SUB_PANELS,
+        { key: 'sync/legacy', tab: 'sync', panel: 'legacy', label: 'Legacy' },
+      ],
+    };
+    const staleErrors = checkAuditManifestParity(appMap, stalePanelManifest);
+    assert.equal(staleErrors.length, 1);
+    assert.match(staleErrors[0], /stale URL sub-panels.*sync\/legacy/);
   });
 });

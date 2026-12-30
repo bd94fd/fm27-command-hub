@@ -31,6 +31,7 @@ import {
   ensureBrowser,
   findNewestSave,
   installFetchStub,
+  reloadAndWait,
   startBrowser,
   withExpectedErrors,
   withFetchStub,
@@ -642,4 +643,76 @@ test('currentBundle extracts hashed assets/index-*.js filename and returns null 
     },
   });
   assert.equal(failed, null);
+});
+
+test('R917: reloadAndWait sets window.__fm27ReloadPending, reloads with ignoreCache, and polls sentinel-guarded predicate', async () => {
+  const events: string[] = [];
+  let capturedPredicate = '';
+  let capturedWaitOpts: Record<string, unknown> | undefined;
+  let capturedReloadParams: Record<string, unknown> | undefined;
+
+  const client = {
+    evaluate: async (expr: string) => {
+      events.push(`evaluate:${expr}`);
+      return true;
+    },
+    send: async (method: string, params?: Record<string, unknown>) => {
+      events.push(`send:${method}`);
+      capturedReloadParams = params;
+      return {};
+    },
+    waitFor: async (expr: string, opts?: Record<string, unknown>) => {
+      events.push('waitFor');
+      capturedPredicate = expr;
+      capturedWaitOpts = opts;
+      return true;
+    },
+  };
+
+  const result = await reloadAndWait(client, 'window.__ready === true', {
+    timeout: 12345,
+    interval: 150,
+    label: 'hydrated save',
+  });
+
+  assert.equal(result, true);
+  assert.deepEqual(events, [
+    'evaluate:window.__fm27ReloadPending = true; true;',
+    'send:Page.reload',
+    'waitFor',
+  ]);
+  assert.deepEqual(capturedReloadParams, { ignoreCache: true });
+  assert.equal(
+    capturedPredicate,
+    '!window.__fm27ReloadPending && Boolean(window.__ready === true)',
+  );
+  assert.deepEqual(capturedWaitOpts, {
+    timeout: 12345,
+    interval: 150,
+    label: 'hydrated save',
+  });
+
+  // Still reloads and waits when pre-reload evaluate rejects (e.g. blank or navigating target)
+  let reloadCalled = false;
+  let ignoreCacheValue: unknown;
+  await reloadAndWait(
+    {
+      evaluate: async () => {
+        throw new Error('execution context destroyed');
+      },
+      send: async (_method: string, params?: Record<string, unknown>) => {
+        reloadCalled = true;
+        ignoreCacheValue = params?.ignoreCache;
+        return {};
+      },
+      waitFor: async (expr: string) => {
+        assert.equal(expr, '!window.__fm27ReloadPending && Boolean(true)');
+        return 'ok';
+      },
+    },
+    'true',
+    { ignoreCache: false },
+  );
+  assert.equal(reloadCalled, true);
+  assert.equal(ignoreCacheValue, false);
 });

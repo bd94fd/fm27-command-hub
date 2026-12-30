@@ -1447,3 +1447,28 @@ export async function clickTab(evaluate, sleep, label) {
   );
   return rendered === target.tab;
 }
+
+/**
+ * Reloads the active page target using a `window.__fm27ReloadPending` sentinel
+ * so `waitFor` cannot resolve against the dying pre-reload document.
+ * @param {{
+ *   evaluate: (expression: string) => Promise<unknown>;
+ *   send: (method: string, params?: Record<string, unknown>) => Promise<unknown>;
+ *   waitFor: (expression: string, options: { timeout?: number; interval?: number; label?: string }) => Promise<unknown>;
+ * }} client
+ * @param {string} predicateExpr
+ * @param {{ timeout?: number; interval?: number; label?: string; ignoreCache?: boolean }} [options]
+ */
+export async function reloadAndWait(
+  client,
+  predicateExpr,
+  { timeout = 20000, interval = 200, label = 'post-reload readiness', ignoreCache = true } = {},
+) {
+  await client.evaluate(`window.__fm27ReloadPending = true; true;`).catch(() => null);
+  await client.send('Page.reload', { ignoreCache });
+  return client.waitFor(`!window.__fm27ReloadPending && Boolean(${predicateExpr})`, {
+    timeout,
+    interval,
+    label,
+  });
+}

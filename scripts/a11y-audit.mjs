@@ -19,18 +19,21 @@
  * to be walked with a real screen reader and a keyboard.
  */
 
-import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
 import {
   applyProfileEmulation,
   clickTab,
   connect,
   ensureBrowser,
   FM_FILE_INPUT_SELECTOR,
+  reloadAndWait,
   SAVE_HYDRATED_MARKER_EXPR,
   sleep,
   TAB_TARGETS,
 } from './lib/browser.mjs';
+import { AUDIT_NESTED_TABLISTS, AUDIT_URL_SUB_PANELS } from './lib/browser-audit-manifest.mjs';
 import { buildBuiltinCampaignSeed } from './lib/campaign-seed.mjs';
 import { HEADING_HIERARCHY_AUDIT_EXPR } from './lib/heading-hierarchy.mjs';
 
@@ -546,6 +549,11 @@ async function runKeyboardChecks(client, results, check, profileName) {
     structure.hiddenFocusable.length === 0,
     structure.hiddenFocusable[0] || '',
   );
+  check(
+    'at least one live region is mounted',
+    structure.liveRegions > 0,
+    `${structure.liveRegions} found`,
+  );
 
   await runHeadingOutlineChecks(client, { profile: profileName, screen: 'first run' }, results);
 
@@ -772,6 +780,9 @@ async function runFirstRunChecks(client, browserSend, profile, args, axeSource, 
   };
   const audit = async (screen) => {
     const label = { profile: profile.name, screen };
+    if (!(await client.evaluate(`typeof window.axe !== 'undefined'`))) {
+      await client.evaluate(axeSource);
+    }
     await runAxe(client, label, results);
     await runTargetSizeChecks(client, label, results);
     await runLabelInNameChecks(client, label, results);
@@ -804,6 +815,9 @@ async function runLoadedSaveChecks(
   };
   const audit = async (screen) => {
     const label = { profile: profile.name, screen };
+    if (!(await client.evaluate(`typeof window.axe !== 'undefined'`))) {
+      await client.evaluate(axeSource);
+    }
     await runAxe(client, label, results);
     await runTargetSizeChecks(client, label, results);
     await runHeadingOutlineChecks(client, label, results);
@@ -823,22 +837,25 @@ async function runLoadedSaveChecks(
         localStorage.setItem('fm27_command_hub_state_v1', ${JSON.stringify(seedPayload)});
         return true;
       })()`);
-      await client.send('Page.reload', { ignoreCache: true });
-      await sleep(2200);
+      await reloadAndWait(client, SAVE_HYDRATED_MARKER_EXPR, {
+        timeout: args.timeout,
+        interval: 400,
+        label: 'the squad after seed reload',
+      }).catch(() => null);
     } else {
       await client.evaluate(`(() => {
         localStorage.removeItem('fm27_developer_diagnostics_v1');
         return true;
       })()`);
       await client.setFileInput(FM_FILE_INPUT_SELECTOR, savePath);
+      await client
+        .waitFor(SAVE_HYDRATED_MARKER_EXPR, {
+          timeout: args.timeout,
+          interval: 1500,
+          label: 'the squad after import',
+        })
+        .catch(() => null);
     }
-    await client
-      .waitFor(SAVE_HYDRATED_MARKER_EXPR, {
-        timeout: args.timeout,
-        interval: 1500,
-        label: 'the squad after import',
-      })
-      .catch(() => null);
     // Allow debounced localStorage snapshot flush before subsequent viewports reload from storage.
     for (let attempt = 0; attempt < 300; attempt += 1) {
       const stored = await client.evaluate(
@@ -852,15 +869,11 @@ async function runLoadedSaveChecks(
       localStorage.removeItem('fm27_developer_diagnostics_v1');
       return true;
     })()`);
-    await client.send('Page.reload', { ignoreCache: true });
-    await sleep(1800);
-    await client
-      .waitFor(SAVE_HYDRATED_MARKER_EXPR, {
-        timeout: 90000,
-        interval: 400,
-        label: 'hydrated save from storage',
-      })
-      .catch(() => null);
+    await reloadAndWait(client, SAVE_HYDRATED_MARKER_EXPR, {
+      timeout: 90000,
+      interval: 400,
+      label: 'hydrated save from storage',
+    }).catch(() => null);
   }
 
   const loaded = Boolean(await client.evaluate(SAVE_HYDRATED_MARKER_EXPR));
@@ -912,21 +925,57 @@ async function runLoadedSaveChecks(
   }
   await audit('finances');
 
-  // Audit Hub Journey sub-view and all SeasonRecapAwardsCard tabs
+  // Audit Hub League (sync/league) including Player Leaders, Bargain Markets, and static StatusBadge semantics
+  const leagueUrl = new URL('?tab=sync&panel=league', args.url).toString();
+  await client.navigate(leagueUrl, 1500);
+  await client.evaluate(axeSource);
+  await audit('hub — League (Standings)');
+  for (const mode of AUDIT_NESTED_TABLISTS.leagueViewModes.filter(
+    (m) => m.id === 'player_leaders' || m.id === 'bargain_markets',
+  )) {
+    const modeClicked = await client.evaluate(`(() => {
+      const btn = [...document.querySelectorAll('main button')].find(
+        (b) =>
+          b.getClientRects().length > 0 &&
+          (b.textContent || '').replace(/\\s+/g, ' ').trim().toLowerCase() === ${JSON.stringify(mode.label.toLowerCase())},
+      );
+      if (!btn) return false;
+      btn.scrollIntoView({ block: 'center' });
+      btn.click();
+      return true;
+    })()`);
+    check(`Hub League — ${mode.label} mode opens`, Boolean(modeClicked), profile.name);
+    if (modeClicked) {
+      await sleep(500);
+      await audit(`hub — League (${mode.label})`);
+      if (mode.id === 'bargain_markets') {
+        const staticBadgeCheck = await client.evaluate(`(() => {
+          const badge = [...document.querySelectorAll('main span')].find(
+            (el) => el.getClientRects().length > 0 && (el.textContent || '').trim() === 'Your League',
+          );
+          if (!badge) return { found: false, isStatic: true };
+          return {
+            found: true,
+            isStatic: !badge.hasAttribute('role') && !badge.hasAttribute('aria-live'),
+          };
+        })()`);
+        check(
+          'static StatusBadge omits live-region attributes',
+          staticBadgeCheck.isStatic,
+          staticBadgeCheck.found ? 'Your League badge verified static' : 'badge not rendered',
+        );
+      }
+    }
+  }
+
+  // Audit Hub Journey sub-view and all SeasonRecapAwardsCard tabs (including Turning Points)
   const journeyUrl = new URL('?tab=sync&panel=journey', args.url).toString();
   await client.navigate(journeyUrl, 1500);
   await client.evaluate(axeSource);
   await audit('hub — Journey (Overview & Awards)');
-  const recapTabs = [
-    { id: 'manager_card', label: 'Manager Card' },
-    { id: 'data_graphics', label: 'Data Graphics' },
-    { id: 'best_xi', label: 'Best XI Lab' },
-    { id: 'squad_grades', label: 'Squad Grades' },
-    { id: 'loaned_out', label: 'Loaned Out' },
-    { id: 'player_spotlight', label: 'Player Spotlight' },
-  ];
+  const recapTabs = AUDIT_NESTED_TABLISTS.seasonRecapTabs.filter((tab) => tab.id !== 'overview');
   for (const recapTab of recapTabs) {
-    const switched = await client.evaluate(`(() => {
+    const clicked = await client.evaluate(`(() => {
       const byId = document.getElementById(${JSON.stringify(`season-recap-tab-${recapTab.id}`)});
       const tablist = document.querySelector('main [role="tablist"][aria-label="Season recap sections"]');
       const btn =
@@ -941,11 +990,36 @@ async function runLoadedSaveChecks(
       if (!btn) return false;
       btn.scrollIntoView({ block: 'center' });
       btn.click();
-      return btn.getAttribute('aria-selected') === 'true' || true;
+      return true;
     })()`);
-    check(`SeasonRecapAwardsCard — ${recapTab.label} tab opens`, Boolean(switched), profile.name);
-    if (switched) {
-      await sleep(400);
+    const selected = clicked
+      ? await client
+          .waitFor(
+            `(() => {
+              const byId = document.getElementById(${JSON.stringify(`season-recap-tab-${recapTab.id}`)});
+              const tablist = document.querySelector('main [role="tablist"][aria-label="Season recap sections"]');
+              const btn =
+                (byId && byId.getClientRects().length > 0 ? byId : null) ||
+                (tablist
+                  ? [...tablist.querySelectorAll('[role="tab"]')].find(
+                      (el) =>
+                        el.getClientRects().length > 0 &&
+                        (el.textContent || '').trim().toLowerCase().startsWith(${JSON.stringify(recapTab.label.toLowerCase())}),
+                    )
+                  : null);
+              return Boolean(btn && btn.getAttribute('aria-selected') === 'true');
+            })()`,
+            {
+              timeout: 5000,
+              interval: 100,
+              label: `SeasonRecapAwardsCard ${recapTab.label} aria-selected`,
+            },
+          )
+          .catch(() => false)
+      : false;
+    check(`SeasonRecapAwardsCard — ${recapTab.label} tab opens`, Boolean(selected), profile.name);
+    if (selected) {
+      await sleep(350);
       await audit(`hub — Journey (${recapTab.label})`);
     }
   }
@@ -1004,14 +1078,54 @@ async function runLoadedSaveChecks(
       await sleep(400);
       await audit('Matches — OpponentConquestDexPanel');
     }
+
+    // Audit SavedMatchTablesBar and verify polite live-region announcement on save mutation
+    const savedBarReady = await client.evaluate(`(() => {
+      const bar = document.querySelector('main [data-purpose="saved-record-tables-bar"]');
+      if (!bar) return false;
+      const saveBtn = [...bar.querySelectorAll('button')].find(
+        (b) => b.getClientRects().length > 0 && /Save Current View/i.test(b.textContent || ''),
+      );
+      if (!saveBtn) return false;
+      saveBtn.scrollIntoView({ block: 'center' });
+      saveBtn.click();
+      return true;
+    })()`);
+    check('SavedMatchTablesBar create form opens', Boolean(savedBarReady), profile.name);
+    if (savedBarReady) {
+      await sleep(300);
+      await audit('Matches — SavedMatchTablesBar');
+      const liveAnnouncement = await client.evaluate(`(async () => {
+        const bar = document.querySelector('main [data-purpose="saved-record-tables-bar"]');
+        if (!bar) return '';
+        const form = bar.querySelector('form');
+        const submitBtn = form ? [...form.querySelectorAll('button[type="submit"]')][0] : null;
+        if (!submitBtn) return '';
+        submitBtn.click();
+        await new Promise((r) => setTimeout(r, 250));
+        const live = bar.querySelector('[data-testid="saved-match-tables-action-status"][role="status"][aria-live="polite"]');
+        return (live?.textContent || '').trim();
+      })()`);
+      check(
+        'SavedMatchTablesBar polite live region announces saved record table',
+        /Saved record table/i.test(liveAnnouncement),
+        liveAnnouncement || 'empty live region',
+      );
+    }
+
+    // Audit Matches — Trends & xG (matches/trends)
+    const trendsUrl = new URL('?tab=matches&panel=trends', args.url).toString();
+    await client.navigate(trendsUrl, 1500);
+    await client.evaluate(axeSource);
+    await audit('Matches — Trends & xG');
   }
 
-  // Audit Squad sub-views (Analytics, Compare, Training, Progress)
+  // Audit Squad sub-views (Analytics, Compare, Training, Progress, Medical)
   const squadOpenedForSubTabs = await clickTab(client.evaluate, sleep, 'Squad');
   if (!squadOpenedForSubTabs) {
     check('Squad tab opens for sub-tab audit', false, 'navigation did not reach Squad');
   } else {
-    for (const subTab of ['Analytics', 'Compare', 'Training', 'Progress']) {
+    for (const subTab of ['Analytics', 'Compare', 'Training', 'Progress', 'Medical']) {
       const switched = await client.evaluate(`(() => {
         const btn = [...document.querySelectorAll('main [role="tab"]')].find(
           (el) => el.getClientRects().length > 0 && (el.textContent || '').trim() === ${JSON.stringify(subTab)},
@@ -1029,7 +1143,7 @@ async function runLoadedSaveChecks(
     }
   }
 
-  // Audit Staff sub-views (Matrix, Org Chart)
+  // Audit Staff sub-views (Matrix, Org Chart, Job Market, Hire Targets)
   const staffOpenedForSubTabs = await clickTab(client.evaluate, sleep, 'Staff');
   if (!staffOpenedForSubTabs) {
     check('Staff tab opens for sub-tab audit', false, 'navigation did not reach Staff');
@@ -1037,6 +1151,8 @@ async function runLoadedSaveChecks(
     for (const subTab of [
       { label: 'Matrix', re: '^(Training & Dept Matrix|Matrix)$' },
       { label: 'Org Chart', re: '^Org Chart$' },
+      { label: 'Job Market', re: '^Job Market\\b' },
+      { label: 'Hire Targets', re: '^Hire Targets\\b' },
     ]) {
       const switched = await client.evaluate(`(() => {
         const re = new RegExp(${JSON.stringify(subTab.re)}, 'i');
@@ -1326,6 +1442,8 @@ async function runLoadedSaveChecks(
         return Boolean(toggle && toggle.getAttribute('aria-checked') === 'true');
       })()`);
       check('mobile Developer diagnostics enables via More sheet', mobileDiagOn);
+      await client.pressEscape();
+      await sleep(350);
     } else {
       check(
         'mobile Developer diagnostics enables via More sheet',
@@ -1333,6 +1451,18 @@ async function runLoadedSaveChecks(
         'mobile More sheet button not found',
       );
     }
+  }
+
+  // Audit gated Hub Diagnostics (sync/quality) now that Developer diagnostics is enabled
+  const qualityPanel = AUDIT_URL_SUB_PANELS.find((p) => p.key === 'sync/quality');
+  if (qualityPanel) {
+    const qualityUrl = new URL(
+      `?tab=${qualityPanel.tab}&panel=${qualityPanel.panel}`,
+      args.url,
+    ).toString();
+    await client.navigate(qualityUrl, 1500);
+    await client.evaluate(axeSource);
+    await audit(qualityPanel.label);
   }
 
   async function auditSevenInteractiveOverlays(client, profile, audit, check) {
@@ -1623,6 +1753,359 @@ async function runLoadedSaveChecks(
         `!document.querySelector('[role="dialog"][aria-modal="true"][aria-label*="Shortlist player profile" i]')`,
       );
       check('ScoutTargetDetailModal closes on Escape', Boolean(dossierClosed), profile.name);
+    }
+
+    // 6. ShortlistFilterDrawer (Transfers -> Shortlist -> Filters button)
+    const shortlistFilterOpened = await client.evaluate(`(() => {
+      const btn = [...document.querySelectorAll('main button')].find(
+        (b) =>
+          b.getClientRects().length > 0 &&
+          /^Filters\\b/i.test((b.getAttribute('aria-label') || b.textContent || '').replace(/\\s+/g, ' ').trim()),
+      );
+      if (!btn) return false;
+      if (btn.getAttribute('aria-expanded') !== 'true') btn.click();
+      return true;
+    })()`);
+    const shortlistFilterReady = shortlistFilterOpened
+      ? await client
+          .waitFor(
+            `Boolean(document.querySelector('[role="dialog"][aria-modal="true"], main [aria-label*="Shortlist filters" i], main button[aria-expanded="true"]'))`,
+            { timeout: 8000, interval: 150, label: 'ShortlistFilterDrawer opened' },
+          )
+          .catch(() => false)
+      : false;
+    check('ShortlistFilterDrawer opens', Boolean(shortlistFilterReady), profile.name);
+    if (shortlistFilterReady) {
+      await sleep(300);
+      await audit('ShortlistFilterDrawer');
+      await client.pressEscape();
+      await sleep(350);
+    }
+
+    // 7. RivalSquadDrawer (Hub -> League -> first rival club button)
+    await client.navigate(new URL('?tab=sync&panel=league', args.url).toString(), 1500);
+    await client.evaluate(axeSource);
+    const rivalOpened = await client.evaluate(`(() => {
+      const btn = [...document.querySelectorAll('main table tbody button, main button')].find(
+        (b) =>
+          b.getClientRects().length > 0 &&
+          /Manchester City|Liverpool|Chelsea|Tottenham|Newcastle/i.test((b.textContent || '').trim()),
+      );
+      if (!btn) return false;
+      btn.scrollIntoView({ block: 'center' });
+      btn.click();
+      return true;
+    })()`);
+    const rivalReady = rivalOpened
+      ? await client
+          .waitFor(`Boolean(document.querySelector('[role="dialog"][aria-modal="true"]'))`, {
+            timeout: 8000,
+            interval: 150,
+            label: 'RivalSquadDrawer dialog',
+          })
+          .catch(() => false)
+      : false;
+    check('RivalSquadDrawer opens', Boolean(rivalReady), profile.name);
+    if (rivalReady) {
+      await audit('RivalSquadDrawer');
+      await client.pressEscape();
+      await sleep(350);
+    }
+
+    // 8. SaveLibraryDrawer (header club button on desktop or More sheet on mobile)
+    const saveLibOpened = await client.evaluate(`(async () => {
+      const direct = [...document.querySelectorAll('header button')].find(
+        (b) => b.getClientRects().length > 0 && /Save Library/i.test(b.getAttribute('aria-label') || b.textContent || ''),
+      );
+      if (direct) {
+        direct.click();
+        return true;
+      }
+      const menuBtn = document.querySelector('button[aria-label="Open navigation menu"]');
+      if (menuBtn && menuBtn.getClientRects().length > 0) {
+        menuBtn.click();
+        await new Promise((r) => setTimeout(r, 400));
+        const sheet = document.getElementById('mobile-more-sheet') || document;
+        const item = [...sheet.querySelectorAll('button')].find(
+          (b) => b.getClientRects().length > 0 && /Save Library/i.test(b.textContent || ''),
+        );
+        if (item) {
+          item.click();
+          return true;
+        }
+      }
+      return false;
+    })()`);
+    const saveLibReady = saveLibOpened
+      ? await client
+          .waitFor(`Boolean(document.querySelector('[role="dialog"][aria-modal="true"]'))`, {
+            timeout: 8000,
+            interval: 150,
+            label: 'SaveLibraryDrawer dialog',
+          })
+          .catch(() => false)
+      : false;
+    check('SaveLibraryDrawer opens', Boolean(saveLibReady), profile.name);
+    if (saveLibReady) {
+      await sleep(350);
+      await audit('SaveLibraryDrawer');
+      await client.pressEscape();
+      await sleep(350);
+    }
+
+    // 9. ShareReportModal
+    const shareOpened = await client.evaluate(`(async () => {
+      const direct = [...document.querySelectorAll('button')].find(
+        (b) => b.getClientRects().length > 0 && /Share and export/i.test(b.getAttribute('aria-label') || ''),
+      );
+      if (direct) {
+        direct.click();
+        return true;
+      }
+      const overflowBtn = [...document.querySelectorAll('header button')].find(
+        (b) => b.getClientRects().length > 0 && /More actions/i.test(b.getAttribute('aria-label') || ''),
+      );
+      if (overflowBtn) {
+        overflowBtn.click();
+        await new Promise((r) => setTimeout(r, 250));
+        const menu = document.getElementById('desktop-header-overflow-menu') || document;
+        const item = [...menu.querySelectorAll('[role="menuitem"], button')].find(
+          (b) => b.getClientRects().length > 0 && /Share/i.test((b.textContent || '') + (b.getAttribute('aria-label') || '')),
+        );
+        if (item) {
+          item.click();
+          return true;
+        }
+      }
+      const menuBtn = document.querySelector('button[aria-label="Open navigation menu"]');
+      if (menuBtn && menuBtn.getClientRects().length > 0) {
+        menuBtn.click();
+        await new Promise((r) => setTimeout(r, 400));
+        const sheet = document.getElementById('mobile-more-sheet') || document;
+        const item = [...sheet.querySelectorAll('button')].find(
+          (b) => b.getClientRects().length > 0 && /Share/i.test((b.textContent || '') + (b.getAttribute('aria-label') || '')),
+        );
+        if (item) {
+          item.click();
+          return true;
+        }
+      }
+      return false;
+    })()`);
+    const shareReady = shareOpened
+      ? await client
+          .waitFor(`Boolean(document.querySelector('[role="dialog"][aria-modal="true"]'))`, {
+            timeout: 8000,
+            interval: 150,
+            label: 'ShareReportModal dialog',
+          })
+          .catch(() => false)
+      : false;
+    check('ShareReportModal opens', Boolean(shareReady), profile.name);
+    if (shareReady) {
+      await audit('ShareReportModal');
+      await client.pressEscape();
+      await sleep(350);
+    }
+
+    // 10. CommandPaletteModal
+    await client.evaluate(
+      `(() => { document.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', ctrlKey: true, bubbles: true })); return true; })()`,
+    );
+    const paletteReady = await client
+      .waitFor(`Boolean(document.querySelector('[role="dialog"][aria-modal="true"]'))`, {
+        timeout: 8000,
+        interval: 150,
+        label: 'CommandPaletteModal dialog',
+      })
+      .catch(() => false);
+    check('CommandPaletteModal opens', Boolean(paletteReady), profile.name);
+    if (paletteReady) {
+      await audit('CommandPaletteModal');
+      await client.pressEscape();
+      await sleep(350);
+    }
+
+    // 11. SelectionCompareDock (Transfers -> Shortlist -> add 2 targets to Compare Tray -> Compare)
+    await clickTab(client.evaluate, sleep, 'Transfers');
+    await sleep(700);
+    await client.evaluate(`(() => {
+      const btn = [...document.querySelectorAll('main button, main [role="tab"]')].find(
+        (b) => b.getClientRects().length > 0 && /Shortlist/i.test((b.textContent || '').trim()),
+      );
+      if (btn) btn.click();
+    })()`);
+    await sleep(700);
+    const compareDockOpened = await client.evaluate(`(async () => {
+      const trayButtons = [...document.querySelectorAll('main button')].filter(
+        (b) => b.getClientRects().length > 0 && /\\+\\s*Tray|^Tray$/i.test((b.textContent || '').replace(/\\s+/g, ' ').trim()),
+      );
+      if (trayButtons.length < 2) return false;
+      trayButtons[0].click();
+      await new Promise((r) => setTimeout(r, 200));
+      trayButtons[1].click();
+      await new Promise((r) => setTimeout(r, 450));
+      const openBtn = [...document.querySelectorAll('button')].find(
+        (b) => b.getClientRects().length > 0 && /^Compare\\s*\\(\\d+\\)/i.test((b.textContent || '').replace(/\\s+/g, ' ').trim()),
+      );
+      if (openBtn) openBtn.click();
+      return Boolean(openBtn);
+    })()`);
+    const compareDockReady = compareDockOpened
+      ? await client
+          .waitFor(`Boolean(document.querySelector('[role="dialog"][aria-modal="true"]'))`, {
+            timeout: 8000,
+            interval: 150,
+            label: 'SelectionCompareDock dialog',
+          })
+          .catch(() => false)
+      : false;
+    check('SelectionCompareDock opens', Boolean(compareDockReady), profile.name);
+    if (compareDockReady) {
+      await audit('SelectionCompareDock');
+      await client.pressEscape();
+      await sleep(350);
+      await client.evaluate(`(() => {
+        const clearBtn = [...document.querySelectorAll('button')].find(
+          (b) => b.getClientRects().length > 0 && /^Clear\\b/i.test((b.textContent || '').trim()),
+        );
+        if (clearBtn) clearBtn.click();
+      })()`);
+      await sleep(200);
+    }
+
+    // 12. FindSimilarReplacementsDrawer & nested 13. ReplacementCompareOverlay (Squad -> outfield player -> Find Similar -> Compare)
+    await clickTab(client.evaluate, sleep, 'Squad');
+    await sleep(700);
+    const directFindSimilarClicked = await client.evaluate(`(() => {
+      const btn = [...document.querySelectorAll('main button[aria-label*="Find similar replacements for" i]')].find(
+        (b) => b.getClientRects().length > 0 && !/David Raya/i.test(b.getAttribute('aria-label') || ''),
+      );
+      if (!btn) return false;
+      btn.scrollIntoView({ block: 'center' });
+      btn.click();
+      return true;
+    })()`);
+    let playerModalForSimilarReady = false;
+    let findSimilarOpened = Boolean(directFindSimilarClicked);
+    if (!findSimilarOpened) {
+      const playerOpenedForSimilar = await client.evaluate(`(() => {
+        const target = [...document.querySelectorAll('main tbody tr[tabindex="0"], main button[aria-label*="Inspect " i], main button')].find((el) => {
+          if (el.getClientRects().length === 0) return false;
+          return /Declan Rice|Bukayo Saka|Kai Havertz|Martin Odegaard|William Saliba|Gabriel Martinelli/i.test(el.textContent || '');
+        });
+        if (!target) return false;
+        target.scrollIntoView({ block: 'center' });
+        target.click();
+        return true;
+      })()`);
+      playerModalForSimilarReady = playerOpenedForSimilar
+        ? await client
+            .waitFor(`Boolean(document.querySelector('[role="dialog"][aria-modal="true"]'))`, {
+              timeout: 8000,
+              interval: 150,
+              label: 'PlayerDetailModal for Find Similar',
+            })
+            .catch(() => false)
+        : false;
+      findSimilarOpened = playerModalForSimilarReady
+        ? await client.evaluate(`(() => {
+            const dialog = document.querySelector('[role="dialog"][aria-modal="true"]');
+            if (!dialog) return false;
+            const btn = [...dialog.querySelectorAll('button')].find(
+              (b) =>
+                b.getClientRects().length > 0 &&
+                (/Find Similar/i.test((b.textContent || '').trim()) ||
+                  /Find similar/i.test(b.getAttribute('aria-label') || '')),
+            );
+            if (!btn) return false;
+            btn.scrollIntoView({ block: 'center' });
+            btn.click();
+            return true;
+          })()`)
+        : false;
+    }
+    const findSimilarReady = findSimilarOpened
+      ? await client
+          .waitFor(`Boolean(document.querySelector('[data-testid="find-similar-drawer"]'))`, {
+            timeout: 8000,
+            interval: 150,
+            label: 'FindSimilarReplacementsDrawer dialog',
+          })
+          .catch(() => false)
+      : false;
+    check('FindSimilarReplacementsDrawer opens', Boolean(findSimilarReady), profile.name);
+    if (findSimilarReady) {
+      await sleep(300);
+      await audit('FindSimilarReplacementsDrawer');
+      const replaceCompareOpened = await client.evaluate(`(() => {
+        const drawer = document.querySelector('[data-testid="find-similar-drawer"]');
+        if (!drawer) return false;
+        const btn = [...drawer.querySelectorAll('button')].find(
+          (b) => b.getClientRects().length > 0 && /^Compare\\b/i.test((b.textContent || '').trim()),
+        );
+        if (!btn) return false;
+        btn.scrollIntoView({ block: 'center' });
+        btn.click();
+        return true;
+      })()`);
+      const replaceCompareReady = replaceCompareOpened
+        ? await client
+            .waitFor(
+              `[...document.querySelectorAll('[role="dialog"][aria-modal="true"]')].some((d) => /Compare replacement|Replacement Compare vs Departing Player/i.test((d.getAttribute('aria-label') || '') + ' ' + (d.textContent || '')))`,
+              {
+                timeout: 8000,
+                interval: 150,
+                label: 'ReplacementCompareOverlay dialog',
+              },
+            )
+            .catch(() => false)
+        : false;
+      check('ReplacementCompareOverlay opens', Boolean(replaceCompareReady), profile.name);
+      if (replaceCompareReady) {
+        await sleep(300);
+        await audit('ReplacementCompareOverlay');
+        await client.pressEscape();
+        await sleep(350);
+      }
+      await client.pressEscape();
+      await sleep(350);
+    }
+    if (playerModalForSimilarReady) {
+      await client.pressEscape();
+      await sleep(300);
+    }
+
+    // 14. SetPieceImportAuditDrawer (Tactics -> Set Pieces -> attach .fmf file)
+    await client.navigate(new URL('?tab=tactics&panel=setpieces', args.url).toString(), 1500);
+    await client.evaluate(axeSource);
+    const tmpFmfDir = mkdtempSync(join(tmpdir(), 'fm27-fmf-audit-'));
+    try {
+      const sampleFmfPath = join(tmpFmfDir, 'audit-sample.fmf');
+      writeFileSync(sampleFmfPath, 'invalid-fmf-sample-for-audit-drawer');
+      const hasFmfInput = await client.evaluate(
+        `Boolean(document.querySelector('main input[type="file"][accept*=".fmf" i]'))`,
+      );
+      if (hasFmfInput) {
+        await client.setFileInput('main input[type="file"][accept*=".fmf" i]', sampleFmfPath);
+      }
+      const spAuditReady = hasFmfInput
+        ? await client
+            .waitFor(`Boolean(document.querySelector('[role="dialog"][aria-modal="true"]'))`, {
+              timeout: 8000,
+              interval: 150,
+              label: 'SetPieceImportAuditDrawer dialog',
+            })
+            .catch(() => false)
+        : false;
+      check('SetPieceImportAuditDrawer opens', Boolean(spAuditReady), profile.name);
+      if (spAuditReady) {
+        await audit('SetPieceImportAuditDrawer');
+        await client.pressEscape();
+        await sleep(350);
+      }
+    } finally {
+      rmSync(tmpFmfDir, { recursive: true, force: true });
     }
   }
 
