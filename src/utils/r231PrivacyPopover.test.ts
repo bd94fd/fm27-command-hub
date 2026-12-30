@@ -11,7 +11,7 @@ import {
   type PopoverElementLike,
   type PopoverKeyEventLike,
 } from '../hooks/usePopoverDialog.ts';
-import { PRIVACY_COPY } from './privacyCopy.ts';
+import { getAnalystCloudNotice, PRIVACY_COPY } from './privacyCopy.ts';
 
 const ROOT = process.cwd();
 const readSrc = (relPath: string) => fs.readFileSync(path.join(ROOT, relPath), 'utf8');
@@ -112,6 +112,14 @@ test('R231: privacy disclosure copy is centralized and shared across AppHeader, 
   assert.match(PRIVACY_COPY.analystCloudNotice, /raw CA\/PA removed/i);
   assert.match(PRIVACY_COPY.analystCloudNotice, /cloud AI/i);
   assert.match(PRIVACY_COPY.analystCloudNotice, /\.fm file decode stays on-device/i);
+  assert.match(PRIVACY_COPY.analystCloudServerDecodeNotice, /club save summary/i);
+  assert.match(PRIVACY_COPY.analystCloudServerDecodeNotice, /raw CA\/PA removed/i);
+  assert.match(PRIVACY_COPY.analystCloudServerDecodeNotice, /cloud AI/i);
+  assert.match(PRIVACY_COPY.analystCloudServerDecodeNotice, /Server decoder uploads \.fm files/i);
+  assert.match(PRIVACY_COPY.analystCloudServerDecodeNotice, /deletes them afterwards/i);
+  assert.doesNotMatch(PRIVACY_COPY.analystCloudServerDecodeNotice, /stays on-device/i);
+  assert.equal(getAnalystCloudNotice('local'), PRIVACY_COPY.analystCloudNotice);
+  assert.equal(getAnalystCloudNotice('server'), PRIVACY_COPY.analystCloudServerDecodeNotice);
   assert.match(PRIVACY_COPY.analystQuickPromptCloudNotice, /club save summary/i);
   assert.match(PRIVACY_COPY.analystQuickPromptCloudNotice, /raw CA\/PA removed/i);
   assert.match(PRIVACY_COPY.analystQuickPromptCloudNotice, /cloud AI/i);

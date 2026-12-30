@@ -2222,7 +2222,9 @@ describe('R382: session-scoped storage boundary and unified transition reset', (
         </WorkspaceSessionProvider>,
       );
 
-      fireEvent.click(govTabView.getByRole('button', { name: /Reset/i }));
+      fireEvent.click(govTabView.getByRole('button', { name: /^Reset$/i }));
+      assert.equal(resetNotified, false);
+      fireEvent.click(govTabView.getByRole('button', { name: /Confirm reset/i }));
       assert.equal(resetNotified, true);
       assert.equal(Object.keys(loadFm27BinaryDictionary(demoStorage).styleCodeMappings).length, 0);
 
