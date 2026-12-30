@@ -181,6 +181,7 @@ import {
   type CrossTabStoreId,
   type CrossTabSyncMessage,
 } from '../services/crossTabSync';
+import { subscribeFeedback, type FeedbackMessage } from './feedbackBus';
 import type { RecruitmentTarget } from '../types/fmSave';
 import type { PlanFinanceContext } from './transferPlan';
 
@@ -2180,62 +2181,96 @@ describe('R382: session-scoped storage boundary and unified transition reset', (
       assert.equal(realStorage.getItem(FM27_DICTIONARY_STORAGE_KEY), preDemoDictRaw);
       labView.unmount();
 
-      // Reset dictionary in CalibrationGovernanceTab during Demo Mode
-      let resetNotified = false;
-      const govTabView = render(
-        <WorkspaceSessionProvider
-          isDemoMode={true}
-          clubKey="club:fc-northbridge"
-          sessionResetNonce={1}
-          storage={demoStorage}
-        >
-          <CalibrationGovernanceTab
-            decodedPayload={decodedPayload}
-            dict={loadFm27BinaryDictionary(demoStorage)}
-            patchCompat={null}
-            handoffVerdict={{ headline: 'OK', detail: 'OK' }}
-            buildProfile={null}
-            priorBuildRuns={0}
-            mappingCounts={{
-              roles: 0,
-              teamInstructions: 0,
-              styleCodes: 1,
-              playerInstructions: 0,
-              governanceRules: 0,
-              total: 1,
-            }}
-            jsonFileInputRef={{ current: null }}
-            importJsonText=""
-            mergePreview={null}
-            overwriteConflicts={false}
-            onChangeOverwriteConflicts={() => {}}
-            onCopyPatchDiagnosticReport={() => {}}
-            onCopyAgentHandoff={() => {}}
-            onImportJsonPreview={() => {}}
-            onApplyImportMerge={() => {}}
-            onDownloadTextFile={() => {}}
-            onNotifySaved={() => {
-              resetNotified = true;
-            }}
-            onSetStatusNotice={() => {}}
-          />
-        </WorkspaceSessionProvider>,
-      );
+      // Reset dictionary and Undo in CalibrationGovernanceTab during Demo Mode
+      const savedNotifications: Array<{ styleName?: string; msg: string }> = [];
+      const feedbackMessages: FeedbackMessage[] = [];
+      const unsubFeedback = subscribeFeedback((msg) => {
+        feedbackMessages.push(msg);
+      });
+      try {
+        const govTabView = render(
+          <WorkspaceSessionProvider
+            isDemoMode={true}
+            clubKey="club:fc-northbridge"
+            sessionResetNonce={1}
+            storage={demoStorage}
+          >
+            <CalibrationGovernanceTab
+              decodedPayload={decodedPayload}
+              dict={loadFm27BinaryDictionary(demoStorage)}
+              patchCompat={null}
+              handoffVerdict={{ headline: 'OK', detail: 'OK' }}
+              buildProfile={null}
+              priorBuildRuns={0}
+              mappingCounts={{
+                roles: 0,
+                teamInstructions: 0,
+                styleCodes: 1,
+                playerInstructions: 0,
+                governanceRules: 0,
+                total: 1,
+              }}
+              jsonFileInputRef={{ current: null }}
+              importJsonText=""
+              mergePreview={null}
+              overwriteConflicts={false}
+              onChangeOverwriteConflicts={() => {}}
+              onCopyPatchDiagnosticReport={() => {}}
+              onCopyAgentHandoff={() => {}}
+              onImportJsonPreview={() => {}}
+              onApplyImportMerge={() => {}}
+              onDownloadTextFile={() => {}}
+              onNotifySaved={(nextDict, msg) => {
+                savedNotifications.push({
+                  styleName: nextDict.styleCodeMappings['77']?.styleName,
+                  msg,
+                });
+              }}
+              onSetStatusNotice={() => {}}
+            />
+          </WorkspaceSessionProvider>,
+        );
 
-      fireEvent.click(govTabView.getByRole('button', { name: /^Reset$/i }));
-      assert.equal(resetNotified, false);
-      fireEvent.click(govTabView.getByRole('button', { name: /Confirm reset/i }));
-      assert.equal(resetNotified, true);
-      assert.equal(Object.keys(loadFm27BinaryDictionary(demoStorage).styleCodeMappings).length, 0);
+        fireEvent.click(govTabView.getByRole('button', { name: /^Reset$/i }));
+        assert.equal(savedNotifications.length, 0);
+        fireEvent.click(govTabView.getByRole('button', { name: /Confirm reset/i }));
+        assert.equal(savedNotifications.length, 1);
+        assert.equal(
+          Object.keys(loadFm27BinaryDictionary(demoStorage).styleCodeMappings).length,
+          0,
+        );
 
-      // Real localStorage untouched and zero cross-tab broadcasts emitted
-      assert.equal(realStorage.getItem(FM27_DICTIONARY_STORAGE_KEY), preDemoDictRaw);
-      assert.equal(
-        loadFm27BinaryDictionary(realStorage).styleCodeMappings['77']?.styleName,
-        'Real Vertical Tiki-Taka',
-      );
-      assert.equal(postedMessages, 0);
-      assert.equal(broadcasts.length, 0);
+        // Real localStorage untouched and zero cross-tab broadcasts emitted after reset
+        assert.equal(realStorage.getItem(FM27_DICTIONARY_STORAGE_KEY), preDemoDictRaw);
+        assert.equal(
+          loadFm27BinaryDictionary(realStorage).styleCodeMappings['77']?.styleName,
+          'Real Vertical Tiki-Taka',
+        );
+        assert.equal(postedMessages, 0);
+        assert.equal(broadcasts.length, 0);
+
+        // Invoke Undo toast and verify Demo Mode storage restores with zero realStorage writes or cross-tab broadcasts
+        const resetUndo = feedbackMessages.at(-1);
+        assert.equal(resetUndo?.isUndo, true);
+        assert.equal(resetUndo?.action?.label, 'Undo');
+        resetUndo?.action?.run();
+
+        assert.equal(savedNotifications.length, 2);
+        assert.equal(savedNotifications[1].styleName, 'Tiki-Taka');
+        assert.equal(
+          loadFm27BinaryDictionary(demoStorage).styleCodeMappings['77']?.styleName,
+          'Tiki-Taka',
+        );
+        assert.equal(realStorage.getItem(FM27_DICTIONARY_STORAGE_KEY), preDemoDictRaw);
+        assert.equal(
+          loadFm27BinaryDictionary(realStorage).styleCodeMappings['77']?.styleName,
+          'Real Vertical Tiki-Taka',
+        );
+        assert.equal(postedMessages, 0);
+        assert.equal(broadcasts.length, 0);
+      } finally {
+        unsubFeedback();
+      }
     } finally {
       for (const unsub of unsubs) unsub();
       Object.defineProperty(globalThis.window, 'BroadcastChannel', {
