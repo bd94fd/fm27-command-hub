@@ -803,6 +803,183 @@ const CURRENCY_CODE_BY_SYMBOL = {
   $: 'USD',
 };
 
+const DEFAULT_ZELZATE_TACTICS = [
+  {
+    index: 0,
+    name: '4-2-3-1 Vertical Counter-Press',
+    styleName: 'Gegenpress',
+    mentality: 'Positive',
+    inPossessionFormation: '4-2-3-1 DM AM Wide',
+    outOfPossessionFormation: '4-2-3-1 DM AM Wide',
+    isActive: true,
+    teamInstructions: {
+      inPossession: ['Play Out of Defence', 'Higher Tempo', 'Work Ball Into Box'],
+      inTransition: ['Counter-Press', 'Counter'],
+      outOfPossession: ['High Press', 'Higher Defensive Line', 'Prevent Short GK Distribution'],
+    },
+    slots: [
+      {
+        slotIndex: 0,
+        position: 'GK',
+        outOfPossessionPosition: 'GK',
+        playerUid: 91001,
+        playerName: 'René Vanden Borre',
+        inPossessionRole: 'Ball-Playing Goalkeeper',
+        outOfPossessionRole: 'Sweeper Keeper',
+      },
+      {
+        slotIndex: 1,
+        position: 'D (R)',
+        outOfPossessionPosition: 'D (R)',
+        playerUid: 91002,
+        playerName: 'Jelle Van Der Linden',
+        inPossessionRole: 'Advanced Wing-Back',
+        outOfPossessionRole: 'Pressing Wing-Back',
+      },
+      {
+        slotIndex: 2,
+        position: 'D (C)',
+        outOfPossessionPosition: 'D (C)',
+        playerUid: 91004,
+        playerName: 'Bram De Smet',
+        inPossessionRole: 'Ball-Playing Centre-Back',
+        outOfPossessionRole: 'Stopping Centre-Back',
+      },
+      {
+        slotIndex: 3,
+        position: 'D (C)',
+        outOfPossessionPosition: 'D (C)',
+        playerUid: 91005,
+        playerName: 'Kobe Vermeulen',
+        inPossessionRole: 'Ball-Playing Centre-Back',
+        outOfPossessionRole: 'Covering Centre-Back',
+      },
+      {
+        slotIndex: 4,
+        position: 'D (L)',
+        outOfPossessionPosition: 'D (L)',
+        playerUid: 91003,
+        playerName: 'Marnick Peeters',
+        inPossessionRole: 'Inside Full-Back',
+        outOfPossessionRole: 'Holding Full-Back',
+      },
+      {
+        slotIndex: 5,
+        position: 'DM',
+        outOfPossessionPosition: 'DM',
+        playerUid: 91006,
+        playerName: 'Sander Claessens',
+        inPossessionRole: 'Deep-Lying Playmaker',
+        outOfPossessionRole: 'Screening Defensive Midfielder',
+      },
+      {
+        slotIndex: 6,
+        position: 'DM',
+        outOfPossessionPosition: 'DM',
+        playerUid: 91008,
+        playerName: 'Lukas Maes',
+        inPossessionRole: 'Box-to-Box Midfielder',
+        outOfPossessionRole: 'Pressing Central Midfielder',
+      },
+      {
+        slotIndex: 7,
+        position: 'AM (R)',
+        outOfPossessionPosition: 'AM (R)',
+        playerUid: 91007,
+        playerName: 'Nathan Kaninda',
+        inPossessionRole: 'Inside Forward',
+        outOfPossessionRole: 'Tracking Winger',
+      },
+      {
+        slotIndex: 8,
+        position: 'AM (C)',
+        outOfPossessionPosition: 'AM (C)',
+        playerUid: 91010,
+        playerName: 'Dries Janssens',
+        inPossessionRole: 'Advanced Playmaker',
+        outOfPossessionRole: 'Tracking Attacking Midfielder',
+      },
+      {
+        slotIndex: 9,
+        position: 'AM (L)',
+        outOfPossessionPosition: 'AM (L)',
+        playerUid: 91011,
+        playerName: 'Yanis El Idrissi',
+        inPossessionRole: 'Inside Winger',
+        outOfPossessionRole: 'Tracking Winger',
+      },
+      {
+        slotIndex: 10,
+        position: 'ST (C)',
+        outOfPossessionPosition: 'ST (C)',
+        playerUid: 91009,
+        playerName: 'Matteo Coppens',
+        inPossessionRole: 'Deep-Lying Forward',
+        outOfPossessionRole: 'Tracking Centre Forward',
+      },
+    ],
+  },
+];
+
+export const ZELZATE_FIXTURE_PRESETS = Object.freeze({
+  default: Object.freeze({
+    includeFinances: true,
+    includeUpcomingFixtures: true,
+    includeTactics: true,
+  }),
+  full: Object.freeze({
+    includeFinances: true,
+    includeUpcomingFixtures: true,
+    includeTactics: true,
+  }),
+  'no-finances': Object.freeze({
+    includeFinances: false,
+  }),
+  'no-fixtures': Object.freeze({
+    includeUpcomingFixtures: false,
+  }),
+  'no-tactics': Object.freeze({
+    includeTactics: false,
+  }),
+});
+
+function resolveFixtureSectionFlags(options = {}) {
+  const flags = {
+    includeFinances: true,
+    includeUpcomingFixtures: true,
+    includeTactics: true,
+  };
+  const rawPresets = Array.isArray(options.fixturePreset)
+    ? options.fixturePreset
+    : typeof options.fixturePreset === 'string'
+      ? options.fixturePreset.split(',')
+      : [];
+
+  for (const rawPreset of rawPresets) {
+    const key = typeof rawPreset === 'string' ? rawPreset.trim().toLowerCase() : '';
+    if (!key) continue;
+    const presetOverrides = ZELZATE_FIXTURE_PRESETS[key];
+    if (!presetOverrides) {
+      throw new Error(
+        `Unknown Zelzate fixture preset "${rawPreset}". Expected one of: ${Object.keys(ZELZATE_FIXTURE_PRESETS).join(', ')}.`,
+      );
+    }
+    Object.assign(flags, presetOverrides);
+  }
+
+  if (typeof options.includeFinances === 'boolean') {
+    flags.includeFinances = options.includeFinances;
+  }
+  if (typeof options.includeUpcomingFixtures === 'boolean') {
+    flags.includeUpcomingFixtures = options.includeUpcomingFixtures;
+  }
+  if (typeof options.includeTactics === 'boolean') {
+    flags.includeTactics = options.includeTactics;
+  }
+
+  return flags;
+}
+
 function resolveFixtureCurrency(rawCurrencySymbol, rawCurrency) {
   const trimmedSymbol = typeof rawCurrencySymbol === 'string' ? rawCurrencySymbol.trim() : '';
   const currencySymbol =
@@ -818,6 +995,8 @@ export function buildZelzateEvalSaveState(options = {}) {
   const activeBuild = options.activeBuild ?? '27.2.1+2536568';
   const fmsaveVersion = options.fmsaveVersion ?? DEFAULT_FMSAVE_VERSION;
   const storage = options.storage ?? createInMemoryStorage();
+  const { includeFinances, includeUpcomingFixtures, includeTactics } =
+    resolveFixtureSectionFlags(options);
   const { currencySymbol, currency } = resolveFixtureCurrency(
     options.currencySymbol,
     options.currency,
@@ -826,14 +1005,79 @@ export function buildZelzateEvalSaveState(options = {}) {
     ...target,
   }));
 
+  const decodedPayload = {
+    meta: {
+      clubName,
+      saveDate,
+      build: activeBuild,
+      game: 'FM27',
+      knownBuild: true,
+      fmsaveVersion,
+      divisionName: 'Belgian 1e Nationale VV',
+      divisionTier: 3,
+      clubStatus: 'Semi-Professional',
+      clubReputation: 2450,
+      currency,
+      currencySymbol,
+    },
+    recruitmentTargets,
+  };
+
+  if (includeFinances) {
+    decodedPayload.finances = {
+      balance: -631000,
+      transferBudget: 0,
+      wageBudgetWeekly: 9500,
+      wageSpendWeekly: 8660,
+    };
+  }
+
+  if (includeUpcomingFixtures) {
+    decodedPayload.upcomingFixtures = [
+      {
+        dateDmy: '19/09/2027',
+        dateIso: '2027-09-19',
+        opponent: 'KSK Heist',
+        venue: 'H',
+        competition: 'Belgian 1e Nationale VV',
+      },
+    ];
+  }
+
+  if (includeTactics) {
+    decodedPayload.tactics = structuredClone(DEFAULT_ZELZATE_TACTICS);
+  }
+
+  const hydratedFmSave = {
+    clubName,
+    saveDateLabel: saveDate,
+    recruitmentTargets,
+    governance: DEFAULT_ZELZATE_GOVERNANCE,
+    decodedPayload,
+  };
+
+  if (includeFinances) {
+    hydratedFmSave.balanceLabel = `-${currencySymbol}631K`;
+    hydratedFmSave.wageComplianceLabel = `${currencySymbol}8.66K/wk / ${currencySymbol}9.50K/wk`;
+    hydratedFmSave.transferBudgetNumeric = 0;
+    hydratedFmSave.balanceNumeric = -631000;
+    hydratedFmSave.wageBudgetWeeklyNumeric = 9500;
+    hydratedFmSave.wageSpendWeeklyNumeric = 8660;
+    hydratedFmSave.financialRunway = {
+      status: 'overdrawn',
+      runwayMonths: 0,
+      monthlyBurnRate: -18500,
+    };
+  }
+
   return {
     clubName,
     managerName: 'Gaffer',
     saveDate,
-    nextFixture: 'vs KSK Heist (H) — Belgian 1e Nationale VV',
+    nextFixture: includeUpcomingFixtures ? 'vs KSK Heist (H) — Belgian 1e Nationale VV' : '--',
     leagueStandingSub: '6th · 14 pts (8P 4W 2D 2L)',
-    wageSpend: `${currencySymbol}8.66K/wk (Cap ${currencySymbol}9.50K/wk)`,
-    balance: `-${currencySymbol}631K`,
+    wageSpend: includeFinances ? `${currencySymbol}8.66K/wk (Cap ${currencySymbol}9.50K/wk)` : '--',
+    balance: includeFinances ? `-${currencySymbol}631K` : '--',
     players: DEFAULT_ZELZATE_PLAYERS,
     matches: DEFAULT_ZELZATE_MATCHES,
     trackedTargets: [],
@@ -841,54 +1085,6 @@ export function buildZelzateEvalSaveState(options = {}) {
     userQuery: typeof options.userQuery === 'string' ? options.userQuery : '',
     storage,
     liveGovernance: DEFAULT_ZELZATE_GOVERNANCE,
-    hydratedFmSave: {
-      clubName,
-      saveDateLabel: saveDate,
-      balanceLabel: `-${currencySymbol}631K`,
-      wageComplianceLabel: `${currencySymbol}8.66K/wk / ${currencySymbol}9.50K/wk`,
-      transferBudgetNumeric: 0,
-      balanceNumeric: -631000,
-      wageBudgetWeeklyNumeric: 9500,
-      wageSpendWeeklyNumeric: 8660,
-      financialRunway: {
-        status: 'overdrawn',
-        runwayMonths: 0,
-        monthlyBurnRate: -18500,
-      },
-      recruitmentTargets,
-      governance: DEFAULT_ZELZATE_GOVERNANCE,
-      decodedPayload: {
-        meta: {
-          clubName,
-          saveDate,
-          build: activeBuild,
-          game: 'FM27',
-          knownBuild: true,
-          fmsaveVersion,
-          divisionName: 'Belgian 1e Nationale VV',
-          divisionTier: 3,
-          clubStatus: 'Semi-Professional',
-          clubReputation: 2450,
-          currency,
-          currencySymbol,
-        },
-        finances: {
-          balance: -631000,
-          transferBudget: 0,
-          wageBudgetWeekly: 9500,
-          wageSpendWeekly: 8660,
-        },
-        recruitmentTargets,
-        upcomingFixtures: [
-          {
-            dateDmy: '19/09/2027',
-            dateIso: '2027-09-19',
-            opponent: 'KSK Heist',
-            venue: 'H',
-            competition: 'Belgian 1e Nationale VV',
-          },
-        ],
-      },
-    },
+    hydratedFmSave,
   };
 }

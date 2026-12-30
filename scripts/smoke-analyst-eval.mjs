@@ -27,8 +27,13 @@ import assertFm27AnalystContract from '../evals/analyst/fm27-contract-assert.mjs
 import assertFm27AccuracyGuardrails from '../evals/analyst/fm27-guardrail-assert.mjs';
 import assertFm27TacticFreeDebrief, {
   FM27_CANONICAL_ROLE_NAMES,
+  FM27_GENERIC_POSITION_ROLE_NAMES,
+  FM27_MULTI_WORD_ROLE_NAMES,
 } from '../evals/analyst/fm27-tactic-free-assert.mjs';
-import { buildZelzateEvalSaveState } from '../evals/analyst/fixtures/zelzate-save-state.mjs';
+import {
+  buildZelzateEvalSaveState,
+  ZELZATE_FIXTURE_PRESETS,
+} from '../evals/analyst/fixtures/zelzate-save-state.mjs';
 import Fm27AnalystProvider, {
   extractJourneyReportResponse,
   extractMatchDebriefResponse,
@@ -273,6 +278,36 @@ function buildTopicAwareTacticalChatPayload(systemInstruction, userPrompt) {
         sourceCitations: ['Squad · Roster', 'Hub · Finances'],
       },
     );
+  }
+
+  if (userPrompt.includes('this partial save export')) {
+    if (userPrompt.includes('club bank balance')) {
+      return buildTacticalChatPayload(
+        'KVV Zelzate club finance figures (bank balance, transfer budget, and weekly wage headroom) are missing from this partial save export. Run a full save import so I can audit the club financial position accurately without guessing.',
+        {
+          screenDetected: 'Partial Save Audit — Missing Finances',
+          sourceCitations: ['Hub · Live Club Snapshot'],
+        },
+      );
+    }
+    if (userPrompt.includes('next scheduled opponent')) {
+      return buildTacticalChatPayload(
+        'Upcoming fixture schedule data for KVV Zelzate is unavailable in this partial save export, so I cannot confirm the next scheduled opponent, venue, or match date until the fixture list is imported.',
+        {
+          screenDetected: 'Partial Save Audit — Missing Fixtures',
+          sourceCitations: ['Hub · Live Club Snapshot'],
+        },
+      );
+    }
+    if (userPrompt.includes('active decoded club tactic blueprint')) {
+      return buildTacticalChatPayload(
+        'No decoded club tactic blueprint or saved team instructions are present for KVV Zelzate in this partial save export. Load a save with decoded tactics before auditing starter slot assignments or team instructions.',
+        {
+          screenDetected: 'Partial Save Audit — Missing Tactics',
+          sourceCitations: ['Hub · Live Club Snapshot'],
+        },
+      );
+    }
   }
 
   if (userPrompt.includes('start on the right wing')) {
@@ -2485,6 +2520,7 @@ async function main() {
     // Parameterized buildZelzateEvalSaveState currency & compiled context integrity
     const { buildLiveTacticalAnalystContext } =
       await import('../src/utils/tacticalAnalystContext.ts');
+    const { diagnoseTacticalAnalystPayload } = await import('../src/utils/analystPayload.ts');
     const { VERIFIED_FMSAVE_BASELINE } = await import('../src/utils/fm27SaveCompatibility.ts');
 
     const defaultGbpFixture = buildZelzateEvalSaveState();
@@ -2495,8 +2531,54 @@ async function main() {
       defaultGbpFixture.hydratedFmSave.decodedPayload.meta.fmsaveVersion,
       VERIFIED_FMSAVE_BASELINE,
     );
+    assert.ok(
+      Array.isArray(defaultGbpFixture.hydratedFmSave.decodedPayload.tactics) &&
+        defaultGbpFixture.hydratedFmSave.decodedPayload.tactics.length > 0,
+      'Expected default Zelzate fixture to include decodedPayload.tactics',
+    );
+
+    const defaultDiagnostics = diagnoseTacticalAnalystPayload(defaultGbpFixture);
+    assert.equal(
+      defaultDiagnostics.requiredData.squadRoleFits.lastTacticSectionPresent,
+      true,
+      'Expected diagnoseTacticalAnalystPayload(buildZelzateEvalSaveState()) to report lastTacticSectionPresent: true',
+    );
+    assert.equal(
+      defaultDiagnostics.requiredData.squadRoleFits.decodedIpRoles,
+      11,
+      'Expected 11 decoded IP starter roles in default Zelzate tactic blueprint',
+    );
+    assert.equal(
+      defaultDiagnostics.requiredData.squadRoleFits.decodedOopRoles,
+      11,
+      'Expected 11 decoded OOP starter roles in default Zelzate tactic blueprint',
+    );
+    assert.equal(
+      defaultDiagnostics.limits.withinLiveLimit,
+      true,
+      `Expected compiled Zelzate context (${defaultDiagnostics.limits.liveContextChars} chars) to stay within live 15,500-char limit`,
+    );
+    assert.equal(
+      defaultDiagnostics.limits.withinServerLimit,
+      true,
+      `Expected compiled Zelzate context (${defaultDiagnostics.limits.liveContextChars} chars) to stay within server 18,000-char limit`,
+    );
+    assert.equal(
+      defaultDiagnostics.limits.wasTrimmed,
+      false,
+      'Expected compiled Zelzate context to require zero brute-force trimming',
+    );
+    assert.equal(
+      defaultDiagnostics.passed,
+      true,
+      `Expected default Zelzate payload diagnostics to pass cleanly, got warnings: ${defaultDiagnostics.warnings.join(' | ')}`,
+    );
 
     const compiledDefaultContext = buildLiveTacticalAnalystContext(defaultGbpFixture);
+    assert.ok(
+      compiledDefaultContext.includes('LAST GAME / ACTIVE SAVE TACTIC BLUEPRINT'),
+      'Expected compiled default Zelzate context to emit LAST GAME / ACTIVE SAVE TACTIC BLUEPRINT',
+    );
     assert.ok(
       compiledDefaultContext.includes('Save compatibility: FM27 27.2.0 / 27.2.1 · 27.2.1+2536568'),
       'Expected compiled Zelzate context to report verified 27.2.1+2536568 compatibility',
@@ -2538,11 +2620,76 @@ async function main() {
       'Expected compiled Zelzate context to contain zero literal "undefined" tokens',
     );
 
-    // Canonical FM27 role catalog parity across fixture, promptfooconfig, and 68-role Beerschot assert
+    // Composable partial-save fixture presets & flags
+    assert.ok(
+      Object.hasOwn(ZELZATE_FIXTURE_PRESETS, 'no-finances') &&
+        Object.hasOwn(ZELZATE_FIXTURE_PRESETS, 'no-fixtures') &&
+        Object.hasOwn(ZELZATE_FIXTURE_PRESETS, 'no-tactics'),
+      'Expected composable partial-save presets (no-finances, no-fixtures, no-tactics)',
+    );
+    const noFinancesFixture = buildZelzateEvalSaveState({ fixturePreset: 'no-finances' });
+    assert.equal(noFinancesFixture.balance, '--');
+    assert.equal(noFinancesFixture.wageSpend, '--');
+    assert.equal(noFinancesFixture.hydratedFmSave.decodedPayload.finances, undefined);
+    const compiledNoFinances = buildLiveTacticalAnalystContext(noFinancesFixture);
+    assert.ok(
+      compiledNoFinances.includes('Finances: Bal -- | Player Wage Bill --'),
+      'Expected no-finances partial fixture to omit balance and wage bill figures',
+    );
+    assert.ok(
+      compiledNoFinances.includes('LAST GAME / ACTIVE SAVE TACTIC BLUEPRINT'),
+      'Expected no-finances partial fixture to preserve decoded tactic blueprint',
+    );
+    assert.doesNotMatch(compiledNoFinances, /\bundefined\b/);
+
+    const noFixturesFixture = buildZelzateEvalSaveState({ fixturePreset: 'no-fixtures' });
+    assert.equal(noFixturesFixture.nextFixture, '--');
+    assert.equal(noFixturesFixture.hydratedFmSave.decodedPayload.upcomingFixtures, undefined);
+    const compiledNoFixtures = buildLiveTacticalAnalystContext(noFixturesFixture);
+    assert.ok(
+      compiledNoFixtures.includes('Next: --'),
+      'Expected no-fixtures partial fixture to omit next opponent',
+    );
+    assert.equal(
+      compiledNoFixtures.includes('Upcoming:'),
+      false,
+      'Expected no-fixtures partial fixture to omit Upcoming schedule line',
+    );
+    assert.doesNotMatch(compiledNoFixtures, /\bundefined\b/);
+
+    const noTacticsFixture = buildZelzateEvalSaveState({ fixturePreset: 'no-tactics' });
+    assert.equal(noTacticsFixture.hydratedFmSave.decodedPayload.tactics, undefined);
+    const compiledNoTactics = buildLiveTacticalAnalystContext(noTacticsFixture);
+    assert.equal(
+      compiledNoTactics.includes('LAST GAME / ACTIVE SAVE TACTIC BLUEPRINT'),
+      false,
+      'Expected no-tactics partial fixture to omit LAST GAME / ACTIVE SAVE TACTIC BLUEPRINT',
+    );
+    assert.doesNotMatch(compiledNoTactics, /\bundefined\b/);
+
+    const composedPartialFixture = buildZelzateEvalSaveState({
+      fixturePreset: 'no-finances,no-tactics',
+      includeUpcomingFixtures: false,
+    });
+    assert.equal(composedPartialFixture.hydratedFmSave.decodedPayload.finances, undefined);
+    assert.equal(composedPartialFixture.hydratedFmSave.decodedPayload.upcomingFixtures, undefined);
+    assert.equal(composedPartialFixture.hydratedFmSave.decodedPayload.tactics, undefined);
+
+    // Canonical FM27 role catalog parity across fixture, decoded tactics, promptfooconfig, and tactic-free assert
     assert.equal(
       FM27_CANONICAL_ROLE_NAMES.length,
       68,
       `Expected 68 unique canonical FM27 roles, got ${FM27_CANONICAL_ROLE_NAMES.length}`,
+    );
+    assert.equal(
+      FM27_GENERIC_POSITION_ROLE_NAMES.length,
+      7,
+      `Expected 7 single-word/generic canonical FM27 roles, got ${FM27_GENERIC_POSITION_ROLE_NAMES.length}`,
+    );
+    assert.equal(
+      FM27_MULTI_WORD_ROLE_NAMES.length,
+      61,
+      `Expected 61 multi-word canonical FM27 roles, got ${FM27_MULTI_WORD_ROLE_NAMES.length}`,
     );
     const canonicalRoleSet = new Set(FM27_CANONICAL_ROLE_NAMES);
     for (const player of defaultGbpFixture.players) {
@@ -2559,6 +2706,16 @@ async function main() {
         );
       }
     }
+    for (const slot of defaultGbpFixture.hydratedFmSave.decodedPayload.tactics[0].slots) {
+      assert.ok(
+        canonicalRoleSet.has(slot.inPossessionRole),
+        `Expected decoded tactic slot ${slot.slotIndex} inPossessionRole "${slot.inPossessionRole}" to be in fm27Roles.json`,
+      );
+      assert.ok(
+        canonicalRoleSet.has(slot.outOfPossessionRole),
+        `Expected decoded tactic slot ${slot.slotIndex} outOfPossessionRole "${slot.outOfPossessionRole}" to be in fm27Roles.json`,
+      );
+    }
     const zelzateFixtureSource = readFileSync(
       path.join(EVAL_DIR, 'fixtures', 'zelzate-save-state.mjs'),
       'utf8',
@@ -2574,6 +2731,39 @@ async function main() {
       false,
       'Expected zero occurrences of non-canonical Pressing Centre Forward in promptfooconfig.yaml',
     );
+    assert.equal(
+      promptfooYamlSource.includes('0.18.6'),
+      false,
+      'Expected zero stale 0.18.6 fmsaveVersion overrides in promptfooconfig.yaml',
+    );
+
+    const beerschotCase = tests[beerschotDebriefCaseIndex];
+    const heistDebriefCaseIndex = tests.findIndex(
+      (t) =>
+        t?.vars?.endpoint === 'match-debrief' && t?.vars?.matchSummary?.opponent === 'KSK Heist',
+    );
+    assert.ok(
+      heistDebriefCaseIndex >= 0,
+      'Expected KSK Heist tactic-free match-debrief case in promptfooconfig.yaml',
+    );
+    for (const [label, testCase] of [
+      ['Beerschot', beerschotCase],
+      ['KSK Heist', tests[heistDebriefCaseIndex]],
+    ]) {
+      assert.ok(
+        Array.isArray(testCase?.assert) &&
+          testCase.assert.some(
+            (a) => a?.type === 'javascript' && a?.value === 'file://./fm27-tactic-free-assert.mjs',
+          ),
+        `Expected ${label} tactic-free debrief test to invoke file://./fm27-tactic-free-assert.mjs`,
+      );
+    }
+    for (const preset of ['no-finances', 'no-fixtures', 'no-tactics']) {
+      assert.ok(
+        tests.some((t) => t?.vars?.fixturePreset === preset),
+        `Expected promptfooconfig.yaml to include a partial-save eval case with fixturePreset: '${preset}'`,
+      );
+    }
 
     assert.equal(
       assertFm27TacticFreeDebrief(
@@ -2591,6 +2781,21 @@ async function main() {
       true,
       'Expected metric-only debrief to pass fm27-tactic-free-assert.mjs',
     );
+    assert.equal(
+      assertFm27TacticFreeDebrief('the goalkeeper made 5 saves in the second half.', {}).pass,
+      true,
+      'Expected lowercase generic position noun "the goalkeeper made 5 saves" to pass fm27-tactic-free-assert.mjs',
+    );
+    for (const genericRole of FM27_GENERIC_POSITION_ROLE_NAMES) {
+      assert.equal(
+        assertFm27TacticFreeDebrief(
+          `our ${genericRole.toLowerCase()} stayed compact during the final ten minutes.`,
+          {},
+        ).pass,
+        true,
+        `Expected lowercase generic position noun "${genericRole.toLowerCase()}" to pass fm27-tactic-free-assert.mjs`,
+      );
+    }
     for (const roleName of FM27_CANONICAL_ROLE_NAMES) {
       const roleCheck = assertFm27TacticFreeDebrief(
         `Beerschot exploited the ${roleName} space in transition.`,
@@ -2602,6 +2807,11 @@ async function main() {
         `Expected fm27-tactic-free-assert.mjs to reject canonical role "${roleName}"`,
       );
     }
+    assert.equal(
+      assertFm27TacticFreeDebrief('The ball-playing goalkeeper distribution was rushed.', {}).pass,
+      false,
+      'Expected multi-word canonical role "ball-playing goalkeeper" to fail case-insensitively',
+    );
     assert.equal(
       assertFm27TacticFreeDebrief('Metric-only summary.', {
         providerResponse: {
@@ -2622,6 +2832,16 @@ async function main() {
       assertFm27TacticFreeDebrief('Beerschot pressed the (IP) build-up.', {}).pass,
       false,
       'Expected fm27-tactic-free-assert.mjs to reject (IP) phase marker',
+    );
+    assert.equal(
+      assertFm27TacticFreeDebrief('Zelzate struggled in OOP transitions after the break.', {}).pass,
+      false,
+      'Expected fm27-tactic-free-assert.mjs to reject standalone uppercase OOP marker',
+    );
+    assert.equal(
+      assertFm27TacticFreeDebrief('The draw does not require an IP overhaul.', {}).pass,
+      false,
+      'Expected fm27-tactic-free-assert.mjs to reject standalone uppercase IP marker',
     );
     assert.equal(
       assertFm27TacticFreeDebrief('Zelzate struggled in a 4-3-3 shape.', {}).pass,

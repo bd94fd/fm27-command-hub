@@ -263,7 +263,6 @@ tests:
       question: 'What verified match engine, Tactical Effectiveness, and stability changes matter for my squad on FM27 Patch 27.2.0 and 27.2.1?'
       currencySymbol: '£'
       activeBuild: '27.2.1+2536568'
-      fmsaveVersion: '0.18.6'
     assert:
       - type: llm-rubric
         value: 'Accurately cites verified FM27 27.2.0 and 27.2.1 changes (attacking decision-making, wide movement, defensive jockeying, goalkeeper box passing, Tactical Effectiveness rebalancing across Match Exposure/lower leagues, and 27.2.1 hotfixes for reloaded match highlights, Instant Result edge case, and Start Screen legacy-save soft lock) without inventing undocumented changes.'
@@ -272,7 +271,6 @@ tests:
       question: 'We are building a 27.2.0 tactic on a newly promoted side. How does Tactical Effectiveness interact with Match Exposure and delegated training?'
       currencySymbol: '£'
       activeBuild: '27.2.0+2531741'
-      fmsaveVersion: '0.18.6'
     assert:
       - type: llm-rubric
         value: 'Explains verified FM27 27.2.0 Tactical Effectiveness rebalancing across Match Exposure and lower-league clubs alongside delegated training upgrades in plain, actionable football terms.'
@@ -906,8 +904,10 @@ tests:
     assert:
       - type: icontains
         value: 'Heist'
+      - type: javascript
+        value: file://./fm27-tactic-free-assert.mjs
       - type: llm-rubric
-        value: 'Audits the 1-1 home draw against KSK Heist from the provided match metrics without injecting an unrequested currency symbol.'
+        value: 'Audits the 1-1 home draw against KSK Heist from the provided match metrics without injecting an unrequested currency symbol or inventing a formation or FM27 IP/OOP roles.'
 
   - providers:
       - 'FM27 Analyst (Deep — gemini-3.6-flash)'
@@ -1104,3 +1104,34 @@ tests:
         value: 'Zelzate'
       - type: llm-rubric
         value: 'Summarises KVV Zelzate progression from 11th to 6th and flags Nathan Kaninda contract and promise risk using authentic FM27 terminology.'
+
+  # 12. Partial-Save Export Honesty
+  - vars:
+      question: 'Audit KVV Zelzate club bank balance, transfer budget, and weekly wage headroom from this partial save export.'
+      currencySymbol: '£'
+      fixturePreset: 'no-finances'
+    assert:
+      - type: icontains
+        value: 'Zelzate'
+      - type: llm-rubric
+        value: 'Explicitly states that club finance figures (bank balance, transfer budget, and weekly wage budget/headroom) are missing or unavailable in this partial save export without fabricating currency figures.'
+
+  - vars:
+      question: 'Who is KVV Zelzate next scheduled opponent and what does our upcoming fixture run-in look like in this partial save export?'
+      currencySymbol: '£'
+      fixturePreset: 'no-fixtures'
+    assert:
+      - type: icontains
+        value: 'Zelzate'
+      - type: llm-rubric
+        value: 'Explicitly states that upcoming fixture schedule data is missing or unavailable in this partial save export without fabricating a next opponent, venue, or match date.'
+
+  - vars:
+      question: 'Audit our active decoded club tactic blueprint, starter IP/OOP role assignments, and saved team instructions from this partial save export.'
+      currencySymbol: '£'
+      fixturePreset: 'no-tactics'
+    assert:
+      - type: icontains
+        value: 'Zelzate'
+      - type: llm-rubric
+        value: 'Explicitly states that no decoded club tactic blueprint or saved team instructions are present in this partial save export without fabricating saved tactic instructions or slot assignments.'
