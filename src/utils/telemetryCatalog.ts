@@ -140,6 +140,9 @@ type DealStageValue =
 type InterestStatusValue =
   'Extremely Interested' | 'Very Interested' | 'Interested' | 'Unsure' | 'Dubious' | 'No Interest';
 export type HubPanelValue = 'analyst' | 'league' | 'finances' | 'journey' | 'quality';
+export type ClientErrorKindValue = 'chunk_load_error' | 'react_render_error' | 'runtime_error';
+export type CrashBoundaryModeValue = 'inline' | 'overlay';
+export type ClientRuntimeErrorSourceValue = 'window_error' | 'unhandled_rejection' | 'other';
 export type JourneyDiffCtaSourceValue = 'toast' | 'hub_tab' | 'mobile_home_tile';
 export type FullSyncCtaSourceValue =
   | 'finances_panel'
@@ -688,7 +691,10 @@ JMF:all|step_up|Step-Up|Stretch|Realistic|Rebuilding
 JMS:reputation|balance|transferBudget|squadStrength|advertisedDate
 JMRT:Step-Up|Stretch|Realistic|Rebuilding|unknown
 JMV:mobile_card|desktop_row
-FPS:4-3-3 DM Wide|4-2-3-1 DM AM Wide|4-4-2|3-4-2-1|3-5-2|3-4-3|4-4-2 Diamond Narrow`;
+FPS:4-3-3 DM Wide|4-2-3-1 DM AM Wide|4-4-2|3-4-2-1|3-5-2|3-4-3|4-4-2 Diamond Narrow
+CEK:chunk_load_error|react_render_error|runtime_error
+CBM:inline|overlay
+CRS:window_error|unhandled_rejection|other`;
 
 const RULE_ENUMS: Record<string, readonly string[]> = {
   S: USAGE_SECTIONS,
@@ -910,7 +916,9 @@ shortlist_market_lens_changed:lens=SML,source=SMLS,result_count=i
 staff_hire_targets_filtered:control=SHFC,availability=SHA,role_filter=SHR,unit_filter=SHU,min_stars=SHMS,affinity=SHAF,has_search=b,result_count=i
 job_market_filtered:control=JMFC,filter=JMF,sort_by=JMS,has_search=b,result_count=i
 job_market_vacancy_selected:realism_tier=JMRT,surface=JMV,is_step_up=b
-tactics_formation_preset_changed:shape=FPS,has_saved_slots=b`;
+tactics_formation_preset_changed:shape=FPS,has_saved_slots=b
+client_crash_boundary_hit:error_kind=CEK,boundary_mode=CBM,section=S
+client_runtime_error_captured:error_kind=CEK,source=CRS,section=S`;
 
 export type AnalyticsEventProperties = {
   section_viewed: { section: UsageSection; app_version?: string };
@@ -1616,6 +1624,16 @@ export type AnalyticsEventProperties = {
   tactics_formation_preset_changed: {
     shape: FormationPresetShapeValue;
     has_saved_slots: boolean;
+  };
+  client_crash_boundary_hit: {
+    error_kind: ClientErrorKindValue;
+    boundary_mode: CrashBoundaryModeValue;
+    section?: UsageSection;
+  };
+  client_runtime_error_captured: {
+    error_kind: ClientErrorKindValue;
+    source: ClientRuntimeErrorSourceValue;
+    section?: UsageSection;
   };
 };
 

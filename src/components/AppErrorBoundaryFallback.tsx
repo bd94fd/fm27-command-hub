@@ -24,7 +24,8 @@ import {
   type ErrorReport,
 } from '../utils/errorReport';
 import { redactSensitiveText } from '../utils/errorRedaction';
-import { captureException } from '../utils/telemetry';
+import { captureEvent, captureException, classifyClientErrorKind } from '../utils/telemetry';
+import { getCurrentUsageSection, isUsageSignalsEnabled } from '../utils/usageSignals';
 import { SectionHeading } from './ui/SectionHeading';
 import { getActionButtonClassName, PrimaryButton } from './ui/PrimaryButton';
 
@@ -42,7 +43,7 @@ export function reportBoundaryCrash(
   rememberLastErrorReport(report);
   void sendErrorReport(report);
   const isShareLink = isShareLinkSession();
-  if (!isShareLink) {
+  if (!isShareLink && isUsageSignalsEnabled()) {
     try {
       captureException(error, {
         ...context,
@@ -50,6 +51,16 @@ export function reportBoundaryCrash(
         componentStack: errorInfo?.componentStack
           ? redactSensitiveText(errorInfo.componentStack, 4000)
           : undefined,
+      });
+    } catch {
+      // Telemetry failures must never break error boundary recovery.
+    }
+    try {
+      const section = getCurrentUsageSection();
+      captureEvent('client_crash_boundary_hit', {
+        error_kind: classifyClientErrorKind(error, { fromErrorBoundary: true }),
+        boundary_mode: mode,
+        ...(section ? { section } : {}),
       });
     } catch {
       // Telemetry failures must never break error boundary recovery.

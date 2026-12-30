@@ -9,6 +9,7 @@ import {
   captureEvent,
   captureException,
   classifyAiFailure,
+  classifyClientErrorKind,
   createClientSentryAdapter,
   DEFAULT_POSTHOG_HOST,
   initClientTelemetry,
@@ -6522,5 +6523,92 @@ describe('telemetry', () => {
       custom_count: 1,
     });
     assert.equal(captured.length, 1, 'Opt-out must suppress all Batch 2 events');
+  });
+
+  test('classifyClientErrorKind buckets chunk failures, React boundary errors, and runtime errors without leaking raw text', () => {
+    assert.equal(
+      classifyClientErrorKind(
+        new TypeError(
+          'Failed to fetch dynamically imported module: https://hub.example.com/assets/lazy-analyst-panels-DH4MLNep.js',
+        ),
+        { fromErrorBoundary: true },
+      ),
+      'chunk_load_error',
+    );
+    const chunkErr = new Error('Loading chunk 42 failed');
+    chunkErr.name = 'ChunkLoadError';
+    assert.equal(classifyClientErrorKind(chunkErr), 'chunk_load_error');
+    assert.equal(
+      classifyClientErrorKind(new Error('Importing a module script failed.')),
+      'chunk_load_error',
+    );
+    assert.equal(
+      classifyClientErrorKind('error loading dynamically imported module'),
+      'chunk_load_error',
+    );
+    assert.equal(
+      classifyClientErrorKind(new Error('Unable to preload CSS for /assets/index.css')),
+      'chunk_load_error',
+    );
+    assert.equal(
+      classifyClientErrorKind(new Error('Minified React error #520'), { fromErrorBoundary: true }),
+      'react_render_error',
+    );
+    assert.equal(classifyClientErrorKind(new Error('Minified React error #520')), 'runtime_error');
+    assert.equal(classifyClientErrorKind(null), 'runtime_error');
+    assert.equal(classifyClientErrorKind(42, { fromErrorBoundary: true }), 'react_render_error');
+  });
+
+  test('telemetryCatalog allowlists client_crash_boundary_hit and client_runtime_error_captured with strict enum validation', () => {
+    assert.equal(isAllowListedAnalyticsEvent('client_crash_boundary_hit'), true);
+    assert.equal(isAllowListedAnalyticsEvent('client_runtime_error_captured'), true);
+
+    assert.deepEqual(
+      sanitizeAnalyticsProperties('client_crash_boundary_hit', {
+        error_kind: 'chunk_load_error',
+        boundary_mode: 'inline',
+        section: 'hub',
+        message: 'raw error text must be stripped',
+        stack: 'Error: boom at app.js:1:1',
+        filename: 'lazy-analyst-panels.js',
+      }),
+      {
+        error_kind: 'chunk_load_error',
+        boundary_mode: 'inline',
+        section: 'hub',
+      },
+    );
+
+    assert.deepEqual(
+      sanitizeAnalyticsProperties('client_crash_boundary_hit', {
+        error_kind: 'raw_unlisted_kind',
+        boundary_mode: 'invalid_mode',
+        section: 'unknown_section',
+      }),
+      undefined,
+    );
+
+    assert.deepEqual(
+      sanitizeAnalyticsProperties('client_runtime_error_captured', {
+        error_kind: 'runtime_error',
+        source: 'unhandled_rejection',
+        section: 'squad',
+        componentStack: 'at SecretComponent',
+        url: 'https://hub.example.com/?share=secret',
+      }),
+      {
+        error_kind: 'runtime_error',
+        source: 'unhandled_rejection',
+        section: 'squad',
+      },
+    );
+
+    assert.deepEqual(
+      sanitizeAnalyticsProperties('client_runtime_error_captured', {
+        error_kind: 'bad_kind',
+        source: 'window.error',
+      }),
+      undefined,
+    );
   });
 });

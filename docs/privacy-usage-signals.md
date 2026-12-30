@@ -95,7 +95,13 @@ optional third-party telemetry in `src/utils/telemetry.ts` only while
   `days_since_first_visit_bucket`, `save_sync_count_bucket`, and
   `is_pwa_standalone` — plus
   `is_repeat_sync`, `is_cache_hit`, and `from_demo` booleans on
-  `fm_save_imported`), and toggling Usage signals off immediately calls
+  `fm_save_imported`, plus strict enum-only crash signals
+  `client_crash_boundary_hit` (`error_kind`, `boundary_mode`, optional
+  `section`) and `client_runtime_error_captured` (`error_kind`, `source`,
+  optional `section`), where `error_kind` is bucketed strictly into
+  `chunk_load_error`, `react_render_error`, or `runtime_error` with
+  `capture_exceptions: false` so raw error messages, stack traces, and
+  filenames never enter PostHog), and toggling Usage signals off immediately calls
   `posthog.opt_out_capturing()` and clears tab-scoped PostHog and
   `fm27_session_started_v1` `sessionStorage` state. To compute those coarse
   buckets without cookies or identifiers, `src/utils/returnSignals.ts` stores
@@ -262,7 +268,14 @@ browser DNT/GPC) before posting, and strips `userAgent` and client
 `createdAtIso` and omits `userAgent` in `buildClientErrorEvent()`).
 `installDeferredGlobalErrorReporting()` in
 `src/main.tsx` is deferred into `activateHubRuntime()` so `?share=` read-only
-views never register outbound global error listeners. When outbound reporting is
+views never register outbound global error listeners. If a stale deploy causes
+the deferred `lazy-error-recovery` chunk (`AppErrorBoundaryFallback` or
+`errorReport.ts`) to reject at crash time, a minimal inline fallback in
+`src/components/AppErrorBoundary.tsx` and `src/main.tsx` verifies inactive
+`?share=` mode, `localStorage` key `fm27_usage_signals_v1`, and inactive
+browser DNT/GPC before posting a minimal redacted payload to
+`POST /api/fm27/client-error` (`keepalive: true`, omitting `userAgent` and
+`createdAtIso`). When outbound reporting is
 off, local `rememberLastErrorReport()` and manual `copyErrorReport()` remain
 available with local timestamp and browser diagnostics so users can still copy
 redacted diagnostics deliberately. Reports are redacted

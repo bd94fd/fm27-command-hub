@@ -194,7 +194,10 @@ export async function copyErrorReport(report: ErrorReport): Promise<boolean> {
 
 export interface InstallGlobalErrorReportingOptions {
   initialErrors?: Array<{ scope: string; error: unknown }>;
-  loadTelemetry?: () => Promise<Pick<typeof import('./telemetry.ts'), 'captureException'>>;
+  loadTelemetry?: () => Promise<
+    Pick<typeof import('./telemetry.ts'), 'captureException'> &
+      Partial<Pick<typeof import('./telemetry.ts'), 'captureEvent' | 'classifyClientErrorKind'>>
+  >;
 }
 
 export function installGlobalErrorReporting(
@@ -215,9 +218,30 @@ export function installGlobalErrorReporting(
     console.warn(`[FM27 ${scope}]`, report.error.message);
     void sendErrorReport(report);
     if (!isShareLinkSession() && isUsageSignalsEnabled()) {
+      const section = getCurrentUsageSection();
       void loadTelemetry()
-        .then(({ captureException }) => {
-          captureException(error, { scope });
+        .then(({ captureException, captureEvent, classifyClientErrorKind }) => {
+          try {
+            captureException(error, { scope });
+          } catch {
+            // Telemetry failures must never disrupt global error handling.
+          }
+          try {
+            captureEvent?.('client_runtime_error_captured', {
+              error_kind: classifyClientErrorKind
+                ? classifyClientErrorKind(error)
+                : 'runtime_error',
+              source:
+                scope === 'window.error'
+                  ? 'window_error'
+                  : scope === 'unhandledrejection'
+                    ? 'unhandled_rejection'
+                    : 'other',
+              ...(section ? { section } : {}),
+            });
+          } catch {
+            // Telemetry failures must never disrupt global error handling.
+          }
         })
         .catch(() => {});
     }

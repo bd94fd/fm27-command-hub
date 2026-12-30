@@ -1,7 +1,7 @@
 import { useCallback, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import App, { preloadCommandHubApp } from './App.tsx';
-import { AppErrorBoundary } from './components/AppErrorBoundary.tsx';
+import { AppErrorBoundary, sendInlineFallbackErrorReport } from './components/AppErrorBoundary.tsx';
 import { GatedSpeedInsights } from './components/GatedSpeedInsights.tsx';
 import { isShareLinkSession } from './hooks/useShareSummary.ts';
 import { isBenignResizeObserverError } from './utils/resizeObserverNoise.ts';
@@ -9,7 +9,12 @@ import './index.css';
 
 export interface DeferredErrorReportingLoaders {
   loadErrorReport?: () => Promise<typeof import('./utils/errorReport.ts')>;
-  loadTelemetry?: () => Promise<Pick<typeof import('./utils/telemetry.ts'), 'captureException'>>;
+  loadTelemetry?: () => Promise<
+    Pick<typeof import('./utils/telemetry.ts'), 'captureException'> &
+      Partial<
+        Pick<typeof import('./utils/telemetry.ts'), 'captureEvent' | 'classifyClientErrorKind'>
+      >
+  >;
 }
 
 export function installDeferredGlobalErrorReporting(
@@ -40,9 +45,18 @@ export function installDeferredGlobalErrorReporting(
           ...(loaders?.loadTelemetry ? { loadTelemetry: loaders.loadTelemetry } : {}),
         });
       })
-      .catch(() => {
+      .catch((loadError) => {
         loading = false;
-        pendingErrors.length = 0;
+        const drained = pendingErrors.splice(0);
+        const first = drained[0];
+        sendInlineFallbackErrorReport({
+          error: first?.error ?? loadError,
+          scope: first?.scope ?? 'window.error',
+          context: {
+            component: 'DeferredGlobalErrorReporting',
+            stage: 'error_report_chunk_load_failed',
+          },
+        });
       });
   };
 
