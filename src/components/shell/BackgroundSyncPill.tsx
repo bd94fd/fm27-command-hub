@@ -19,7 +19,7 @@ export const BackgroundSyncPill = React.memo(function BackgroundSyncPill({
   if (!status) return null;
   return (
     <div
-      className={`rounded-xl border px-3.5 py-2 flex items-center justify-between gap-2 text-xs ${
+      className={`rounded-xl border px-4 py-2 flex items-center justify-between gap-2 text-xs ${
         status.paused
           ? 'border-amber-500/40 bg-amber-500/10 text-amber-200'
           : 'border-emerald-500/35 bg-emerald-500/10 text-emerald-200'
@@ -42,7 +42,7 @@ export const BackgroundSyncPill = React.memo(function BackgroundSyncPill({
       <button
         type="button"
         onClick={() => onOpenSync()}
-        className={`shrink-0 min-h-[44px] desktop-shell:min-h-[32px] px-3 md:px-2.5 py-1 rounded-lg md:rounded-md type-meta font-semibold border cursor-pointer whitespace-nowrap ${
+        className={`shrink-0 min-h-[44px] desktop-shell:min-h-[32px] px-3 py-1 rounded-lg md:rounded-md type-meta font-semibold border cursor-pointer whitespace-nowrap ${
           status.paused
             ? 'bg-amber-500/20 hover:bg-amber-500/30 text-amber-100 border-amber-500/40'
             : 'bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-100 border-emerald-500/40'

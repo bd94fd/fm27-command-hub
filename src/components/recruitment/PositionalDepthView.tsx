@@ -390,7 +390,7 @@ export const PositionalDepthView: React.FC<PositionalDepthViewProps> = ({
                                 {isDeveloping ? 'Developing U21' : 'Raw Academy'}
                               </StatusBadge>
                               {isHighCeiling && (
-                                <StatusBadge tone="warning">High Ceiling</StatusBadge>
+                                <StatusBadge tone="positive">High Ceiling</StatusBadge>
                               )}
                             </div>
                           </div>

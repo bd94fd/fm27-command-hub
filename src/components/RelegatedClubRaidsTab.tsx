@@ -19,6 +19,7 @@ import {
   TrendingDown,
 } from 'lucide-react';
 import { PrimaryButton } from './ui/PrimaryButton';
+import { StatusBadge } from './ui/StatusBadge';
 import { ScrollableTableRegion } from './ScrollableTableRegion';
 import type { RecruitmentTarget } from '../types/fmSave';
 import type { RelegatedClubRaidEntry, RelegatedClubRaidsReport } from '../utils/relegatedClubRaids';
@@ -114,9 +115,9 @@ export const RelegatedClubRaidsTab: React.FC<RelegatedClubRaidsTabProps> = ({
               <div className="flex flex-wrap items-center gap-2">
                 <span className="font-semibold text-white">{club.clubName}</span>
                 {club.previousPosition !== null && (
-                  <span className="px-2 py-0.5 rounded-md text-xs font-mono bg-rose-500/15 text-rose-300 border border-rose-500/30">
+                  <StatusBadge tone="critical" size="sm" className="font-mono">
                     Finished #{club.previousPosition}
-                  </span>
+                  </StatusBadge>
                 )}
                 {club.reputation !== null && (
                   <span className="text-xs font-mono tabular-nums text-slate-400">

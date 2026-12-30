@@ -9,6 +9,7 @@
  */
 
 import type { VerificationTier } from '../data/fm27KnowledgeBase';
+import { getStatusBadgeClass, type SemanticTone } from '../design/statusTokens';
 import { getTopMetaWeights, META_SCORE_PROVENANCE } from './metaScoreMetadata';
 
 export type AnalystLevelId = 'fast_lite' | 'deep_high' | 'max_xhigh';
@@ -16,28 +17,37 @@ export type AnalystLevelId = 'fast_lite' | 'deep_high' | 'max_xhigh';
 export const VERIFICATION_TIER_META: Readonly<
   Record<
     VerificationTier,
-    { readonly label: string; readonly shortLabel: string; readonly badgeClass: string }
+    {
+      readonly label: string;
+      readonly shortLabel: string;
+      readonly tone: SemanticTone;
+      readonly badgeClass: string;
+    }
   >
 > = {
   'developer-primary': {
     label: 'Developer Primary',
     shortLabel: 'Developer Primary',
-    badgeClass: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/40',
+    tone: 'positive',
+    badgeClass: getStatusBadgeClass('positive'),
   },
   'reproducible-test': {
     label: 'Reproducible Test',
     shortLabel: 'Reproducible Test',
-    badgeClass: 'bg-sky-500/15 text-sky-300 border-sky-500/40',
+    tone: 'info',
+    badgeClass: getStatusBadgeClass('info'),
   },
   'community-benchmark': {
     label: 'Community Benchmark',
     shortLabel: 'Community Benchmark',
-    badgeClass: 'bg-sky-500/15 text-sky-300 border-sky-500/40',
+    tone: 'info',
+    badgeClass: getStatusBadgeClass('info'),
   },
   'personal-heuristic': {
     label: 'Personal Heuristic',
     shortLabel: 'Personal Heuristic',
-    badgeClass: 'bg-amber-500/15 text-amber-300 border-amber-500/40',
+    tone: 'warning',
+    badgeClass: getStatusBadgeClass('warning'),
   },
 };
 

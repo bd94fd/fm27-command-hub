@@ -1025,11 +1025,7 @@ export const SetPiecesAndTraining: React.FC<SetPiecesAndTrainingProps> = ({
             </div>
 
             <div className="p-4">
-              <div
-                className="md:hidden space-y-2.5"
-                role="region"
-                aria-label="Penalty taker ladder"
-              >
+              <div className="md:hidden space-y-3" role="region" aria-label="Penalty taker ladder">
                 {setPieceSummary.penaltyTakers.map((taker) => (
                   <article
                     key={taker.playerId}
@@ -1786,8 +1782,8 @@ export const SetPiecesAndTraining: React.FC<SetPiecesAndTrainingProps> = ({
                     </div>
 
                     {/* Mobile Stacked Slot Editor Cards */}
-                    <div className="md:hidden space-y-2.5">
-                      <div role="region" aria-label="Set-piece assignments" className="space-y-2.5">
+                    <div className="md:hidden space-y-3">
+                      <div role="region" aria-label="Set-piece assignments" className="space-y-3">
                         {activeRoutine.assignments.map((a, idx) => (
                           <article
                             key={`${a.code}-${idx}`}

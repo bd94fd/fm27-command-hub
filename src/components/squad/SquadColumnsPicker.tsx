@@ -28,7 +28,7 @@ export const SquadColumnsPicker: React.FC<SquadColumnsPickerProps> = ({
   return (
     <>
       {columnsOpen && (
-        <div className="rounded-xl border border-sky-500/30 bg-slate-950/60 p-3 space-y-2.5">
+        <div className="rounded-xl border border-sky-500/30 surface-recessed p-3 space-y-3">
           <div className="flex items-center justify-between gap-2">
             <div>
               <div className="text-xs font-bold text-slate-100">

@@ -106,7 +106,7 @@ export function ClubBaselineStrip({
               : `Live save data · FM27 ${VERIFIED_FM27_PATCH_LABEL}`
         }
         className={`min-h-[44px] desktop-shell:min-h-8 px-4 py-1.5 surface-recessed border rounded-xl flex items-start xl:items-center justify-between gap-4 text-xs ${
-          isDemoMode ? 'border-emerald-500/35' : ''
+          isDemoMode ? 'border-amber-500/40' : ''
         }`}
       >
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-slate-400 min-w-0">
@@ -114,7 +114,7 @@ export function ClubBaselineStrip({
             <span
               aria-hidden="true"
               className={`w-2 h-2 rounded-full inline-block shrink-0 ${
-                partialKind ? 'bg-amber-400' : 'bg-emerald-400'
+                isDemoMode || partialKind ? 'bg-amber-400' : 'bg-emerald-400'
               }`}
             />
             {ownsPrimaryHeading && (
@@ -129,7 +129,7 @@ export function ClubBaselineStrip({
               {clubTitle}
             </span>
             {isDemoMode && (
-              <StatusBadge tone="positive" className="shrink-0 font-semibold whitespace-nowrap">
+              <StatusBadge tone="warning" className="shrink-0 font-semibold whitespace-nowrap">
                 Demo Mode
               </StatusBadge>
             )}
@@ -223,7 +223,7 @@ export function ClubBaselineStrip({
                 type="button"
                 onClick={onOpenDataAndSave}
                 aria-current={isDataAndSaveActive ? 'page' : undefined}
-                className={`shrink-0 inline-flex items-center min-h-[32px] px-2.5 py-1 rounded-lg font-medium transition-colors cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${
+                className={`shrink-0 inline-flex items-center min-h-[32px] px-3 py-1 rounded-lg font-medium transition-colors cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${
                   isDataAndSaveActive
                     ? 'text-emerald-400 bg-emerald-500/10'
                     : 'text-slate-400 hover:text-emerald-400'

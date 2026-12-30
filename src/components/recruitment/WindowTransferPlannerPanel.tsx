@@ -816,7 +816,7 @@ export const WindowTransferPlannerPanel: React.FC<WindowTransferPlannerPanelProp
                 ) : (
                   <PrimaryButton
                     ref={registerTarget('export-sandbox-btn')}
-                    variant="warning"
+                    variant="primary"
                     size="md"
                     disabled={exportableMoveCount === 0}
                     onClick={handleExportToSandbox}

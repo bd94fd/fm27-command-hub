@@ -38,11 +38,11 @@ export const ChartRankedListToggle: React.FC<ChartRankedListToggleProps> = ({
   return (
     <div
       {...getTablistProps()}
-      className="inline-flex flex-wrap max-w-full min-w-0 items-center rounded-xl border border-slate-800 bg-slate-950/85 p-0.5 desktop-shell:shrink-0"
+      className="inline-flex flex-wrap max-w-full min-w-0 items-center rounded-xl border border-slate-800 surface-recessed p-0.5 desktop-shell:shrink-0"
     >
       <button
         {...getTabProps('chart', 0)}
-        className={`min-h-[44px] desktop-shell:min-h-[32px] inline-flex items-center gap-1.5 rounded-lg px-2.5 type-meta font-semibold transition-colors cursor-pointer whitespace-nowrap ${
+        className={`min-h-[44px] desktop-shell:min-h-[32px] inline-flex items-center gap-1.5 rounded-lg px-3 type-meta font-semibold transition-colors cursor-pointer whitespace-nowrap ${
           mode === 'chart'
             ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40'
             : 'text-slate-400 hover:text-slate-200 border border-transparent'
@@ -53,7 +53,7 @@ export const ChartRankedListToggle: React.FC<ChartRankedListToggleProps> = ({
       </button>
       <button
         {...getTabProps('list', 1)}
-        className={`min-h-[44px] desktop-shell:min-h-[32px] inline-flex items-center gap-1.5 rounded-lg px-2.5 type-meta font-semibold transition-colors cursor-pointer whitespace-nowrap ${
+        className={`min-h-[44px] desktop-shell:min-h-[32px] inline-flex items-center gap-1.5 rounded-lg px-3 type-meta font-semibold transition-colors cursor-pointer whitespace-nowrap ${
           mode === 'list'
             ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40'
             : 'text-slate-400 hover:text-slate-200 border border-transparent'

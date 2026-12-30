@@ -287,7 +287,7 @@ test('R247: portrait touch floors and KnowledgeBasePanel safe-area insets are en
     setPiecesSource,
     /min-h-\[44px\] desktop-shell:min-h-\[36px\][^"]*inline-flex items-center/,
   );
-  assert.match(setPiecesSource, /<div className="md:hidden space-y-2\.5"/);
+  assert.match(setPiecesSource, /<div className="md:hidden space-y-3"/);
   assert.match(setPiecesSource, /<div className="hidden md:block lg:col-span-8">/);
   assert.match(pitchBuilderSource, /grid-cols-4[^"]*min-w-\[240px\]/);
 

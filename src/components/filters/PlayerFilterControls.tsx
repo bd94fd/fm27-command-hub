@@ -441,7 +441,7 @@ export const AttributeRuleBuilder: React.FC<AttributeRuleBuilderProps> = ({
               onChange={(e) =>
                 updateAttributeRule(rule.id, { min: parseOptionalNumericInput(e.target.value) })
               }
-              className="min-h-[44px] min-w-[44px] desktop-shell:min-h-[36px] desktop-shell:min-w-0 w-12 px-1.5 py-0.5 rounded-md bg-slate-950 border border-slate-700 font-mono tabular-nums text-center text-base desktop-shell:text-xs text-slate-100 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+              className="min-h-[44px] min-w-[44px] desktop-shell:min-h-[36px] desktop-shell:min-w-0 w-12 px-1.5 py-0.5 rounded-md surface-recessed border border-slate-700 font-mono tabular-nums text-center text-base desktop-shell:text-xs text-slate-100 focus:outline-none focus:ring-2 focus:ring-emerald-500"
             />
 
             <span className="text-slate-500 type-meta">max</span>
@@ -457,7 +457,7 @@ export const AttributeRuleBuilder: React.FC<AttributeRuleBuilderProps> = ({
               onChange={(e) =>
                 updateAttributeRule(rule.id, { max: parseOptionalNumericInput(e.target.value) })
               }
-              className="min-h-[44px] min-w-[44px] desktop-shell:min-h-[36px] desktop-shell:min-w-0 w-12 px-1.5 py-0.5 rounded-md bg-slate-950 border border-slate-700 font-mono tabular-nums text-center text-base desktop-shell:text-xs text-slate-100 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+              className="min-h-[44px] min-w-[44px] desktop-shell:min-h-[36px] desktop-shell:min-w-0 w-12 px-1.5 py-0.5 rounded-md surface-recessed border border-slate-700 font-mono tabular-nums text-center text-base desktop-shell:text-xs text-slate-100 focus:outline-none focus:ring-2 focus:ring-emerald-500"
             />
 
             <button

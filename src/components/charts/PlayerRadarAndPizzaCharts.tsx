@@ -271,7 +271,7 @@ export const AttributeRadarChart: React.FC<AttributeRadarChartProps> = ({
               : null;
             const delta = p2Val !== null ? p1Val - p2Val : null;
             return (
-              <div className="w-full rounded-lg border border-emerald-500/30 bg-slate-950/85 px-3 py-2 type-meta flex flex-wrap items-center justify-between gap-2">
+              <div className="w-full rounded-lg border border-emerald-500/30 surface-recessed px-3 py-2 type-meta flex flex-wrap items-center justify-between gap-2">
                 <span className="font-semibold text-white">{activeAxis.label}</span>
                 <span className="font-mono tabular-nums text-emerald-300">
                   {p1Val}/20
@@ -628,7 +628,7 @@ export const RolePercentilePizzaChart: React.FC<RolePercentilePizzaChartProps> =
               .replace(/[^a-z]/g, '');
             const isRoleKey = highlightedPrimaryKeys?.has(normKey) ?? false;
             return (
-              <div className="w-full rounded-lg border border-emerald-500/30 bg-slate-950/85 px-3 py-2 type-meta flex flex-wrap items-center justify-between gap-2">
+              <div className="w-full rounded-lg border border-emerald-500/30 surface-recessed px-3 py-2 type-meta flex flex-wrap items-center justify-between gap-2">
                 <div className="min-w-0">
                   <span className="font-semibold text-white">{activeSlice.label}</span>
                   <span className="ml-1.5 type-meta text-slate-400">
@@ -1056,7 +1056,7 @@ export const PercentilePizzaChart: React.FC<PercentilePizzaChartProps> = ({
 
       <div aria-live="polite" aria-atomic="true" className="w-full">
         {activeSlice ? (
-          <div className="w-full rounded-lg border border-emerald-500/30 bg-slate-950/85 px-3 py-2 type-meta flex flex-wrap items-center justify-between gap-2">
+          <div className="w-full rounded-lg border border-emerald-500/30 surface-recessed px-3 py-2 type-meta flex flex-wrap items-center justify-between gap-2">
             <span className="font-semibold text-slate-100">{activeSlice.label}</span>
             <span className="font-mono tabular-nums text-emerald-300">
               {activeSlice.value !== null && activeSlice.percentile !== null

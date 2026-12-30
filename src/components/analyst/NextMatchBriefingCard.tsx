@@ -48,7 +48,7 @@ const NextMatchBriefingCardInner: React.FC<NextMatchBriefingCardProps> = ({
       aria-label="Next match opponent briefing"
       className="rounded-xl border border-slate-800 bg-slate-900/70 p-3 sm:p-4 shadow-sm"
     >
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5">
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
         <div className="min-w-0">
           <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-slate-400">
             <Calendar className="h-3.5 w-3.5 text-emerald-500 shrink-0" aria-hidden="true" />

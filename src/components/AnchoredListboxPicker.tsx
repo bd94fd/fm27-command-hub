@@ -133,7 +133,7 @@ export function AnchoredListboxPicker<
             className={`w-full min-h-[44px] rounded-xl border ${optionClassName} text-left transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${
               selected
                 ? 'border-emerald-500/50 bg-emerald-500/15 text-white'
-                : 'border-slate-800 bg-slate-950/60 text-slate-200 hover:border-slate-700 hover:bg-slate-800/70'
+                : 'border-slate-800 surface-recessed text-slate-200 hover:border-slate-700 hover:bg-slate-800/70'
             }`}
           >
             {renderOption(opt, { selected })}

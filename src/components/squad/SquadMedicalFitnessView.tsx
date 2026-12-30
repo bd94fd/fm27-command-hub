@@ -65,7 +65,7 @@ function resolveSeverityTone(severity: string | null): 'critical' | 'warning' | 
   if (lower.includes('major') || lower.includes('severe') || lower.includes('serious')) {
     return 'critical';
   }
-  if (lower.includes('moderate')) return 'critical';
+  if (lower.includes('moderate')) return 'warning';
   return 'warning';
 }
 

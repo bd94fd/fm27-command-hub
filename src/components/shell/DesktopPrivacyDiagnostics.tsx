@@ -51,7 +51,7 @@ function ToggleSwitch({
       <span
         aria-hidden="true"
         className={`pointer-events-none inline-block h-5 w-5 rounded-full shadow transition-transform ${
-          checked ? 'translate-x-5 bg-slate-950' : 'translate-x-0 bg-slate-200'
+          checked ? 'translate-x-5 bg-slate-900' : 'translate-x-0 bg-slate-200'
         }`}
       />
     </button>

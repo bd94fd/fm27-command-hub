@@ -8,7 +8,13 @@ import { ChevronDown, ChevronUp, Sparkles } from 'lucide-react';
 import { KpiStrip, KpiTile } from '../KpiTile';
 import { SectionHeading } from '../ui/SectionHeading';
 import { StatusBadge } from '../ui/StatusBadge';
-import { getDurabilityTone, type SemanticTone } from '../../design/statusTokens';
+import {
+  getDurabilityTone,
+  getPhysicalScoreTone,
+  getPhysicalTierTone,
+  getStatusTextClass,
+  type SemanticTone,
+} from '../../design/statusTokens';
 import {
   AttributeRadarChart,
   PlayerProgressionSparkline,
@@ -121,14 +127,18 @@ export function EngineTab({
         <KpiTile
           label="Physical"
           badge={
-            <StatusBadge tone="positive" wrap={false} className="font-semibold">
+            <StatusBadge
+              tone={getPhysicalTierTone(analysis.physical.tier)}
+              wrap={false}
+              className="font-semibold"
+            >
               {analysis.physical.tier}
             </StatusBadge>
           }
           value={
             analysis.physical.score !== null ? `${analysis.physical.score}/100` : MISSING_VALUE
           }
-          valueClassName="text-emerald-400"
+          valueClassName={getStatusTextClass(getPhysicalTierTone(analysis.physical.tier))}
           sublabel={analysis.physical.explanation}
           sublabelClassName="hidden sm:block text-slate-400"
         />
@@ -139,7 +149,7 @@ export function EngineTab({
               ? `${analysis.physical.speedIndex}/100`
               : MISSING_VALUE
           }
-          valueClassName="text-sky-300"
+          valueClassName={getStatusTextClass(getPhysicalScoreTone(analysis.physical.speedIndex))}
           sublabel={`Pace ${readValidAttribute(a?.pace) ?? MISSING_VALUE} · Acc ${readValidAttribute(a?.acceleration) ?? MISSING_VALUE}`}
           sublabelClassName="font-mono tabular-nums text-slate-400"
         />
@@ -150,7 +160,7 @@ export function EngineTab({
               ? `${analysis.physical.aerialIndex}/100`
               : MISSING_VALUE
           }
-          valueClassName="text-amber-300"
+          valueClassName={getStatusTextClass(getPhysicalScoreTone(analysis.physical.aerialIndex))}
           sublabel={`Jump ${readValidAttribute(a?.jumpingReach) ?? MISSING_VALUE}/20 · Head ${readValidAttribute(a?.heading) ?? MISSING_VALUE}/20`}
           sublabelClassName="font-mono tabular-nums text-slate-400"
         />

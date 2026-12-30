@@ -403,9 +403,9 @@ const SquadListViewInner: React.FC<SquadListViewProps> = ({
         onRequestFullSync={onRequestFullSync}
       />
 
-      <div className="space-y-2.5">
+      <div className="space-y-3">
         {filteredRows.length === 0 ? (
-          <div className="py-10 text-center space-y-2 rounded-xl border border-slate-800 bg-slate-950/60">
+          <div className="py-10 text-center space-y-2 rounded-xl border border-slate-800 surface-recessed">
             <p className="text-xs font-semibold text-slate-300">
               No players match your current filters.
             </p>

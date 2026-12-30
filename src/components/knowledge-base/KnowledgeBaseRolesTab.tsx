@@ -258,11 +258,9 @@ export const KnowledgeBaseRolesTab: React.FC<KnowledgeBaseRolesTabProps> = ({
 
               {developerDiagnosticsEnabled && (
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span
-                    className={`rounded-md border px-2 py-0.5 type-meta font-semibold ${tierInfo.badgeClass}`}
-                  >
+                  <StatusBadge tone={tierInfo.tone} size="sm" className="type-meta font-semibold">
                     {tierInfo.label}
-                  </span>
+                  </StatusBadge>
                   <span className="type-meta font-mono text-slate-400">
                     Verified v{role.lastVerifiedBuild} · {role.patchVerified}
                   </span>

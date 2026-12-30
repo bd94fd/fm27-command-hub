@@ -409,7 +409,7 @@ export const MentoringInfluenceMap: React.FC<MentoringInfluenceMapProps> = ({ da
           id="mentoring-influence-map-panel-chart"
           role="tabpanel"
           aria-labelledby="mentoring-influence-map-tab-chart"
-          className="space-y-2.5"
+          className="space-y-3"
         >
           <div className="rounded-xl border border-slate-800 surface-elevated p-2 overflow-hidden">
             <ResponsiveChartFrame

@@ -39,7 +39,7 @@ export const SharedModeChrome: React.FC<SharedModeChromeProps> = ({
   onTrySampleClub,
   children,
 }) => (
-  <main className="min-h-[100dvh] bg-slate-950 text-slate-100 flex flex-col">
+  <main className="min-h-[100dvh] surface-recessed text-slate-100 flex flex-col">
     <div className={`w-full ${maxWidthClass} mx-auto px-4 sm:px-6 py-6 flex flex-col gap-5 flex-1`}>
       <header className="flex flex-col md:flex-row md:items-end justify-between gap-4">
         <div className="flex flex-col items-start gap-2">
@@ -107,7 +107,7 @@ export const SharedPrivacyFooter: React.FC<{
         network calls were made, and opening this link changes nothing on your device.
       </p>
     </aside>
-    <div className="flex flex-col sm:flex-row gap-2.5">
+    <div className="flex flex-col sm:flex-row gap-3">
       <PrimaryButton
         onClick={onOpenOwnHub}
         className="min-h-[48px] desktop-shell:min-h-[48px] flex-1 gap-2 text-sm"

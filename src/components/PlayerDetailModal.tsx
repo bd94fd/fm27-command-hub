@@ -815,7 +815,7 @@ export const PlayerDetailModal: React.FC<PlayerDetailModalProps> = ({
         )
       }
       subHeader={
-        <div className="relative border-b border-slate-800 bg-slate-950/60">
+        <div className="relative border-b border-slate-800 surface-recessed">
           <div
             {...detailTablist.getTablistProps()}
             ref={tabStripRef}

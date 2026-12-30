@@ -177,7 +177,7 @@ export const ClearSavedDataModal: React.FC<ClearSavedDataModalProps> = ({
         </ul>
       </div>
 
-      <div className="flex items-start gap-2.5 rounded-lg border border-slate-800 bg-slate-900/50 px-3 py-2 text-xs text-slate-300">
+      <div className="flex items-start gap-3 rounded-lg border border-slate-800 bg-slate-900/50 px-3 py-2 text-xs text-slate-300">
         <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-emerald-400" aria-hidden="true" />
         <span className="leading-relaxed">
           Your original .fm save files on this device are never modified. Privacy settings stay
@@ -187,7 +187,7 @@ export const ClearSavedDataModal: React.FC<ClearSavedDataModalProps> = ({
 
       <div
         role="alert"
-        className="flex items-start gap-2.5 rounded-lg border border-rose-500/35 bg-rose-500/10 px-3 py-2 text-xs text-rose-200"
+        className="flex items-start gap-3 rounded-lg border border-rose-500/35 bg-rose-500/10 px-3 py-2 text-xs text-rose-200"
       >
         <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-rose-400" aria-hidden="true" />
         <span className="leading-relaxed">

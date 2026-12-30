@@ -326,7 +326,7 @@ export const AgentQuoteEditorModal: React.FC<AgentQuoteEditorModalProps> = ({
               placeholder="e.g. 250 or 1.2k"
               aria-invalid={validation.wageError ? 'true' : undefined}
               aria-describedby={validation.wageError || hasWagePreview ? wageMessageId : undefined}
-              className={`w-full min-h-[44px] rounded-xl border bg-slate-950 px-3 text-xs font-mono tabular-nums text-white placeholder:text-slate-400 focus:outline-none focus:ring-2 ${
+              className={`w-full min-h-[44px] rounded-xl border surface-recessed px-3 text-xs font-mono tabular-nums text-white placeholder:text-slate-400 focus:outline-none focus:ring-2 ${
                 validation.wageError
                   ? 'border-rose-500/80 focus:ring-rose-500'
                   : hasWagePreview
@@ -367,7 +367,7 @@ export const AgentQuoteEditorModal: React.FC<AgentQuoteEditorModalProps> = ({
                 placeholder={dealType === 'loan_1yr' ? 'e.g. 0 or 2.5k' : 'e.g. 50k'}
                 aria-invalid={validation.feeError ? 'true' : undefined}
                 aria-describedby={validation.feeError || hasFeePreview ? feeMessageId : undefined}
-                className={`w-full min-h-[44px] rounded-xl border bg-slate-950 px-3 text-xs font-mono tabular-nums text-white placeholder:text-slate-400 focus:outline-none focus:ring-2 ${
+                className={`w-full min-h-[44px] rounded-xl border surface-recessed px-3 text-xs font-mono tabular-nums text-white placeholder:text-slate-400 focus:outline-none focus:ring-2 ${
                   validation.feeError
                     ? 'border-rose-500/80 focus:ring-rose-500'
                     : hasFeePreview
@@ -400,7 +400,7 @@ export const AgentQuoteEditorModal: React.FC<AgentQuoteEditorModalProps> = ({
             value={notes}
             onChange={(e) => setNotes(e.target.value)}
             placeholder="e.g. Wants Regular Starter promise · 20% sell-on clause"
-            className="w-full min-h-[44px] rounded-xl border border-slate-700 bg-slate-950 px-3 text-xs text-white placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+            className="w-full min-h-[44px] rounded-xl border border-slate-700 surface-recessed px-3 text-xs text-white placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-500"
           />
         </label>
 

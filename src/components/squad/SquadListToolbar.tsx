@@ -276,7 +276,7 @@ export const SquadListToolbar: React.FC<SquadListToolbarProps> = ({
             <Filter aria-hidden="true" className="w-3.5 h-3.5 shrink-0" />
             <span className="hidden sm:inline">Filters</span>
             {activeSecondaryFilterCount > 0 && (
-              <StatusBadge tone="positive" wrap={false} className="tabular-nums">
+              <StatusBadge tone="neutral" wrap={false} className="tabular-nums">
                 {activeSecondaryFilterCount}
               </StatusBadge>
             )}

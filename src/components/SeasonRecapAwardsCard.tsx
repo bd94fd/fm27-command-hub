@@ -21,6 +21,7 @@ import { FilterResultsStatus } from './ui/FilterResultsStatus';
 import { PartialSaveNotice } from './ui/PartialSaveNotice';
 import { SectionHeading } from './ui/SectionHeading';
 import { StatusBadge } from './ui/StatusBadge';
+import { getStatusBadgeClass } from '../design/statusTokens';
 import { ScrollableTableRegion } from './ScrollableTableRegion';
 import { ToggleButton } from './ToggleButton';
 import type { MatchLogEntry, PlayerRecord } from '../types/fm27';
@@ -146,15 +147,15 @@ const SQUAD_SORT_COLUMNS: ReadonlyArray<{ key: SquadSortKey; label: string; alig
 
 function getGradeBadgeClasses(grade: SeasonGradeLetter): string {
   if (grade === 'S' || grade === 'A') {
-    return 'bg-emerald-500/15 border-emerald-500/40 text-emerald-300';
+    return getStatusBadgeClass('positive');
   }
   if (grade === 'B') {
-    return 'bg-sky-500/15 border-sky-500/40 text-sky-300';
+    return getStatusBadgeClass('info');
   }
   if (grade === 'C') {
-    return 'bg-amber-500/15 border-amber-500/40 text-amber-300';
+    return getStatusBadgeClass('warning');
   }
-  return 'bg-rose-500/15 border-rose-500/40 text-rose-300';
+  return getStatusBadgeClass('critical');
 }
 
 function getScoreBarColor(grade: SeasonGradeLetter): string {

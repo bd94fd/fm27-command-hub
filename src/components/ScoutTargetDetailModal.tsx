@@ -302,7 +302,7 @@ export const ScoutTargetDetailModal: React.FC<ScoutTargetDetailModalProps> = ({
             )}
           </ToggleButton>
 
-          <PrimaryButton onClick={handleAsk} className="gap-2">
+          <PrimaryButton variant="info" onClick={handleAsk} className="gap-2">
             <MessageSquare aria-hidden="true" className="h-4 w-4" /> Ask Analyst About{' '}
             {target.name.split(' ').slice(-1)[0]}
           </PrimaryButton>

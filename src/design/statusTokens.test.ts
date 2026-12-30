@@ -8,6 +8,8 @@ import {
   getClubDnaFitTone,
   getDurabilityTone,
   getMetaTierTone,
+  getPhysicalScoreTone,
+  getPhysicalTierTone,
   getRenewalRiskTone,
   getStaffStarSuitabilityTone,
   getStatusBadgeClass,
@@ -192,5 +194,27 @@ describe('statusTokens (R192 semantic status registry)', () => {
     assert.equal(getStaffStarSuitabilityTone(null), 'neutral');
     assert.equal(getStaffStarSuitabilityTone(undefined), 'neutral');
     assert.equal(getStaffStarSuitabilityTone(Number.NaN), 'neutral');
+  });
+
+  it('R930: maps Physical tier labels and numeric scores to canonical semantic tones', () => {
+    assert.equal(getPhysicalTierTone('Elite'), 'positive');
+    assert.equal(getPhysicalTierTone('Strong'), 'info');
+    assert.equal(getPhysicalTierTone('Average'), 'neutral');
+    assert.equal(getPhysicalTierTone('Below Par'), 'warning');
+    assert.equal(getPhysicalTierTone('Unrated'), 'neutral');
+    assert.equal(getPhysicalTierTone(null), 'neutral');
+    assert.equal(getPhysicalTierTone(undefined), 'neutral');
+
+    assert.equal(getPhysicalScoreTone(90), 'positive');
+    assert.equal(getPhysicalScoreTone(72), 'positive');
+    assert.equal(getPhysicalScoreTone(71), 'info');
+    assert.equal(getPhysicalScoreTone(58), 'info');
+    assert.equal(getPhysicalScoreTone(57), 'neutral');
+    assert.equal(getPhysicalScoreTone(45), 'neutral');
+    assert.equal(getPhysicalScoreTone(44), 'warning');
+    assert.equal(getPhysicalScoreTone(0), 'warning');
+    assert.equal(getPhysicalScoreTone(null), 'neutral');
+    assert.equal(getPhysicalScoreTone(undefined), 'neutral');
+    assert.equal(getPhysicalScoreTone(Number.NaN), 'neutral');
   });
 });
