@@ -918,7 +918,10 @@ export function useSavePersistence(options: SavePersistenceOptions): SavePersist
       flushSave(true);
     };
     const handleVisibilityFlush = () => {
-      if (document.visibilityState === 'hidden') handlePageHide();
+      if (document.visibilityState === 'hidden') {
+        clearPendingTimer();
+        flushSave(false);
+      }
     };
 
     window.addEventListener('pagehide', handlePageHide);

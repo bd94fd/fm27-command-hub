@@ -31,6 +31,7 @@ export {
 } from './saveCacheDb';
 import {
   openSaveCacheDb,
+  isBriefingCacheKey,
   isInvalidStateError,
   isQuotaError,
   onSaveLibraryStoreMutated,
@@ -988,8 +989,9 @@ export async function getSaveCacheStats(): Promise<SaveCacheStats> {
           for (const rawKey of keys) {
             const key = String(rawKey || '');
             if (
+              isBriefingCacheKey(key) ||
               key.startsWith('journey_brief::') ||
-              key.startsWith(JOURNEY_BRIEFING_CACHE_PREFIX)
+              key.startsWith('journey_brief_')
             ) {
               cachedBriefingsCount += 1;
             } else if (key.length > 0) {
