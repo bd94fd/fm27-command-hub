@@ -47,7 +47,7 @@ describe('R591 FmUploadProgressCard behavioral DOM suite', () => {
     let pauseCalls = 0;
     let cancelCalls = 0;
 
-    render(
+    const { container } = render(
       <FmUploadProgressCard
         stage={makeStage({ stallTipVisible: true })}
         elapsedSec={18}
@@ -64,8 +64,11 @@ describe('R591 FmUploadProgressCard behavioral DOM suite', () => {
       />,
     );
 
+    const cardRoot = container.firstElementChild as HTMLElement;
+    assert.match(cardRoot.className, /border-emerald-500/);
     const statusRegion = screen.getByRole('status');
-    assert.match(statusRegion.className, /border-emerald-500/);
+    assert.equal(statusRegion.getAttribute('aria-live'), 'polite');
+    assert.equal(statusRegion.getAttribute('aria-atomic'), 'true');
     assert.ok(screen.getByText('Screen awake'));
     assert.ok(screen.getByText(/Squad, Staff & Tactics ready/i));
     assert.ok(screen.getByText('18s'));
@@ -428,5 +431,52 @@ describe('R591 FmUploadProgressCard behavioral DOM suite', () => {
       resetTelemetryStateForTests();
       resetUsageSignalStateForTests();
     }
+  });
+
+  test('WCAG 2.2 SC 4.1.2 & 4.1.3: separates text-only role="status" from timer/progressbar/buttons and links Technical Details via aria-controls', () => {
+    render(
+      <FmUploadProgressCard
+        stage={makeStage({
+          stallTipVisible: true,
+          technicalDetail: 'pyodide_worker_stage=players mem=142MB',
+        })}
+        elapsedSec={12}
+        clubCoreReady={true}
+        wakeLockActive={true}
+        isMobileDevice={false}
+        onPause={() => {}}
+        onResume={() => {}}
+        onDecodeOnPhone={() => {}}
+        onCancel={() => {}}
+      />,
+    );
+
+    const statusRegion = screen.getByRole('status');
+    assert.equal(statusRegion.getAttribute('aria-live'), 'polite');
+    assert.equal(statusRegion.getAttribute('aria-atomic'), 'true');
+
+    // Stage title, readiness line, and subtitle stay inside role="status"
+    assert.equal(statusRegion.contains(screen.getByText(/Squad, Staff & Tactics ready/i)), true);
+    assert.equal(statusRegion.contains(screen.getByText('Screen awake')), true);
+
+    // 1Hz elapsed timer, progressbar, stall tip, and all interactive controls sit outside role="status"
+    assert.equal(statusRegion.contains(screen.getByText('12s')), false);
+    assert.equal(statusRegion.contains(screen.getByRole('progressbar')), false);
+    assert.equal(statusRegion.contains(screen.getByText(/Slow file read tip:/i)), false);
+    for (const btn of screen.getAllByRole('button')) {
+      assert.equal(statusRegion.contains(btn), false);
+    }
+
+    // Technical Details button links programmatically to the diagnostics panel via useId() + aria-controls
+    const detailsToggle = screen.getByRole('button', { name: /Technical details/i });
+    const controlsId = detailsToggle.getAttribute('aria-controls');
+    assert.ok(controlsId && controlsId.length > 0, 'Expected non-empty aria-controls');
+    assert.equal(detailsToggle.getAttribute('aria-expanded'), 'false');
+
+    fireEvent.click(detailsToggle);
+    assert.equal(detailsToggle.getAttribute('aria-expanded'), 'true');
+    const panel = screen.getByText(/pyodide_worker_stage=players/i);
+    assert.equal(panel.id, controlsId);
+    assert.equal(statusRegion.contains(panel), false);
   });
 });

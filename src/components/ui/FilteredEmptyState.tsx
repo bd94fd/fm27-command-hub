@@ -60,25 +60,29 @@ export const FilteredEmptyState: React.FC<FilteredEmptyStateProps> = ({
   secondaryAction,
 }) => (
   <div
-    role="status"
     data-testid="filtered-empty-state"
     className={`rounded-xl border border-slate-800 bg-slate-900/70 flex flex-col items-center justify-center text-center ${
       compact ? 'py-6 px-4' : 'py-10 px-5'
     }`}
   >
-    <div
-      className={`${
-        compact ? 'w-9 h-9 mb-2' : 'w-11 h-11 mb-3'
-      } rounded-xl surface-recessed border border-slate-800 flex items-center justify-center`}
-    >
-      <FilterX aria-hidden="true" className={`${compact ? 'h-4 w-4' : 'h-5 w-5'} text-slate-400`} />
+    <div role="status" aria-live="polite" aria-atomic="true" className="flex flex-col items-center">
+      <div
+        className={`${
+          compact ? 'w-9 h-9 mb-2' : 'w-11 h-11 mb-3'
+        } rounded-xl surface-recessed border border-slate-800 flex items-center justify-center`}
+      >
+        <FilterX
+          aria-hidden="true"
+          className={`${compact ? 'h-4 w-4' : 'h-5 w-5'} text-slate-400`}
+        />
+      </div>
+      <SectionHeading level={3} scale="card" className="text-white">
+        {title}
+      </SectionHeading>
+      {description && (
+        <p className="text-xs text-slate-400 mt-1 max-w-md leading-relaxed">{description}</p>
+      )}
     </div>
-    <SectionHeading level={3} scale="card" className="text-white">
-      {title}
-    </SectionHeading>
-    {description && (
-      <p className="text-xs text-slate-400 mt-1 max-w-md leading-relaxed">{description}</p>
-    )}
     {activeFilters.length > 0 && (
       <div
         role="group"

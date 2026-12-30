@@ -20,6 +20,7 @@ import {
   type MedicalScope,
 } from '../../utils/squadMedicalFitness';
 import { ToggleButton } from '../ToggleButton';
+import { FilterResultsStatus } from '../ui/FilterResultsStatus';
 import { PartialSaveNotice } from '../ui/PartialSaveNotice';
 import { SectionHeading } from '../ui/SectionHeading';
 import { StatusBadge } from '../ui/StatusBadge';
@@ -104,7 +105,10 @@ export const SquadMedicalFitnessView: React.FC<SquadMedicalFitnessViewProps> = (
     ? 'Sharpness Unavailable'
     : `${report.lowSharpness.length} Low Sharpness`;
 
+  const scopeLabel = scope === 'first_team' ? 'First Team' : 'Full Pool';
   const summaryLine = `${report.activeInjuries.length} Injured · ${report.activeSuspensions.length} Banned · ${report.injuryProneStarters.length} Load Risk · ${conditionSummary} · ${sharpnessSummary}`;
+  const scopeStatusMessage = `${scopeLabel}: ${summaryLine}`;
+  const scopeStatusKey = `${scope}:${summaryLine}`;
 
   const activeInjuriesEmptyCopy = isFastSync
     ? 'No active injuries shown in Fast Sync. Fast Sync skips the global injury list, so run a Full Sync for complete injury coverage.'
@@ -188,6 +192,12 @@ export const SquadMedicalFitnessView: React.FC<SquadMedicalFitnessViewProps> = (
 
         <p className="font-mono text-xs text-slate-300 tabular-nums">{summaryLine}</p>
       </div>
+
+      <FilterResultsStatus
+        message={scopeStatusMessage}
+        changeKey={scopeStatusKey}
+        testId="squad-medical-scope-status"
+      />
 
       {/* Two-Column Desktop Layout (7 cols left / 5 cols right) */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">

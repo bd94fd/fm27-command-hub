@@ -98,12 +98,16 @@ export const PartialSaveNotice: React.FC<PartialSaveNoticeProps> = ({
 
   return (
     <div
-      role="status"
-      aria-label={ariaLabel}
       data-testid={testId}
       className={`rounded-xl border px-3 py-3 flex flex-wrap items-center justify-between gap-3 ${INLINE_TONE_CLASSES[tone]} ${className}`.trim()}
     >
-      <div className="flex items-start gap-2 min-w-0 flex-1">
+      <div
+        role="status"
+        aria-live="polite"
+        aria-atomic="true"
+        aria-label={ariaLabel}
+        className="flex items-start gap-2 min-w-0 flex-1"
+      >
         <span className="mt-0.5 shrink-0" aria-hidden="true">
           {icon ?? <RefreshCw className="h-4 w-4" />}
         </span>

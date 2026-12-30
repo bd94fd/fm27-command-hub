@@ -28,6 +28,7 @@ import { SectionHeading, type SectionHeadingLevel } from '../ui/SectionHeading';
 import { StatusBadge } from '../ui/StatusBadge';
 import { PrimaryButton } from '../ui/PrimaryButton';
 import { InlineAiErrorBanner } from '../InlineAiErrorBanner';
+import { StatusBanner } from '../StatusBanner';
 
 export const SquadViewExportGuideBody: React.FC<{
   inline?: boolean;
@@ -388,30 +389,35 @@ export const HubOnboardingCard: React.FC<HubOnboardingCardProps> = ({
               {decodeTarget === 'local' ? DECODE_HELP.local : DECODE_HELP.server}
             </p>
             {needsServerWarning && (
-              <div
-                role="status"
+              <StatusBanner
+                severity="status"
                 className="rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2 space-y-2 type-body leading-relaxed text-amber-200"
-              >
-                <p>
-                  {needsOfflineWarning
-                    ? "You're offline, so Server decoder can't be reached right now. Switch to on-device decoding to import your save immediately."
-                    : "Server decoder isn't available right now. Switch to on-device decoding so your save can be read directly in your browser."}
-                </p>
-                <PrimaryButton
-                  size="sm"
-                  onClick={() => {
-                    captureEvent('onboarding_help_interacted', {
-                      action: 'server_warning_fallback',
-                      surface: onboardingSurface,
-                      viewport_class: viewportClass,
-                      decode_target: 'local',
-                    });
-                    onChangeDecodeTarget('local');
-                  }}
-                >
-                  Switch to {localDecodeLabel}
-                </PrimaryButton>
-              </div>
+                bodyClassName=""
+                actionsClassName=""
+                message={
+                  <p>
+                    {needsOfflineWarning
+                      ? "You're offline, so Server decoder can't be reached right now. Switch to on-device decoding to import your save immediately."
+                      : "Server decoder isn't available right now. Switch to on-device decoding so your save can be read directly in your browser."}
+                  </p>
+                }
+                actions={
+                  <PrimaryButton
+                    size="sm"
+                    onClick={() => {
+                      captureEvent('onboarding_help_interacted', {
+                        action: 'server_warning_fallback',
+                        surface: onboardingSurface,
+                        viewport_class: viewportClass,
+                        decode_target: 'local',
+                      });
+                      onChangeDecodeTarget('local');
+                    }}
+                  >
+                    Switch to {localDecodeLabel}
+                  </PrimaryButton>
+                }
+              />
             )}
 
             <label

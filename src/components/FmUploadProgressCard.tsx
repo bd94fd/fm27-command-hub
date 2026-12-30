@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useId, useRef, useState } from 'react';
 import {
   AlertCircle,
   ChevronDown,
@@ -81,6 +81,7 @@ const FmUploadProgressCardInner: React.FC<FmUploadProgressCardProps> = ({
   onCancel,
 }) => {
   const [showTechnicalDetails, setShowTechnicalDetails] = useState(false);
+  const technicalDetailsPanelId = useId();
   const resolvedCopy = resolveSaveImportStageCopy(stage);
   const isMobile =
     typeof isMobileDevice === 'boolean'
@@ -140,20 +141,24 @@ const FmUploadProgressCardInner: React.FC<FmUploadProgressCardProps> = ({
   const barFillTone = isPaused ? 'bg-amber-400' : 'bg-emerald-400';
 
   return (
-    <div
-      role="status"
-      aria-live="polite"
-      className={`p-4 border rounded-xl space-y-3 text-xs ${borderTone}`}
-    >
-      {/* Top Row: Status Icon, Step Title, Wake Lock Pill & Elapsed Timer */}
+    <div className={`p-4 border rounded-xl space-y-3 text-xs ${borderTone}`}>
+      {/* Top Row: Text-Only Status Live Region & Sibling Elapsed Timer */}
       <div className="flex items-start justify-between gap-2">
-        <div className="flex items-start gap-3 min-w-0">
+        <div
+          role="status"
+          aria-live="polite"
+          aria-atomic="true"
+          className="flex items-start gap-3 min-w-0"
+        >
           {isOfflinePaused ? (
-            <WifiOff className="w-4 h-4 shrink-0 text-amber-400 mt-0.5" />
+            <WifiOff aria-hidden="true" className="w-4 h-4 shrink-0 text-amber-400 mt-0.5" />
           ) : isPaused ? (
-            <Pause className="w-4 h-4 shrink-0 text-amber-400 mt-0.5" />
+            <Pause aria-hidden="true" className="w-4 h-4 shrink-0 text-amber-400 mt-0.5" />
           ) : (
-            <RefreshCw className="w-4 h-4 shrink-0 animate-spin text-emerald-400 mt-0.5" />
+            <RefreshCw
+              aria-hidden="true"
+              className="w-4 h-4 shrink-0 animate-spin text-emerald-400 mt-0.5"
+            />
           )}
 
           <div className="min-w-0 space-y-0.5">
@@ -166,7 +171,10 @@ const FmUploadProgressCardInner: React.FC<FmUploadProgressCardProps> = ({
                     : resolvedCopy.title}
               </span>
               {wakeLockActive && !isPaused && (
-                <StatusBadge tone="positive" icon={<Sun className="w-2.5 h-2.5" />}>
+                <StatusBadge
+                  tone="positive"
+                  icon={<Sun aria-hidden="true" className="w-2.5 h-2.5" />}
+                >
                   Screen awake
                 </StatusBadge>
               )}
@@ -262,18 +270,22 @@ const FmUploadProgressCardInner: React.FC<FmUploadProgressCardProps> = ({
           <button
             type="button"
             aria-expanded={showTechnicalDetails}
+            aria-controls={technicalDetailsPanelId}
             onClick={() => setShowTechnicalDetails((prev) => !prev)}
             className="target-min desktop-shell:min-h-[36px] inline-flex items-center gap-1.5 px-3 py-1 rounded-lg border border-slate-700/70 surface-recessed hover:bg-slate-900 type-meta font-medium text-slate-300 transition-colors cursor-pointer"
           >
             {showTechnicalDetails ? (
-              <ChevronDown className="w-3.5 h-3.5 text-slate-400" />
+              <ChevronDown aria-hidden="true" className="w-3.5 h-3.5 text-slate-400" />
             ) : (
-              <ChevronRight className="w-3.5 h-3.5 text-slate-400" />
+              <ChevronRight aria-hidden="true" className="w-3.5 h-3.5 text-slate-400" />
             )}
             <span>{PLAYER_COPY.saveImport.technicalDetailsLabel}</span>
           </button>
           {showTechnicalDetails && (
-            <div className="mt-1.5 px-3 py-2 rounded-lg surface-recessed border border-slate-800 font-mono type-meta text-slate-300 break-words">
+            <div
+              id={technicalDetailsPanelId}
+              className="mt-1.5 px-3 py-2 rounded-lg surface-recessed border border-slate-800 font-mono type-meta text-slate-300 break-words"
+            >
               {resolvedCopy.technicalDetail}
             </div>
           )}

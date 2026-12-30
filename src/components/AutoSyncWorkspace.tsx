@@ -2422,13 +2422,18 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
 
         {/* PRE-FLIGHT SYNC STATUS WARNING BANNER */}
         {mobileHubView === 'chat' && showPreFlightWarningBanner && activePreFlightValidation && (
-          <div
-            role="alert"
-            className="px-4 py-3 border-b border-amber-500/35 bg-amber-950/35 text-xs space-y-3"
-          >
+          <div className="px-4 py-3 border-b border-amber-500/35 bg-amber-950/35 text-xs space-y-3">
             <div className="flex items-start justify-between gap-3">
-              <div className="flex items-start gap-2 min-w-0">
-                <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
+              <div
+                role="alert"
+                aria-live="assertive"
+                aria-atomic="true"
+                className="flex items-start gap-2 min-w-0"
+              >
+                <AlertTriangle
+                  aria-hidden="true"
+                  className="w-4 h-4 text-amber-400 shrink-0 mt-0.5"
+                />
                 <div className="space-y-1 min-w-0">
                   <div className="font-bold text-amber-200 leading-snug">
                     Sync Status Warning · {activePreFlightValidation.warningTitle}
@@ -2448,7 +2453,7 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
                   )}
                   className="min-w-[44px] min-h-[44px] desktop-shell:min-w-[32px] desktop-shell:min-h-[32px] inline-flex items-center justify-center p-1 text-amber-300/80 hover:text-amber-100 rounded-lg cursor-pointer"
                 >
-                  <X className="w-4 h-4 sm:w-3.5 sm:h-3.5" />
+                  <X aria-hidden="true" className="w-4 h-4 sm:w-3.5 sm:h-3.5" />
                 </button>
               </div>
             </div>
