@@ -4,10 +4,10 @@
     "repository": "bd94fd/fm27-command-hub",
     "verifiedAtCommit": "0e84cfe6",
     "verifiedDate": "2026-12-28",
-    "fmsaveVersion": "0.26.1",
+    "fmsaveVersion": "0.26.2",
     "pyodideVersion": "314.0.8",
     "verifiedFm27Patch": "27.2.1",
-    "cacheBuster": "?v=110",
+    "cacheBuster": "?v=111",
     "counts": {
       "tabs": 6,
       "subPanels": 25,

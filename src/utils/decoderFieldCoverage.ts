@@ -247,7 +247,7 @@ export const DECODER_FIELD_EXPECTATIONS: DecoderFieldExpectation[] = [
     'Individual training intensity',
     false,
     'decoder-optional',
-    'Decoded from fmsave 0.18.0+ Player.individual_training_intensity on verified 27.1.1 and 27.2.0 builds only (disabled on 27.2.1 in fmsave 0.26.1) and formatted via formatPlayerTrainingPlanBadge (R150).',
+    'Decoded from fmsave 0.18.0+ Player.individual_training_intensity on verified 27.1.1, 27.2.0, and 27.2.1 builds in fmsave 0.26.2 and formatted via formatPlayerTrainingPlanBadge (R150).',
   ),
   row(
     'Squad profile',
@@ -1116,7 +1116,7 @@ export const DECODER_FIELD_EXPECTATIONS: DecoderFieldExpectation[] = [
     'Active transfer & loan bids',
     false,
     'decoder-optional',
-    'Decoded by fmsave 0.15.0+/0.18.0+ and formatted via formatActiveTransferOffersSummary; loan offer wage share percentages (playingWagePercent / unusedWagePercent) decode on verified 27.1.1 and 27.2.0 builds (schema 36 only) and are disabled on 27.2.1 in fmsave 0.26.1.',
+    'Decoded by fmsave 0.15.0+/0.18.0+ and formatted via formatActiveTransferOffersSummary; loan offer wage share percentages (playingWagePercent / unusedWagePercent) decode on verified 27.1.1, 27.2.0, and 27.2.1 builds (schema 36 only) in fmsave 0.26.2.',
   ),
   row('Recruitment', 'recruitmentTargets[].uid', 'Target UID', true, 'decoder'),
   row('Recruitment', 'recruitmentTargets[].name', 'Target name', true, 'decoder'),
@@ -1458,7 +1458,7 @@ export const DECODER_FIELD_EXPECTATIONS: DecoderFieldExpectation[] = [
     'Club promises',
     false,
     'decoder-optional',
-    'Decoded from fmsave 0.15.0+/0.17.0+ player_promises(); preferred-position and role labels decode on verified 27.1.1 only and return empty on 27.2.0 and 27.2.1 in fmsave 0.26.1.',
+    'Decoded from fmsave 0.15.0+/0.17.0+ player_promises(); preferred-position and role labels decode on verified 27.1.1 only and return empty on 27.2.0 and 27.2.1 in fmsave 0.26.2.',
   ),
   row(
     'Governance',
@@ -1466,7 +1466,7 @@ export const DECODER_FIELD_EXPECTATIONS: DecoderFieldExpectation[] = [
     'Board requests',
     false,
     'decoder-optional',
-    'Decoded from fmsave 0.15.0+ board_requests() and formatted via formatBoardRequestsSummary; board rejection news decodes on verified 27.1.1 only and returns empty on 27.2.0 and 27.2.1 in fmsave 0.26.1.',
+    'Decoded from fmsave 0.15.0+ board_requests() and formatted via formatBoardRequestsSummary; board rejection news decodes on verified 27.1.1 only and returns empty on 27.2.0 and 27.2.1 in fmsave 0.26.2.',
   ),
   row(
     'Governance',
@@ -1544,7 +1544,7 @@ export const DECODER_FIELD_EXPECTATIONS: DecoderFieldExpectation[] = [
     'Training facilities',
     false,
     'decoder-optional',
-    'Decoded from fmsave 0.18.0+ 1..20 plain integers on verified 27.1.1 and 27.2.0 builds only (disabled on 27.2.1 in fmsave 0.26.1; null -> Unknown when absent or 0).',
+    'Decoded from fmsave 0.18.0+ 1..20 plain integers on verified 27.1.1, 27.2.0, and 27.2.1 builds in fmsave 0.26.2 (null -> Unknown when absent or 0).',
   ),
   row(
     'Governance',
@@ -1552,7 +1552,7 @@ export const DECODER_FIELD_EXPECTATIONS: DecoderFieldExpectation[] = [
     'Youth facilities',
     false,
     'decoder-optional',
-    'Decoded from fmsave 0.18.0+ 1..20 plain integers on verified 27.1.1 and 27.2.0 builds only (disabled on 27.2.1 in fmsave 0.26.1; null -> Unknown when absent or 0).',
+    'Decoded from fmsave 0.18.0+ 1..20 plain integers on verified 27.1.1, 27.2.0, and 27.2.1 builds in fmsave 0.26.2 (null -> Unknown when absent or 0).',
   ),
   row(
     'Governance',

@@ -291,13 +291,16 @@ def should_allow_calendar_variants(build: str | None) -> bool:
     if not build:
         return False
     try:
-        from fmsave._save import FM27_27_2_1_BUILD
+        from fmsave._save import FM27_27_2_0_BUILD, FM27_27_2_1_BUILD
 
-        if isinstance(FM27_27_2_1_BUILD, str) and FM27_27_2_1_BUILD:
-            return build == FM27_27_2_1_BUILD
+        builds = tuple(
+            b for b in (FM27_27_2_0_BUILD, FM27_27_2_1_BUILD) if isinstance(b, str) and b
+        )
+        if builds:
+            return build in builds
     except (ImportError, AttributeError):
         pass
-    return build == _FALLBACK_FM27_27_2_1_BUILD
+    return build in ("27.2.0+2531741", _FALLBACK_FM27_27_2_1_BUILD)
 
 
 def has_verified_training_intensity(build: str | None) -> bool:
