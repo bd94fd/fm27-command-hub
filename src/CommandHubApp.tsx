@@ -1267,8 +1267,11 @@ export function CommandHubApp({
       const { next, removed, index } = removeMatchFromList(matchesRef.current, matchId);
       if (!removed) return;
       setMatches(next);
+      captureEvent('match_log_match_deleted', { remaining_count: next.length });
       feedback.undo(`Deleted match vs ${removed.opponent}`, () => {
+        const matchCount = restoreMatchAtIndex(matchesRef.current, removed, index).length;
         setMatches((prev) => restoreMatchAtIndex(prev, removed, index));
+        captureEvent('match_log_match_restored', { match_count: matchCount });
       });
     },
     [setMatches],

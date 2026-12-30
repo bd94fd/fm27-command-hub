@@ -165,6 +165,10 @@ describe('MatchLogArchive R329 tablist-to-tabpanel contract', () => {
       });
       assert.deepEqual(events, [
         {
+          event: 'match_log_debrief_toggled',
+          properties: { app_version: '1.0.0', expanded: true, has_ai_debrief: false },
+        },
+        {
           event: 'ai_match_debrief_requested',
           properties: { app_version: '1.0.0', has_tactic_summary: true },
         },
@@ -2986,6 +2990,178 @@ describe('MatchLogArchive R882 Saved Record Tables bar & debrief managerNote', (
         operation: 'put',
       });
       failedView.unmount();
+    } finally {
+      resetTelemetryStateForTests();
+    }
+  });
+
+  test('emits privacy-safe match_log_debrief_toggled and match_log_filtered across toolbar, splits, empty-state badges, and consolidated reset', async () => {
+    const captured: Array<{ event: string; properties?: Record<string, unknown> }> = [];
+    resetTelemetryStateForTests();
+    await initTelemetry(
+      { posthogKey: 'phc_matchlog_archive_filter_test' },
+      {
+        loadPostHog: async () => ({
+          init: () => {},
+          capture: (event, properties) => {
+            captured.push({ event, properties });
+          },
+        }),
+      },
+    );
+
+    try {
+      const hydrated = makeComponentHydratedSave();
+      const base = hydrated.updatedMatches[0]!;
+      const matches = [
+        {
+          ...base,
+          id: 'mlf-1',
+          opponent: 'Club Brugge',
+          date: '14/09/2026',
+          competition: 'Jupiler Pro League',
+          venue: 'H' as const,
+          formation: '4-3-3 DM Wide',
+          score: '2 - 1',
+        },
+        {
+          ...base,
+          id: 'mlf-2',
+          opponent: 'Anderlecht',
+          date: '21/09/2026',
+          competition: 'Belgian Cup',
+          venue: 'A' as const,
+          formation: '4-2-3-1',
+          score: '1 - 0',
+        },
+        {
+          ...base,
+          id: 'mlf-3',
+          opponent: 'Gent',
+          date: '10/03/2026',
+          competition: 'Jupiler Pro League',
+          venue: 'H' as const,
+          formation: '4-3-3 DM Wide',
+          score: '3 - 0',
+        },
+      ];
+
+      const view = render(
+        <WorkspaceSessionProvider isDemoMode={false} clubKey="club:mlf-test" sessionResetNonce={0}>
+          <MatchLogArchive
+            matches={matches}
+            clubName="KVV Zelzate"
+            saveDate="25/09/2026"
+            importCoverage="full_save"
+          />
+        </WorkspaceSessionProvider>,
+      );
+
+      // 1. Debrief toggle expand & collapse
+      const debriefBtn = screen.getAllByRole('button', { name: /Debrief/i })[0]!;
+      fireEvent.click(debriefBtn);
+      fireEvent.click(debriefBtn);
+      const debriefEvents = captured.filter((e) => e.event === 'match_log_debrief_toggled');
+      assert.equal(debriefEvents.length, 2);
+      assert.deepEqual(debriefEvents[0].properties, {
+        app_version: '1.0.0',
+        expanded: true,
+        has_ai_debrief: false,
+      });
+      assert.deepEqual(debriefEvents[1].properties, {
+        app_version: '1.0.0',
+        expanded: false,
+        has_ai_debrief: false,
+      });
+
+      // 2. Clicking already-active filter emits nothing
+      captured.length = 0;
+      const venueGroup = screen.getByRole('group', { name: 'Venue filter' });
+      fireEvent.click(within(venueGroup).getByRole('button', { name: 'All' }));
+      assert.equal(
+        captured.filter((e) => e.event === 'match_log_filtered').length,
+        0,
+        'Clicking already-active venue filter must emit nothing',
+      );
+
+      // 3. Toolbar season (historical & all), competition, venue, and formation filters
+      const seasonGroup = screen.getByRole('group', { name: 'Season filter' });
+      fireEvent.click(within(seasonGroup).getByRole('button', { name: '2025/26' }));
+      fireEvent.click(within(seasonGroup).getByRole('button', { name: 'All Seasons' }));
+      fireEvent.click(within(seasonGroup).getByRole('button', { name: /2026\/27/i }));
+
+      const compGroup = screen.getByRole('group', { name: 'Competition filter' });
+      fireEvent.click(within(compGroup).getByRole('button', { name: /League/i }));
+
+      fireEvent.click(within(venueGroup).getByRole('button', { name: 'Away' }));
+
+      const filterEvents = captured.filter((e) => e.event === 'match_log_filtered');
+      assert.equal(filterEvents.length, 5);
+      assert.deepEqual(filterEvents[0].properties, {
+        app_version: '1.0.0',
+        control: 'season',
+        surface: 'toolbar',
+        season_scope: 'historical',
+        competition: 'competitive',
+        venue: 'all',
+        has_formation_filter: false,
+        result_count: 1,
+      });
+      assert.equal(filterEvents[1].properties?.season_scope, 'all');
+      assert.equal(filterEvents[2].properties?.season_scope, 'current');
+      assert.equal(filterEvents[3].properties?.control, 'competition');
+      assert.equal(filterEvents[3].properties?.competition, 'league');
+      assert.equal(filterEvents[4].properties?.control, 'venue');
+      assert.equal(filterEvents[4].properties?.venue, 'A');
+      assert.equal(filterEvents[4].properties?.result_count, 0);
+
+      // 4. Empty state badge removal emits empty_state_badge
+      captured.length = 0;
+      const removeVenueChip = screen.getByRole('button', { name: /Remove Venue: Away/i });
+      fireEvent.click(removeVenueChip);
+      const badgeEvents = captured.filter((e) => e.event === 'match_log_filtered');
+      assert.equal(badgeEvents.length, 1);
+      assert.equal(badgeEvents[0].properties?.control, 'venue');
+      assert.equal(badgeEvents[0].properties?.surface, 'empty_state_badge');
+      assert.equal(badgeEvents[0].properties?.venue, 'all');
+
+      // 5. Splits panel toggle emits splits_panel
+      const expandAnalyticsBtn = screen.queryByRole('button', { name: /Expand Analytics/i });
+      if (expandAnalyticsBtn) {
+        fireEvent.click(expandAnalyticsBtn);
+      }
+      captured.length = 0;
+      const formationSelect = screen.getByLabelText('Formation:') as HTMLSelectElement;
+      fireEvent.change(formationSelect, { target: { value: '4-3-3 DM Wide' } });
+      const formationEvents = captured.filter((e) => e.event === 'match_log_filtered');
+      assert.equal(formationEvents.length, 1);
+      assert.equal(formationEvents[0].properties?.control, 'formation');
+      assert.equal(formationEvents[0].properties?.surface, 'toolbar');
+      assert.equal(formationEvents[0].properties?.has_formation_filter, true);
+      assert.equal(
+        JSON.stringify(formationEvents[0].properties).includes('4-3-3'),
+        false,
+        'Raw formation name must never leak into match_log_filtered',
+      );
+
+      // 6. Trigger empty state again and click Reset All Filters -> one consolidated reset event
+      fireEvent.click(within(venueGroup).getByRole('button', { name: 'Away' }));
+      captured.length = 0;
+      fireEvent.click(screen.getByRole('button', { name: /Reset/i }));
+      const resetEvents = captured.filter((e) => e.event === 'match_log_filtered');
+      assert.equal(resetEvents.length, 1, 'Empty-state reset must emit one consolidated event');
+      assert.deepEqual(resetEvents[0].properties, {
+        app_version: '1.0.0',
+        control: 'reset',
+        surface: 'empty_state_reset',
+        season_scope: 'current',
+        competition: 'all',
+        venue: 'all',
+        has_formation_filter: false,
+        result_count: 2,
+      });
+
+      view.unmount();
     } finally {
       resetTelemetryStateForTests();
     }

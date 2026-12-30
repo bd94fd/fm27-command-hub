@@ -74,7 +74,20 @@ import {
   classifyAiFailure,
   reportStorageWriteFailure,
   type ConquestDexFilterSourceValue,
+  type MatchLogCompetitionFilterValue,
+  type MatchLogFilterControlValue,
+  type MatchLogFilterSurfaceValue,
+  type MatchLogSeasonScopeValue,
+  type MatchLogVenueFilterValue,
 } from '../utils/telemetry';
+
+function resolveMatchLogSeasonScope(
+  season: string,
+  currentSeason: string,
+): MatchLogSeasonScopeValue {
+  if (season === 'ALL') return 'all';
+  return season === currentSeason ? 'current' : 'historical';
+}
 import { useSubtabTelemetry } from '../hooks/useSubtabTelemetry';
 
 const DEFAULT_AI_DEBRIEF_TIMEOUT_MS = 55_000;
@@ -306,13 +319,6 @@ const MatchLogArchiveInner: React.FC<MatchLogArchiveProps> = ({
   const [selectedSeason, setSelectedSeason] = useState<string>(
     () => readViewPreference(browserViewStorage(), 'matchesSeason') ?? '',
   );
-
-  const handleSelectSeason = (season: string) => {
-    setSelectedSeason(season);
-    if (season) {
-      writeViewPreference(browserViewStorage(), 'matchesSeason', season);
-    }
-  };
   const [compFilter, setCompFilter] = useState<MatchCompetitionFilter | null>(null);
   const [venueFilter, setVenueFilter] = useState<MatchVenueFilter>('all');
   const [formationFilter, setFormationFilter] = useState<MatchFormationFilter>('all');
@@ -459,8 +465,20 @@ const MatchLogArchiveInner: React.FC<MatchLogArchiveProps> = ({
     });
   }, []);
 
+  const openDebriefMatchIdRef = useRef<string | null>(openDebriefMatchId);
+  openDebriefMatchIdRef.current = openDebriefMatchId;
+  const aiDebriefByMatchIdRef = useRef(aiDebriefByMatchId);
+  aiDebriefByMatchIdRef.current = aiDebriefByMatchId;
+
   const handleToggleDebrief = useCallback((matchId: string) => {
-    setOpenDebriefMatchId((curr) => (curr === matchId ? null : matchId));
+    const expanded = openDebriefMatchIdRef.current !== matchId;
+    const hasAiDebrief = Boolean(aiDebriefByMatchIdRef.current[matchId]);
+    openDebriefMatchIdRef.current = expanded ? matchId : null;
+    setOpenDebriefMatchId(expanded ? matchId : null);
+    captureEvent('match_log_debrief_toggled', {
+      expanded,
+      has_ai_debrief: hasAiDebrief,
+    });
   }, []);
 
   const handleRequestAiDebrief = useCallback(
@@ -771,6 +789,113 @@ const MatchLogArchiveInner: React.FC<MatchLogArchiveProps> = ({
         matchesOpponentFilter(m, effectiveOpponentFilter),
     );
   }, [seasonAndCompMatches, venueFilter, effectiveFormationFilter, effectiveOpponentFilter]);
+
+  const emitMatchLogFiltered = (
+    control: MatchLogFilterControlValue,
+    surface: MatchLogFilterSurfaceValue,
+    next: {
+      season: string;
+      competition: MatchLogCompetitionFilterValue;
+      venue: MatchLogVenueFilterValue;
+      formation: MatchFormationFilter;
+      opponent: string | null;
+    },
+  ) => {
+    const nextSeasonMatches =
+      next.season === 'ALL'
+        ? matches
+        : matches.filter((m) => getFootballSeasonLabel(m.date) === next.season);
+    const nextSeasonAndComp = nextSeasonMatches.filter((m) =>
+      matchesEntryCompetitionFilter(m, next.competition, nextSeasonMatches),
+    );
+    const { formations: nextFormations, hasUntagged: nextHasUntagged } =
+      extractMatchFormations(nextSeasonAndComp);
+    const nextEffectiveFormation: MatchFormationFilter =
+      next.formation === 'all' ||
+      (next.formation === UNTAGGED_FORMATION
+        ? !nextHasUntagged
+        : !nextFormations.includes(next.formation))
+        ? 'all'
+        : next.formation;
+    const resultCount = nextSeasonAndComp.filter(
+      (m) =>
+        matchesVenueFilter(m, next.venue) &&
+        matchesFormationFilter(m, nextEffectiveFormation) &&
+        matchesOpponentFilter(m, next.opponent),
+    ).length;
+    captureEvent('match_log_filtered', {
+      control,
+      surface,
+      season_scope: resolveMatchLogSeasonScope(next.season, currentSeason),
+      competition: next.competition,
+      venue: next.venue,
+      has_formation_filter: nextEffectiveFormation !== 'all',
+      result_count: resultCount,
+    });
+  };
+
+  const handleSelectSeason = (season: string, surface: MatchLogFilterSurfaceValue = 'toolbar') => {
+    if (season === activeSeason) return;
+    setSelectedSeason(season);
+    if (season) {
+      writeViewPreference(browserViewStorage(), 'matchesSeason', season);
+    }
+    const nextComp: MatchLogCompetitionFilterValue =
+      compFilter ??
+      (summarizeMatchesByScope(matches, season).competitive.played > 0 ? 'competitive' : 'all');
+    emitMatchLogFiltered('season', surface, {
+      season,
+      competition: nextComp,
+      venue: venueFilter,
+      formation: formationFilter,
+      opponent: effectiveOpponentFilter,
+    });
+  };
+
+  const handleSelectCompFilter = (
+    nextComp: MatchCompetitionFilter,
+    surface: MatchLogFilterSurfaceValue = 'toolbar',
+  ) => {
+    if (nextComp === activeCompFilter) return;
+    setCompFilter(nextComp);
+    emitMatchLogFiltered('competition', surface, {
+      season: activeSeason,
+      competition: nextComp,
+      venue: venueFilter,
+      formation: formationFilter,
+      opponent: effectiveOpponentFilter,
+    });
+  };
+
+  const handleSelectVenueFilter = (
+    nextVenue: MatchVenueFilter,
+    surface: MatchLogFilterSurfaceValue = 'toolbar',
+  ) => {
+    if (nextVenue === venueFilter) return;
+    setVenueFilter(nextVenue);
+    emitMatchLogFiltered('venue', surface, {
+      season: activeSeason,
+      competition: activeCompFilter,
+      venue: nextVenue,
+      formation: effectiveFormationFilter,
+      opponent: effectiveOpponentFilter,
+    });
+  };
+
+  const handleSelectFormationFilter = (
+    nextFormation: MatchFormationFilter,
+    surface: MatchLogFilterSurfaceValue = 'toolbar',
+  ) => {
+    if (nextFormation === effectiveFormationFilter) return;
+    setFormationFilter(nextFormation);
+    emitMatchLogFiltered('formation', surface, {
+      season: activeSeason,
+      competition: activeCompFilter,
+      venue: venueFilter,
+      formation: nextFormation,
+      opponent: effectiveOpponentFilter,
+    });
+  };
 
   const activeSavedTableFilters = useMemo<SavedMatchTableFilters>(
     () => ({
@@ -1409,9 +1534,14 @@ const MatchLogArchiveInner: React.FC<MatchLogArchiveProps> = ({
               formationSplits={formationSplits}
               activeVenueFilter={venueFilter}
               activeFormationFilter={effectiveFormationFilter}
-              onToggleVenueFilter={(v) => setVenueFilter((curr) => (curr === v ? 'all' : v))}
+              onToggleVenueFilter={(v) =>
+                handleSelectVenueFilter(venueFilter === v ? 'all' : v, 'splits_panel')
+              }
               onToggleFormationFilter={(f) =>
-                setFormationFilter((curr) => (curr === f ? 'all' : f))
+                handleSelectFormationFilter(
+                  effectiveFormationFilter === f ? 'all' : f,
+                  'splits_panel',
+                )
               }
             />
           )}
@@ -1740,7 +1870,7 @@ const MatchLogArchiveInner: React.FC<MatchLogArchiveProps> = ({
                           : undefined
                       }
                       pressed={activeCompFilter === c.id}
-                      onClick={() => setCompFilter(c.id)}
+                      onClick={() => handleSelectCompFilter(c.id)}
                       className={`min-h-[44px] desktop-shell:min-h-[36px] rounded-lg px-3 desktop-shell:px-2 py-1 text-xs font-semibold border transition cursor-pointer whitespace-nowrap shrink-0 ${
                         activeCompFilter === c.id
                           ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40'
@@ -1775,7 +1905,7 @@ const MatchLogArchiveInner: React.FC<MatchLogArchiveProps> = ({
                     <ToggleButton
                       key={v.id}
                       pressed={venueFilter === v.id}
-                      onClick={() => setVenueFilter(v.id)}
+                      onClick={() => handleSelectVenueFilter(v.id)}
                       className={`min-h-[44px] min-w-[44px] desktop-shell:min-h-[36px] desktop-shell:min-w-0 inline-flex items-center justify-center rounded-lg px-3 desktop-shell:px-2 py-1 text-xs font-semibold border transition cursor-pointer whitespace-nowrap shrink-0 ${
                         venueFilter === v.id
                           ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40'
@@ -1814,7 +1944,7 @@ const MatchLogArchiveInner: React.FC<MatchLogArchiveProps> = ({
                       <select
                         id={formationSelectId}
                         value={effectiveFormationFilter}
-                        onChange={(e) => setFormationFilter(e.target.value)}
+                        onChange={(e) => handleSelectFormationFilter(e.target.value)}
                         className="hidden desktop-shell:inline-flex min-h-[36px] max-w-[168px] rounded-lg border border-slate-700 surface-recessed px-2 py-1 text-xs font-semibold text-slate-200 transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
                       >
                         <option value="all">All Formations</option>
@@ -1837,7 +1967,7 @@ const MatchLogArchiveInner: React.FC<MatchLogArchiveProps> = ({
                         <ToggleButton
                           key={opt.id}
                           pressed={effectiveFormationFilter === opt.id}
-                          onClick={() => setFormationFilter(opt.id)}
+                          onClick={() => handleSelectFormationFilter(opt.id)}
                           className={`desktop-shell:hidden ${
                             opt.minW
                               ? 'min-h-[44px] min-w-[44px] desktop-shell:min-h-[36px] desktop-shell:min-w-0 inline-flex items-center justify-center'
@@ -1938,7 +2068,7 @@ const MatchLogArchiveInner: React.FC<MatchLogArchiveProps> = ({
                       tone: 'sky',
                       onRemove:
                         seasons.length > 1 && activeSeason !== currentSeason
-                          ? () => handleSelectSeason(currentSeason)
+                          ? () => handleSelectSeason(currentSeason, 'empty_state_badge')
                           : undefined,
                     });
                   }
@@ -1947,7 +2077,7 @@ const MatchLogArchiveInner: React.FC<MatchLogArchiveProps> = ({
                       key: 'empty-chip:comp',
                       label: `Competition: ${formatCompetitionFilterLabel(activeCompFilter)}`,
                       tone: 'emerald',
-                      onRemove: () => setCompFilter('all'),
+                      onRemove: () => handleSelectCompFilter('all', 'empty_state_badge'),
                     });
                   }
                   if (venueFilter !== 'all') {
@@ -1955,7 +2085,7 @@ const MatchLogArchiveInner: React.FC<MatchLogArchiveProps> = ({
                       key: 'empty-chip:venue',
                       label: `Venue: ${venueFilter === 'H' ? 'Home' : 'Away'}`,
                       tone: 'amber',
-                      onRemove: () => setVenueFilter('all'),
+                      onRemove: () => handleSelectVenueFilter('all', 'empty_state_badge'),
                     });
                   }
                   if (effectiveFormationFilter !== 'all') {
@@ -1963,7 +2093,7 @@ const MatchLogArchiveInner: React.FC<MatchLogArchiveProps> = ({
                       key: 'empty-chip:formation',
                       label: `Formation: ${effectiveFormationFilter}`,
                       tone: 'slate',
-                      onRemove: () => setFormationFilter('all'),
+                      onRemove: () => handleSelectFormationFilter('all', 'empty_state_badge'),
                     });
                   }
                   if (activeOpponentRow) {
@@ -2016,11 +2146,23 @@ const MatchLogArchiveInner: React.FC<MatchLogArchiveProps> = ({
                           'match-filter-comp-all',
                           'conquest-dex-toggle',
                         ]);
-                        handleSelectSeason(currentSeason);
+                        setSelectedSeason(currentSeason);
+                        if (currentSeason) {
+                          writeViewPreference(browserViewStorage(), 'matchesSeason', currentSeason);
+                        }
                         setCompFilter('all');
                         setVenueFilter('all');
                         setFormationFilter('all');
                         handleClearOpponentFilter('empty_state_reset', resetVisibleCount, true);
+                        captureEvent('match_log_filtered', {
+                          control: 'reset',
+                          surface: 'empty_state_reset',
+                          season_scope: resolveMatchLogSeasonScope(currentSeason, currentSeason),
+                          competition: 'all',
+                          venue: 'all',
+                          has_formation_filter: false,
+                          result_count: resetVisibleCount,
+                        });
                       }}
                     />
                   );

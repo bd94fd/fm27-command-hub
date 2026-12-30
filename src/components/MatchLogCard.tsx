@@ -314,6 +314,26 @@ const MatchLogCardInner: React.FC<MatchLogCardProps> = ({
     } else {
       delete nextMatch.managerNote;
     }
+    const editedResultOrScore = nextMatch.result !== m.result || nextMatch.score !== m.score;
+    const editedMetadata = nextMatch.opponent !== m.opponent || nextMatch.venue !== m.venue;
+    const editedStats =
+      nextMatch.xGFor !== m.xGFor ||
+      nextMatch.xGAgainst !== m.xGAgainst ||
+      nextMatch.possession !== m.possession ||
+      nextMatch.passCompletion !== m.passCompletion ||
+      nextMatch.shotsFor !== m.shotsFor ||
+      nextMatch.shotsAgainst !== m.shotsAgainst;
+    const editedFormation =
+      normalizeMatchFormation(m.formation) !== normalizeMatchFormation(nextMatch.formation);
+    const editedManagerNote = normalizeManagerNote(m.managerNote) !== normalizedNote;
+    if (editedResultOrScore || editedMetadata || editedStats || editedFormation) {
+      captureEvent('match_log_match_edited', {
+        edited_result_or_score: editedResultOrScore,
+        edited_stats: editedStats,
+        edited_formation: editedFormation,
+        edited_manager_note: editedManagerNote,
+      });
+    }
     emitManagerNoteUpdated(m.managerNote, normalizedNote, 'edit_form');
     discardConfirm.cancel({ restoreFocus: false, silent: true });
     requestEditButtonFocus();

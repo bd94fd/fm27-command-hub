@@ -7032,4 +7032,220 @@ describe('telemetry', () => {
       'Opt-out must suppress Play vs Instructions, Staff audit, and Job Market reset events',
     );
   });
+
+  test('Match Log & Calibration Lab telemetry catalog validates all 11 events, extended report exports, strips PII, and enforces opt-out', async () => {
+    const newEvents: AnalyticsEventName[] = [
+      'match_log_match_edited',
+      'match_log_match_deleted',
+      'match_log_match_restored',
+      'match_log_debrief_toggled',
+      'match_log_filtered',
+      'calibration_tab_viewed',
+      'calibration_rule_bound',
+      'calibration_comparison_save_loaded',
+      'calibration_diagnostic_copied',
+      'calibration_dictionary_imported',
+      'calibration_dictionary_mutated',
+    ];
+    for (const eventName of newEvents) {
+      assert.equal(
+        isAllowListedAnalyticsEvent(eventName),
+        true,
+        `Expected ${eventName} to be allow-listed`,
+      );
+    }
+
+    // Extended report_exported / report_export_failed kinds and json format
+    assert.deepEqual(
+      sanitizeAnalyticsProperties('report_exported', {
+        report_kind: 'calibration_dictionary',
+        format: 'json',
+        file_name: 'Kvv_Zelzate.fm',
+      }),
+      { report_kind: 'calibration_dictionary', format: 'json' },
+    );
+    assert.deepEqual(
+      sanitizeAnalyticsProperties('report_export_failed', {
+        report_kind: 'calibration_probe',
+        format: 'json',
+        stage: 'download',
+        save_path: '/Users/manager/save.fm',
+      }),
+      { report_kind: 'calibration_probe', format: 'json', stage: 'download' },
+    );
+
+    // Match Log sanitization strips forbidden free-text fields and invalid enum/int values
+    assert.deepEqual(
+      sanitizeAnalyticsProperties('match_log_match_edited', {
+        edited_result_or_score: true,
+        edited_stats: false,
+        edited_formation: true,
+        edited_manager_note: true,
+        opponent: 'Club Brugge',
+        club_name: 'KVV Zelzate',
+        score: '3 - 1',
+        formation: '4-3-3 DM Wide',
+        manager_note: 'Switched to mid block at 60m',
+      }),
+      {
+        edited_result_or_score: true,
+        edited_stats: false,
+        edited_formation: true,
+        edited_manager_note: true,
+      },
+    );
+    assert.deepEqual(
+      sanitizeAnalyticsProperties('match_log_match_deleted', {
+        remaining_count: 14,
+        opponent: 'Anderlecht',
+      }),
+      { remaining_count: 14 },
+    );
+    assert.equal(
+      sanitizeAnalyticsProperties('match_log_match_restored', { match_count: -1 }),
+      undefined,
+    );
+    assert.deepEqual(
+      sanitizeAnalyticsProperties('match_log_debrief_toggled', {
+        expanded: true,
+        has_ai_debrief: false,
+        opponent: 'Gent',
+      }),
+      { expanded: true, has_ai_debrief: false },
+    );
+    assert.deepEqual(
+      sanitizeAnalyticsProperties('match_log_filtered', {
+        control: 'formation',
+        surface: 'splits_panel',
+        season_scope: 'historical',
+        competition: 'league',
+        venue: 'A',
+        has_formation_filter: true,
+        result_count: 6,
+        season: '2025/26',
+        formation: '3-4-2-1 Asymmetric',
+        search: 'Brugge',
+      }),
+      {
+        control: 'formation',
+        surface: 'splits_panel',
+        season_scope: 'historical',
+        competition: 'league',
+        venue: 'A',
+        has_formation_filter: true,
+        result_count: 6,
+      },
+    );
+
+    // Calibration Lab sanitization strips filenames, hex, byte offsets, anchors, role names
+    assert.deepEqual(
+      sanitizeAnalyticsProperties('calibration_tab_viewed', {
+        tab: 'governance',
+        has_decoded_save: true,
+        save_name: 'Kvv Zelzate.fm',
+      }),
+      { tab: 'governance', has_decoded_save: true },
+    );
+    assert.deepEqual(
+      sanitizeAnalyticsProperties('calibration_rule_bound', {
+        kind: 'governance_offset',
+        provenance: 'diff_calibrated',
+        role_name: 'Channel Forward',
+        anchor_label: 'board_header',
+        raw_hex: '0x1a2b',
+      }),
+      { kind: 'governance_offset', provenance: 'diff_calibrated' },
+    );
+    assert.deepEqual(
+      sanitizeAnalyticsProperties('calibration_comparison_save_loaded', {
+        tactic_count: 3,
+        has_forensics: true,
+        file_name: 'compare_save.fm',
+      }),
+      { tactic_count: 3, has_forensics: true },
+    );
+    assert.deepEqual(
+      sanitizeAnalyticsProperties('calibration_diagnostic_copied', {
+        kind: 'agent_handoff',
+        succeeded: true,
+        club_name: 'Arsenal',
+      }),
+      { kind: 'agent_handoff', succeeded: true },
+    );
+    assert.deepEqual(
+      sanitizeAnalyticsProperties('calibration_dictionary_imported', {
+        outcome: 'merged',
+        new_rule_count: 4,
+        conflict_count: 1,
+        overwrite_conflicts: true,
+        file_name: 'dict.json',
+      }),
+      {
+        outcome: 'merged',
+        new_rule_count: 4,
+        conflict_count: 1,
+        overwrite_conflicts: true,
+      },
+    );
+    assert.deepEqual(
+      sanitizeAnalyticsProperties('calibration_dictionary_mutated', {
+        action: 'rule_deleted',
+        rule_kind: 'team_instruction',
+        remaining_count: 2,
+        rule_key: 'ti_4_2',
+      }),
+      {
+        action: 'rule_deleted',
+        rule_kind: 'team_instruction',
+        remaining_count: 2,
+      },
+    );
+
+    // Opt-out compliance
+    const captured: Array<{ event: string; properties?: Record<string, unknown> }> = [];
+    await initTelemetry(
+      { posthogKey: 'phc_matchlog_calib_optout_test' },
+      {
+        loadPostHog: async () => ({
+          init: () => {},
+          capture: (event, properties) => {
+            captured.push({ event, properties });
+          },
+        }),
+      },
+    );
+
+    captureEvent('match_log_match_edited', {
+      edited_result_or_score: true,
+      edited_stats: false,
+      edited_formation: false,
+      edited_manager_note: false,
+    });
+    captureEvent('calibration_tab_viewed', { tab: 'diff', has_decoded_save: true });
+    assert.equal(captured.length, 2);
+
+    setUsageSignalsEnabled(false);
+    captureEvent('match_log_match_deleted', { remaining_count: 1 });
+    captureEvent('match_log_match_restored', { match_count: 2 });
+    captureEvent('match_log_debrief_toggled', { expanded: true, has_ai_debrief: false });
+    captureEvent('match_log_filtered', {
+      control: 'reset',
+      surface: 'empty_state_reset',
+      season_scope: 'current',
+      competition: 'all',
+      venue: 'all',
+      has_formation_filter: false,
+      result_count: 2,
+    });
+    captureEvent('calibration_rule_bound', { kind: 'role', provenance: 'user_confirmed' });
+    captureEvent('calibration_comparison_save_loaded', { tactic_count: 1, has_forensics: true });
+    captureEvent('calibration_diagnostic_copied', { kind: 'patch_report', succeeded: true });
+    captureEvent('calibration_dictionary_imported', { outcome: 'read_error' });
+    captureEvent('calibration_dictionary_mutated', { action: 'reset', remaining_count: 0 });
+    assert.equal(
+      captured.length,
+      2,
+      'Opt-out must suppress all Match Log and Calibration Lab telemetry events',
+    );
+  });
 });
