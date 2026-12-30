@@ -797,11 +797,11 @@ test('R420: useSavePersistence pagehide abort keeps rev 1 intact across reload a
       txBeforePageHide + 1,
       'pagehide must open a readwrite IndexedDB transaction synchronously before returning',
     );
+    await flushAsync();
     assert.ok(
       env1.getIdbPutCount() > putBeforePageHide,
-      'pagehide must submit store.put synchronously before returning',
+      'pagehide must submit store.put inside the synchronously opened readwrite transaction after revision check',
     );
-    await flushAsync();
 
     // Unload aborted IDB: localStorage must STILL be at rev 1.
     const rawAfterPageHide = JSON.parse(
@@ -3994,11 +3994,11 @@ test('R624: early cold-start edit over a compacted shell merges idbSaved.hydrate
           txBefore + 1,
           'immediate pagehide must open a readwrite IDB transaction synchronously',
         );
+        await flushAsync();
         assert.ok(
           idbPutCount > putBefore,
-          'immediate pagehide must submit store.put synchronously before listener returns',
+          'immediate pagehide must submit store.put inside the readwrite transaction after revision check',
         );
-        await flushAsync();
 
         const idbState = idbStore.get(FM27_STORAGE_KEY) as FmHubPersistedState;
         assert.equal(idbState.nextFixture, 'vs Early Cold-Start Edit');
@@ -6150,7 +6150,7 @@ test('R888: useSavePersistence handles crossTabSync dynamic import rejection sil
   }
 });
 
-test('R907: pagehide and visibilitychange flush non-hydrated localStorage and cached IDB readwrite tx synchronously, fall back on InvalidStateError, and keep debounced IDB conflict checks', async () => {
+function createPersistenceHookRunner() {
   type EffectEntry = {
     effect: () => void | (() => void);
     deps?: readonly unknown[];
@@ -6168,81 +6168,83 @@ test('R907: pagehide and visibilitychange flush non-hydrated localStorage and ca
     }
   ).__CLIENT_INTERNALS_DO_NOT_USE_OR_WARN_USERS_THEY_CANNOT_UPGRADE;
 
-  const createRunner = () => {
-    const hooks: HookSlot[] = [];
-    const render = (props: Parameters<typeof useSavePersistence>[0]) => {
-      let cursor = 0;
-      const pendingEffects: Array<{ idx: number; entry: EffectEntry }> = [];
-      const dispatcher = {
-        useState: (initial: unknown) => {
-          const idx = cursor++;
-          if (!hooks[idx]) {
-            const val = typeof initial === 'function' ? (initial as () => unknown)() : initial;
-            hooks[idx] = { kind: 'state', value: val };
-          }
-          const slot = hooks[idx] as { kind: 'state'; value: unknown };
-          const setState = (next: unknown) => {
-            slot.value =
-              typeof next === 'function' ? (next as (prev: unknown) => unknown)(slot.value) : next;
-          };
-          return [slot.value, setState];
-        },
-        useRef: (initial: unknown) => {
-          const idx = cursor++;
-          if (!hooks[idx]) hooks[idx] = { kind: 'ref', ref: { current: initial } };
-          return (hooks[idx] as { kind: 'ref'; ref: { current: unknown } }).ref;
-        },
-        useCallback: (fn: unknown, deps?: readonly unknown[]) => {
-          const idx = cursor++;
-          const prev = hooks[idx] as
-            { kind: 'callback'; fn: unknown; deps?: readonly unknown[] } | undefined;
-          const same =
-            prev &&
-            prev.deps &&
-            deps &&
-            prev.deps.length === deps.length &&
-            deps.every((d, i) => Object.is(d, prev.deps![i]));
-          if (!same) hooks[idx] = { kind: 'callback', fn, deps };
-          return (hooks[idx] as { kind: 'callback'; fn: unknown }).fn;
-        },
-        useEffect: (effect: () => void | (() => void), deps?: readonly unknown[]) => {
-          const idx = cursor++;
-          const prev = hooks[idx] as { kind: 'effect'; entry: EffectEntry } | undefined;
-          const same =
-            prev &&
-            prev.entry.deps &&
-            deps &&
-            prev.entry.deps.length === deps.length &&
-            deps.every((d, i) => Object.is(d, prev.entry.deps![i]));
-          if (!same) pendingEffects.push({ idx, entry: { effect, deps } });
-        },
-      };
-
-      const prevH = internals.H;
-      internals.H = dispatcher;
-      let result: ReturnType<typeof useSavePersistence>;
-      try {
-        result = useSavePersistence(props);
-      } finally {
-        internals.H = prevH;
-      }
-      for (const { idx, entry } of pendingEffects) {
-        const prev = hooks[idx] as { kind: 'effect'; entry: EffectEntry } | undefined;
-        if (prev && typeof prev.entry.cleanup === 'function') prev.entry.cleanup();
-        entry.cleanup = entry.effect();
-        hooks[idx] = { kind: 'effect', entry };
-      }
-      return result;
-    };
-    const unmount = () => {
-      for (const slot of hooks) {
-        if (slot?.kind === 'effect' && typeof slot.entry.cleanup === 'function') {
-          slot.entry.cleanup();
+  const hooks: HookSlot[] = [];
+  const render = (props: Parameters<typeof useSavePersistence>[0]) => {
+    let cursor = 0;
+    const pendingEffects: Array<{ idx: number; entry: EffectEntry }> = [];
+    const dispatcher = {
+      useState: (initial: unknown) => {
+        const idx = cursor++;
+        if (!hooks[idx]) {
+          const val = typeof initial === 'function' ? (initial as () => unknown)() : initial;
+          hooks[idx] = { kind: 'state', value: val };
         }
-      }
+        const slot = hooks[idx] as { kind: 'state'; value: unknown };
+        const setState = (next: unknown) => {
+          slot.value =
+            typeof next === 'function' ? (next as (prev: unknown) => unknown)(slot.value) : next;
+        };
+        return [slot.value, setState];
+      },
+      useRef: (initial: unknown) => {
+        const idx = cursor++;
+        if (!hooks[idx]) hooks[idx] = { kind: 'ref', ref: { current: initial } };
+        return (hooks[idx] as { kind: 'ref'; ref: { current: unknown } }).ref;
+      },
+      useCallback: (fn: unknown, deps?: readonly unknown[]) => {
+        const idx = cursor++;
+        const prev = hooks[idx] as
+          { kind: 'callback'; fn: unknown; deps?: readonly unknown[] } | undefined;
+        const same =
+          prev &&
+          prev.deps &&
+          deps &&
+          prev.deps.length === deps.length &&
+          deps.every((d, i) => Object.is(d, prev.deps![i]));
+        if (!same) hooks[idx] = { kind: 'callback', fn, deps };
+        return (hooks[idx] as { kind: 'callback'; fn: unknown }).fn;
+      },
+      useEffect: (effect: () => void | (() => void), deps?: readonly unknown[]) => {
+        const idx = cursor++;
+        const prev = hooks[idx] as { kind: 'effect'; entry: EffectEntry } | undefined;
+        const same =
+          prev &&
+          prev.entry.deps &&
+          deps &&
+          prev.entry.deps.length === deps.length &&
+          deps.every((d, i) => Object.is(d, prev.entry.deps![i]));
+        if (!same) pendingEffects.push({ idx, entry: { effect, deps } });
+      },
     };
-    return { render, unmount };
+
+    const prevH = internals.H;
+    internals.H = dispatcher;
+    let result: ReturnType<typeof useSavePersistence>;
+    try {
+      result = useSavePersistence(props);
+    } finally {
+      internals.H = prevH;
+    }
+    for (const { idx, entry } of pendingEffects) {
+      const prev = hooks[idx] as { kind: 'effect'; entry: EffectEntry } | undefined;
+      if (prev && typeof prev.entry.cleanup === 'function') prev.entry.cleanup();
+      entry.cleanup = entry.effect();
+      hooks[idx] = { kind: 'effect', entry };
+    }
+    return result;
   };
+  const unmount = () => {
+    for (const slot of hooks) {
+      if (slot?.kind === 'effect' && typeof slot.entry.cleanup === 'function') {
+        slot.entry.cleanup();
+      }
+    }
+  };
+  return { render, unmount };
+}
+
+test('R907: pagehide and visibilitychange flush non-hydrated localStorage and cached IDB readwrite tx synchronously, fall back on InvalidStateError, and keep debounced IDB conflict checks', async () => {
+  const createRunner = createPersistenceHookRunner;
 
   const prevWindow = (globalThis as { window?: unknown }).window;
   const prevDocument = (globalThis as { document?: unknown }).document;
@@ -6389,7 +6391,7 @@ test('R907: pagehide and visibilitychange flush non-hydrated localStorage and ca
     runner.render({ ...handlers, snapshot: currentSnapshot });
     assert.equal(openCalls, 1);
 
-    // 2. Non-hydrated pagehide must write localStorage AND open readwrite IDB tx + put synchronously (no setTimeout!).
+    // 2. Non-hydrated pagehide must write localStorage AND open readwrite IDB tx synchronously (no setTimeout!).
     const edit1: PersistableSnapshot = { ...currentSnapshot, nextFixture: 'vs Sync PageHide' };
     runner.render({ ...handlers, snapshot: edit1 });
     const setItemBefore = setItemCalls;
@@ -6407,35 +6409,34 @@ test('R907: pagehide and visibilitychange flush non-hydrated localStorage and ca
     );
     assert.equal(txLog.length, txCountBefore + 1, 'pagehide must open IDB tx synchronously');
     assert.equal(txLog[txCountBefore].mode, 'readwrite');
-    assert.ok(
-      txLog[txCountBefore].keys.includes(FM27_STORAGE_KEY),
-      'pagehide must call store.put synchronously before returning',
-    );
     assert.equal(openCalls, 1, 'pagehide must reuse cached IDB handle without reopening');
     await flushAsync();
+    assert.ok(
+      txLog[txCountBefore].keys.includes(FM27_STORAGE_KEY),
+      'pagehide must call store.put inside the readwrite transaction after atomic revision check',
+    );
 
-    // 3. visibilitychange (hidden) with InvalidStateError on cached handle evicts and falls back cleanly without throwing.
+    // 3. pagehide with InvalidStateError on cached handle evicts and falls back cleanly without throwing.
     throwInvalidStateOnNextReadwrite = true;
     const edit2: PersistableSnapshot = {
       ...currentSnapshot,
-      nextFixture: 'vs Visibility Fallback',
+      nextFixture: 'vs PageHide Fallback',
     };
     runner.render({ ...handlers, snapshot: edit2 });
-    const setItemBeforeVis = setItemCalls;
-    docVisibility = 'hidden';
+    const setItemBeforeFallback = setItemCalls;
     assert.doesNotThrow(() => {
-      for (const cb of visibilityListeners) cb();
+      for (const cb of pageHideListeners) cb();
     });
     assert.equal(
       setItemCalls,
-      setItemBeforeVis + 1,
-      'visibilitychange hidden must still commit localStorage synchronously even when cached IDB handle throws InvalidStateError',
+      setItemBeforeFallback + 1,
+      'pagehide must still commit localStorage synchronously even when cached IDB handle throws InvalidStateError',
     );
     await flushAsync();
     assert.equal(openCalls, 2, 'stale handle must be evicted and reopened on fallback');
     assert.equal(
       (idbStore.get(FM27_STORAGE_KEY) as FmHubPersistedState).nextFixture,
-      'vs Visibility Fallback',
+      'vs PageHide Fallback',
     );
 
     // 4. Standard debounced timer flush (non-unload) still awaits readLatestStoredCampaignRevision and detects IDB-only conflict.
@@ -6463,6 +6464,246 @@ test('R907: pagehide and visibilitychange flush non-hydrated localStorage and ca
     );
     assert.equal(detected[0]?.storedRevision, 99);
     assert.equal(detected[0]?.reason, 'newer_revision');
+  } finally {
+    runner.unmount();
+    if (prevWindow === undefined) {
+      delete (globalThis as { window?: unknown }).window;
+    } else {
+      (globalThis as { window?: unknown }).window = prevWindow;
+    }
+    if (prevDocument === undefined) {
+      delete (globalThis as { document?: unknown }).document;
+    } else {
+      (globalThis as { document?: unknown }).document = prevDocument;
+    }
+  }
+});
+
+test('R922: visibilitychange (hidden) flushes without flushOnUnload while pagehide passes flushOnUnload and routes atomic IDB conflicts exclusively to onConflict', async () => {
+  const prevWindow = (globalThis as { window?: unknown }).window;
+  const prevDocument = (globalThis as { document?: unknown }).document;
+
+  const empty = (): PersistableSnapshot => ({
+    saveDate: '2026-12-29',
+    nextFixture: 'vs Initial',
+    leagueStandingSub: '1st',
+    wageSpend: '£10k',
+    balance: '£1m',
+    players: [],
+    matches: [],
+    staff: [],
+    recruitmentCases: [],
+    shortlists: [],
+    hydratedFmSave: null,
+  });
+
+  const seededIdb: FmHubPersistedState = {
+    version: 1,
+    schemaVersion: 3,
+    lastSyncedAt: '2026-12-29T10:00:00.000Z',
+    syncRevision: 3,
+    saveDate: '2026-12-29',
+    nextFixture: 'vs Seeded IDB Only',
+    leagueStandingSub: '1st',
+    wageSpend: '£10k',
+    balance: '£1m',
+    players: [{ id: 'p-1', name: 'IDB Striker' }] as never,
+    matches: [],
+    staff: [],
+    recruitmentCases: [],
+    shortlists: [],
+    hydratedFmSave: null,
+  };
+
+  // IndexedDB-only session: localStorage has no campaign key and rejects writes with QuotaExceededError.
+  const idbStore = new Map<string, unknown>([[FM27_STORAGE_KEY, seededIdb]]);
+  const pageHideListeners = new Set<() => void>();
+  const visibilityListeners = new Set<() => void>();
+  const txModes: string[] = [];
+  let docVisibility = 'visible';
+
+  const flushAsync = async () => {
+    for (let i = 0; i < 16; i += 1) {
+      await new Promise<void>((resolve) => queueMicrotask(resolve));
+    }
+  };
+
+  (globalThis as { document?: unknown }).document = {
+    get visibilityState() {
+      return docVisibility;
+    },
+    addEventListener: (ev: string, cb: () => void) => {
+      if (ev === 'visibilitychange') visibilityListeners.add(cb);
+    },
+    removeEventListener: (ev: string, cb: () => void) => {
+      if (ev === 'visibilitychange') visibilityListeners.delete(cb);
+    },
+  };
+
+  (globalThis as { window?: unknown }).window = {
+    setTimeout: () => 1,
+    clearTimeout: () => {},
+    addEventListener: (ev: string, cb: () => void) => {
+      if (ev === 'pagehide') pageHideListeners.add(cb);
+    },
+    removeEventListener: (ev: string, cb: () => void) => {
+      if (ev === 'pagehide') pageHideListeners.delete(cb);
+    },
+    localStorage: {
+      getItem: () => null,
+      setItem: () => {
+        const err = new Error('QuotaExceededError');
+        err.name = 'QuotaExceededError';
+        throw err;
+      },
+      removeItem: () => {},
+    },
+    indexedDB: {
+      open: () => {
+        const req: Record<string, unknown> = {
+          result: {
+            objectStoreNames: { contains: () => true },
+            close: () => {},
+            transaction: (_stores?: string | string[], mode = 'readonly') => {
+              txModes.push(mode);
+              const staged: Array<{ op: 'put' | 'delete'; key: string; val?: unknown }> = [];
+              const tx: Record<string, unknown> = {
+                objectStore: () => ({
+                  get: (key: string) => {
+                    const getReq: Record<string, unknown> = {};
+                    queueMicrotask(() => {
+                      getReq.result = idbStore.get(key);
+                      if (typeof getReq.onsuccess === 'function') {
+                        (getReq.onsuccess as () => void)();
+                      }
+                    });
+                    return getReq;
+                  },
+                  put: (val: unknown, key: string) => {
+                    staged.push({ op: 'put', key, val });
+                    if (staged.length === 1) {
+                      queueMicrotask(() => {
+                        for (const item of staged) {
+                          if (item.op === 'put') idbStore.set(item.key, item.val);
+                          else idbStore.delete(item.key);
+                        }
+                        if (typeof tx.oncomplete === 'function') {
+                          (tx.oncomplete as () => void)();
+                        }
+                      });
+                    }
+                  },
+                  delete: (key: string) => {
+                    staged.push({ op: 'delete', key });
+                  },
+                }),
+              };
+              return tx;
+            },
+          },
+        };
+        queueMicrotask(() => {
+          if (typeof req.onsuccess === 'function') (req.onsuccess as () => void)();
+        });
+        return req;
+      },
+    },
+  };
+
+  const runner = createPersistenceHookRunner();
+  const conflicts: Array<CrossTabConflict | null> = [];
+  const persistFailures: string[] = [];
+  let currentSnapshot: PersistableSnapshot = empty();
+  const handlers = {
+    onRestore: (saved: FmHubPersistedState) => {
+      const { version: _v, lastSyncedAt: _l, syncRevision: _r, ...rest } = saved;
+      currentSnapshot = rest;
+    },
+    onJourneyReport: () => {},
+    onPersisted: () => {},
+    onPersistFailed: (reason: string) => persistFailures.push(reason),
+    onConflict: (c: CrossTabConflict | null) => conflicts.push(c),
+  };
+
+  try {
+    // 1. Cold start hydrates from IndexedDB rev 3.
+    runner.render({ ...handlers, snapshot: currentSnapshot });
+    await flushAsync();
+    runner.render({ ...handlers, snapshot: currentSnapshot });
+
+    // 2. visibilitychange (hidden) uses async non-unload path (readonly revision check first, NOT sync readwrite).
+    const edit1: PersistableSnapshot = { ...currentSnapshot, nextFixture: 'vs Tab Switch Edit' };
+    runner.render({ ...handlers, snapshot: edit1 });
+    const txBeforeVis = txModes.length;
+    docVisibility = 'hidden';
+    for (const cb of visibilityListeners) cb();
+    assert.equal(
+      txModes.slice(txBeforeVis).includes('readwrite'),
+      false,
+      'visibilitychange (hidden) must not start a synchronous flushOnUnload readwrite transaction',
+    );
+    await flushAsync();
+    assert.equal(
+      txModes[txBeforeVis],
+      'readonly',
+      'visibilitychange (hidden) must run full async readLatestStoredCampaignRevision before writing',
+    );
+    assert.equal(
+      conflicts.filter(Boolean).length,
+      0,
+      'visibilitychange must not emit false conflict',
+    );
+    assert.equal(persistFailures.length, 0);
+    assert.equal((idbStore.get(FM27_STORAGE_KEY) as FmHubPersistedState).syncRevision, 4);
+    assert.equal(
+      (idbStore.get(FM27_STORAGE_KEY) as FmHubPersistedState).nextFixture,
+      'vs Tab Switch Edit',
+    );
+
+    // 3. pagehide uses flushOnUnload (opens readwrite tx synchronously on cached handle) and succeeds in IDB-only mode.
+    docVisibility = 'visible';
+    const edit2: PersistableSnapshot = { ...edit1, nextFixture: 'vs PageHide IDB Only' };
+    runner.render({ ...handlers, snapshot: edit2 });
+    const txBeforePageHide = txModes.length;
+    for (const cb of pageHideListeners) cb();
+    assert.equal(
+      txModes[txBeforePageHide],
+      'readwrite',
+      'pagehide must open a readwrite IndexedDB transaction synchronously via flushOnUnload',
+    );
+    await flushAsync();
+    assert.equal(conflicts.filter(Boolean).length, 0);
+    assert.equal(persistFailures.length, 0);
+    assert.equal((idbStore.get(FM27_STORAGE_KEY) as FmHubPersistedState).syncRevision, 5);
+    assert.equal(
+      (idbStore.get(FM27_STORAGE_KEY) as FmHubPersistedState).nextFixture,
+      'vs PageHide IDB Only',
+    );
+
+    // 4. Stale tab pagehide when another tab wrote rev 9 to IndexedDB routes exclusively to onConflict (never onPersistFailed).
+    idbStore.set(FM27_STORAGE_KEY, {
+      ...(idbStore.get(FM27_STORAGE_KEY) as FmHubPersistedState),
+      syncRevision: 9,
+      nextFixture: 'vs Other Tab Rev 9',
+    });
+    const edit3: PersistableSnapshot = { ...edit2, nextFixture: 'vs Stale PageHide Edit' };
+    runner.render({ ...handlers, snapshot: edit3 });
+    for (const cb of pageHideListeners) cb();
+    await flushAsync();
+    const detected = conflicts.filter(Boolean);
+    assert.equal(detected.length, 1);
+    assert.equal(detected[0]?.reason, 'newer_revision');
+    assert.equal(detected[0]?.storedRevision, 9);
+    assert.equal(
+      persistFailures.length,
+      0,
+      'atomic IndexedDB revision conflict on pagehide must never invoke onPersistFailed',
+    );
+    assert.equal((idbStore.get(FM27_STORAGE_KEY) as FmHubPersistedState).syncRevision, 9);
+    assert.equal(
+      (idbStore.get(FM27_STORAGE_KEY) as FmHubPersistedState).nextFixture,
+      'vs Other Tab Rev 9',
+    );
   } finally {
     runner.unmount();
     if (prevWindow === undefined) {

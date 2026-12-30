@@ -316,6 +316,39 @@ test('IndexedDB helpers degrade safely in Node/non-IDB environments', async () =
   assert.equal(await putSaveHistoryPointsBatch([]), true);
 });
 
+test('R922: getSaveCacheStats separates v2 briefings written by putCachedJourneyBriefing, legacy journey_brief keys, and regular save keys', async () => {
+  const mock = installBatchMockIndexedDb();
+  try {
+    const okBriefing = await putCachedJourneyBriefing('save_a', 'save_b', {
+      headline: 'Mid-season check',
+      executiveSummary: 'Holding steady.',
+      whatsWorking: [],
+      whatsFading: [],
+      immediateActions: [],
+    } as never);
+    assert.equal(okBriefing, true);
+
+    const okSave = await putCachedSavePayload('zelzate_2027_10_03.fm', 'r15-v110', {
+      clubName: 'KVV Zelzate',
+    });
+    assert.equal(okSave, true);
+
+    // Seed legacy v1 unsanitized & sanitized briefing keys plus an empty key to ensure all are handled cleanly.
+    const cacheStore = mock.stores.get(SAVE_CACHE_STORE)!;
+    cacheStore.set('journey_brief::legacy_a::legacy_b', { payload: { headline: 'Legacy colon' } });
+    cacheStore.set('journey_brief_legacy_c::legacy_d', { payload: { headline: 'Legacy under' } });
+    cacheStore.set('', { payload: { ignored: true } });
+
+    const stats = await getSaveCacheStats();
+    assert.equal(stats.indexedDbAvailable, true);
+    assert.equal(stats.cachedBriefingsCount, 3);
+    assert.equal(stats.cachedSavesCount, 1);
+    assert.equal(stats.snapshotPointsCount, 0);
+  } finally {
+    mock.restore();
+  }
+});
+
 function installBatchMockIndexedDb(options?: { failFirstHistoryTxWithQuota?: boolean }) {
   const stores = new Map<string, Map<string, unknown>>([
     ['hub_state', new Map()],
@@ -414,6 +447,34 @@ function installBatchMockIndexedDb(options?: { failFirstHistoryTxWithQuota?: boo
                     pendingAsyncOps += 1;
                     const req: Record<string, unknown> = {
                       result: Array.from(storeMap.values()),
+                      onsuccess: null as (() => void) | null,
+                      onerror: null as (() => void) | null,
+                    };
+                    queueMicrotask(() => {
+                      (req.onsuccess as (() => void) | null)?.();
+                      pendingAsyncOps -= 1;
+                      scheduleComplete();
+                    });
+                    return req;
+                  },
+                  getAllKeys: () => {
+                    pendingAsyncOps += 1;
+                    const req: Record<string, unknown> = {
+                      result: Array.from(storeMap.keys()),
+                      onsuccess: null as (() => void) | null,
+                      onerror: null as (() => void) | null,
+                    };
+                    queueMicrotask(() => {
+                      (req.onsuccess as (() => void) | null)?.();
+                      pendingAsyncOps -= 1;
+                      scheduleComplete();
+                    });
+                    return req;
+                  },
+                  count: () => {
+                    pendingAsyncOps += 1;
+                    const req: Record<string, unknown> = {
+                      result: storeMap.size,
                       onsuccess: null as (() => void) | null,
                       onerror: null as (() => void) | null,
                     };
