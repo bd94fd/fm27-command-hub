@@ -1483,3 +1483,206 @@ test('offline useClearAllData fallback awaits IndexedDB clear, resets workspace 
     harness.cleanup();
   }
 });
+
+test('R923: offline useClearAllData fallback deletes fm27_command_hub_save_cache_v1, emits cross-tab clear beacons, handles blocked timeout, and respects Demo Mode', async () => {
+  const {
+    broadcastOfflineClearBeaconsFallback,
+    clearOfflineSaveCacheAndBroadcastFallback,
+    clearSaveCacheDatabaseFallback,
+    SAVE_CACHE_DB_NAME,
+  } = await import('../services/fmStorage.ts');
+  const { activateDemoSessionStorage, createMemoryStorage, deactivateDemoSessionStorage } =
+    await import('../utils/browserStorage.ts');
+
+  const harness = createComponentTestHarness();
+  try {
+    const deletedDatabases: string[] = [];
+    const writtenBeacons: Array<{ key: string; value: string }> = [];
+    let deleteBehavior: 'success' | 'error' | 'blocked' = 'success';
+
+    const baseStorage = harness.window.localStorage;
+    Object.defineProperty(harness.window, 'localStorage', {
+      configurable: true,
+      writable: true,
+      value: {
+        getItem: (key: string) => baseStorage.getItem(key),
+        setItem: (key: string, value: string) => {
+          if (Object.values(CROSS_TAB_IDB_BEACON_KEYS).includes(key as never)) {
+            writtenBeacons.push({ key, value: String(value) });
+          }
+          baseStorage.setItem(key, value);
+        },
+        removeItem: (key: string) => baseStorage.removeItem(key),
+        clear: () => baseStorage.clear(),
+        key: (index: number) => baseStorage.key(index),
+        get length() {
+          return baseStorage.length;
+        },
+      },
+    });
+
+    const fakeDb = {
+      objectStoreNames: { contains: () => true },
+      transaction: () => {
+        const tx: {
+          objectStore: () => { delete: (key: string) => void };
+          oncomplete: (() => void) | null;
+          onerror: (() => void) | null;
+          onabort: (() => void) | null;
+        } = {
+          objectStore: () => ({ delete: () => {} }),
+          oncomplete: null,
+          onerror: null,
+          onabort: null,
+        };
+        queueMicrotask(() => tx.oncomplete?.());
+        return tx;
+      },
+      close: () => {},
+    };
+    const fakeIdb = {
+      open: () => {
+        const req: {
+          result: typeof fakeDb;
+          onsuccess: (() => void) | null;
+          onerror: (() => void) | null;
+          onupgradeneeded: (() => void) | null;
+          onblocked: (() => void) | null;
+        } = {
+          result: fakeDb,
+          onsuccess: null,
+          onerror: null,
+          onupgradeneeded: null,
+          onblocked: null,
+        };
+        queueMicrotask(() => req.onsuccess?.());
+        return req;
+      },
+      deleteDatabase: (name: string) => {
+        deletedDatabases.push(name);
+        const req: {
+          onsuccess: (() => void) | null;
+          onerror: (() => void) | null;
+          onblocked: (() => void) | null;
+        } = {
+          onsuccess: null,
+          onerror: null,
+          onblocked: null,
+        };
+        queueMicrotask(() => {
+          if (deleteBehavior === 'success') {
+            req.onsuccess?.();
+          } else if (deleteBehavior === 'error') {
+            req.onerror?.();
+          } else {
+            req.onblocked?.();
+          }
+        });
+        return req;
+      },
+    };
+    Object.defineProperty(harness.window, 'indexedDB', {
+      configurable: true,
+      writable: true,
+      value: fakeIdb,
+    });
+
+    const events: string[] = [];
+    const toasts: Array<{ message: string; tone?: string }> = [];
+
+    function OfflineSaveCacheFixture() {
+      const clear = useClearAllData({
+        pauseAutosave: () => events.push('pause'),
+        cancelPendingRestore: () => events.push('cancelRestore'),
+        resumeAutosave: () => events.push('resume'),
+        onCleared: () => events.push('cleared'),
+        onResetNonce: () => events.push('resetNonce'),
+        showToast: (message, tone) => toasts.push({ message, tone }),
+        loadClearRuntime: async () => {
+          throw new Error('Offline chunk load failed');
+        },
+      });
+      return React.createElement(
+        'button',
+        {
+          type: 'button',
+          onClick: () => {
+            void clear.requestClear();
+          },
+        },
+        clear.confirmResetPending ? 'Confirm Offline Wipe' : 'Offline Wipe',
+      );
+    }
+
+    const view = render(React.createElement(OfflineSaveCacheFixture));
+
+    // Case 1: deleteDatabase succeeds -> deletes save-cache DB, broadcasts & cleans up beacons, resets state.
+    fireEvent.click(screen.getByRole('button', { name: 'Offline Wipe' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm Offline Wipe' }));
+
+    await waitFor(() => {
+      assert.equal(toasts.length, 1);
+      assert.ok(events.includes('resume'));
+    });
+
+    assert.deepEqual(events, ['pause', 'cancelRestore', 'cleared', 'resetNonce', 'resume']);
+    assert.deepEqual(deletedDatabases, [SAVE_CACHE_DB_NAME]);
+    assert.equal(writtenBeacons.length, Object.keys(CROSS_TAB_IDB_BEACON_KEYS).length);
+    for (const [storeId, beaconKey] of Object.entries(CROSS_TAB_IDB_BEACON_KEYS)) {
+      const match = writtenBeacons.find((entry) => entry.key === beaconKey);
+      assert.ok(match, `expected offline clear beacon for ${storeId}`);
+      const parsed = JSON.parse(match.value) as {
+        storeId: string;
+        action: string;
+        revision: number;
+      };
+      assert.equal(parsed.storeId, storeId);
+      assert.equal(parsed.action, 'clear');
+      assert.equal(parsed.revision, 0);
+      assert.equal(harness.window.localStorage.getItem(beaconKey), null);
+    }
+
+    // Case 2: deleteDatabase errors -> skips onCleared/onResetNonce while still broadcasting beacons.
+    events.length = 0;
+    toasts.length = 0;
+    writtenBeacons.length = 0;
+    deleteBehavior = 'error';
+
+    fireEvent.click(screen.getByRole('button', { name: 'Offline Wipe' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm Offline Wipe' }));
+
+    await waitFor(() => {
+      assert.equal(toasts.length, 1);
+      assert.ok(events.includes('resume'));
+    });
+
+    assert.deepEqual(events, ['pause', 'cancelRestore', 'resume']);
+    assert.equal(writtenBeacons.length, Object.keys(CROSS_TAB_IDB_BEACON_KEYS).length);
+    view.unmount();
+
+    // Case 3: deleteDatabase onblocked settles via bounded timeout without hanging.
+    deleteBehavior = 'blocked';
+    const blockedResult = await clearSaveCacheDatabaseFallback({ timeoutMs: 25 });
+    assert.equal(blockedResult, false);
+
+    // Case 4: Demo Mode blocks save-cache deletion and cross-tab beacon broadcasts.
+    deletedDatabases.length = 0;
+    writtenBeacons.length = 0;
+    const demoToken = Symbol('demo-guard');
+    activateDemoSessionStorage(demoToken, createMemoryStorage());
+    try {
+      assert.equal(await clearSaveCacheDatabaseFallback({ isDemoMode: false }), true);
+      assert.equal(broadcastOfflineClearBeaconsFallback({ isDemoMode: false }), true);
+      assert.equal(await clearOfflineSaveCacheAndBroadcastFallback({ isDemoMode: false }), true);
+      assert.equal(deletedDatabases.length, 0);
+      assert.equal(writtenBeacons.length, 0);
+    } finally {
+      deactivateDemoSessionStorage(demoToken);
+    }
+    assert.equal(await clearOfflineSaveCacheAndBroadcastFallback({ isDemoMode: true }), true);
+    assert.equal(deletedDatabases.length, 0);
+    assert.equal(writtenBeacons.length, 0);
+  } finally {
+    harness.cleanup();
+  }
+});
