@@ -723,4 +723,83 @@ describe('StaffDirectory hook stability and state transition tests', () => {
       resetTelemetryStateForTests();
     }
   });
+
+  test('applies mobile reflow classes to Open Market Vacancies summary and Training & Department Matrix cards', () => {
+    const vacancies = [
+      {
+        role: 'Manager',
+        club: 'Borussia Monchengladbach',
+        verifiedOpenManager: true,
+      },
+    ];
+
+    render(
+      <StaffDirectory
+        staff={SAMPLE_STAFF}
+        clubName="FC Northbridge"
+        saveDate="14/03/2027"
+        jobVacancies={vacancies}
+        onSelectStaff={() => {}}
+      />,
+    );
+
+    // 1. Open Market Vacancies <summary> wraps cleanly on mobile
+    const summaryEl = screen.getByText(/Open Market Vacancies \(1\)/).closest('summary');
+    assert.ok(summaryEl, 'expected Open Market Vacancies summary');
+    assert.match(summaryEl.className, /\bflex-wrap\b/);
+    assert.match(summaryEl.className, /\bmin-w-0\b/);
+
+    const labelSpan = summaryEl.firstElementChild;
+    assert.ok(labelSpan, 'expected summary label span');
+    assert.match(labelSpan.className, /\bflex-wrap\b/);
+    assert.match(labelSpan.className, /\bmin-w-0\b/);
+    assert.match(labelSpan.className, /\bflex-1\b/);
+
+    const toggleSpan = screen.getByText('Show');
+    assert.match(toggleSpan.className, /\bshrink-0\b/);
+
+    // 2. Training & Department Matrix uses single-column mobile grid and wraps card controls
+    fireEvent.click(screen.getByRole('tab', { name: /Training & Dept Matrix/i }));
+
+    const leadButtons = screen.getAllByRole('button', { name: SAMPLE_STAFF[0]!.name });
+    assert.ok(leadButtons.length > 0, 'expected matrix lead button');
+    const leadBtn = leadButtons[0]!;
+    assert.match(leadBtn.className, /\bmin-h-11\b/);
+    assert.match(leadBtn.className, /\bdesktop-shell:min-h-9\b/);
+    assert.match(leadBtn.className, /\bmax-w-full\b/);
+    assert.match(leadBtn.className, /\bwhitespace-normal\b/);
+    assert.match(leadBtn.className, /\bbreak-words\b/);
+
+    const card = leadBtn.closest('div.rounded-xl');
+    assert.ok(card, 'expected matrix unit card');
+    const matrixGrid = card.parentElement;
+    assert.ok(matrixGrid, 'expected matrix grid container');
+    assert.match(matrixGrid.className, /\bgrid-cols-1\b/);
+    assert.match(matrixGrid.className, /\bsm:grid-cols-2\b/);
+    assert.match(matrixGrid.className, /\blg:grid-cols-3\b/);
+    assert.match(matrixGrid.className, /\bxl:grid-cols-4\b/);
+
+    // Matrix card header row wraps with min-w-0
+    const cardHeader = card.querySelector('div.flex.flex-wrap.items-start.justify-between');
+    assert.ok(cardHeader, 'expected wrapping matrix card header row');
+    assert.match(cardHeader.className, /\bmin-w-0\b/);
+
+    // Workload StatusBadge omits shrink-0 so long workload labels can wrap
+    const workloadBadge = Array.from(card.querySelectorAll('span.inline-flex')).find((el) =>
+      /(Light|Average|Heavy \/ Overloaded)/.test((el as HTMLElement).textContent || ''),
+    ) as HTMLElement | undefined;
+    assert.ok(workloadBadge, 'expected workload StatusBadge in matrix card');
+    assert.doesNotMatch(workloadBadge.className, /\bshrink-0\b/);
+    assert.match(workloadBadge.className, /\bwhitespace-normal\b/);
+
+    // Find Upgrade button wraps cleanly and preserves touch target floor
+    const upgradeBtns = screen.getAllByRole('button', { name: /^Find Upgrade for /i });
+    assert.ok(upgradeBtns.length > 0, 'expected Find Upgrade button');
+    const upgradeBtn = upgradeBtns[0]!;
+    assert.match(upgradeBtn.className, /\bmin-h-11\b/);
+    assert.match(upgradeBtn.className, /\bdesktop-shell:min-h-9\b/);
+    assert.match(upgradeBtn.className, /\bflex-wrap\b/);
+    assert.match(upgradeBtn.className, /\bmin-w-0\b/);
+    assert.match(upgradeBtn.className, /\btext-center\b/);
+  });
 });
