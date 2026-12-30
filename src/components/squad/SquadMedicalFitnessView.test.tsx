@@ -15,6 +15,7 @@ import {
 import type { PlayerRecord } from '../../types/fm27';
 import type { ActiveSuspensionRecord, UpcomingFixtureRecord } from '../../types/fmSave';
 import type { DecodedActiveInjury } from '../../utils/squadMedicalFitness';
+import { initTelemetry, resetTelemetryStateForTests } from '../../utils/telemetry';
 import { SquadMedicalFitnessView } from './SquadMedicalFitnessView';
 
 function makePlayer(
@@ -88,6 +89,7 @@ describe('SquadMedicalFitnessView', () => {
   });
 
   afterEach(() => {
+    resetTelemetryStateForTests();
     harness.cleanup();
   });
 
@@ -368,5 +370,202 @@ describe('SquadMedicalFitnessView', () => {
     // Rows render as read-only divs when onSelectPlayer is omitted
     assert.equal(screen.getByText('Gabriel Magalhaes').closest('button'), null);
     assert.equal(screen.getByText('Ben White').closest('button'), null);
+  });
+
+  test('renders no partial-save notice on full save with decoded fitness values', () => {
+    const healthy = makePlayer({
+      id: 'p-full',
+      uid: 401,
+      name: 'William Saliba',
+      position: 'CB',
+      condition: 97,
+      sharpness: 91,
+    });
+
+    render(
+      <SquadMedicalFitnessView players={[healthy]} isFastSync={false} importCoverage="full_save" />,
+    );
+
+    assert.equal(screen.queryByTestId('squad-medical-partial-save-notice'), null);
+    assert.ok(
+      screen.getByText('0 Injured · 0 Banned · 0 Load Risk · 0 Low Condition · 0 Low Sharpness'),
+    );
+    assert.ok(screen.getByText('No active injuries in this scope.'));
+    assert.ok(screen.getByText('No active suspensions in this scope.'));
+    assert.ok(screen.getByText('No available players below 90% condition.'));
+    assert.ok(screen.getByText('No available players below 70% match sharpness.'));
+  });
+
+  test('renders inline PartialSaveNotice on Fast Sync, triggers onRequestFullSync with squad_medical telemetry, and updates Active Injuries empty state', async () => {
+    const posthogCalls: Array<{ event: string; properties?: Record<string, unknown> }> = [];
+    await initTelemetry(
+      { posthogKey: 'phc_squad_medical_test_key' },
+      {
+        loadPostHog: async () => ({
+          init: () => {},
+          capture: (event, properties) => {
+            posthogCalls.push({ event, properties });
+          },
+        }),
+      },
+    );
+
+    let fullSyncClicks = 0;
+    const healthy = makePlayer({
+      id: 'p-fast',
+      uid: 402,
+      name: 'Declan Rice',
+      position: 'DM',
+      condition: 95,
+      sharpness: 86,
+    });
+
+    render(
+      <SquadMedicalFitnessView
+        players={[healthy]}
+        isFastSync={true}
+        importCoverage="full_save"
+        onRequestFullSync={() => {
+          fullSyncClicks += 1;
+        }}
+      />,
+    );
+
+    const notice = screen.getByTestId('squad-medical-partial-save-notice');
+    assert.ok(notice);
+    assert.ok(screen.getByText('Fast Sync skips global injuries'));
+    assert.ok(
+      screen.getByText(
+        'No active injuries shown in Fast Sync. Fast Sync skips the global injury list, so run a Full Sync for complete injury coverage.',
+      ),
+    );
+    assert.ok(screen.getByText('No active suspensions in this scope.'));
+
+    fireEvent.click(screen.getByRole('button', { name: 'Run Full Sync' }));
+    assert.equal(fullSyncClicks, 1);
+    assert.deepEqual(posthogCalls, [
+      {
+        event: 'full_sync_cta_clicked',
+        properties: { app_version: '1.0.0', source: 'squad_medical' },
+      },
+    ]);
+  });
+
+  test('renders inline PartialSaveNotice on Squad View import, keeps Injury-Prone Starters visible, and shows unavailable copy for missing fields', () => {
+    let importClicks = 0;
+    const injuryProneStarter = makePlayer({
+      id: 'p-sv-1',
+      uid: 403,
+      name: 'Takehiro Tomiyasu',
+      position: 'RB',
+      status: 'Starter',
+      condition: undefined,
+      sharpness: undefined,
+      scoutBadges: ['Injury-Prone'],
+      attributes: { stamina: 9, naturalFitness: 8 },
+    });
+
+    render(
+      <SquadMedicalFitnessView
+        players={[injuryProneStarter]}
+        importCoverage="squad_view"
+        onRequestImport={() => {
+          importClicks += 1;
+        }}
+      />,
+    );
+
+    assert.ok(screen.getByTestId('squad-medical-partial-save-notice'));
+    assert.ok(screen.getByText('Partial medical coverage from Squad View import'));
+    assert.ok(
+      screen.getByText(
+        '0 Injured · 0 Banned · 1 Load Risk · Condition Unavailable · Sharpness Unavailable',
+      ),
+    );
+
+    // Injury-Prone Starters remains visible
+    assert.ok(screen.getByText('Takehiro Tomiyasu'));
+    assert.equal(screen.getAllByText('Injury-Prone').length >= 1, true);
+
+    // Unavailable empty states for injuries, suspensions, condition, and sharpness
+    assert.ok(
+      screen.getByText(
+        'Squad View imports do not include active injury lists. Import a full .fm save to see injuries and return timelines.',
+      ),
+    );
+    assert.ok(
+      screen.getByText(
+        'Squad View imports do not include active suspension lists. Import a full .fm save to see bans and competitions.',
+      ),
+    );
+    assert.ok(
+      screen.getByText(
+        'Condition data is not included in Squad View imports. Import a full .fm save to monitor player condition.',
+      ),
+    );
+    assert.ok(
+      screen.getByText(
+        'Match sharpness data is not included in Squad View imports. Import a full .fm save to monitor match sharpness.',
+      ),
+    );
+    assert.equal(screen.getAllByText('Unavailable').length, 2);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Import Full Save' }));
+    assert.equal(importClicks, 1);
+  });
+
+  test('shows unavailable summary labels and card copy on a full save lacking decoded condition or sharpness values', () => {
+    const missingBoth = makePlayer({
+      id: 'p-missing-both',
+      uid: 404,
+      name: 'David Raya',
+      position: 'GK',
+      condition: 0,
+      sharpness: undefined,
+    });
+
+    const { rerender } = render(
+      <SquadMedicalFitnessView
+        players={[missingBoth]}
+        isFastSync={false}
+        importCoverage="full_save"
+      />,
+    );
+
+    assert.equal(screen.queryByTestId('squad-medical-partial-save-notice'), null);
+    assert.ok(
+      screen.getByText(
+        '0 Injured · 0 Banned · 0 Load Risk · Condition Unavailable · Sharpness Unavailable',
+      ),
+    );
+    assert.ok(screen.getByText('Condition data is unavailable in the current save.'));
+    assert.ok(screen.getByText('Match sharpness data is unavailable in the current save.'));
+    assert.equal(screen.queryByText('No available players below 90% condition.'), null);
+    assert.equal(screen.queryByText('No available players below 70% match sharpness.'), null);
+
+    // Partial fitness coverage: condition decoded, sharpness missing
+    const conditionOnly = makePlayer({
+      id: 'p-cond-only',
+      uid: 405,
+      name: 'Martin Odegaard',
+      position: 'CM',
+      condition: 94,
+      sharpness: 0,
+    });
+    rerender(
+      <SquadMedicalFitnessView
+        players={[conditionOnly]}
+        isFastSync={false}
+        importCoverage="full_save"
+      />,
+    );
+
+    assert.ok(
+      screen.getByText(
+        '0 Injured · 0 Banned · 0 Load Risk · 0 Low Condition · Sharpness Unavailable',
+      ),
+    );
+    assert.ok(screen.getByText('No available players below 90% condition.'));
+    assert.ok(screen.getByText('Match sharpness data is unavailable in the current save.'));
   });
 });

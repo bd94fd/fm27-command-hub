@@ -1191,3 +1191,62 @@ test('R870: assigns focusSection only to promise, loan, and contract alerts', ()
     }
   }
 });
+
+test('routes Squad Availability alert to squad medical panel for injured, suspended, and combined cases', () => {
+  const injuredPlayer = makePlayer({
+    id: 'p-inj-1',
+    uid: 901,
+    name: 'Injured Starter',
+    status: 'Injured',
+  });
+  const activeSuspension = {
+    playerUid: 902,
+    playerName: 'Banned Midfielder',
+    matchesRemaining: 2,
+    competitionName: 'Premier League',
+    scope: 'league' as const,
+    reason: 'Red Card',
+  };
+
+  const injuredOnlyRadar = buildManagerActionRadar({
+    hydrated: makeHydrated(),
+    players: [injuredPlayer],
+    staff: [],
+    saveDate: '2027-01-15',
+  });
+  const injuredAlert = injuredOnlyRadar.alerts.find((a) => a.id === 'availability');
+  assert.ok(injuredAlert, 'Expected availability alert when a first-team player is injured');
+  assert.equal(injuredAlert.tier, 'act_now');
+  assert.deepEqual(injuredAlert.target, { tab: 'squad', panel: 'medical' });
+  assert.equal(injuredAlert.tab, 'squad');
+  assert.equal(injuredAlert.ctaLabel, 'Open Medical');
+  assert.equal(injuredAlert.detail, '1 injured');
+
+  const suspendedOnlyRadar = buildManagerActionRadar({
+    hydrated: makeHydrated({ activeSuspensions: [activeSuspension] }),
+    players: [makePlayer({ id: 'p-fit-1', uid: 902, name: 'Banned Midfielder' })],
+    staff: [],
+    saveDate: '2027-01-15',
+  });
+  const suspendedAlert = suspendedOnlyRadar.alerts.find((a) => a.id === 'availability');
+  assert.ok(suspendedAlert, 'Expected availability alert when a player is suspended');
+  assert.equal(suspendedAlert.tier, 'act_now');
+  assert.deepEqual(suspendedAlert.target, { tab: 'squad', panel: 'medical' });
+  assert.equal(suspendedAlert.tab, 'squad');
+  assert.equal(suspendedAlert.ctaLabel, 'Open Medical');
+  assert.equal(suspendedAlert.detail, '1 suspended');
+
+  const combinedRadar = buildManagerActionRadar({
+    hydrated: makeHydrated({ activeSuspensions: [activeSuspension] }),
+    players: [injuredPlayer, makePlayer({ id: 'p-fit-2', uid: 902, name: 'Banned Midfielder' })],
+    staff: [],
+    saveDate: '2027-01-15',
+  });
+  const combinedAlert = combinedRadar.alerts.find((a) => a.id === 'availability');
+  assert.ok(combinedAlert, 'Expected availability alert when players are injured and suspended');
+  assert.equal(combinedAlert.tier, 'act_now');
+  assert.deepEqual(combinedAlert.target, { tab: 'squad', panel: 'medical' });
+  assert.equal(combinedAlert.tab, 'squad');
+  assert.equal(combinedAlert.ctaLabel, 'Open Medical');
+  assert.equal(combinedAlert.detail, '1 injured · 1 suspended');
+});

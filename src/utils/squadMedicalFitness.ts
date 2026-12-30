@@ -97,6 +97,8 @@ export interface SquadMedicalFitnessReport {
   injuryProneStarters: InjuryProneStarterItem[];
   lowCondition: LowConditionItem[];
   lowSharpness: LowSharpnessItem[];
+  conditionDecodedCount: number;
+  sharpnessDecodedCount: number;
 }
 
 interface DatedFixture {
@@ -377,6 +379,8 @@ export function buildSquadMedicalFitnessReport(
   const injuryProneStarters: InjuryProneStarterItem[] = [];
   const lowCondition: LowConditionItem[] = [];
   const lowSharpness: LowSharpnessItem[] = [];
+  let conditionDecodedCount = 0;
+  let sharpnessDecodedCount = 0;
 
   for (const player of scopedPlayers) {
     const isInjured =
@@ -414,21 +418,27 @@ export function buildSquadMedicalFitnessReport(
 
     if (!isInjured) {
       const condition = normalizeFitnessPercent(player.condition);
-      if (condition !== null && condition < LOW_CONDITION_THRESHOLD) {
-        lowCondition.push({
-          key: `cond:${player.id}`,
-          player,
-          condition,
-        });
+      if (condition !== null) {
+        conditionDecodedCount += 1;
+        if (condition < LOW_CONDITION_THRESHOLD) {
+          lowCondition.push({
+            key: `cond:${player.id}`,
+            player,
+            condition,
+          });
+        }
       }
 
       const sharpness = normalizeFitnessPercent(player.sharpness);
-      if (sharpness !== null && sharpness < LOW_SHARPNESS_THRESHOLD) {
-        lowSharpness.push({
-          key: `sharp:${player.id}`,
-          player,
-          sharpness,
-        });
+      if (sharpness !== null) {
+        sharpnessDecodedCount += 1;
+        if (sharpness < LOW_SHARPNESS_THRESHOLD) {
+          lowSharpness.push({
+            key: `sharp:${player.id}`,
+            player,
+            sharpness,
+          });
+        }
       }
     }
   }
@@ -463,6 +473,8 @@ export function buildSquadMedicalFitnessReport(
     injuryProneStarters,
     lowCondition,
     lowSharpness,
+    conditionDecodedCount,
+    sharpnessDecodedCount,
   };
 }
 

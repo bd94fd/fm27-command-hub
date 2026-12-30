@@ -56,7 +56,8 @@ export const PERFORMANCE_BUDGETS = {
     // Client crash telemetry & inline chunk-failure fallback: +~1.2 KB gzip across `index.js`, `hub-shared-storage.js`, and `lazy-error-recovery.js` (`1,285,672 B` actual vs `1,285,000 B` where `main` at `9de6ab0b` had only `522 B` headroom); raised `totalJsGzipBytes` minimally (`1_285_000 → 1_290_000 B`, `1.23 MB`) while keeping `totalDistBytes`, initial/shell/largest-async/font/precache, and all route/tab/overlay/hub-boot closures unchanged.
     // Squad List & Charts interaction telemetry: +~7 KB uncompressed across lazy `SquadAnalyticsTable`, `SquadAnalyticsView`, `PlayerRadarAndPizzaCharts`, and `telemetryCatalog` (`5,412,016 B` actual vs `5,405,000 B`); raised `totalDistBytes` minimally (`5_405_000 → 5_420_000 B`, `5.17 MB`) while keeping `totalJsGzipBytes`, initial/shell/largest-async/font/precache, and all route/tab/overlay/util closures unchanged.
     // R927 (Match Log & Calibration Lab telemetry): +~2 KB gzip across `telemetryCatalog`, `MatchLogArchive`, `MatchLogCard`, `Fm27BinaryCalibrationLab`, and `CalibrationGovernanceTab` (`1,291,047 B` actual vs `1,290,000 B`); raised `totalJsGzipBytes` minimally (`1_290_000 → 1_295_000 B`, `1.24 MB`) while keeping `totalDistBytes`, initial/shell/largest-async/font/precache, and all route/tab/overlay/hub-boot closures unchanged.
-    totalDistBytes: 5_420_000,
+    // Squad Medical partial-save notice & unavailable fitness states: +~1.7 KB uncompressed across lazy `SquadMedicalFitnessView`, `SquadAnalyticsTable`, `AppMainContent`, `squadMedicalFitness`, and `telemetryCatalog` (`5,420,897 B` actual vs `5,420,000 B`); raised `totalDistBytes` minimally (`5_420_000 → 5_425_000 B`, `5.17 MB`) while keeping `totalJsGzipBytes`, initial/shell/largest-async/font/precache, and all route/tab/overlay/util closures unchanged.
+    totalDistBytes: 5_425_000,
     totalJsGzipBytes: 1_295_000,
     entryJsGzipBytes: 142_000,
     initialCssGzipBytes: 27_500,

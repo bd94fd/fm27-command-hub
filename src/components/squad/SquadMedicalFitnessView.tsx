@@ -12,6 +12,7 @@ import React, { useMemo, useState } from 'react';
 import type { PlayerRecord } from '../../types/fm27';
 import type { ActiveSuspensionRecord, UpcomingFixtureRecord } from '../../types/fmSave';
 import type { DecodedFmSavePayload } from '../../utils/fmSaveHydrator';
+import type { ImportCoverage } from '../../utils/sectionLabels';
 import {
   buildSquadMedicalFitnessReport,
   LOW_CONDITION_THRESHOLD,
@@ -19,6 +20,7 @@ import {
   type MedicalScope,
 } from '../../utils/squadMedicalFitness';
 import { ToggleButton } from '../ToggleButton';
+import { PartialSaveNotice } from '../ui/PartialSaveNotice';
 import { SectionHeading } from '../ui/SectionHeading';
 import { StatusBadge } from '../ui/StatusBadge';
 
@@ -28,6 +30,10 @@ export interface SquadMedicalFitnessViewProps {
   activeSuspensions?: readonly ActiveSuspensionRecord[];
   upcomingFixtures?: readonly UpcomingFixtureRecord[];
   onSelectPlayer?: (player: PlayerRecord) => void;
+  isFastSync?: boolean;
+  onRequestFullSync?: () => void;
+  importCoverage?: ImportCoverage;
+  onRequestImport?: () => void;
 }
 
 function formatPlayerCount(count: number): string {
@@ -67,6 +73,10 @@ export const SquadMedicalFitnessView: React.FC<SquadMedicalFitnessViewProps> = (
   activeSuspensions = [],
   upcomingFixtures = [],
   onSelectPlayer,
+  isFastSync = false,
+  onRequestFullSync,
+  importCoverage,
+  onRequestImport,
 }) => {
   // Ephemeral scope toggle (React state only, zero localStorage writes).
   const [scope, setScope] = useState<MedicalScope>('first_team');
@@ -83,10 +93,68 @@ export const SquadMedicalFitnessView: React.FC<SquadMedicalFitnessViewProps> = (
     [players, activeInjuries, activeSuspensions, upcomingFixtures, scope],
   );
 
-  const summaryLine = `${report.activeInjuries.length} Injured · ${report.activeSuspensions.length} Banned · ${report.injuryProneStarters.length} Load Risk · ${report.lowCondition.length} Low Condition · ${report.lowSharpness.length} Low Sharpness`;
+  const isSquadViewImport = !isFastSync && importCoverage === 'squad_view';
+  const isConditionUnavailable = report.conditionDecodedCount === 0;
+  const isSharpnessUnavailable = report.sharpnessDecodedCount === 0;
+
+  const conditionSummary = isConditionUnavailable
+    ? 'Condition Unavailable'
+    : `${report.lowCondition.length} Low Condition`;
+  const sharpnessSummary = isSharpnessUnavailable
+    ? 'Sharpness Unavailable'
+    : `${report.lowSharpness.length} Low Sharpness`;
+
+  const summaryLine = `${report.activeInjuries.length} Injured · ${report.activeSuspensions.length} Banned · ${report.injuryProneStarters.length} Load Risk · ${conditionSummary} · ${sharpnessSummary}`;
+
+  const activeInjuriesEmptyCopy = isFastSync
+    ? 'No active injuries shown in Fast Sync. Fast Sync skips the global injury list, so run a Full Sync for complete injury coverage.'
+    : isSquadViewImport
+      ? 'Squad View imports do not include active injury lists. Import a full .fm save to see injuries and return timelines.'
+      : 'No active injuries in this scope.';
+
+  const activeSuspensionsEmptyCopy = isSquadViewImport
+    ? 'Squad View imports do not include active suspension lists. Import a full .fm save to see bans and competitions.'
+    : 'No active suspensions in this scope.';
+
+  const lowConditionEmptyCopy = isConditionUnavailable
+    ? isSquadViewImport
+      ? 'Condition data is not included in Squad View imports. Import a full .fm save to monitor player condition.'
+      : 'Condition data is unavailable in the current save.'
+    : `No available players below ${LOW_CONDITION_THRESHOLD}% condition.`;
+
+  const lowSharpnessEmptyCopy = isSharpnessUnavailable
+    ? isSquadViewImport
+      ? 'Match sharpness data is not included in Squad View imports. Import a full .fm save to monitor match sharpness.'
+      : 'Match sharpness data is unavailable in the current save.'
+    : `No available players below ${LOW_SHARPNESS_THRESHOLD}% match sharpness.`;
 
   return (
     <div className="space-y-4">
+      {isFastSync && (
+        <PartialSaveNotice
+          variant="inline"
+          tone="amber"
+          testId="squad-medical-partial-save-notice"
+          title="Fast Sync skips global injuries"
+          description="Fast Sync skips the global injury list, so active injuries may be incomplete. Run a Full Sync to load complete injury and return-timeline coverage."
+          actionLabel="Run Full Sync"
+          onAction={onRequestFullSync}
+          telemetryEventName="full_sync_cta_clicked"
+          telemetrySource="squad_medical"
+        />
+      )}
+
+      {isSquadViewImport && (
+        <PartialSaveNotice
+          variant="inline"
+          tone="amber"
+          testId="squad-medical-partial-save-notice"
+          title="Partial medical coverage from Squad View import"
+          description="Squad View imports do not include active injuries, suspensions, condition, or match sharpness. Import a full .fm save to unlock full medical readiness. Injury-Prone Starters below remain available."
+          actionLabel="Import Full Save"
+          onAction={onRequestImport}
+        />
+      )}
       {/* Compact Toolbar Row */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-slate-800">
         <div
@@ -140,7 +208,7 @@ export const SquadMedicalFitnessView: React.FC<SquadMedicalFitnessViewProps> = (
             </div>
 
             {report.activeInjuries.length === 0 ? (
-              <p className="text-xs text-slate-400 py-2">No active injuries in this scope.</p>
+              <p className="text-xs text-slate-400 py-2">{activeInjuriesEmptyCopy}</p>
             ) : (
               <div className="divide-y divide-slate-800">
                 {report.activeInjuries.map((item) => {
@@ -247,7 +315,7 @@ export const SquadMedicalFitnessView: React.FC<SquadMedicalFitnessViewProps> = (
             </div>
 
             {report.activeSuspensions.length === 0 ? (
-              <p className="text-xs text-slate-400 py-2">No active suspensions in this scope.</p>
+              <p className="text-xs text-slate-400 py-2">{activeSuspensionsEmptyCopy}</p>
             ) : (
               <div className="divide-y divide-slate-800">
                 {report.activeSuspensions.map((item) => {
@@ -406,14 +474,14 @@ export const SquadMedicalFitnessView: React.FC<SquadMedicalFitnessViewProps> = (
                 Low Condition (&lt; {LOW_CONDITION_THRESHOLD}%)
               </SectionHeading>
               <span className="font-mono text-xs text-slate-400 tabular-nums shrink-0">
-                {formatPlayerCount(report.lowCondition.length)}
+                {isConditionUnavailable
+                  ? 'Unavailable'
+                  : formatPlayerCount(report.lowCondition.length)}
               </span>
             </div>
 
             {report.lowCondition.length === 0 ? (
-              <p className="text-xs text-slate-400 py-2">
-                No available players below {LOW_CONDITION_THRESHOLD}% condition.
-              </p>
+              <p className="text-xs text-slate-400 py-2">{lowConditionEmptyCopy}</p>
             ) : (
               <div className="space-y-3">
                 {report.lowCondition.map((item) => {
@@ -475,7 +543,9 @@ export const SquadMedicalFitnessView: React.FC<SquadMedicalFitnessViewProps> = (
                 Low Match Sharpness (&lt; {LOW_SHARPNESS_THRESHOLD}%)
               </SectionHeading>
               <span className="font-mono text-xs text-slate-400 tabular-nums shrink-0">
-                {formatPlayerCount(report.lowSharpness.length)}
+                {isSharpnessUnavailable
+                  ? 'Unavailable'
+                  : formatPlayerCount(report.lowSharpness.length)}
               </span>
             </div>
             <p className="text-xs text-slate-400 mb-3">
@@ -483,9 +553,7 @@ export const SquadMedicalFitnessView: React.FC<SquadMedicalFitnessViewProps> = (
             </p>
 
             {report.lowSharpness.length === 0 ? (
-              <p className="text-xs text-slate-400 py-1">
-                No available players below {LOW_SHARPNESS_THRESHOLD}% match sharpness.
-              </p>
+              <p className="text-xs text-slate-400 py-1">{lowSharpnessEmptyCopy}</p>
             ) : (
               <div className="divide-y divide-slate-800">
                 {report.lowSharpness.map((item) => {
