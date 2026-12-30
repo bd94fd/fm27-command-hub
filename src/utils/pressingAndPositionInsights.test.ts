@@ -343,3 +343,98 @@ test('R113: buildSquadPressingLeaderboard handles missing completion counts, zer
   assert.equal(derivedBoard.rows[0].pressureSuccessPct, 55);
   assert.equal(derivedBoard.teamAvgSuccessPct, 55);
 });
+
+test('R921: buildSquadPressingLeaderboard filters zero-minute players from minute-weighted average and aligns headline count', () => {
+  // Mixed fallback pool (< 3 qualified): one 90-minute player and one 0-minute player
+  const mixedBoard = buildSquadPressingLeaderboard([
+    mkPlayer({
+      id: 'm1',
+      name: 'Active Presser',
+      position: 'CM',
+      minutes: 90,
+      pressuresAttempted: 20,
+      pressuresCompleted: 10,
+      pressuresPer90: 20.0,
+      pressureSuccessPct: 50,
+    }),
+    mkPlayer({
+      id: 'm2',
+      name: 'Zero Minute Presser',
+      position: 'ST',
+      minutes: 0,
+      pressuresAttempted: 180,
+      pressuresCompleted: 90,
+      pressuresPer90: 18.0,
+      pressureSuccessPct: 50,
+    }),
+  ]);
+
+  assert.equal(mixedBoard.totalPlayersWithData, 2);
+  assert.equal(mixedBoard.teamAvgPressuresPer90, 20.0);
+  assert.match(mixedBoard.headline, /Outfield avg 20\.0\/90, 50% won across 1 player\./);
+
+  // All-zero-minute fallback pool uses unweighted mean across pool
+  const allZeroBoard = buildSquadPressingLeaderboard([
+    mkPlayer({
+      id: 'z1',
+      name: 'Zero One',
+      position: 'CM',
+      minutes: 0,
+      pressuresAttempted: 40,
+      pressuresPer90: 12.0,
+    }),
+    mkPlayer({
+      id: 'z2',
+      name: 'Zero Two',
+      position: 'ST',
+      minutes: 0,
+      pressuresAttempted: 20,
+      pressuresPer90: 8.0,
+    }),
+  ]);
+  assert.equal(allZeroBoard.teamAvgPressuresPer90, 10.0);
+  assert.equal(allZeroBoard.teamAvgSuccessPct, null);
+  assert.match(allZeroBoard.headline, /Outfield avg 10\.0\/90 across 2 players\./);
+
+  // Qualified pool (>= 3 players with >= 90 minutes) excludes 0-minute players and weights across all 3
+  const qualifiedBoard = buildSquadPressingLeaderboard([
+    mkPlayer({
+      id: 'q1',
+      name: 'Qual One',
+      position: 'CM',
+      minutes: 180,
+      pressuresAttempted: 24,
+      pressuresCompleted: 12,
+      pressuresPer90: 12.0,
+    }),
+    mkPlayer({
+      id: 'q2',
+      name: 'Qual Two',
+      position: 'ST',
+      minutes: 180,
+      pressuresAttempted: 20,
+      pressuresCompleted: 10,
+      pressuresPer90: 10.0,
+    }),
+    mkPlayer({
+      id: 'q3',
+      name: 'Qual Three',
+      position: 'DM',
+      minutes: 180,
+      pressuresAttempted: 16,
+      pressuresCompleted: 8,
+      pressuresPer90: 8.0,
+    }),
+    mkPlayer({
+      id: 'q0',
+      name: 'Zero Ignored',
+      position: 'LW',
+      minutes: 0,
+      pressuresAttempted: 200,
+      pressuresPer90: 25.0,
+    }),
+  ]);
+  assert.equal(qualifiedBoard.totalPlayersWithData, 3);
+  assert.equal(qualifiedBoard.teamAvgPressuresPer90, 10.0);
+  assert.match(qualifiedBoard.headline, /Outfield avg 10\.0\/90, 50% won across 3 players\./);
+});

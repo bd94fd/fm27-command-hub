@@ -1468,3 +1468,265 @@ test('R906: buildSaveChronicleExportPayload unifies club vs all-clubs chapters, 
   assert.match(allMd, /Racecourse Title \(Draft Override\)/);
   assert.match(allMd, /Championship Push/);
 });
+
+test('R921: selectCareerClubSpells bridges empty divisionName gaps, gates mid-season moves, and preserves off-season titles', () => {
+  // 1. Promotion across an intermediate empty divisionName snapshot matches divisionSpanLabel
+  const promoAcrossGap = selectCareerClubSpells([
+    {
+      ...createSaveHistoryPoint({
+        saveName: 'wrx_may.fm',
+        inGameDate: '15/05/2026',
+        clubName: 'Wrexham AFC',
+        divisionName: 'Sky Bet League Two',
+        seasonLabel: '2025/26',
+        leaguePosition: 2,
+        points: 88,
+        players: [],
+      }),
+      capturedAt: '2026-05-15T10:00:00Z',
+    },
+    {
+      ...createSaveHistoryPoint({
+        saveName: 'wrx_jun.fm',
+        inGameDate: '20/06/2026',
+        clubName: 'Wrexham AFC',
+        divisionName: '',
+        seasonLabel: '2025/26',
+        leaguePosition: undefined,
+        points: undefined,
+        players: [],
+      }),
+      capturedAt: '2026-06-20T10:00:00Z',
+    },
+    {
+      ...createSaveHistoryPoint({
+        saveName: 'wrx_aug.fm',
+        inGameDate: '10/08/2026',
+        clubName: 'Wrexham AFC',
+        divisionName: 'Sky Bet League One',
+        seasonLabel: '2026/27',
+        leaguePosition: 5,
+        points: 6,
+        players: [],
+      }),
+      capturedAt: '2026-08-10T10:00:00Z',
+    },
+  ]);
+  assert.equal(promoAcrossGap.length, 1);
+  assert.equal(promoAcrossGap[0].divisionSpanLabel, 'Sky Bet League Two → Sky Bet League One');
+  assert.ok(promoAcrossGap[0].milestones.some((m) => m.kind === 'promotion'));
+  assert.equal(
+    promoAcrossGap[0].milestones.some((m) => m.kind === 'relegation'),
+    false,
+  );
+
+  // 2. Relegation across an intermediate empty divisionName snapshot (and unknown-tier fallback)
+  const relAcrossGap = selectCareerClubSpells([
+    {
+      ...createSaveHistoryPoint({
+        saveName: 'rel_may.fm',
+        inGameDate: '15/05/2026',
+        clubName: 'Luton Town',
+        divisionName: 'Championship',
+        seasonLabel: '2025/26',
+        leaguePosition: 22,
+        points: 35,
+        players: [],
+      }),
+      capturedAt: '2026-05-15T10:00:00Z',
+    },
+    {
+      ...createSaveHistoryPoint({
+        saveName: 'rel_jun.fm',
+        inGameDate: '15/06/2026',
+        clubName: 'Luton Town',
+        divisionName: '   ',
+        seasonLabel: '2025/26',
+        leaguePosition: undefined,
+        players: [],
+      }),
+      capturedAt: '2026-06-15T10:00:00Z',
+    },
+    {
+      ...createSaveHistoryPoint({
+        saveName: 'rel_aug.fm',
+        inGameDate: '10/08/2026',
+        clubName: 'Luton Town',
+        divisionName: 'Sky Bet League One',
+        seasonLabel: '2026/27',
+        leaguePosition: 4,
+        points: 6,
+        players: [],
+      }),
+      capturedAt: '2026-08-10T10:00:00Z',
+    },
+  ]);
+  assert.equal(relAcrossGap.length, 1);
+  assert.ok(relAcrossGap[0].milestones.some((m) => m.kind === 'relegation'));
+
+  const unknownTierFallback = selectCareerClubSpells([
+    {
+      ...createSaveHistoryPoint({
+        saveName: 'unk_may.fm',
+        inGameDate: '15/05/2026',
+        clubName: 'FC Custom',
+        divisionName: 'Regional Tier Beta',
+        seasonLabel: '2025/26',
+        leaguePosition: 2,
+        points: 70,
+        players: [],
+      }),
+      capturedAt: '2026-05-15T10:00:00Z',
+    },
+    {
+      ...createSaveHistoryPoint({
+        saveName: 'unk_jun.fm',
+        inGameDate: '15/06/2026',
+        clubName: 'FC Custom',
+        divisionName: '',
+        seasonLabel: '2025/26',
+        leaguePosition: undefined,
+        players: [],
+      }),
+      capturedAt: '2026-06-15T10:00:00Z',
+    },
+    {
+      ...createSaveHistoryPoint({
+        saveName: 'unk_aug.fm',
+        inGameDate: '15/08/2026',
+        clubName: 'FC Custom',
+        divisionName: 'Regional Tier Alpha',
+        seasonLabel: '2026/27',
+        leaguePosition: 9,
+        points: 3,
+        players: [],
+      }),
+      capturedAt: '2026-08-15T10:00:00Z',
+    },
+  ]);
+  assert.equal(unknownTierFallback.length, 1);
+  assert.ok(unknownTierFallback[0].milestones.some((m) => m.kind === 'promotion'));
+
+  // 3. Mid-season club departure while 1st in October 2026/27 -> November 2026/27 must NOT emit Title Finish
+  const midSeasonMove = selectCareerClubSpells(
+    [
+      {
+        ...createSaveHistoryPoint({
+          saveName: 'alpha_oct.fm',
+          inGameDate: '15/10/2026',
+          clubName: 'Club Alpha',
+          divisionName: 'Championship',
+          seasonLabel: '2026/27',
+          leaguePosition: 1,
+          points: 25,
+          players: [],
+        }),
+        capturedAt: '2026-10-15T10:00:00Z',
+      },
+      {
+        ...createSaveHistoryPoint({
+          saveName: 'beta_nov.fm',
+          inGameDate: '12/11/2026',
+          clubName: 'Club Beta',
+          divisionName: 'Premier League',
+          seasonLabel: '2026/27',
+          leaguePosition: 14,
+          points: 11,
+          players: [],
+        }),
+        capturedAt: '2026-11-12T10:00:00Z',
+      },
+    ],
+    { activeClubName: 'Club Beta' },
+  );
+  assert.equal(midSeasonMove.length, 2);
+  assert.equal(
+    midSeasonMove[0].milestones.some((m) => m.kind === 'title'),
+    false,
+  );
+  assert.ok(midSeasonMove[1].milestones.some((m) => m.kind === 'club_move'));
+
+  // 4. End-of-season departure in 1st (May 2025/26 -> August 2026/27) still emits Title Finish
+  const endOfSeasonMove = selectCareerClubSpells(
+    [
+      {
+        ...createSaveHistoryPoint({
+          saveName: 'alpha_may.fm',
+          inGameDate: '20/05/2026',
+          clubName: 'Club Alpha',
+          divisionName: 'Championship',
+          seasonLabel: '2025/26',
+          leaguePosition: 1,
+          points: 94,
+          players: [],
+        }),
+        capturedAt: '2026-05-20T10:00:00Z',
+      },
+      {
+        ...createSaveHistoryPoint({
+          saveName: 'beta_aug.fm',
+          inGameDate: '10/08/2026',
+          clubName: 'Club Beta',
+          divisionName: 'Premier League',
+          seasonLabel: '2026/27',
+          leaguePosition: 8,
+          points: 3,
+          players: [],
+        }),
+        capturedAt: '2026-08-10T10:00:00Z',
+      },
+    ],
+    { activeClubName: 'Club Beta' },
+  );
+  assert.equal(endOfSeasonMove.length, 2);
+  assert.ok(endOfSeasonMove[0].milestones.some((m) => m.kind === 'title'));
+
+  // 5. Title finish in May 2025/26 followed by undefined leaguePosition in June 2025/26 and new season in August 2026/27
+  const offseasonTitle = selectCareerClubSpells(
+    [
+      {
+        ...createSaveHistoryPoint({
+          saveName: 'zel_may.fm',
+          inGameDate: '18/05/2026',
+          clubName: 'KVV Zelzate',
+          divisionName: 'Challenger Pro League',
+          seasonLabel: '2025/26',
+          leaguePosition: 1,
+          points: 72,
+          players: [],
+        }),
+        capturedAt: '2026-05-18T10:00:00Z',
+      },
+      {
+        ...createSaveHistoryPoint({
+          saveName: 'zel_jun.fm',
+          inGameDate: '25/06/2026',
+          clubName: 'KVV Zelzate',
+          divisionName: 'Challenger Pro League',
+          seasonLabel: '2025/26',
+          leaguePosition: undefined,
+          points: undefined,
+          players: [],
+        }),
+        capturedAt: '2026-06-25T10:00:00Z',
+      },
+      {
+        ...createSaveHistoryPoint({
+          saveName: 'zel_aug.fm',
+          inGameDate: '20/08/2026',
+          clubName: 'KVV Zelzate',
+          divisionName: 'Jupiler Pro League',
+          seasonLabel: '2026/27',
+          leaguePosition: 6,
+          points: 4,
+          players: [],
+        }),
+        capturedAt: '2026-08-20T10:00:00Z',
+      },
+    ],
+    { activeClubName: 'KVV Zelzate' },
+  );
+  assert.equal(offseasonTitle.length, 1);
+  assert.ok(offseasonTitle[0].milestones.some((m) => m.kind === 'title'));
+  assert.ok(offseasonTitle[0].milestones.some((m) => m.kind === 'promotion'));
+});

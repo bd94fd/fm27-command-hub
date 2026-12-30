@@ -123,12 +123,15 @@ export function buildSquadPressingLeaderboard(
       a.name.localeCompare(b.name),
   );
 
-  const totalMinutes = pool.reduce((sum, r) => sum + Math.max(0, r.minutes), 0);
-  const totalAttempted = pool.reduce((sum, r) => sum + r.pressuresAttempted, 0);
+  const minuteWeightedPool = pool.filter((r) => r.minutes > 0);
+  const totalMinutes = minuteWeightedPool.reduce((sum, r) => sum + r.minutes, 0);
+  const totalAttempted = minuteWeightedPool.reduce((sum, r) => sum + r.pressuresAttempted, 0);
   const teamAvgPressuresPer90 =
     totalMinutes > 0
       ? round1((totalAttempted * 90) / totalMinutes)
       : round1(pool.reduce((sum, r) => sum + r.pressuresPer90, 0) / pool.length);
+  const avgPlayerCount = totalMinutes > 0 ? minuteWeightedPool.length : pool.length;
+  const avgPlayerLabel = avgPlayerCount === 1 ? '1 player' : `${avgPlayerCount} players`;
 
   let completedSum = 0;
   let attemptedWithCompleted = 0;
@@ -149,8 +152,8 @@ export function buildSquadPressingLeaderboard(
       : '';
   const avgPctText = teamAvgSuccessPct !== null ? `, ${teamAvgSuccessPct}% won` : '';
   const headline = topPresser
-    ? `${topPresser.name} leads the press at ${topPresser.pressuresPer90.toFixed(1)}/90${topPct} · Outfield avg ${teamAvgPressuresPer90.toFixed(1)}/90${avgPctText} across ${pool.length} players.`
-    : `Outfield pressing average ${teamAvgPressuresPer90.toFixed(1)}/90 across ${pool.length} players.`;
+    ? `${topPresser.name} leads the press at ${topPresser.pressuresPer90.toFixed(1)}/90${topPct} · Outfield avg ${teamAvgPressuresPer90.toFixed(1)}/90${avgPctText} across ${avgPlayerLabel}.`
+    : `Outfield pressing average ${teamAvgPressuresPer90.toFixed(1)}/90 across ${avgPlayerLabel}.`;
 
   return {
     rows,

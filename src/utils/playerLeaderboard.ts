@@ -377,7 +377,8 @@ export function normalizePlayerLeaderboardRows({
   }
 
   // Compute position-group median ratings across all merged rows with valid ratings
-  // so own-club rows without a precomputed peer delta get an accurate peer-adjusted delta.
+  // so rows without a precomputed peer delta or valid league peer median get an
+  // accurate peer-adjusted delta.
   const medianByGroup = (['GK', 'DEF', 'MID', 'FWD'] as const).reduce(
     (acc, group) => {
       acc[group] = computeMedian(
@@ -391,7 +392,7 @@ export function normalizePlayerLeaderboardRows({
   );
 
   return drafts.map((row) => {
-    if (row.ratingVsLeaguePeer !== null || row.source !== 'my_club' || row.averageRating === null) {
+    if (row.ratingVsLeaguePeer !== null || row.averageRating === null) {
       return row;
     }
     const groupMedian = medianByGroup[row.positionGroup];
@@ -458,8 +459,9 @@ export function rankPlayerLeaderboardRows(
           .filter((row) => row.source === options.scope)
           .map((row, idx) => ({ ...row, rank: idx + 1 }));
 
-  const topWindowSize = Math.min(10, combinedRanked.length);
-  const topWindow = combinedRanked.slice(0, topWindowSize);
+  const qualifiedTopCandidates = combinedRanked.filter((row) => row.primaryValue !== null);
+  const topWindowSize = Math.min(10, qualifiedTopCandidates.length);
+  const topWindow = qualifiedTopCandidates.slice(0, topWindowSize);
   const ownClubTopRows = topWindow.filter((row) => row.source === 'my_club');
   const ownClubTopSharePct =
     topWindowSize > 0 ? Math.round((ownClubTopRows.length / topWindowSize) * 100) : 0;
