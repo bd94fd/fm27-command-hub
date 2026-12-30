@@ -675,7 +675,7 @@ export function createFm27Router(options: Fm27RoutesOptions = {}): express.Route
           requestId: res.locals.requestId as string | undefined,
           expectedCurrencySymbol: resolvedCurrencySymbol,
         });
-        const scrubbedPayload = scrubSensitivePayload(payload);
+        const scrubbedPayload = scrubSensitivePayload(payload, { stripForbiddenKeys: true });
         if (response.failoverUsed) {
           scrubbedPayload.failoverUsed = true;
         }
@@ -850,7 +850,7 @@ export function createFm27Router(options: Fm27RoutesOptions = {}): express.Route
           requestId: res.locals.requestId as string | undefined,
           expectedCurrencySymbol: explicitCurrencySymbol,
         });
-        const scrubbedPayload = scrubSensitivePayload(payload);
+        const scrubbedPayload = scrubSensitivePayload(payload, { stripForbiddenKeys: true });
         if (response.failoverUsed) {
           scrubbedPayload.failoverUsed = true;
         }
@@ -985,7 +985,9 @@ export function createFm27Router(options: Fm27RoutesOptions = {}): express.Route
           requestId: res.locals.requestId as string | undefined,
           expectedCurrencySymbol: resolvedCurrencySymbol,
         });
-        const scrubbedBriefing = scrubSensitivePayload(normalizedBriefing);
+        const scrubbedBriefing = scrubSensitivePayload(normalizedBriefing, {
+          stripForbiddenKeys: true,
+        });
         const journeyPayload: Record<string, unknown> = {
           ...scrubbedBriefing,
           briefing: scrubbedBriefing,

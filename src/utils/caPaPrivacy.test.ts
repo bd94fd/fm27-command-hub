@@ -333,3 +333,51 @@ test('caPaPrivacy scope remains CA/PA-only without inheriting 1-20 hidden-attrib
   assert.deepEqual(detectRawCaPaTokens(hiddenOnly), []);
   assert.equal(scrubRawCaPaTokens(hiddenOnly), hiddenOnly);
 });
+
+test('scanMarkdownPipeTables locks activeCols across data rows containing header keywords and redacts approx prefixes, word ranges, and parenthesized qualifiers', () => {
+  const tableWithHeaderKeywordInData = [
+    '| Player | CA | PA | Focus |',
+    '| --- | ---: | ---: | --- |',
+    '| Bukayo Saka | 172 | 184 | Potential |',
+    '| Ethan Nwaneri | around 132 | approx. 178 | Ready |',
+    '| Myles Lewis-Skelly | approx 128 | approximately 165 | Ability |',
+    '| Max Dowman | about 115 | roughly 140 to 160 | Youth |',
+    '| Martin Odegaard | 170 (World Class) | 145/175 (Elite) | Captain |',
+  ].join('\n');
+
+  const detected = detectRawCaPaTokens(tableWithHeaderKeywordInData);
+  assert.equal(
+    detected.length,
+    10,
+    `Expected all 10 sensitive cells detected, got: ${JSON.stringify(detected)}`,
+  );
+
+  const scrubbed = scrubRawCaPaTokens(tableWithHeaderKeywordInData);
+  assert.ok(scrubbed.includes('| Bukayo Saka | [redacted] | [redacted] | Potential |'));
+  assert.ok(scrubbed.includes('| Ethan Nwaneri | [redacted] | [redacted] | Ready |'));
+  assert.ok(scrubbed.includes('| Myles Lewis-Skelly | [redacted] | [redacted] | Ability |'));
+  assert.ok(scrubbed.includes('| Max Dowman | [redacted] | [redacted] | Youth |'));
+  assert.ok(scrubbed.includes('| Martin Odegaard | [redacted] | [redacted] | Captain |'));
+  assert.deepEqual(detectRawCaPaTokens(scrubbed), []);
+
+  // Separator-less pipe tables still work when data rows contain header keywords
+  const separatorLess = [
+    'Player | CA | PA | Notes',
+    'Bukayo Saka | 172 | 184 | Potential',
+    'Ethan Nwaneri | 132 | -9.5 | Growth',
+  ].join('\n');
+  const scrubbedSepLess = scrubRawCaPaTokens(separatorLess);
+  assert.ok(scrubbedSepLess.includes('Bukayo Saka | [redacted] | [redacted] | Potential'));
+  assert.ok(scrubbedSepLess.includes('Ethan Nwaneri | [redacted] | [redacted] | Growth'));
+  assert.deepEqual(detectRawCaPaTokens(scrubbedSepLess), []);
+
+  // Safe star ratings, percentages, and low star-scale ranges remain intact
+  const safeTable = [
+    '| Player | Ability | Potential | Pass % |',
+    '| --- | --- | --- | --- |',
+    '| Bukayo Saka | 4.5★ (Elite) | 4/5 stars | 86% (High) |',
+    '| Ethan Nwaneri | 4 to 5 | 3.5 (Good) | 82% |',
+  ].join('\n');
+  assert.deepEqual(detectRawCaPaTokens(safeTable), []);
+  assert.equal(scrubRawCaPaTokens(safeTable), safeTable);
+});

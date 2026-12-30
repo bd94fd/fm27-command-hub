@@ -1764,3 +1764,152 @@ test('multi-leak non-echoing hidden-attribute warnings, CA/PA and hidden-attribu
     assert.deepEqual(check.warnings, []);
   }
 });
+
+test('Markdown table IP/OOP role swaps, parenthesized phase labels, heading-scoped bullet lists, and forbidden JSON key warnings', () => {
+  // 1. Markdown pipe table with swapped IP/OOP columns
+  const swappedTable = [
+    '| Player | In Possession (IP) | Out of Possession (OOP) |',
+    '| --- | --- | --- |',
+    '| Bukayo Saka | Tracking Winger | Inside Forward |',
+    '| Declan Rice | Screening Defensive Midfielder | Deep-Lying Playmaker |',
+  ].join('\n');
+  const tableCheck = checkFm27ResponseWarnings(swappedTable);
+  assert.equal(tableCheck.passed, false);
+  assert.ok(
+    tableCheck.warnings.some((w) =>
+      w.includes('"Tracking Winger" is an Out-of-Possession (OOP) role'),
+    ),
+  );
+  assert.ok(
+    tableCheck.warnings.some((w) =>
+      w.includes('"Screening Defensive Midfielder" is an Out-of-Possession (OOP) role'),
+    ),
+  );
+  assert.ok(
+    tableCheck.warnings.some((w) => w.includes('"Inside Forward" is an In-Possession (IP) role')),
+  );
+  assert.ok(
+    tableCheck.warnings.some((w) =>
+      w.includes('"Deep-Lying Playmaker" is an In-Possession (IP) role'),
+    ),
+  );
+
+  // Clean dual-phase table (including shared roles and negative-context notes) passes
+  const validTable = [
+    '| Player | In Possession (IP) | Out of Possession (OOP) |',
+    '| --- | --- | --- |',
+    '| Bukayo Saka | Inside Forward | Tracking Winger |',
+    '| Declan Rice | Deep-Lying Playmaker | Screening Defensive Midfielder |',
+    '| William Saliba | Centre-Back | Centre-Back |',
+    '| Note | Do not use Tracking Winger | Inside Forward is not an OOP role |',
+  ].join('\n');
+  const validTableCheck = checkFm27ResponseWarnings(validTable);
+  assert.equal(
+    validTableCheck.passed,
+    true,
+    `Unexpected warnings for valid table: ${JSON.stringify(validTableCheck.warnings)}`,
+  );
+
+  // 2. Parenthesized phase labels stay attached to their role clauses
+  const parenthesizedSwaps = [
+    '- **In Possession (IP):** Tracking Winger',
+    '- **Out of Possession (OOP):** Inside Forward',
+    'In Possession (IP): Tracking Winger, Out of Possession (OOP): Inside Forward',
+    'IP (In Possession) — Screening Defensive Midfielder',
+  ];
+  for (const sample of parenthesizedSwaps) {
+    const res = checkFm27ResponseWarnings(sample);
+    assert.equal(res.passed, false, `Expected parenthesized phase swap to fail: "${sample}"`);
+    assert.ok(res.warnings.some((w) => w.includes('Conflated FM27 phase')));
+  }
+
+  const parenthesizedValid = [
+    '- **In Possession (IP):** Inside Forward',
+    '- **Out of Possession (OOP):** Tracking Winger',
+    'In Possession (IP): Inside Forward, Out of Possession (OOP): Tracking Winger',
+  ];
+  for (const sample of parenthesizedValid) {
+    const res = checkFm27ResponseWarnings(sample);
+    assert.equal(
+      res.passed,
+      true,
+      `Expected valid parenthesized phase label to pass: "${sample}", got: ${JSON.stringify(res.warnings)}`,
+    );
+  }
+
+  // 3. Heading-scoped bullet lists attach IP/OOP context and clear on non-phase headings or paragraph breaks
+  const swappedHeadingList = [
+    '### In Possession (IP) Roles',
+    '- RW (Saka): Tracking Winger',
+    '* DM (Rice): Screening Defensive Midfielder',
+    '',
+    '### Out of Possession (OOP) Roles',
+    '1. RW (Saka): Inside Forward',
+    '2. ST (Havertz): False Nine',
+  ].join('\n');
+  const headingCheck = checkFm27ResponseWarnings(swappedHeadingList);
+  assert.equal(headingCheck.passed, false);
+  assert.ok(
+    headingCheck.warnings.some((w) =>
+      w.includes('"Tracking Winger" is an Out-of-Possession (OOP) role'),
+    ),
+  );
+  assert.ok(
+    headingCheck.warnings.some((w) =>
+      w.includes('"Screening Defensive Midfielder" is an Out-of-Possession (OOP) role'),
+    ),
+  );
+  assert.ok(
+    headingCheck.warnings.some((w) => w.includes('"Inside Forward" is an In-Possession (IP) role')),
+  );
+  assert.ok(
+    headingCheck.warnings.some((w) => w.includes('"False Nine" is an In-Possession (IP) role')),
+  );
+
+  const validHeadingScoped = [
+    '### In Possession (IP)',
+    '- RW: Inside Forward',
+    '- Do not use Tracking Winger; deploy Inside Forward instead.',
+    '- RW: Inside Forward (switches to Tracking Winger in OOP)',
+    '',
+    'When transitioning into a compact defensive block, shift wide runners:',
+    '- RW: Tracking Winger',
+    '',
+    '### Tactical Notes',
+    '- Screening Defensive Midfielder anchors the central zone out of possession.',
+  ].join('\n');
+  const validHeadingCheck = checkFm27ResponseWarnings(validHeadingScoped);
+  assert.equal(
+    validHeadingCheck.passed,
+    true,
+    `Expected heading-scope clearing & negative context to pass, got: ${JSON.stringify(validHeadingCheck.warnings)}`,
+  );
+
+  // 4. attachServerAccuracyWarnings logs warnings when forbidden JSON keys appear in a model response
+  const originalWarn = console.warn;
+  const logged: string[] = [];
+  console.warn = (...args: unknown[]) => {
+    logged.push(args.map((a) => String(a)).join(' '));
+  };
+  try {
+    const forbiddenKeyPayload: Record<string, unknown> = {
+      analysisMarkdown: 'Balanced dual-phase shape.',
+      ca: 165,
+      nested: {
+        injury_proneness: 14,
+      },
+    };
+    const warnings = attachServerAccuracyWarnings(forbiddenKeyPayload, {
+      route: '/api/fm27/tactical-chat',
+      requestId: 'req-forbidden-keys',
+    });
+    assert.ok(warnings.some((w) => w.includes('forbidden raw CA/PA JSON key')));
+    assert.ok(warnings.some((w) => w.includes('forbidden hidden attribute JSON key')));
+    assert.equal(logged.length, 1);
+    assert.ok(logged[0]!.includes('req-forbidden-keys'));
+    assert.equal(logged[0]!.includes('165'), false);
+    assert.equal(logged[0]!.includes('14'), false);
+  } finally {
+    console.warn = originalWarn;
+  }
+});

@@ -95,16 +95,31 @@ export const RAW_CA_PA_PATTERNS: readonly RegExp[] = [
 
 const FORBIDDEN_CA_PA_KEY_RE = /^(?:raw_?)?(?:ca|pa|ca_?pa|current_?ability|potential_?ability)$/i;
 
+/**
+ * Returns true if a JSON object key name is a forbidden raw CA/PA key
+ * (such as `ca`, `pa`, `ca_pa`, `raw_ca`, `current_ability`, or `potential_ability`).
+ */
+export function isForbiddenCaPaKey(key: string): boolean {
+  return FORBIDDEN_CA_PA_KEY_RE.test(key.trim());
+}
+
 const TABLE_CELL_WRAP_RE = /^[\s*_`"']+|[\s*_`"']+$/g;
 const TABLE_SEP_CELL_RE = /^:?-{2,}:?$/;
 const TABLE_CA_PA_HEADER_RE = new RegExp(
   `^(?:(?:${ci('raw')}\\s+)?(?:CA|PA|CA\\s*\\/\\s*PA)|${ci('(?:current(?:\\s+ability)?\\s*\\/\\s*potential\\s+ability|current\\s+ability|potential\\s+ability|ability|potential)')}(?:\\s*\\(\\s*(?:CA|PA|CA\\s*\\/\\s*PA)\\s*\\))?)$`,
 );
 const TABLE_NEG_RE = new RegExp(`^${NEG}$`);
-const TABLE_RANGE_RE = /^(\d{1,3})\s*[-–—]\s*(\d{1,3})$/;
+const TABLE_APPROX_PREFIX_RE =
+  /^(?:(?:approx(?:\.|imately)?|around|about|roughly)\s+)?(?:[~≈]\s*)?/i;
+const TABLE_TRAILING_QUALIFIER_RE = /\s*\([^()]*\)\s*$/;
+const TABLE_RANGE_RE = /^(\d{1,3})(?:\s*[-–—]\s*|\s+to\s+)(\d{1,3})$/i;
 
 function isRawCaPaCellPart(raw: string, allowLowInt: boolean): boolean {
-  const token = raw.replace(/^[~≈]\s*/, '').trim();
+  const token = raw
+    .replace(TABLE_TRAILING_QUALIFIER_RE, '')
+    .trim()
+    .replace(TABLE_APPROX_PREFIX_RE, '')
+    .trim();
   if (!token) return false;
   if (TABLE_NEG_RE.test(token)) return true;
   if (/^\d{1,3}$/.test(token)) {
@@ -124,14 +139,16 @@ function isRawCaPaCellPart(raw: string, allowLowInt: boolean): boolean {
 function isRawCaPaTableCell(rawCell: string): boolean {
   const cleaned = rawCell.replace(TABLE_CELL_WRAP_RE, '').trim();
   if (!cleaned || /%|★|⭐|stars?/i.test(cleaned)) return false;
-  if (cleaned.includes('/')) {
-    const halves = cleaned.split('/');
+  const stripped = cleaned.replace(TABLE_TRAILING_QUALIFIER_RE, '').trim();
+  if (!stripped) return false;
+  if (stripped.includes('/')) {
+    const halves = stripped.split('/');
     if (halves.length !== 2) return false;
     const [left, right] = halves;
     if (!isRawCaPaCellPart(left, true) || !isRawCaPaCellPart(right, true)) return false;
     return isRawCaPaCellPart(left, false) || isRawCaPaCellPart(right, false);
   }
-  return isRawCaPaCellPart(cleaned, false);
+  return isRawCaPaCellPart(stripped, false);
 }
 
 export interface MarkdownPipeTableScanOptions {
@@ -152,9 +169,36 @@ export interface MarkdownPipeTableScanOptions {
   onMatch?: (headerLabel: string, rawCell: string) => void;
 }
 
+function parsePipeRow(line: string | undefined): {
+  parts: string[];
+  lead: number;
+  cellCount: number;
+  isSep: boolean;
+} | null {
+  if (!line || !line.includes('|')) return null;
+  const parts = line.split('|');
+  const lead = line.trimStart().startsWith('|') ? 1 : 0;
+  const trail = line.trimEnd().endsWith('|') ? 1 : 0;
+  const cellCount = parts.length - lead - trail;
+  if (cellCount <= 0) return null;
+  let nonEmpty = 0;
+  let sepCount = 0;
+  for (let c = 0; c < cellCount; c++) {
+    const cell = parts[lead + c].replace(TABLE_CELL_WRAP_RE, '').trim();
+    if (!cell) continue;
+    nonEmpty++;
+    if (TABLE_SEP_CELL_RE.test(cell)) sepCount++;
+  }
+  return { parts, lead, cellCount, isSep: nonEmpty > 0 && sepCount === nonEmpty };
+}
+
 /**
  * Lightweight, dependency-free header-aware Markdown pipe-table scanner
- * shared by CA/PA and hidden-attribute privacy utilities.
+ * shared by CA/PA, hidden-attribute, and phase-validation utilities.
+ *
+ * Uses an explicit table state machine that binds `activeCols` only on the
+ * first pipe row of a table block or on a row followed by a Markdown separator
+ * line, never resetting `activeCols` on a data row containing header keywords.
  */
 export function scanMarkdownPipeTables(
   text: string,
@@ -162,48 +206,36 @@ export function scanMarkdownPipeTables(
 ): string {
   if (!text.includes('|')) return text;
   const segments = text.split(/(\r?\n)/);
+  let locked = false;
   let activeCols: Map<number, string> | null = null;
   let changed = false;
 
   for (let i = 0; i < segments.length; i += 2) {
-    const line = segments[i];
-    if (!line.includes('|')) {
+    const row = parsePipeRow(segments[i]);
+    if (!row) {
+      locked = false;
       activeCols = null;
       continue;
     }
 
-    const parts = line.split('|');
-    const lead = line.trimStart().startsWith('|') ? 1 : 0;
-    const trail = line.trimEnd().endsWith('|') ? 1 : 0;
-    const cellCount = parts.length - lead - trail;
-    if (cellCount <= 0) {
-      activeCols = null;
+    if (row.isSep) {
+      locked = true;
       continue;
     }
 
-    let nonEmpty = 0;
-    let sepCount = 0;
-    const headerCols = new Map<number, string>();
-    for (let c = 0; c < cellCount; c++) {
-      const cell = parts[lead + c].replace(TABLE_CELL_WRAP_RE, '').trim();
-      if (!cell) continue;
-      nonEmpty++;
-      if (TABLE_SEP_CELL_RE.test(cell)) {
-        sepCount++;
-      } else {
+    const nextIsSeparator = parsePipeRow(segments[i + 2])?.isSep === true;
+    if (nextIsSeparator || !locked) {
+      const headerCols = new Map<number, string>();
+      for (let c = 0; c < row.cellCount; c++) {
+        const cell = row.parts[row.lead + c].replace(TABLE_CELL_WRAP_RE, '').trim();
+        if (!cell) continue;
         const headerLabel = options.resolveHeader(cell);
-        if (headerLabel) {
-          headerCols.set(c, headerLabel);
-        }
+        if (headerLabel) headerCols.set(c, headerLabel);
       }
-    }
-
-    if (nonEmpty > 0 && sepCount === nonEmpty) {
-      continue;
-    }
-
-    if (headerCols.size > 0) {
-      activeCols = headerCols;
+      if (nextIsSeparator || headerCols.size > 0) {
+        locked = true;
+        activeCols = headerCols.size > 0 ? headerCols : null;
+      }
       continue;
     }
 
@@ -211,20 +243,20 @@ export function scanMarkdownPipeTables(
 
     let lineChanged = false;
     for (const [colIdx, headerLabel] of activeCols) {
-      if (colIdx >= cellCount) continue;
-      const partIdx = lead + colIdx;
-      const rawCell = parts[partIdx];
+      if (colIdx >= row.cellCount) continue;
+      const partIdx = row.lead + colIdx;
+      const rawCell = row.parts[partIdx];
       if (!options.isSensitiveCell(rawCell)) continue;
       if (options.onMatch) {
         options.onMatch(headerLabel, rawCell);
       } else {
-        parts[partIdx] = rawCell.replace(/\S(?:[\s\S]*\S)?/, '[redacted]');
+        row.parts[partIdx] = rawCell.replace(/\S(?:[\s\S]*\S)?/, '[redacted]');
         lineChanged = true;
       }
     }
 
     if (lineChanged) {
-      segments[i] = parts.join('|');
+      segments[i] = row.parts.join('|');
       changed = true;
     }
   }

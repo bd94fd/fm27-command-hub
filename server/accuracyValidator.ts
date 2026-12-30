@@ -8,10 +8,12 @@
  * log when violations occur, and attaches additive `accuracyWarnings`.
  */
 
+import { isForbiddenCaPaKey } from '../src/utils/caPaPrivacy.ts';
 import {
   checkFm27ResponseWarnings,
   collectPlayerUpdateRoleWarnings,
 } from '../src/utils/fm27AccuracyCheck.ts';
+import { isForbiddenHiddenAttributeKey } from '../src/utils/hiddenAttributePrivacy.ts';
 
 const SKIPPED_KEYS = new Set([
   'sourceCitations',
@@ -23,6 +25,48 @@ const SKIPPED_KEYS = new Set([
   'ipRole',
   'oopRole',
 ]);
+
+function collectForbiddenKeyFlags(
+  value: unknown,
+  flags: { hasCaPaKey: boolean; hasHiddenAttrKey: boolean },
+): void {
+  if (flags.hasCaPaKey && flags.hasHiddenAttrKey) return;
+  if (Array.isArray(value)) {
+    for (const item of value) {
+      collectForbiddenKeyFlags(item, flags);
+    }
+    return;
+  }
+  if (value && typeof value === 'object') {
+    for (const [key, entry] of Object.entries(value as Record<string, unknown>)) {
+      if (key === 'accuracyWarnings') continue;
+      if (!flags.hasCaPaKey && isForbiddenCaPaKey(key)) {
+        flags.hasCaPaKey = true;
+      }
+      if (!flags.hasHiddenAttrKey && isForbiddenHiddenAttributeKey(key)) {
+        flags.hasHiddenAttrKey = true;
+      }
+      collectForbiddenKeyFlags(entry, flags);
+    }
+  }
+}
+
+function collectForbiddenKeyWarnings(payload: Record<string, unknown>): string[] {
+  const flags = { hasCaPaKey: false, hasHiddenAttrKey: false };
+  collectForbiddenKeyFlags(payload, flags);
+  const warnings: string[] = [];
+  if (flags.hasCaPaKey) {
+    warnings.push(
+      'Detected forbidden raw CA/PA JSON key in model response — display relative Star Ratings and FM27 Engine Metrics only.',
+    );
+  }
+  if (flags.hasHiddenAttrKey) {
+    warnings.push(
+      'Detected forbidden hidden attribute JSON key in model response — use qualitative scout reports instead of raw hidden attribute ratings.',
+    );
+  }
+  return warnings;
+}
 
 function collectUserFacingStrings(value: unknown, out: string[]): void {
   if (typeof value === 'string') {
@@ -53,20 +97,22 @@ export interface ServerAccuracyValidationMeta {
 }
 
 /**
- * Validates all user-facing text fields of an AI JSON payload synchronously.
- * When warnings are detected, attaches additive `accuracyWarnings` to `payload`
- * and logs a structured warning event without blocking or rewriting the reply.
+ * Validates all user-facing text fields and JSON keys of an AI JSON payload
+ * synchronously. When warnings are detected, attaches additive `accuracyWarnings`
+ * to `payload` and logs a structured warning event without blocking or rewriting
+ * the reply.
  */
 export function attachServerAccuracyWarnings(
   payload: Record<string, unknown>,
   meta: ServerAccuracyValidationMeta,
 ): string[] {
+  const forbiddenKeyWarnings = collectForbiddenKeyWarnings(payload);
   const structuredWarnings = collectPlayerUpdateRoleWarnings(payload.playerUpdates, {
     expectedCurrencySymbol: meta.expectedCurrencySymbol,
   });
   const texts: string[] = [];
   collectUserFacingStrings(payload, texts);
-  if (texts.length === 0 && structuredWarnings.length === 0) {
+  if (texts.length === 0 && structuredWarnings.length === 0 && forbiddenKeyWarnings.length === 0) {
     return [];
   }
 
@@ -76,7 +122,7 @@ export function attachServerAccuracyWarnings(
           expectedCurrencySymbol: meta.expectedCurrencySymbol,
         }).warnings
       : [];
-  const combinedWarnings = [...structuredWarnings, ...proseWarnings];
+  const combinedWarnings = [...forbiddenKeyWarnings, ...structuredWarnings, ...proseWarnings];
   if (combinedWarnings.length === 0) {
     return [];
   }

@@ -7115,4 +7115,224 @@ printf '{"py":"3.13.1","fm":"0.18.5"}\\n'
       console.warn = originalWarn;
     }
   });
+
+  it('strips forbidden CA/PA and hidden-attribute JSON keys from all three AI routes, logs drift warnings, and scrubs hidden attributes from clubName and currentSaveDate metadata', async () => {
+    const {
+      sanitizePromptMetadataText,
+      sanitizeTargetClubName,
+      buildTacticalChatSystemPrompt,
+      buildMatchDebriefSystemPrompt,
+      buildJourneyReportSystemPrompt,
+    } = await import('./prompts.ts');
+
+    // 1. Prompt metadata sanitizers redact hidden-attribute tokens in clubName and currentSaveDate
+    const scrubbedClub = sanitizeTargetClubName(
+      'KVV Zelzate Consistency: 18 Injury Proneness: 14',
+      'Fallback FC',
+    );
+    assert.equal(scrubbedClub.includes('18'), false);
+    assert.equal(scrubbedClub.includes('14'), false);
+    assert.ok(scrubbedClub.includes('KVV Zelzate'));
+
+    const scrubbedDate = sanitizePromptMetadataText('12/10/2027 Professionalism: 17', 64);
+    assert.ok(scrubbedDate);
+    assert.equal(scrubbedDate.includes('17'), false);
+    assert.ok(scrubbedDate.includes('12/10/2027'));
+
+    const chatSysPrompt = buildTacticalChatSystemPrompt({
+      targetClub: 'KVV Zelzate Consistency: 18',
+      persona: 'chief_analyst',
+    });
+    assert.equal(chatSysPrompt.includes('Consistency: 18'), false);
+    const debriefSysPrompt = buildMatchDebriefSystemPrompt('KVV Zelzate Big Matches: 16');
+    assert.equal(debriefSysPrompt.includes('Big Matches: 16'), false);
+    const journeySysPrompt = buildJourneyReportSystemPrompt('KVV Zelzate Injury Proneness: 15');
+    assert.equal(journeySysPrompt.includes('Injury Proneness: 15'), false);
+
+    // 2. All three AI Analyst routes strip top-level and nested forbidden keys while recording warnings
+    const capturedPrompts: Record<string, { system: string; user: string }> = {};
+    const config = loadServerConfig({ GEMINI_API_KEY: 'test-key' } as NodeJS.ProcessEnv);
+    const geminiService = new GeminiService({ config });
+    geminiService.generateContent = (async (request, options) => {
+      const route = options?.trace?.route ?? 'unknown';
+      capturedPrompts[route] = {
+        system: String(request.config?.systemInstruction ?? ''),
+        user: JSON.stringify(request.contents),
+      };
+      if (route === '/api/fm27/match-debrief') {
+        return {
+          text: JSON.stringify({
+            headlineVerdict: 'Strong defensive control in a 2-1 win.',
+            xgAndExecutionAudit: 'Limited opponent xG to 0.7.',
+            primaryTacticalFlaws: ['Slow rest-defence reset'],
+            subOptimalRoleCombinations: ['Balanced'],
+            inGameAdjustmentRecommendations: ['Hold mid-block'],
+            sourceCitations: ['Matches · Match Log'],
+            ca: 158,
+            pa: 172,
+            consistency: 17,
+            nestedAudit: {
+              injury_proneness: 14,
+              note: 'Solid match control.',
+            },
+          }),
+        } as never;
+      }
+      if (route === '/api/fm27/journey-report') {
+        return {
+          text: JSON.stringify({
+            headline: 'Steady progression across the campaign.',
+            journeyArc: 'Improved pressing efficiency.',
+            whatImproved: ['Midfield compactness'],
+            whatWorsened: ['Full-back rotation depth'],
+            thingsToNote: ['Strong dressing room morale'],
+            tacticalEvolution: 'Balanced 4-2-3-1.',
+            governanceAndPromisesAudit: 'Board satisfied.',
+            priorityNextActions: ['Extend key midfielder'],
+            sourceCitations: ['Hub · Journey'],
+            ca: 162,
+            pa: 179,
+            consistency: 16,
+            injury_proneness: 13,
+          }),
+        } as never;
+      }
+      return {
+        text: JSON.stringify({
+          screenDetected: 'Squad',
+          inGameDate: '12/10/2027',
+          analysisMarkdown: 'Use Inside Forward in IP and Tracking Winger in OOP.',
+          immediateClicks: ['Check winger role pairing'],
+          followUpQuestions: ['Review midfield depth?'],
+          ca: 160,
+          pa: 175,
+          consistency: 18,
+          playerUpdates: [
+            {
+              name: 'Jane Doe',
+              ipRole: 'Inside Forward',
+              oopRole: 'Tracking Winger',
+              injury_proneness: 14,
+              ca: 155,
+            },
+          ],
+          sourceCitations: ['Knowledge Base'],
+        }),
+      } as never;
+    }) as typeof geminiService.generateContent;
+
+    const app = express();
+    app.use('/api', createFm27Router({ geminiService }));
+    const srv = await startTestServer(app);
+    activeClose = srv.close;
+
+    const warnLogs: string[] = [];
+    const originalWarn = console.warn;
+    console.warn = (...args: unknown[]) => {
+      warnLogs.push(args.map((a) => String(a)).join(' '));
+    };
+
+    try {
+      // /fm27/tactical-chat
+      const chatRes = await fetch(`${srv.baseUrl}/api/fm27/tactical-chat`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          clubName: 'KVV Zelzate Consistency: 18',
+          currentSaveDate: '12/10/2027 Injury Proneness: 14',
+          message: 'How should we set up the right flank?',
+        }),
+      });
+      assert.equal(chatRes.status, 200);
+      assert.equal(
+        capturedPrompts['/api/fm27/tactical-chat']?.system.includes('Consistency: 18'),
+        false,
+      );
+      assert.equal(
+        capturedPrompts['/api/fm27/tactical-chat']?.user.includes('Injury Proneness: 14'),
+        false,
+      );
+      const chatJson = (await chatRes.json()) as Record<string, unknown>;
+      assert.equal('ca' in chatJson, false);
+      assert.equal('pa' in chatJson, false);
+      assert.equal('consistency' in chatJson, false);
+      const chatUpdates = chatJson.playerUpdates as Array<Record<string, unknown>>;
+      assert.equal(chatUpdates.length, 1);
+      assert.equal('ca' in chatUpdates[0]!, false);
+      assert.equal('injury_proneness' in chatUpdates[0]!, false);
+      assert.equal(chatUpdates[0]!.ipRole, 'Inside Forward');
+      const chatWarnings = chatJson.accuracyWarnings as string[];
+      assert.ok(chatWarnings.some((w) => w.includes('forbidden raw CA/PA JSON key')));
+      assert.ok(chatWarnings.some((w) => w.includes('forbidden hidden attribute JSON key')));
+
+      // /fm27/match-debrief
+      const debriefRes = await fetch(`${srv.baseUrl}/api/fm27/match-debrief`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          clubName: 'KVV Zelzate Big Matches: 16',
+          matchSummary: { opponent: 'KSK Heist', score: '2 - 1', result: 'W' },
+        }),
+      });
+      assert.equal(debriefRes.status, 200);
+      assert.equal(
+        capturedPrompts['/api/fm27/match-debrief']?.system.includes('Big Matches: 16'),
+        false,
+      );
+      const debriefJson = (await debriefRes.json()) as Record<string, unknown>;
+      assert.equal('ca' in debriefJson, false);
+      assert.equal('pa' in debriefJson, false);
+      assert.equal('consistency' in debriefJson, false);
+      assert.equal(
+        'injury_proneness' in (debriefJson.nestedAudit as Record<string, unknown>),
+        false,
+      );
+      assert.equal(
+        (debriefJson.nestedAudit as Record<string, unknown>).note,
+        'Solid match control.',
+      );
+      const debriefWarnings = debriefJson.accuracyWarnings as string[];
+      assert.ok(debriefWarnings.some((w) => w.includes('forbidden raw CA/PA JSON key')));
+      assert.ok(debriefWarnings.some((w) => w.includes('forbidden hidden attribute JSON key')));
+
+      // /fm27/journey-report
+      const journeyRes = await fetch(`${srv.baseUrl}/api/fm27/journey-report`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          clubName: 'KVV Zelzate Professionalism: 19',
+          journeySummary: { clubName: 'KVV Zelzate', fromDate: '01/08/2027' },
+        }),
+      });
+      assert.equal(journeyRes.status, 200);
+      assert.equal(
+        capturedPrompts['/api/fm27/journey-report']?.system.includes('Professionalism: 19'),
+        false,
+      );
+      const journeyJson = (await journeyRes.json()) as Record<string, unknown>;
+      assert.equal('ca' in journeyJson, false);
+      assert.equal('pa' in journeyJson, false);
+      assert.equal('consistency' in journeyJson, false);
+      assert.equal('injury_proneness' in journeyJson, false);
+      const journeyBriefing = journeyJson.briefing as Record<string, unknown>;
+      assert.equal('ca' in journeyBriefing, false);
+      assert.equal('injury_proneness' in journeyBriefing, false);
+      assert.equal(journeyBriefing.headline, 'Steady progression across the campaign.');
+      const journeyWarnings = journeyJson.accuracyWarnings as string[];
+      assert.ok(journeyWarnings.some((w) => w.includes('forbidden raw CA/PA JSON key')));
+      assert.ok(journeyWarnings.some((w) => w.includes('forbidden hidden attribute JSON key')));
+
+      // Structured server logs recorded all three policy drift events without echoing raw numbers
+      const accuracyLogs = warnLogs.filter((line) => line.includes('[FM27 accuracy warning]'));
+      assert.equal(accuracyLogs.length, 3);
+      for (const line of accuracyLogs) {
+        assert.equal(line.includes('160'), false);
+        assert.equal(line.includes('175'), false);
+        assert.equal(line.includes('158'), false);
+        assert.equal(line.includes('162'), false);
+      }
+    } finally {
+      console.warn = originalWarn;
+    }
+  });
 });
