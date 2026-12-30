@@ -47,7 +47,7 @@ export const PressingLeadersCard: React.FC<PressingLeadersCardProps> = ({
         </div>
         {leaderboard.teamAvgPressuresPer90 !== null && (
           <div className="flex items-center gap-1.5 shrink-0">
-            <StatusBadge tone="positive" size="sm" className="font-mono tabular-nums">
+            <StatusBadge tone="neutral" size="sm" className="font-mono tabular-nums">
               Avg {leaderboard.teamAvgPressuresPer90.toFixed(1)}/90
             </StatusBadge>
             {leaderboard.teamAvgSuccessPct !== null && (

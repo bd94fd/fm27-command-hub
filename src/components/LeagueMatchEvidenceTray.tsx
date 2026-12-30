@@ -19,6 +19,7 @@ import {
 } from '../utils/leagueMatchEvidence';
 import { ScrollableTableRegion } from './ScrollableTableRegion';
 import { SectionHeading } from './ui/SectionHeading';
+import { getStatusBadgeClass } from '../design/statusTokens';
 
 export interface LeagueMatchEvidenceTrayProps {
   readonly clubUid: number;
@@ -45,12 +46,12 @@ const FILTER_OPTIONS: ReadonlyArray<{
 
 function getResultBadgeClass(result: MatchEvidenceResult): string {
   if (result === 'W') {
-    return 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/30';
+    return `border ${getStatusBadgeClass('positive')}`;
   }
   if (result === 'D') {
-    return 'bg-amber-500/15 text-amber-300 border border-amber-500/30';
+    return `border ${getStatusBadgeClass('warning')}`;
   }
-  return 'bg-rose-500/15 text-rose-300 border border-rose-500/30';
+  return `border ${getStatusBadgeClass('critical')}`;
 }
 
 function getResultAccessibleName(result: MatchEvidenceResult): string {

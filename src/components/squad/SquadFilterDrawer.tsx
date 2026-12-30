@@ -145,7 +145,7 @@ export const SquadFilterDrawer: React.FC<SquadFilterDrawerProps> = ({
   };
 
   return (
-    <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-3 space-y-2.5">
+    <div className="rounded-xl border border-slate-800 surface-recessed p-3 space-y-3">
       {/* Categorical Row 1: Position Group & Squad Status */}
       <div className="flex flex-wrap items-center gap-2">
         <div
@@ -226,7 +226,7 @@ export const SquadFilterDrawer: React.FC<SquadFilterDrawerProps> = ({
             aria-label="Filter by contract expiry year"
             value={expiryYearFilter}
             onChange={(e) => setExpiryYearFilter(e.target.value)}
-            className="target-min px-2.5 py-1 type-meta font-medium bg-slate-900 text-slate-100 border border-slate-700 rounded-lg max-w-full"
+            className="target-min px-3 py-1 type-meta font-medium bg-slate-900 text-slate-100 border border-slate-700 rounded-lg max-w-full"
           >
             <option value="ALL">Expiry: All Years</option>
             {availableExpiryYears.map((yr) => (

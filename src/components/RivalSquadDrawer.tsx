@@ -32,6 +32,7 @@ import { classifyPositionGroup } from '../utils/positionGroup';
 import { ScrollableTableRegion } from './ScrollableTableRegion';
 import { FilteredEmptyState, type FilteredEmptyStateBadge } from './ui/FilteredEmptyState';
 import { SlideOverDrawerShell } from './ui/SlideOverDrawerShell';
+import { StatusBadge } from './ui/StatusBadge';
 
 export interface RivalSquadDrawerProps {
   rival: DivisionClubSummary;
@@ -155,9 +156,9 @@ export const RivalSquadDrawer: React.FC<RivalSquadDrawerProps> = ({
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="min-w-0 flex-1 space-y-1">
                 {standing?.isNextOpponent && (
-                  <span className="inline-flex px-2 py-0.5 rounded-md text-xs font-medium bg-amber-500/15 text-amber-300 border border-amber-500/30">
+                  <StatusBadge tone="warning" size="sm" className="font-medium">
                     Next Opponent
-                  </span>
+                  </StatusBadge>
                 )}
                 {summaryBits.length > 0 && (
                   <p className="text-xs font-mono tabular-nums text-slate-400 break-words">

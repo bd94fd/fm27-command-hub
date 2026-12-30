@@ -56,7 +56,7 @@ export const SharedReportView: React.FC<SharedReportViewProps> = ({
 
   if (!resolved) {
     return (
-      <main className="min-h-[100dvh] bg-slate-950 text-slate-100 flex items-center justify-center px-4 py-8">
+      <main className="min-h-[100dvh] surface-recessed text-slate-100 flex items-center justify-center px-4 py-8">
         <div className="w-full max-w-xl rounded-xl border border-slate-800 bg-slate-900/70 p-6 space-y-4">
           <SectionHeading
             level={1}
@@ -130,7 +130,7 @@ export const SharedReportView: React.FC<SharedReportViewProps> = ({
   ];
 
   return (
-    <main className="min-h-[100dvh] bg-slate-950 text-slate-100 flex items-center justify-center px-4 py-8">
+    <main className="min-h-[100dvh] surface-recessed text-slate-100 flex items-center justify-center px-4 py-8">
       <div className="w-full max-w-xl flex flex-col gap-5">
         <header className="flex flex-col items-start gap-1.5">
           <div className="flex flex-wrap items-center gap-2">
@@ -260,7 +260,7 @@ export const SharedReportView: React.FC<SharedReportViewProps> = ({
           </p>
         </aside>
 
-        <div className="flex flex-col sm:flex-row gap-2.5">
+        <div className="flex flex-col sm:flex-row gap-3">
           <PrimaryButton
             onClick={() => onOpenOwnHub('club')}
             className="min-h-[48px] desktop-shell:min-h-[48px] flex-1 text-sm"

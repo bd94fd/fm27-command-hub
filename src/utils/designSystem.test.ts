@@ -903,7 +903,7 @@ test('R236/R365/R704 status palette gate: zero non-canonical hue classes or SVG/
   );
 });
 
-test('R236/R364/R538/R646/R704/R770/R846/R878/R913 surface, spacing & status-pill ratchet: zero legacy surface, spacing, or inline status-pill violations across all 151 unified full-guard hotspots and zero-slack capped repo-wide', () => {
+test('R236/R364/R538/R646/R704/R770/R846/R878/R913/R930 surface, spacing & status-pill ratchet: zero legacy surface, spacing, or inline status-pill violations across all 187 unified full-guard hotspots and zero-slack capped repo-wide', () => {
   const R646_HOTSPOTS = new Set([
     'src/components/recruitment/SquadAdviceView.tsx',
     'src/components/squad/IndividualTrainingAuditPanel.tsx',
@@ -1051,6 +1051,46 @@ test('R236/R364/R538/R646/R704/R770/R846/R878/R913 surface, spacing & status-pil
     'src/components/share/SharedTacticsPitchView.tsx',
     'src/components/squad/SquadDataTable.tsx',
   ]);
+  const R930_CLEAN_DESKTOP_HOTSPOTS = new Set([
+    'src/components/LeagueMatchEvidenceTray.tsx',
+    'src/components/SeasonTurningPointsPanel.tsx',
+    'src/components/squad/SquadMedicalFitnessView.tsx',
+  ]);
+  const R930_MIGRATED_HOTSPOTS = new Set([
+    'src/components/AnchoredListboxPicker.tsx',
+    'src/components/AppErrorBoundary.tsx',
+    'src/components/BulkSelectionBar.tsx',
+    'src/components/ChartRankedListToggle.tsx',
+    'src/components/ClearSavedDataModal.tsx',
+    'src/components/FeedbackToast.tsx',
+    'src/components/MentoringInfluenceMap.tsx',
+    'src/components/MetricInfoPopover.tsx',
+    'src/components/PlayerDetailModal.tsx',
+    'src/components/PlayerModalMobileStrip.tsx',
+    'src/components/RelegatedClubRaidsTab.tsx',
+    'src/components/RivalSquadDrawer.tsx',
+    'src/components/SetPiecesAndTraining.tsx',
+    'src/components/SharedReportView.tsx',
+    'src/components/SquadAnalyticsTable.tsx',
+    'src/components/StatusPillOverflow.tsx',
+    'src/components/analyst/AnalystLevelPicker.tsx',
+    'src/components/analyst/NextMatchBriefingCard.tsx',
+    'src/components/charts/ChartPointInspector.tsx',
+    'src/components/charts/PlayerRadarAndPizzaCharts.tsx',
+    'src/components/filters/PlayerFilterControls.tsx',
+    'src/components/pitch/PresetTeamInstructionsEditor.tsx',
+    'src/components/recruitment/AgentQuoteEditorModal.tsx',
+    'src/components/recruitment/FindSimilarReplacementsDrawer.tsx',
+    'src/components/share/SharedModeChrome.tsx',
+    'src/components/shell/BackgroundSyncPill.tsx',
+    'src/components/shell/ClubBaselineStrip.tsx',
+    'src/components/shell/DesktopPrivacyDiagnostics.tsx',
+    'src/components/squad/SquadActiveFilterChips.tsx',
+    'src/components/squad/SquadColumnsPicker.tsx',
+    'src/components/squad/SquadFilterDrawer.tsx',
+    'src/components/squad/SquadListView.tsx',
+    'src/components/squad/SquadSummaryStrip.tsx',
+  ]);
   const FLATTENED_HOTSPOTS = new Set([
     'src/components/recruitment/TransferDecisionsView.tsx',
     'src/components/recruitment/ContractHorizonView.tsx',
@@ -1091,8 +1131,11 @@ test('R236/R364/R538/R646/R704/R770/R846/R878/R913 surface, spacing & status-pil
     // R913: 5 clean unguarded desktop components locked + top 11 desktop debt components migrated
     ...R913_CLEAN_DESKTOP_HOTSPOTS,
     ...R913_MIGRATED_HOTSPOTS,
+    // R930: 3 clean new desktop views locked + all 33 remaining desktop/shared components migrated
+    ...R930_CLEAN_DESKTOP_HOTSPOTS,
+    ...R930_MIGRATED_HOTSPOTS,
   ]);
-  // R770/R846/R878/R913: Unify FULL_GUARD_HOTSPOTS with FLATTENED_HOTSPOTS so all 151 files enforce all 6 guards.
+  // R770/R846/R878/R913/R930: Unify FULL_GUARD_HOTSPOTS with FLATTENED_HOTSPOTS so all 187 files enforce all 6 guards.
   const FULL_GUARD_HOTSPOTS = new Set(FLATTENED_HOTSPOTS);
   const halfStepPaddingRe = /\b(?:sm:|md:|lg:|xl:)?(?:p|px|py)-(?:2\.5|3\.5)\b/g;
   // R646 expanded spacing guards: directional half-step paddings and half-step gap/space utilities.
@@ -1151,7 +1194,7 @@ test('R236/R364/R538/R646/R704/R770/R846/R878/R913 surface, spacing & status-pil
     node: unknown,
     bindings: Map<string, AstNode[]>,
     visited: Set<string>,
-    out: { segments: string[]; usesCanonicalHelper: boolean },
+    out: { segments: string[]; usesCanonicalHelper: boolean; usesBadgeClassProp: boolean },
   ): void => {
     if (!node || typeof node !== 'object') return;
     if (Array.isArray(node)) {
@@ -1182,6 +1225,13 @@ test('R236/R364/R538/R646/R704/R770/R846/R878/R913 surface, spacing & status-pil
       return;
     }
     if (n.type === 'MemberExpression') {
+      if (
+        !n.computed &&
+        (n.property as { type?: string; name?: string } | undefined)?.type === 'Identifier' &&
+        (n.property as { name?: string }).name === 'badgeClass'
+      ) {
+        out.usesBadgeClassProp = true;
+      }
       inspectClassAst(n.object, bindings, visited, out);
       if (n.computed) {
         inspectClassAst(n.property, bindings, visited, out);
@@ -1203,6 +1253,8 @@ test('R236/R364/R538/R646/R704/R770/R846/R878/R913 surface, spacing & status-pil
       }
     }
   };
+
+  const fixedSizePillRe = /\bw-[567]\b[\s\S]*\bh-[567]\b|\bh-[567]\b[\s\S]*\bw-[567]\b/;
 
   const countInlineStatusPills = (text: string, filename = 'component.tsx'): number => {
     const parsed = parseSync(filename, text, { lang: 'tsx', sourceType: 'module' });
@@ -1227,7 +1279,28 @@ test('R236/R364/R538/R646/R704/R770/R846/R878/R913 surface, spacing & status-pil
       );
       if (!classAttr?.value) return;
 
-      const result = { segments: [] as string[], usesCanonicalHelper: false };
+      const isAriaHidden = attrs.some((attr) => {
+        if (
+          attr.type !== 'JSXAttribute' ||
+          (attr.name as { name?: string } | undefined)?.name !== 'aria-hidden'
+        ) {
+          return false;
+        }
+        const val = attr.value as AstNode | undefined;
+        if (!val) return true;
+        if (val.type === 'Literal') return val.value === 'true' || val.value === true;
+        if (val.type === 'JSXExpressionContainer') {
+          const expr = val.expression as AstNode | undefined;
+          return expr?.type === 'Literal' && (expr.value === true || expr.value === 'true');
+        }
+        return false;
+      });
+
+      const result = {
+        segments: [] as string[],
+        usesCanonicalHelper: false,
+        usesBadgeClassProp: false,
+      };
       inspectClassAst(classAttr.value, bindings, new Set<string>(), result);
       if (result.usesCanonicalHelper) return;
 
@@ -1237,10 +1310,20 @@ test('R236/R364/R538/R646/R704/R770/R846/R878/R913 surface, spacing & status-pil
         /\bpy-(?:0\.5|1)\b/.test(combined) ||
         (/\bpx-(?:\d+(?:\.\d+)?|px)\b/.test(combined) &&
           !/\bpy-(?:1\.5|[2-9]|\d{2,})\b/.test(combined));
+      const hasFixedSizePillSizing =
+        !isAriaHidden &&
+        fixedSizePillRe.test(combined) &&
+        (/\binline-(?:flex|block)\b/.test(combined) ||
+          /\bborder\b/.test(combined) ||
+          /\brounded-(?:md|lg)\b/.test(combined));
+      const hasRounded = /\brounded-(?:md|lg|full)\b/.test(combined);
       if (
-        /\brounded-(?:md|lg|full)\b/.test(combined) &&
-        semanticBgRe.test(combined) &&
-        hasCompactPillSizing
+        (hasRounded &&
+          semanticBgRe.test(combined) &&
+          (hasCompactPillSizing || hasFixedSizePillSizing)) ||
+        (hasRounded &&
+          result.usesBadgeClassProp &&
+          (hasCompactPillSizing || hasFixedSizePillSizing))
       ) {
         count += 1;
       }
@@ -1306,20 +1389,20 @@ test('R236/R364/R538/R646/R704/R770/R846/R878/R913 surface, spacing & status-pil
     }
   }
 
-  assert.equal(FLATTENED_HOTSPOTS.size, 151, 'Expected 151 flattened hotspot files');
-  assert.equal(FULL_GUARD_HOTSPOTS.size, 151, 'Expected 151 unified full-guard hotspot files');
+  assert.equal(FLATTENED_HOTSPOTS.size, 187, 'Expected 187 flattened hotspot files');
+  assert.equal(FULL_GUARD_HOTSPOTS.size, 187, 'Expected 187 unified full-guard hotspot files');
   assert.deepEqual(
     hotspotViolations,
     [],
-    'Flattened R236/R364/R538/R646/R704/R770/R846/R878/R913 hotspot files must stay at 0 half-step paddings, 0 directional half-steps, 0 half-step gap/space tokens, 0 non-scrim dark boxes, 0 bare bg-slate-950 containers, and 0 ad-hoc inline status pills',
+    'Flattened R236/R364/R538/R646/R704/R770/R846/R878/R913/R930 hotspot files must stay at 0 half-step paddings, 0 directional half-steps, 0 half-step gap/space tokens, 0 non-scrim dark boxes, 0 bare bg-slate-950 containers, and 0 ad-hoc inline status pills',
   );
 
-  const HALF_STEP_CAP = 46;
-  const DIRECTIONAL_HALF_STEP_CAP = 4;
-  const HALF_STEP_GAP_SPACE_CAP = 25;
-  const DARK_BOX_CAP = 16;
-  const BARE_SLATE_950_CAP = 15;
-  const INLINE_PILL_CAP = 9;
+  const HALF_STEP_CAP = 23;
+  const DIRECTIONAL_HALF_STEP_CAP = 3;
+  const HALF_STEP_GAP_SPACE_CAP = 10;
+  const DARK_BOX_CAP = 6;
+  const BARE_SLATE_950_CAP = 5;
+  const INLINE_PILL_CAP = 5;
 
   assert.ok(
     totalHalfStepPaddings <= HALF_STEP_CAP,
@@ -1578,6 +1661,43 @@ test('R236/R364/R538/R646/R704/R770/R846/R878/R913 surface, spacing & status-pil
   // (f) StatusBadge remains exempt
   assert.equal(
     countInlineStatusPills('<StatusBadge tone="positive" wrap={false}>Active</StatusBadge>'),
+    0,
+  );
+  // Synthetic positive/negative checks for R930 fixed-size semantic pill & imported .badgeClass detection:
+  // (a) fixed-size w-6 h-6 / w-5 h-5 / w-7 h-7 semantic pills
+  assert.equal(
+    countInlineStatusPills(
+      '<span className="inline-flex items-center justify-center w-6 h-6 rounded-md border border-emerald-500/30 bg-emerald-500/15 text-emerald-300 font-mono text-xs">W</span>',
+    ),
+    1,
+  );
+  assert.equal(
+    countInlineStatusPills(
+      '<span className="inline-flex items-center justify-center w-7 h-7 rounded-lg border border-amber-500/40 bg-amber-500/15 text-amber-300 font-mono text-xs">C</span>',
+    ),
+    1,
+  );
+  // (b) imported .badgeClass interpolation bypass
+  assert.equal(
+    countInlineStatusPills(`
+      import { VERIFICATION_TIER_META } from '../utils/metricExplainers';
+      export const TierPill = ({ tier }: { tier: keyof typeof VERIFICATION_TIER_META }) => {
+        const tierMeta = VERIFICATION_TIER_META[tier];
+        return <span className={\`rounded-md border px-1.5 py-0.5 type-meta font-semibold \${tierMeta.badgeClass}\`}>{tierMeta.label}</span>;
+      };
+    `),
+    1,
+  );
+  // (c) fixed-size canonical helper and aria-hidden decorative icons remain exempt
+  assert.equal(
+    countInlineStatusPills(`
+      export const CanonicalFixed = () => (
+        <>
+          <span className={\`inline-flex items-center justify-center w-6 h-6 rounded-md border \${getStatusBadgeClass('positive')}\`}>W</span>
+          <span aria-hidden="true" className="w-6 h-6 rounded-full bg-amber-300 border-2 border-slate-950 flex items-center justify-center" />
+        </>
+      );
+    `),
     0,
   );
 });
@@ -2108,4 +2228,188 @@ test('R912 semantic badge & score tone guard: staff star badges use suitability 
     );`,
   );
   assert.deepEqual(goodStarAndWorkloadBadges, []);
+
+  // R930 expanded semantic badge & CTA tone guards across desktop views:
+  const scanDemoModePositiveBadge = (relPath: string, sourceText: string): string[] => {
+    const violations: string[] = [];
+    const statusBadgeRe = /<StatusBadge\b([\s\S]*?)>([\s\S]*?)<\/StatusBadge>/g;
+    for (const match of sourceText.matchAll(statusBadgeRe)) {
+      const attrs = match[1] ?? '';
+      const children = match[2] ?? '';
+      if (/\btone="positive"/.test(attrs) && /\bDemo Mode\b/.test(children)) {
+        violations.push(`${relPath}: Demo Mode <StatusBadge> must use tone="warning"`);
+      }
+    }
+    return violations;
+  };
+
+  const scanExportBackupDangerCta = (relPath: string, sourceText: string): string[] => {
+    const violations: string[] = [];
+    const btnRe =
+      /<(?:PrimaryButton|ActionButton)\b([\s\S]*?)>([\s\S]*?)<\/(?:PrimaryButton|ActionButton)>/g;
+    for (const match of sourceText.matchAll(btnRe)) {
+      const attrs = match[1] ?? '';
+      const children = match[2] ?? '';
+      if (/\bvariant="danger"/.test(attrs) && /\bExport Backup\b/.test(children)) {
+        violations.push(`${relPath}: Export Backup CTA must not use variant="danger"`);
+      }
+    }
+    return violations;
+  };
+
+  const scanAskAnalystNonInfoCta = (relPath: string, sourceText: string): string[] => {
+    const violations: string[] = [];
+    const btnRe =
+      /<(?:PrimaryButton|ActionButton)\b([\s\S]*?)>([\s\S]*?)<\/(?:PrimaryButton|ActionButton)>/g;
+    for (const match of sourceText.matchAll(btnRe)) {
+      const attrs = match[1] ?? '';
+      const children = match[2] ?? '';
+      if (/\bAsk Analyst\b/.test(children) && !/\bvariant="info"/.test(attrs)) {
+        violations.push(`${relPath}: Ask Analyst CTA must use variant="info"`);
+      }
+    }
+    return violations;
+  };
+
+  // 1. ClubBaselineStrip Demo Mode chrome uses warning amber
+  const baselineSrc = read('src/components/shell/ClubBaselineStrip.tsx');
+  assert.deepEqual(
+    scanDemoModePositiveBadge('src/components/shell/ClubBaselineStrip.tsx', baselineSrc),
+    [],
+  );
+  assert.match(
+    baselineSrc,
+    /<StatusBadge\s+tone="warning"[^>]*>\s*Demo Mode\s*<\/StatusBadge>/,
+    'ClubBaselineStrip Demo Mode badge must use tone="warning"',
+  );
+  assert.match(baselineSrc, /isDemoMode\s*\?\s*'border-amber-500\/40'/);
+
+  // 2. EngineTab physical & aerial scores derive tones dynamically
+  const engineTabSrc = read('src/components/player-detail/EngineTab.tsx');
+  assert.match(engineTabSrc, /getPhysicalTierTone\(analysis\.physical\.tier\)/);
+  assert.match(
+    engineTabSrc,
+    /getStatusTextClass\(getPhysicalTierTone\(analysis\.physical\.tier\)\)/,
+  );
+  assert.match(
+    engineTabSrc,
+    /getStatusTextClass\(getPhysicalScoreTone\(analysis\.physical\.aerialIndex\)\)/,
+  );
+  assert.doesNotMatch(
+    engineTabSrc,
+    /valueClassName="text-(?:emerald-400|amber-300)"/,
+    'EngineTab must not hardcode emerald or amber score text classes',
+  );
+
+  // 3. SquadProgressionView routes DNA Fit through getClubDnaFitTone
+  const progressionSrc = read('src/components/squad/SquadProgressionView.tsx');
+  assert.match(
+    progressionSrc,
+    /<StatusBadge\s+tone=\{getClubDnaFitTone\(entry\.clubDnaFitPct\)\}/,
+    'SquadProgressionView DNA Fit badge must use getClubDnaFitTone',
+  );
+
+  // 4. Neutral count badges and positive High Ceiling tag
+  assert.match(
+    read('src/components/charts/PressingLeadersCard.tsx'),
+    /<StatusBadge\s+tone="neutral"\s+size="sm"[^>]*>\s*Avg \{leaderboard\.teamAvgPressuresPer90/,
+  );
+  assert.match(
+    read('src/components/KnowledgeBasePanel.tsx'),
+    /<StatusBadge\s+tone="neutral"\s+wrap=\{false\}[^>]*>\s*\{activeFilterCount\}/,
+  );
+  assert.match(
+    read('src/components/squad/SquadListToolbar.tsx'),
+    /<StatusBadge\s+tone="neutral"\s+wrap=\{false\}[^>]*>\s*\{activeSecondaryFilterCount\}/,
+  );
+  assert.match(
+    read('src/components/recruitment/PositionalDepthView.tsx'),
+    /<StatusBadge\s+tone="positive">\s*High Ceiling\s*<\/StatusBadge>/,
+  );
+
+  // 5. Medical severity moderate -> warning and SquadSummaryStrip Injured -> rose (critical)
+  const medicalSrc = read('src/components/squad/SquadMedicalFitnessView.tsx');
+  assert.match(medicalSrc, /if\s*\(lower\.includes\('moderate'\)\)\s*return\s*'warning'/);
+  const summaryStripSrc = read('src/components/squad/SquadSummaryStrip.tsx');
+  assert.match(
+    summaryStripSrc,
+    /bg-rose-500\/15 border border-rose-500\/35[^>]*>\s*\{summary\.injuredCount\}\s*Injured/,
+    'SquadSummaryStrip Injured pill must use rose (critical) styling',
+  );
+
+  // 6. CTA button variants across PwaStatusBanners, WindowTransferPlannerPanel, LeagueReportPanel, ScoutTargetDetailModal
+  const pwaSrc = read('src/components/PwaStatusBanners.tsx');
+  assert.deepEqual(scanExportBackupDangerCta('src/components/PwaStatusBanners.tsx', pwaSrc), []);
+  assert.match(
+    pwaSrc,
+    /<ActionButton[\s\S]{0,120}?variant="primary"[\s\S]{0,300}?Export Backup/,
+    'PwaStatusBanners Export Backup must use variant="primary"',
+  );
+
+  const windowPlannerSrc = read('src/components/recruitment/WindowTransferPlannerPanel.tsx');
+  assert.match(
+    windowPlannerSrc,
+    /<PrimaryButton[\s\S]{0,160}?variant="primary"[\s\S]{0,400}?Send plan to Finance Sandbox/,
+    'WindowTransferPlannerPanel non-destructive Finance Sandbox CTA must use variant="primary"',
+  );
+  assert.match(
+    windowPlannerSrc,
+    /<ArmedConfirmButton[\s\S]{0,1200}?border-amber-500\/50/,
+    'WindowTransferPlannerPanel armed overwrite confirmation must stay amber',
+  );
+
+  const leagueReportSrc = read('src/components/LeagueReportPanel.tsx');
+  assert.deepEqual(
+    scanAskAnalystNonInfoCta('src/components/LeagueReportPanel.tsx', leagueReportSrc),
+    [],
+  );
+  const scoutModalSrc = read('src/components/ScoutTargetDetailModal.tsx');
+  assert.deepEqual(
+    scanAskAnalystNonInfoCta('src/components/ScoutTargetDetailModal.tsx', scoutModalSrc),
+    [],
+  );
+
+  // Synthetic positive/negative tests for R930 semantic tone & CTA scanners
+  assert.equal(
+    scanDemoModePositiveBadge(
+      'src/components/FakeStrip.tsx',
+      '<StatusBadge tone="positive">Demo Mode</StatusBadge>',
+    ).length,
+    1,
+  );
+  assert.deepEqual(
+    scanDemoModePositiveBadge(
+      'src/components/FakeStrip.tsx',
+      '<StatusBadge tone="warning">Demo Mode</StatusBadge>',
+    ),
+    [],
+  );
+  assert.equal(
+    scanExportBackupDangerCta(
+      'src/components/FakeBanner.tsx',
+      '<ActionButton variant="danger" onClick={fn}>Export Backup</ActionButton>',
+    ).length,
+    1,
+  );
+  assert.deepEqual(
+    scanExportBackupDangerCta(
+      'src/components/FakeBanner.tsx',
+      '<ActionButton variant="primary" onClick={fn}>Export Backup</ActionButton>',
+    ),
+    [],
+  );
+  assert.equal(
+    scanAskAnalystNonInfoCta(
+      'src/components/FakePanel.tsx',
+      '<PrimaryButton size="sm" onClick={fn}><span>Ask Analyst</span></PrimaryButton>',
+    ).length,
+    1,
+  );
+  assert.deepEqual(
+    scanAskAnalystNonInfoCta(
+      'src/components/FakePanel.tsx',
+      '<PrimaryButton variant="info" size="sm" onClick={fn}><span>Ask Analyst</span></PrimaryButton>',
+    ),
+    [],
+  );
 });

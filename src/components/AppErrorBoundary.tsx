@@ -203,7 +203,7 @@ function MinimalErrorFallback({
         <button
           type="button"
           onClick={onRetry}
-          className="min-h-[44px] inline-flex items-center rounded-xl bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-500/40 px-3.5 py-2 text-xs font-semibold text-emerald-200 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400"
+          className="min-h-[44px] inline-flex items-center rounded-xl bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-500/40 px-4 py-2 text-xs font-semibold text-emerald-200 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400"
         >
           Reload View
         </button>
@@ -213,7 +213,7 @@ function MinimalErrorFallback({
             onClick={() => {
               if (typeof window !== 'undefined') window.location.reload();
             }}
-            className="min-h-[44px] inline-flex items-center rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 px-3.5 py-2 text-xs font-semibold text-slate-200 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400"
+            className="min-h-[44px] inline-flex items-center rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 px-4 py-2 text-xs font-semibold text-slate-200 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400"
           >
             Reload Page
           </button>
@@ -222,7 +222,7 @@ function MinimalErrorFallback({
           <button
             type="button"
             onClick={onClose}
-            className="ml-auto min-h-[44px] px-3.5 py-2 rounded-lg text-slate-300 hover:text-white hover:bg-slate-800/70 text-xs font-medium cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400"
+            className="ml-auto min-h-[44px] px-4 py-2 rounded-lg text-slate-300 hover:text-white hover:bg-slate-800/70 text-xs font-medium cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400"
           >
             Close Overlay
           </button>

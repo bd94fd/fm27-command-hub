@@ -240,7 +240,7 @@ export const PwaStatusBanners: React.FC<PwaStatusBannersProps> = ({
                   <>
                     {onExportBackup && (
                       <ActionButton
-                        variant="danger"
+                        variant="primary"
                         size="sm"
                         onClick={onExportBackup}
                         className="shadow-sm whitespace-nowrap"

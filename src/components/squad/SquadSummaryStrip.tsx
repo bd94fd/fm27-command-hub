@@ -16,7 +16,7 @@ export const SquadSummaryStrip: React.FC<SquadSummaryStripProps> = ({
   const { currencySymbol } = useCurrency();
   return (
     <div className="flex flex-col items-start gap-1.5 sm:flex-row sm:items-center sm:justify-between gap-x-3 type-meta text-slate-400 px-0.5">
-      <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 font-mono tabular-nums">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 font-mono tabular-nums">
         <span>
           <strong className="text-slate-200">{summary.count}</strong>{' '}
           {summary.count === 1 ? 'player' : 'players'}
@@ -55,7 +55,7 @@ export const SquadSummaryStrip: React.FC<SquadSummaryStripProps> = ({
               onClick={() =>
                 setAvailabilityFilter((v) => (v === 'UNAVAILABLE' ? 'ALL' : 'UNAVAILABLE'))
               }
-              className="min-h-11 desktop-shell:min-h-[30px] px-3 desktop-shell:px-2 rounded-lg desktop-shell:rounded-md bg-amber-500/15 border border-amber-500/35 type-meta font-semibold inline-flex items-center text-amber-300 cursor-pointer whitespace-nowrap"
+              className="min-h-11 desktop-shell:min-h-[30px] px-3 desktop-shell:px-2 rounded-lg desktop-shell:rounded-md bg-rose-500/15 border border-rose-500/35 type-meta font-semibold inline-flex items-center text-rose-300 cursor-pointer whitespace-nowrap"
             >
               {summary.injuredCount} Injured
             </button>

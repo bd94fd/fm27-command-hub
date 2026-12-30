@@ -129,7 +129,7 @@ export const BulkSelectionBar: React.FC<BulkSelectionBarProps> = ({
         data-stacked={hasCompareDock ? 'true' : 'false'}
         className={`fixed left-1/2 -translate-x-1/2 z-40 m-0 w-[calc(100%-24px)] max-w-3xl ${containerPositionClass}`}
       >
-        <div className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2 rounded-xl bg-slate-900/95 backdrop-blur-md border border-emerald-500/60 shadow-2xl">
+        <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-2 rounded-xl bg-slate-900/95 backdrop-blur-md border border-emerald-500/60 shadow-2xl">
           <span className="text-xs font-semibold text-emerald-400 pr-2 border-r border-slate-700 whitespace-nowrap tabular-nums">
             {selectedCount} selected
           </span>
@@ -199,7 +199,7 @@ export const BulkSelectionBar: React.FC<BulkSelectionBarProps> = ({
                 setPickerOpen(false);
                 onClear();
               }}
-              className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center px-2.5 py-1.5 rounded-lg text-slate-300 hover:text-white hover:bg-slate-800 text-xs font-medium transition cursor-pointer whitespace-nowrap"
+              className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center px-3 py-1.5 rounded-lg text-slate-300 hover:text-white hover:bg-slate-800 text-xs font-medium transition cursor-pointer whitespace-nowrap"
             >
               Clear
             </button>
@@ -237,7 +237,7 @@ export const BulkSelectionBar: React.FC<BulkSelectionBarProps> = ({
                   onChange={(e) => setNewListName(e.target.value)}
                   placeholder="New shortlist name…"
                   aria-label="New shortlist name"
-                  className="flex-1 min-w-[160px] min-h-[44px] desktop-shell:min-h-[36px] rounded-lg border border-slate-700 bg-slate-950/85 px-3 py-1.5 text-xs text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                  className="flex-1 min-w-[160px] min-h-[44px] desktop-shell:min-h-[36px] rounded-lg border border-slate-700 surface-recessed px-3 py-1.5 text-xs text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-500"
                 />
                 <PrimaryButton size="sm" type="submit" disabled={!newListName.trim()}>
                   <Plus className="h-3.5 w-3.5" aria-hidden="true" />

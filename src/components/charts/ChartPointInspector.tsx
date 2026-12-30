@@ -163,7 +163,7 @@ const DiscreteInspector: React.FC<DiscreteChartPointInspectorProps> = ({
               onMouseLeave={() => onHoverChange?.(null)}
               onClick={() => togglePin(item.id)}
               onKeyDown={(event) => handleKeyDown(item.id, index, event)}
-              className={`min-h-[44px] min-w-[44px] desktop-shell:min-h-[36px] desktop-shell:min-w-0 max-w-full inline-flex flex-wrap items-center justify-center gap-1.5 rounded-lg border px-2.5 py-1 type-meta font-semibold transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400 focus-visible:ring-offset-1 focus-visible:ring-offset-slate-950 ${
+              className={`min-h-[44px] min-w-[44px] desktop-shell:min-h-[36px] desktop-shell:min-w-0 max-w-full inline-flex flex-wrap items-center justify-center gap-1.5 rounded-lg border px-3 py-1 type-meta font-semibold transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400 focus-visible:ring-offset-1 focus-visible:ring-offset-slate-950 ${
                 isPinned
                   ? 'border-emerald-400 bg-emerald-500/20 text-white'
                   : isActive

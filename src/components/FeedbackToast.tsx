@@ -134,7 +134,7 @@ export const FeedbackToast: React.FC<FeedbackToastProps> = ({ message, onDismiss
         onBlur={resume}
         className={
           message && toneStyle
-            ? `pointer-events-auto flex w-full max-w-md items-center gap-2 rounded-xl border px-3 py-2.5 short-viewport:py-1.5 text-xs font-semibold shadow-2xl backdrop-blur motion-safe:animate-feedback-in desktop-shell:max-w-lg ${toneStyle.frame}`
+            ? `pointer-events-auto flex w-full max-w-md items-center gap-2 rounded-xl border px-3 py-2 short-viewport:py-1.5 text-xs font-semibold shadow-2xl backdrop-blur motion-safe:animate-feedback-in desktop-shell:max-w-lg ${toneStyle.frame}`
             : 'sr-only'
         }
       >

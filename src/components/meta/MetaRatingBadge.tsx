@@ -20,6 +20,7 @@ import {
 import { VERIFICATION_TIER_META } from '../../utils/metricExplainers';
 import { MobileSheetFrame } from '../MobileSheetFrame';
 import { SectionHeading } from '../ui/SectionHeading';
+import { StatusBadge } from '../ui/StatusBadge';
 import { usePopoverDialog } from '../../hooks/usePopoverDialog';
 import { useDeveloperDiagnostics } from '../../hooks/useDeveloperDiagnostics';
 import { getMetaTierTone, getStatusInteractiveBadgeClass } from '../../design/statusTokens';
@@ -174,11 +175,9 @@ const MetaExplainer: React.FC<{
             What the score measures
           </SectionHeading>
           {developerDiagnosticsEnabled && (
-            <span
-              className={`rounded-md border px-1.5 py-0.5 type-meta font-semibold ${metaTierStyle.badgeClass}`}
-            >
+            <StatusBadge tone={metaTierStyle.tone} className="font-semibold">
               {META_SCORE_PROVENANCE.metaWeights.tierLabel}
-            </span>
+            </StatusBadge>
           )}
         </div>
         {developerDiagnosticsEnabled && (
@@ -211,11 +210,9 @@ const MetaExplainer: React.FC<{
           <div className="flex flex-wrap items-center gap-1.5">
             <span className="type-meta font-semibold text-slate-200">Pot projection</span>
             {developerDiagnosticsEnabled && (
-              <span
-                className={`rounded-md border px-1.5 py-0.5 type-meta font-semibold ${potTierStyle.badgeClass}`}
-              >
+              <StatusBadge tone={potTierStyle.tone} className="font-semibold">
                 {META_SCORE_PROVENANCE.projectedPotential.tierLabel}
-              </span>
+              </StatusBadge>
             )}
           </div>
           <p className="type-body leading-snug text-slate-400">

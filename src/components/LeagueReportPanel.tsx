@@ -279,12 +279,12 @@ function getZoneBadge(zone: StandingsZone): ZoneBadgeMeta | null {
 function getFormBadgeClass(result: string): string {
   const upper = result.trim().toUpperCase();
   if (upper === 'W') {
-    return 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/30';
+    return `border ${getStatusBadgeClass('positive')}`;
   }
   if (upper === 'D') {
-    return 'bg-amber-500/15 text-amber-300 border border-amber-500/30';
+    return `border ${getStatusBadgeClass('warning')}`;
   }
-  return 'bg-rose-500/15 text-rose-300 border border-rose-500/30';
+  return `border ${getStatusBadgeClass('critical')}`;
 }
 
 function formatNullableInt(value: number | null): string {
@@ -2073,6 +2073,7 @@ export const LeagueReportPanel: React.FC<LeagueReportPanelProps> = React.memo(
                     </div>
                     {onAskAnalyst && (
                       <PrimaryButton
+                        variant="info"
                         size="sm"
                         onClick={handleAskAnalystBargainMarket}
                         className="whitespace-nowrap shrink-0"
@@ -2280,6 +2281,7 @@ export const LeagueReportPanel: React.FC<LeagueReportPanelProps> = React.memo(
                     {onAskAnalyst &&
                       (hasAnalystContext ? (
                         <PrimaryButton
+                          variant="info"
                           size="sm"
                           onClick={handleAskAnalyst}
                           className="whitespace-nowrap"

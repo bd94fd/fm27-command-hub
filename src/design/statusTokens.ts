@@ -18,6 +18,8 @@ export type AvailabilityStatusKind =
 
 export type DurabilityTierKind = 'Ironman' | 'Reliable' | 'Manage Load' | 'Fragile' | 'Unrated';
 
+export type PhysicalTierKind = 'Elite' | 'Strong' | 'Average' | 'Below Par' | 'Unrated';
+
 export type RenewalRiskKind = 'Expiring Soon' | 'Monitor' | 'Secure';
 
 export type PositionalDepthStatusKind =
@@ -175,6 +177,31 @@ export function getDurabilityTone(tier: DurabilityTierKind): SemanticTone {
     case 'Unrated':
       return 'neutral';
   }
+}
+
+export function getPhysicalTierTone(tier: PhysicalTierKind | null | undefined): SemanticTone {
+  switch (tier) {
+    case 'Elite':
+      return 'positive';
+    case 'Strong':
+      return 'info';
+    case 'Below Par':
+      return 'warning';
+    case 'Average':
+    case 'Unrated':
+    default:
+      return 'neutral';
+  }
+}
+
+export function getPhysicalScoreTone(score: number | null | undefined): SemanticTone {
+  if (typeof score !== 'number' || !Number.isFinite(score)) {
+    return 'neutral';
+  }
+  if (score >= 72) return 'positive';
+  if (score >= 58) return 'info';
+  if (score >= 45) return 'neutral';
+  return 'warning';
 }
 
 export function getRenewalRiskTone(risk: RenewalRiskKind): SemanticTone {

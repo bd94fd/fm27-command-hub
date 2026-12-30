@@ -307,12 +307,13 @@ export const FindSimilarReplacementsDrawer: React.FC<FindSimilarReplacementsDraw
                           similarity.keyGaps.length > 0) && (
                           <div className="flex flex-wrap gap-1.5">
                             {similarity.topMatchingAttributes.map((attr) => (
-                              <span
+                              <StatusBadge
                                 key={attr.key}
-                                className="rounded-md border border-emerald-500/35 bg-emerald-500/10 px-2 py-0.5 type-meta font-mono text-emerald-300 tabular-nums"
+                                tone="positive"
+                                className="px-2 font-mono font-normal tabular-nums"
                               >
                                 {attr.label} {attr.candidateValue}/20
-                              </span>
+                              </StatusBadge>
                             ))}
                             {similarity.keyGaps.slice(0, 1).map((gap) => (
                               <span

@@ -157,7 +157,7 @@ export const StatusPillOverflow: React.FC<StatusPillOverflowProps> = ({
             togglePopover();
           }}
           className={`inline-flex items-center justify-center rounded-md border border-slate-700 bg-slate-800/70 text-slate-300 hover:text-white hover:bg-slate-800 font-medium whitespace-nowrap transition-colors cursor-pointer min-h-[44px] min-w-[44px] desktop-shell:min-h-[26px] desktop-shell:min-w-0 ${
-            size === 'sm' ? 'px-2.5 py-0.5 text-xs' : 'px-2 py-0.5 type-meta'
+            size === 'sm' ? 'px-3 py-0.5 text-xs' : 'px-2 py-0.5 type-meta'
           }`}
         >
           +{overflow.length} more

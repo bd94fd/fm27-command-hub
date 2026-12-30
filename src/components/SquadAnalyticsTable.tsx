@@ -1357,8 +1357,8 @@ const SquadAnalyticsTableInner: React.FC<SquadAnalyticsTableProps> = ({
   );
 
   return (
-    <div className="space-y-2.5 sm:space-y-3">
-      <WorkspaceViewShell header={shellHeader} contentClassName="p-2.5 sm:p-3">
+    <div className="space-y-3">
+      <WorkspaceViewShell header={shellHeader} contentClassName="p-3">
         <div {...(players.length > 0 ? getTabPanelProps('squad-views', viewMode) : {})}>
           {players.length === 0 ? (
             <div className="py-6">

@@ -106,7 +106,7 @@ export const PresetTeamInstructionsEditor: React.FC<PresetTeamInstructionsEditor
     <section
       aria-label="Team Instructions Editor"
       data-testid="team-instructions-editor"
-      className="rounded-xl border border-slate-800 bg-slate-950 p-4 space-y-4"
+      className="rounded-xl border border-slate-800 surface-recessed p-4 space-y-4"
     >
       {/* Header Row: Title + Mentality Selector/Pill + Copy to Preset / Load from Save / Reset */}
       <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-slate-800/80">
@@ -256,7 +256,7 @@ export const PresetTeamInstructionsEditor: React.FC<PresetTeamInstructionsEditor
                   })}
                 </div>
               ) : (
-                <div className="space-y-2.5">
+                <div className="space-y-3">
                   {groups.map((group) => (
                     <div key={group.id} className="space-y-1">
                       <div className="type-meta text-slate-400 font-medium">{group.label}</div>

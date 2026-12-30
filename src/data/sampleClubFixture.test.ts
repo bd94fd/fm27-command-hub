@@ -207,7 +207,7 @@ test('R306: EmptyStatePanel and ClubBaselineStrip render Try Sample Club and Dem
     }),
   );
   assert.match(desktopStripHtml, /data-demo-mode-banner="desktop"/);
-  assert.match(desktopStripHtml, /border-emerald-500\/35/);
+  assert.match(desktopStripHtml, /border-amber-500\/40/);
   assert.match(desktopStripHtml, />Demo Mode</);
   assert.match(desktopStripHtml, />Exit Demo</);
   assert.doesNotMatch(desktopStripHtml, /Import Your Save/);

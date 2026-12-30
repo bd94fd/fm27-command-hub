@@ -13,6 +13,7 @@ import { HelpCircle, Info, X } from 'lucide-react';
 import { MobileSheetFrame } from './MobileSheetFrame';
 import { IconButton } from './IconButton';
 import { SectionHeading } from './ui/SectionHeading';
+import { StatusBadge } from './ui/StatusBadge';
 import { useAnchoredPopover } from '../hooks/useAnchoredPopover';
 import { useDeveloperDiagnostics } from '../hooks/useDeveloperDiagnostics';
 import { getStatusInteractiveBadgeClass, type SemanticTone } from '../design/statusTokens';
@@ -112,11 +113,9 @@ export const MetricInfoPopover: React.FC<MetricInfoPopoverProps> = (props) => {
       {(tierMeta || patchNote) && (
         <div className="flex flex-wrap items-center gap-1.5">
           {tierMeta && (
-            <span
-              className={`rounded-md border px-1.5 py-0.5 type-meta font-semibold ${tierMeta.badgeClass}`}
-            >
+            <StatusBadge tone={tierMeta.tone} className="font-semibold">
               {tierMeta.label}
-            </span>
+            </StatusBadge>
           )}
           {patchNote && <span className="type-meta text-slate-400 leading-snug">{patchNote}</span>}
         </div>
@@ -207,7 +206,7 @@ export const MetricInfoPopover: React.FC<MetricInfoPopoverProps> = (props) => {
                   width: coords.width,
                   maxHeight: coords.maxHeight,
                 }}
-                className="z-[80] flex flex-col overflow-hidden rounded-xl border border-slate-700 bg-slate-900/95 p-3.5 text-left shadow-2xl gap-1.5 focus:outline-none"
+                className="z-[80] flex flex-col overflow-hidden rounded-xl border border-slate-700 bg-slate-900/95 p-4 text-left shadow-2xl gap-1.5 focus:outline-none"
               >
                 <div className="flex shrink-0 items-start justify-between gap-2">
                   <SectionHeading
