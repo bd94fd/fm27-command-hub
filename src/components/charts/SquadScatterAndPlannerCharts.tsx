@@ -57,6 +57,12 @@ import {
   FilteredEmptyState,
   type FilteredEmptyStateBadge,
 } from '../recruitment/FilteredEmptyState';
+import {
+  captureEvent,
+  type SquadScatterControlValue,
+  type SquadScatterPresetValue,
+  type SquadScatterTargetKindValue,
+} from '../../utils/telemetry';
 
 export interface InteractiveScatterExplorerProps {
   players: PlayerRecord[];
@@ -310,6 +316,66 @@ const SCATTER_PRESETS: Array<{
   { key: 'valueEfficiency', label: 'Rating vs Weekly Wage' },
 ];
 
+function resolveScatterPresetForAxes(
+  xAxisId: ScatterMetricId,
+  yAxisId: ScatterMetricId,
+): ScatterPresetKey | null {
+  if (xAxisId === 'age' && (yAxisId === 'marketValue' || yAxisId === 'wagePw')) {
+    return 'ageValue';
+  }
+  if (xAxisId === 'xGPer90' && yAxisId === 'xAPer90') return 'attackOutput';
+  if (xAxisId === 'pace' && yAxisId === 'stamina') return 'transitionEngine';
+  if (xAxisId === 'wagePw' && yAxisId === 'rating') return 'valueEfficiency';
+  return null;
+}
+
+function countScatterEntriesForState(
+  players: PlayerRecord[],
+  recruitmentTargets: RecruitmentTarget[],
+  s: ScatterExplorerState,
+): number {
+  const xm = getScatterMetricDefinition(s.xAxisId);
+  const ym = getScatterMetricDefinition(s.yAxisId);
+  let pool = players.filter((p) =>
+    matchesPositionGroup(p.position, s.posGroup, { multiPosition: true }),
+  );
+  if (xm.group === 'per90' || ym.group === 'per90') {
+    const active = pool.filter((p) => (p.minutes || 0) >= 45);
+    if (active.length >= 3) pool = active;
+  }
+  if (
+    s.xAxisId === 'rating' ||
+    s.yAxisId === 'rating' ||
+    s.xAxisId === 'wagePw' ||
+    s.yAxisId === 'wagePw'
+  ) {
+    pool = pool.filter((p) => !p.onTrial);
+  }
+  let n = pool.filter(
+    (p) =>
+      extractPlayerScatterValue(p, s.xAxisId) !== null &&
+      extractPlayerScatterValue(p, s.yAxisId) !== null,
+  ).length;
+  if (
+    s.showTargetOverlay &&
+    xm.supportsTargets &&
+    ym.supportsTargets &&
+    recruitmentTargets.length > 0
+  ) {
+    n += recruitmentTargets.filter((t) => {
+      if (s.posGroup !== 'ALL') {
+        const pos = [t.primaryPosition, ...(t.secondaryPositions ?? [])].filter(Boolean).join(', ');
+        if (!matchesPositionGroup(pos, s.posGroup, { multiPosition: true })) return false;
+      }
+      return (
+        extractTargetScatterValue(t, s.xAxisId) !== null &&
+        extractTargetScatterValue(t, s.yAxisId) !== null
+      );
+    }).length;
+  }
+  return n;
+}
+
 function resolveCornerCoords(
   corner: 'top-right' | 'top-left' | 'bottom-right' | 'bottom-left',
   width: number,
@@ -353,19 +419,84 @@ export const InteractiveScatterExplorer: React.FC<InteractiveScatterExplorerProp
 
   const { xAxisId, yAxisId, posGroup, showTargetOverlay, benchmarkMode } = effectiveScatterState;
 
-  const setXAxisId = (next: ScatterMetricId) =>
+  const emitScatterInteraction = useCallback(
+    (
+      control: SquadScatterControlValue,
+      options?: {
+        viewMode?: ChartViewMode;
+        state?: ScatterExplorerState;
+        preset?: SquadScatterPresetValue;
+        targetKind?: SquadScatterTargetKindValue;
+        resultCount?: number;
+      },
+    ) => {
+      const nextState = options?.state ?? effectiveScatterState;
+      const nextXMetric = getScatterMetricDefinition(nextState.xAxisId);
+      const nextYMetric = getScatterMetricDefinition(nextState.yAxisId);
+      const resolvedPreset: SquadScatterPresetValue =
+        options?.preset ??
+        resolveScatterPresetForAxes(nextState.xAxisId, nextState.yAxisId) ??
+        'custom';
+      const resultCount =
+        options?.resultCount ?? countScatterEntriesForState(players, recruitmentTargets, nextState);
+      captureEvent('squad_scatter_interacted', {
+        control,
+        view_mode: options?.viewMode ?? viewMode,
+        preset: resolvedPreset,
+        position_group: nextState.posGroup,
+        x_group: nextXMetric.group,
+        y_group: nextYMetric.group,
+        benchmark_mode: nextState.benchmarkMode,
+        overlay_enabled: nextState.showTargetOverlay,
+        ...(options?.targetKind ? { target_kind: options.targetKind } : {}),
+        result_count: resultCount,
+      });
+    },
+    [effectiveScatterState, players, recruitmentTargets, viewMode],
+  );
+
+  const handleViewModeChange = (nextMode: ChartViewMode) => {
+    if (nextMode === viewMode) return;
+    setViewMode(nextMode);
+    emitScatterInteraction('view_mode', { viewMode: nextMode });
+  };
+
+  const setXAxisId = (next: ScatterMetricId) => {
+    if (next === xAxisId) return;
+    const nextState: ScatterExplorerState = { ...effectiveScatterState, xAxisId: next };
     updateScatterState((prev) => ({ ...prev, xAxisId: next }));
-  const setYAxisId = (next: ScatterMetricId) =>
+    emitScatterInteraction('x_axis', { state: nextState });
+  };
+  const setYAxisId = (next: ScatterMetricId) => {
+    if (next === yAxisId) return;
+    const nextState: ScatterExplorerState = { ...effectiveScatterState, yAxisId: next };
     updateScatterState((prev) => ({ ...prev, yAxisId: next }));
-  const setPosGroup = (next: PositionGroupFilter) =>
+    emitScatterInteraction('y_axis', { state: nextState });
+  };
+  const setPosGroup = (next: PositionGroupFilter) => {
+    if (next === posGroup) return;
+    const nextState: ScatterExplorerState = { ...effectiveScatterState, posGroup: next };
     updateScatterState((prev) => ({ ...prev, posGroup: next }));
-  const setShowTargetOverlay = (next: boolean | ((prev: boolean) => boolean)) =>
+    emitScatterInteraction('position', { state: nextState });
+  };
+  const setShowTargetOverlay = (next: boolean | ((prev: boolean) => boolean)) => {
+    const resolved = typeof next === 'function' ? next(showTargetOverlay) : next;
+    const nextState: ScatterExplorerState = {
+      ...effectiveScatterState,
+      showTargetOverlay: resolved,
+    };
     updateScatterState((prev) => ({
       ...prev,
       showTargetOverlay: typeof next === 'function' ? next(prev.showTargetOverlay) : next,
     }));
-  const setBenchmarkMode = (next: ScatterBenchmarkMode) =>
+    emitScatterInteraction('target_overlay', { state: nextState });
+  };
+  const setBenchmarkMode = (next: ScatterBenchmarkMode) => {
+    if (next === benchmarkMode) return;
+    const nextState: ScatterExplorerState = { ...effectiveScatterState, benchmarkMode: next };
     updateScatterState((prev) => ({ ...prev, benchmarkMode: next }));
+    emitScatterInteraction('benchmark', { state: nextState });
+  };
 
   const [hoveredEntry, setHoveredEntry] = useState<ScatterPlotEntry | null>(null);
   const [pinnedEntry, setPinnedEntry] = useState<ScatterPlotEntry | null>(null);
@@ -393,12 +524,17 @@ export const InteractiveScatterExplorer: React.FC<InteractiveScatterExplorerProp
     setHoveredEntry((curr) => (curr?.id === entryId ? null : curr));
   }, []);
 
+  const emitScatterInteractionRef = useRef(emitScatterInteraction);
+  emitScatterInteractionRef.current = emitScatterInteraction;
+
   const handleClickSquadEntry = useCallback(
     (entry: Extract<ScatterPlotEntry, { kind: 'squad' }>) => {
       if (pinnedEntryRef.current?.id === entry.id) {
+        emitScatterInteractionRef.current('profile_opened', { targetKind: 'squad' });
         onSelectPlayerRef.current?.(entry.player);
       } else {
         setPinnedEntry(entry);
+        emitScatterInteractionRef.current('point_selected', { targetKind: 'squad' });
       }
     },
     [],
@@ -407,6 +543,7 @@ export const InteractiveScatterExplorer: React.FC<InteractiveScatterExplorerProp
   const handleClickTargetEntry = useCallback(
     (entry: Extract<ScatterPlotEntry, { kind: 'target' }>) => {
       setPinnedEntry(entry);
+      emitScatterInteractionRef.current('point_selected', { targetKind: 'target' });
     },
     [],
   );
@@ -415,6 +552,7 @@ export const InteractiveScatterExplorer: React.FC<InteractiveScatterExplorerProp
     updateScatterState(DEFAULT_SCATTER_EXPLORER_STATE);
     setHoveredEntry(null);
     setPinnedEntry(null);
+    emitScatterInteraction('reset', { state: DEFAULT_SCATTER_EXPLORER_STATE });
   };
 
   const xMetric = useMemo(() => getScatterMetricDefinition(xAxisId), [xAxisId]);
@@ -432,54 +570,43 @@ export const InteractiveScatterExplorer: React.FC<InteractiveScatterExplorerProp
     [currencySymbol, byPosPlayers, players],
   );
 
-  const activePreset = useMemo<ScatterPresetKey | null>(() => {
-    if (xAxisId === 'age' && (yAxisId === 'marketValue' || yAxisId === 'wagePw')) {
-      return 'ageValue';
-    }
-    if (xAxisId === 'xGPer90' && yAxisId === 'xAPer90') return 'attackOutput';
-    if (xAxisId === 'pace' && yAxisId === 'stamina') return 'transitionEngine';
-    if (xAxisId === 'wagePw' && yAxisId === 'rating') return 'valueEfficiency';
-    return null;
-  }, [xAxisId, yAxisId]);
+  const activePreset = useMemo<ScatterPresetKey | null>(
+    () => resolveScatterPresetForAxes(xAxisId, yAxisId),
+    [xAxisId, yAxisId],
+  );
 
   const applyPreset = (key: ScatterPresetKey) => {
-    if (key === 'ageValue') {
-      updateScatterState((prev) => ({
-        ...prev,
-        xAxisId: 'age',
-        yAxisId: dynamicScale.metric,
-      }));
-      return;
-    }
-    if (key === 'attackOutput') {
-      updateScatterState((prev) => ({
-        ...prev,
-        xAxisId: 'xGPer90',
-        yAxisId: 'xAPer90',
-      }));
-      return;
-    }
-    if (key === 'transitionEngine') {
-      updateScatterState((prev) => ({
-        ...prev,
-        xAxisId: 'pace',
-        yAxisId: 'stamina',
-      }));
-      return;
-    }
+    const nextAxes =
+      key === 'ageValue'
+        ? { xAxisId: 'age' as ScatterMetricId, yAxisId: dynamicScale.metric }
+        : key === 'attackOutput'
+          ? { xAxisId: 'xGPer90' as ScatterMetricId, yAxisId: 'xAPer90' as ScatterMetricId }
+          : key === 'transitionEngine'
+            ? { xAxisId: 'pace' as ScatterMetricId, yAxisId: 'stamina' as ScatterMetricId }
+            : { xAxisId: 'wagePw' as ScatterMetricId, yAxisId: 'rating' as ScatterMetricId };
+    const nextState: ScatterExplorerState = {
+      ...effectiveScatterState,
+      ...nextAxes,
+    };
     updateScatterState((prev) => ({
       ...prev,
-      xAxisId: 'wagePw',
-      yAxisId: 'rating',
+      ...nextAxes,
     }));
+    emitScatterInteraction('preset', { state: nextState, preset: key });
   };
 
   const handleSwapAxes = () => {
+    const nextState: ScatterExplorerState = {
+      ...effectiveScatterState,
+      xAxisId: effectiveScatterState.yAxisId,
+      yAxisId: effectiveScatterState.xAxisId,
+    };
     updateScatterState((prev) => ({
       ...prev,
       xAxisId: prev.yAxisId,
       yAxisId: prev.xAxisId,
     }));
+    emitScatterInteraction('swap_axes', { state: nextState });
   };
 
   const squadEntries = useMemo<Extract<ScatterPlotEntry, { kind: 'squad' }>[]>(() => {
@@ -730,7 +857,7 @@ export const InteractiveScatterExplorer: React.FC<InteractiveScatterExplorerProp
         <ChartRankedListToggle
           idPrefix={viewTogglePrefix}
           mode={viewMode}
-          onChange={setViewMode}
+          onChange={handleViewModeChange}
           ariaLabel="Switch squad scatter explorer between chart and ranked list"
           count={allEntries.length}
         />
@@ -996,7 +1123,13 @@ export const InteractiveScatterExplorer: React.FC<InteractiveScatterExplorerProp
                     <div key={entry.id} className={rowGapClass}>
                       <button
                         type="button"
-                        onClick={() => onSelectPlayer?.(p)}
+                        onClick={() => {
+                          emitScatterInteraction('profile_opened', {
+                            targetKind: 'squad',
+                            resultCount: allEntries.length,
+                          });
+                          onSelectPlayer?.(p);
+                        }}
                         className="w-full min-h-[52px] text-left rounded-xl border surface-recessed hover:border-emerald-500/40 px-3 py-2 flex items-center justify-between gap-2 transition cursor-pointer"
                       >
                         <div className="flex items-center gap-2 min-w-0">
@@ -1260,7 +1393,13 @@ export const InteractiveScatterExplorer: React.FC<InteractiveScatterExplorerProp
                           {onSelectPlayer && (
                             <button
                               type="button"
-                              onClick={() => onSelectPlayer(activePlayer)}
+                              onClick={() => {
+                                emitScatterInteraction('profile_opened', {
+                                  targetKind: 'squad',
+                                  resultCount: allEntries.length,
+                                });
+                                onSelectPlayer(activePlayer);
+                              }}
                               className="min-h-[44px] desktop-shell:min-h-[32px] px-3 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-500/40 text-xs font-semibold text-emerald-300 cursor-pointer shrink-0 whitespace-nowrap"
                             >
                               Open Profile →
@@ -1285,6 +1424,10 @@ export const InteractiveScatterExplorer: React.FC<InteractiveScatterExplorerProp
                     if (!row) return;
                     setHoveredEntry(null);
                     setPinnedEntry(row.entry);
+                    emitScatterInteraction('stepper', {
+                      targetKind: row.entry.kind,
+                      resultCount: allEntries.length,
+                    });
                   }}
                   onClearPin={() => {
                     setHoveredEntry(null);
@@ -1408,6 +1551,58 @@ export const SquadDepthAndPlannerChart: React.FC<SquadDepthAndPlannerChartProps>
     }
     return map;
   }, [plannerSlots]);
+
+  const handlePlannerScopeChange = (nextScope: 'xi' | 'all') => {
+    if (nextScope === effectiveScope) return;
+    setPlannerScope(nextScope);
+    captureEvent('squad_planner_interacted', {
+      control: 'scope',
+      scope: nextScope,
+      season_offset: Math.max(0, activeSeason),
+      slot_count: nextScope === 'xi' ? xiFilteredSlots.length : seasonSlots.length,
+    });
+  };
+
+  const handlePlannerSeasonChange = (nextSeason: number) => {
+    if (nextSeason === activeSeason) return;
+    setSelectedSeason(nextSeason);
+    const nextSeasonSlots = plannerSlots
+      .filter((s) => (s.seasonOffset ?? 0) === nextSeason && s.playerNames.length > 0)
+      .map((s) => ({
+        raw: s,
+        meta: resolveSquadPlannerSlotMeta(s),
+      }));
+    const nextXiSlots =
+      activeXiCodes.size > 0
+        ? nextSeasonSlots.filter(({ meta }) => {
+            if (activeXiCodes.has(meta.code)) return true;
+            if (meta.code === 'DC' && (activeXiCodes.has('DCR') || activeXiCodes.has('DCL')))
+              return true;
+            if ((meta.code === 'DCR' || meta.code === 'DCL') && activeXiCodes.has('DC'))
+              return true;
+            if (meta.code === 'MC' && (activeXiCodes.has('MCR') || activeXiCodes.has('MCL')))
+              return true;
+            if ((meta.code === 'MCR' || meta.code === 'MCL') && activeXiCodes.has('MC'))
+              return true;
+            if (meta.code === 'DM' && (activeXiCodes.has('DMR') || activeXiCodes.has('DML')))
+              return true;
+            if ((meta.code === 'DMR' || meta.code === 'DML') && activeXiCodes.has('DM'))
+              return true;
+            if (meta.code === 'STC' && (activeXiCodes.has('STCR') || activeXiCodes.has('STCL')))
+              return true;
+            if ((meta.code === 'STCR' || meta.code === 'STCL') && activeXiCodes.has('STC'))
+              return true;
+            return false;
+          })
+        : [];
+    const nextScope: 'xi' | 'all' = nextXiSlots.length > 0 ? plannerScope : 'all';
+    captureEvent('squad_planner_interacted', {
+      control: 'season',
+      scope: nextScope,
+      season_offset: Math.max(0, nextSeason),
+      slot_count: nextScope === 'xi' ? nextXiSlots.length : nextSeasonSlots.length,
+    });
+  };
 
   if (positionalNeeds.length === 0 && plannerSlots.length === 0) {
     return null;
@@ -1550,7 +1745,7 @@ export const SquadDepthAndPlannerChart: React.FC<SquadDepthAndPlannerChartProps>
                   <ToggleButton
                     key={scopeKey}
                     pressed={effectiveScope === scopeKey}
-                    onClick={() => setPlannerScope(scopeKey)}
+                    onClick={() => handlePlannerScopeChange(scopeKey)}
                     className={`min-h-[44px] desktop-shell:min-h-[30px] inline-flex items-center justify-center max-w-full px-3 py-1 rounded-md type-meta font-semibold transition-colors ${
                       effectiveScope === scopeKey
                         ? 'bg-emerald-500/15 border border-emerald-500/40 text-emerald-300'
@@ -1574,7 +1769,7 @@ export const SquadDepthAndPlannerChart: React.FC<SquadDepthAndPlannerChartProps>
                   <ToggleButton
                     key={offset}
                     pressed={isSelected}
-                    onClick={() => setSelectedSeason(offset)}
+                    onClick={() => handlePlannerSeasonChange(offset)}
                     className={`min-h-[44px] desktop-shell:min-h-[32px] inline-flex items-center justify-center max-w-full rounded-md border px-3 py-1 type-meta font-medium transition-colors ${
                       isSelected
                         ? 'border-emerald-500/60 bg-emerald-500/15 text-emerald-300'

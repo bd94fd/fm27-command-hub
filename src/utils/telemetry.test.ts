@@ -6611,4 +6611,260 @@ describe('telemetry', () => {
       undefined,
     );
   });
+
+  test('telemetryCatalog allowlists Squad List and Charts events with strict privacy sanitization and opt-out compliance', async () => {
+    const newEvents = [
+      'squad_list_controls_changed',
+      'squad_list_filtered',
+      'squad_list_columns_changed',
+      'squad_scatter_interacted',
+      'squad_planner_interacted',
+      'player_chart_inspected',
+    ] as const;
+
+    for (const eventName of newEvents) {
+      assert.equal(
+        isAllowListedAnalyticsEvent(eventName),
+        true,
+        `Expected ${eventName} allowlisted`,
+      );
+      assert.ok(ANALYTICS_EVENT_CATALOG[eventName], `Expected catalog entry for ${eventName}`);
+    }
+
+    // squad_list_controls_changed: strips PII and custom UNIT:* strings
+    assert.deepEqual(
+      sanitizeAnalyticsProperties('squad_list_controls_changed', {
+        control: 'unit',
+        preset: 'stats',
+        unit_bucket: 'custom_unit',
+        display_mode: 'cards',
+        sort_category: 'stats',
+        direction: 'desc',
+        has_search: true,
+        active_filter_count: 2,
+        result_count: 14,
+        expanded: true,
+        search: 'Bukayo Saka',
+        playerName: 'Bukayo Saka',
+        clubName: 'Arsenal FC',
+      }),
+      {
+        control: 'unit',
+        preset: 'stats',
+        unit_bucket: 'custom_unit',
+        display_mode: 'cards',
+        sort_category: 'stats',
+        direction: 'desc',
+        has_search: true,
+        active_filter_count: 2,
+        result_count: 14,
+        expanded: true,
+      },
+    );
+    assert.deepEqual(
+      sanitizeAnalyticsProperties('squad_list_controls_changed', {
+        control: 'unit',
+        unit_bucket: 'UNIT:U21',
+      }),
+      { control: 'unit' },
+    );
+
+    // squad_list_filtered: allows bounded integers & booleans, rejects invalid enums and negative ints
+    assert.deepEqual(
+      sanitizeAnalyticsProperties('squad_list_filtered', {
+        control: 'expiry_year',
+        position_group: 'MID',
+        status_filter: 'Starter',
+        availability: 'AVAILABLE',
+        has_expiry_year: true,
+        has_numeric_range: true,
+        has_role_filter: false,
+        attribute_rule_count: 2,
+        active_filter_count: 3,
+        result_count: 14,
+        expiryYear: '2028',
+        rawMinAge: '19',
+        playerName: 'Declan Rice',
+      }),
+      {
+        control: 'expiry_year',
+        position_group: 'MID',
+        status_filter: 'Starter',
+        availability: 'AVAILABLE',
+        has_expiry_year: true,
+        has_numeric_range: true,
+        has_role_filter: false,
+        attribute_rule_count: 2,
+        active_filter_count: 3,
+        result_count: 14,
+      },
+    );
+    assert.deepEqual(
+      sanitizeAnalyticsProperties('squad_list_filtered', {
+        control: 'invalid_kind',
+        active_filter_count: -1,
+        result_count: -5,
+        attribute_rule_count: -2,
+      }),
+      undefined,
+    );
+
+    // squad_list_columns_changed: allowlisted action, preset, column_count, is_custom
+    assert.deepEqual(
+      sanitizeAnalyticsProperties('squad_list_columns_changed', {
+        action: 'column_added',
+        preset: 'attributes',
+        column_count: 12,
+        is_custom: true,
+        columnLabel: 'xG/90',
+      }),
+      {
+        action: 'column_added',
+        preset: 'attributes',
+        column_count: 12,
+        is_custom: true,
+      },
+    );
+
+    // squad_scatter_interacted: allowlisted controls and enums, strips player names
+    assert.deepEqual(
+      sanitizeAnalyticsProperties('squad_scatter_interacted', {
+        control: 'point_selected',
+        view_mode: 'chart',
+        preset: 'attackOutput',
+        position_group: 'MID',
+        x_group: 'per90',
+        y_group: 'profile',
+        benchmark_mode: 'squad',
+        overlay_enabled: true,
+        target_kind: 'squad',
+        result_count: 22,
+        playerName: 'William Saliba',
+      }),
+      {
+        control: 'point_selected',
+        view_mode: 'chart',
+        preset: 'attackOutput',
+        position_group: 'MID',
+        x_group: 'per90',
+        y_group: 'profile',
+        benchmark_mode: 'squad',
+        overlay_enabled: true,
+        target_kind: 'squad',
+        result_count: 22,
+      },
+    );
+
+    // squad_planner_interacted: control, scope, season_offset, slot_count
+    assert.deepEqual(
+      sanitizeAnalyticsProperties('squad_planner_interacted', {
+        control: 'season',
+        scope: 'xi',
+        season_offset: 2,
+        slot_count: 11,
+        clubName: 'Arsenal FC',
+      }),
+      {
+        control: 'season',
+        scope: 'xi',
+        season_offset: 2,
+        slot_count: 11,
+      },
+    );
+    assert.deepEqual(
+      sanitizeAnalyticsProperties('squad_planner_interacted', {
+        control: 'season',
+        season_offset: -1,
+      }),
+      { control: 'season' },
+    );
+
+    // player_chart_inspected: chart_kind, action, slice_category, has_compare, strips raw attribute values/names
+    assert.deepEqual(
+      sanitizeAnalyticsProperties('player_chart_inspected', {
+        chart_kind: 'attribute_radar',
+        action: 'pin',
+        slice_category: 'technical',
+        has_compare: true,
+        attributeValue: 18,
+        playerName: 'Martin Odegaard',
+      }),
+      {
+        chart_kind: 'attribute_radar',
+        action: 'pin',
+        slice_category: 'technical',
+        has_compare: true,
+      },
+    );
+
+    // Opt-out compliance
+    const captured: Array<{ event: string; properties?: Record<string, unknown> }> = [];
+    await initTelemetry(
+      { posthogKey: 'phc_squad_charts_optout_test' },
+      {
+        loadPostHog: async () => ({
+          init: () => {},
+          capture: (event, properties) => {
+            captured.push({ event, properties });
+          },
+        }),
+      },
+    );
+
+    captureEvent('squad_list_controls_changed', {
+      control: 'preset',
+      preset: 'overview',
+      unit_bucket: 'all',
+      display_mode: 'table',
+      sort_category: 'core',
+      direction: 'desc',
+      has_search: false,
+      active_filter_count: 0,
+      result_count: 25,
+    });
+    assert.equal(captured.length, 1);
+
+    setUsageSignalsEnabled(false);
+    captureEvent('squad_list_filtered', {
+      control: 'position',
+      position_group: 'MID',
+      status_filter: 'ALL',
+      availability: 'ALL',
+      has_expiry_year: false,
+      has_numeric_range: false,
+      has_role_filter: false,
+      attribute_rule_count: 0,
+      active_filter_count: 1,
+      result_count: 8,
+    });
+    captureEvent('squad_list_columns_changed', {
+      action: 'preset_reset',
+      preset: 'overview',
+      column_count: 8,
+      is_custom: false,
+    });
+    captureEvent('squad_scatter_interacted', {
+      control: 'preset',
+      view_mode: 'chart',
+      preset: 'attackOutput',
+      position_group: 'ALL',
+      x_group: 'per90',
+      y_group: 'per90',
+      benchmark_mode: 'squad',
+      overlay_enabled: false,
+      result_count: 22,
+    });
+    captureEvent('squad_planner_interacted', {
+      control: 'scope',
+      scope: 'all',
+      season_offset: 0,
+      slot_count: 11,
+    });
+    captureEvent('player_chart_inspected', {
+      chart_kind: 'role_pizza',
+      action: 'pin',
+      has_compare: false,
+    });
+    assert.equal(captured.length, 1, 'Opt-out must suppress all Squad List & Charts events');
+  });
 });
