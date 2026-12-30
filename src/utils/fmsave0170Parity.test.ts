@@ -11,12 +11,18 @@ import { hydrateAppFromDecodedFmSave, type DecodedFmSavePayload } from './fmSave
 import { buildLiveTacticalAnalystContext } from './tacticalAnalystContext.ts';
 import { buildMobileClubHomeSummary } from './mobileClubHomeSummary.ts';
 
-test('R121: formatPlayerMoraleLabel prefers verified fmsave 0.17.0 moraleLabel and falls back cleanly to 2-20 scale', () => {
+test('R121/R920: formatPlayerMoraleLabel prefers verified fmsave 0.17.0 moraleLabel and rejects out-of-range rawMorale fallbacks', () => {
   assert.equal(formatPlayerMoraleLabel(14, 'really_good'), 'Really Good');
   assert.equal(formatPlayerMoraleLabel(null, 'Very Good'), 'Very Good');
+  assert.equal(formatPlayerMoraleLabel(0, 'Very Good'), 'Very Good');
   assert.equal(formatPlayerMoraleLabel(15, 'unknown'), 'Very Good');
   assert.equal(formatPlayerMoraleLabel(20, null), 'Perfect');
   assert.equal(formatPlayerMoraleLabel(2, undefined), 'Extremely Poor');
+  assert.equal(formatPlayerMoraleLabel(1, 'unknown'), 'Abysmal');
+  assert.equal(formatPlayerMoraleLabel(0, 'unknown'), null);
+  assert.equal(formatPlayerMoraleLabel(0, null), null);
+  assert.equal(formatPlayerMoraleLabel(255, 'unknown'), null);
+  assert.equal(formatPlayerMoraleLabel(255, undefined), null);
   assert.equal(formatPlayerMoraleLabel(null, 'unknown'), null);
 });
 

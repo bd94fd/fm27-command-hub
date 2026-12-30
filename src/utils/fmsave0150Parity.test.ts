@@ -11,10 +11,17 @@ import { buildDecodedTrainingSummary } from './trainingPlanner.ts';
 import { hydrateAppFromDecodedFmSave, type DecodedFmSavePayload } from './fmSaveHydrator.ts';
 import { buildLiveTacticalAnalystContext } from './tacticalAnalystContext.ts';
 
-test('R110: formatPlayerMoraleLabel maps fmsave 0.15.0+ 0-20 raw_morale bands cleanly without inventing values', () => {
+test('R110/R920: formatPlayerMoraleLabel maps fmsave 0.15.0+ 1-20 raw_morale bands cleanly and rejects out-of-range sentinels', () => {
   assert.equal(formatPlayerMoraleLabel(null), null);
   assert.equal(formatPlayerMoraleLabel(undefined), null);
   assert.equal(formatPlayerMoraleLabel(Number.NaN), null);
+  assert.equal(formatPlayerMoraleLabel(0), null);
+  assert.equal(formatPlayerMoraleLabel(-1), null);
+  assert.equal(formatPlayerMoraleLabel(0.4), null);
+  assert.equal(formatPlayerMoraleLabel(20.6), null);
+  assert.equal(formatPlayerMoraleLabel(21), null);
+  assert.equal(formatPlayerMoraleLabel(255), null);
+  assert.equal(formatPlayerMoraleLabel(20), 'Perfect');
   assert.equal(formatPlayerMoraleLabel(19), 'Exceptional');
   assert.equal(formatPlayerMoraleLabel(16), 'Extremely Good');
   assert.equal(formatPlayerMoraleLabel(13), 'Good');
