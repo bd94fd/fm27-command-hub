@@ -568,4 +568,155 @@ describe('SquadMedicalFitnessView', () => {
     assert.ok(screen.getByText('No available players below 90% condition.'));
     assert.ok(screen.getByText('Match sharpness data is unavailable in the current save.'));
   });
+
+  test('applies mobile reflow wrapping, omits -mx-2 on player buttons, and defaults StatusBadge to wrapping', () => {
+    const injured = makePlayer({
+      id: 'p-reflow-1',
+      uid: 501,
+      name: 'Pierre-Emerick Aubameyang',
+      position: 'AM (RL) / ST (C)',
+      status: 'Injured',
+    });
+    const banned = makePlayer({
+      id: 'p-reflow-2',
+      uid: 502,
+      name: 'Bruno Guimaraes Rodriguez',
+      position: 'DM / M (C)',
+      status: 'Starter',
+    });
+    const loadRisk = makePlayer({
+      id: 'p-reflow-3',
+      uid: 503,
+      name: 'Gabriel dos Santos Magalhaes',
+      position: 'D (RLC) / DM',
+      status: 'Starter',
+      scoutBadges: ['Injury-Prone'],
+      attributes: { stamina: 9, naturalFitness: 8 },
+    });
+    const lowCond = makePlayer({
+      id: 'p-reflow-4',
+      uid: 504,
+      name: 'Alexander-Arnold Trent',
+      position: 'D/WB (R) / DM',
+      status: 'Starter',
+      condition: 74,
+      sharpness: 88,
+    });
+    const lowSharp = makePlayer({
+      id: 'p-reflow-5',
+      uid: 505,
+      name: 'Konstantinos Mavropanos',
+      position: 'GK / DC / DM',
+      status: 'Rotation',
+      condition: 94,
+      sharpness: 52,
+    });
+
+    const longFixtures: UpcomingFixtureRecord[] = [
+      {
+        dateIso: '2027-01-18',
+        dateDmy: '18/01/2027',
+        competition: 'Champions League',
+        opponent: 'Borussia Monchengladbach',
+        venue: 'A',
+      },
+    ];
+
+    render(
+      <SquadMedicalFitnessView
+        players={[injured, banned, loadRisk, lowCond, lowSharp]}
+        activeInjuries={[
+          {
+            playerUid: 501,
+            playerName: 'Pierre-Emerick Aubameyang',
+            typeName: 'Torn Knee Ligaments',
+            date: '05/01/2027',
+            expectedReturn: '2027-01-18',
+            severity: 'Major',
+            cause: 'Training collision',
+            kind: 'injury',
+          },
+        ]}
+        activeSuspensions={[
+          {
+            playerUid: 502,
+            playerName: 'Bruno Guimaraes Rodriguez',
+            matchesRemaining: 2,
+            competitionName: 'Premier League',
+            scope: 'league',
+            reason: 'Straight red card',
+          },
+        ]}
+        upcomingFixtures={longFixtures}
+        onSelectPlayer={() => {}}
+      />,
+    );
+
+    // All 5 card headers wrap cleanly
+    const headings = [
+      'Active Injuries & Return Timeline',
+      'Active Suspensions',
+      'Injury-Prone Starters',
+      'Low Condition (< 90%)',
+      'Low Match Sharpness (< 70%)',
+    ];
+    for (const headingName of headings) {
+      const heading = screen.getByRole('heading', { name: headingName });
+      const headerRow = heading.closest('section')?.firstElementChild;
+      assert.ok(headerRow, `expected header row for ${headingName}`);
+      assert.match(headerRow.className, /\bflex-wrap\b/);
+    }
+
+    // All 5 interactive player buttons omit -mx-2 and preserve w-full px-2 min-h-[44px]
+    const playerNames = [
+      'Pierre-Emerick Aubameyang',
+      'Bruno Guimaraes Rodriguez',
+      'Gabriel dos Santos Magalhaes',
+      'Alexander-Arnold Trent',
+      'Konstantinos Mavropanos',
+    ];
+    for (const name of playerNames) {
+      const nameEl = screen.getByText(name);
+      assert.match(nameEl.className, /\bbreak-words\b/);
+      assert.doesNotMatch(nameEl.className, /\btruncate\b/);
+
+      const btn = nameEl.closest('button');
+      assert.ok(btn, `expected interactive button for ${name}`);
+      assert.doesNotMatch(btn.className, /-mx-2/);
+      assert.match(btn.className, /\bw-full\b/);
+      assert.match(btn.className, /\bpx-2\b/);
+      assert.equal(btn.classList.contains('min-h-[44px]'), true);
+    }
+
+    // Active Suspensions and Injury-Prone Starters stack on mobile
+    const suspensionBtn = screen.getByText('Bruno Guimaraes Rodriguez').closest('button')!;
+    assert.match(suspensionBtn.className, /\bflex-col\b/);
+    assert.match(suspensionBtn.className, /\bsm:flex-row\b/);
+
+    const injuryProneBtn = screen.getByText('Gabriel dos Santos Magalhaes').closest('button')!;
+    assert.match(injuryProneBtn.className, /\bflex-col\b/);
+    assert.match(injuryProneBtn.className, /\bsm:flex-row\b/);
+
+    // Low Match Sharpness row wraps cleanly
+    const lowSharpBtn = screen.getByText('Konstantinos Mavropanos').closest('button')!;
+    assert.match(lowSharpBtn.className, /\bflex-wrap\b/);
+
+    // Return-fixture pill allows wrapping instead of whitespace-nowrap
+    const returnPill = screen.getByText('vs Borussia Monchengladbach (A)');
+    assert.doesNotMatch(returnPill.className, /\bwhitespace-nowrap\b/);
+    assert.match(returnPill.className, /\bwhitespace-normal\b/);
+    assert.match(returnPill.className, /\bbreak-words\b/);
+    assert.match(returnPill.parentElement?.className || '', /\bmin-w-0\b/);
+    assert.match(returnPill.parentElement?.className || '', /\bsm:shrink-0\b/);
+
+    // StatusBadge instances default to wrapping (whitespace-normal, no whitespace-nowrap)
+    const badgeTexts = ['Major', 'Banned (2m)', 'Injury-Prone', '52%'];
+    for (const label of badgeTexts) {
+      const badges = screen.getAllByText(label);
+      const statusBadge = badges.find((el: HTMLElement) => el.className.includes('inline-flex'));
+      assert.ok(statusBadge, `expected StatusBadge for ${label}`);
+      assert.match(statusBadge.className, /\bwhitespace-normal\b/);
+      assert.doesNotMatch(statusBadge.className, /\bwhitespace-nowrap\b/);
+    }
+  });
 });

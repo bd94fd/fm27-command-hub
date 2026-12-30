@@ -167,7 +167,7 @@ test('Staff and Finances functional labels stay at 11px or above', () => {
   assert.match(staff, /<KpiTile\b/);
   assert.match(toolbar, /placeholder:text-slate-400/);
   assert.match(kpiTile, /type-label text-slate-400 leading-tight/);
-  assert.match(staff, /grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-2/);
+  assert.match(staff, /grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-2/);
 
   const hub =
     readSrc('src/components/AutoSyncWorkspace.tsx') +

@@ -195,7 +195,7 @@ export const SquadMedicalFitnessView: React.FC<SquadMedicalFitnessViewProps> = (
         <div className="lg:col-span-7 flex flex-col gap-4 min-w-0">
           {/* Card 1: Active Injuries & Return Timeline */}
           <section className="rounded-xl border border-slate-800 bg-slate-900 p-4">
-            <div className="flex items-center justify-between gap-2 mb-3">
+            <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 mb-3">
               <div className="flex items-center gap-2 min-w-0">
                 <span aria-hidden="true" className="w-2 h-2 rounded-full bg-rose-400 shrink-0" />
                 <SectionHeading level={2} scale="section" className="text-slate-100">
@@ -216,20 +216,16 @@ export const SquadMedicalFitnessView: React.FC<SquadMedicalFitnessViewProps> = (
                     <>
                       <div className="min-w-0 flex-1">
                         <div className="flex flex-wrap items-center gap-2 mb-1">
-                          <span className="text-sm font-semibold text-slate-100 truncate">
+                          <span className="text-sm font-semibold text-slate-100 break-words">
                             {item.playerName}
                           </span>
                           {item.position && (
-                            <StatusBadge tone="neutral" size="xs" wrap={false}>
+                            <StatusBadge tone="neutral" size="xs">
                               {item.position}
                             </StatusBadge>
                           )}
                           {item.severity && (
-                            <StatusBadge
-                              tone={resolveSeverityTone(item.severity)}
-                              size="xs"
-                              wrap={false}
-                            >
+                            <StatusBadge tone={resolveSeverityTone(item.severity)} size="xs">
                               {item.severity}
                             </StatusBadge>
                           )}
@@ -264,8 +260,8 @@ export const SquadMedicalFitnessView: React.FC<SquadMedicalFitnessViewProps> = (
                         </div>
                       </div>
                       {item.returnFixture && (
-                        <div className="shrink-0">
-                          <span className="inline-flex items-center px-2 py-1 rounded-lg bg-slate-800 border border-slate-700 font-mono text-xs text-slate-200 whitespace-nowrap">
+                        <div className="min-w-0 max-w-full sm:shrink-0">
+                          <span className="inline-flex items-center px-2 py-1 rounded-lg bg-slate-800 border border-slate-700 font-mono text-xs text-slate-200 whitespace-normal break-words max-w-full">
                             {item.returnFixture.label}
                           </span>
                         </div>
@@ -280,7 +276,7 @@ export const SquadMedicalFitnessView: React.FC<SquadMedicalFitnessViewProps> = (
                         key={item.key}
                         type="button"
                         onClick={() => onSelectPlayer(matchedPlayer)}
-                        className="w-full text-left py-2 first:pt-1 last:pb-1 min-h-[44px] flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 sm:gap-3 hover:bg-slate-800/70 -mx-2 px-2 rounded-lg transition-colors"
+                        className="w-full text-left py-2 first:pt-1 last:pb-1 min-h-[44px] flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 sm:gap-3 hover:bg-slate-800/70 px-2 rounded-lg transition-colors"
                       >
                         {content}
                       </button>
@@ -302,7 +298,7 @@ export const SquadMedicalFitnessView: React.FC<SquadMedicalFitnessViewProps> = (
 
           {/* Card 2: Active Suspensions */}
           <section className="rounded-xl border border-slate-800 bg-slate-900 p-4">
-            <div className="flex items-center justify-between gap-2 mb-3">
+            <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 mb-3">
               <div className="flex items-center gap-2 min-w-0">
                 <span aria-hidden="true" className="w-2 h-2 rounded-full bg-rose-400 shrink-0" />
                 <SectionHeading level={2} scale="section" className="text-slate-100">
@@ -323,11 +319,11 @@ export const SquadMedicalFitnessView: React.FC<SquadMedicalFitnessViewProps> = (
                     <>
                       <div className="min-w-0 flex-1">
                         <div className="flex flex-wrap items-center gap-2 mb-1">
-                          <span className="text-sm font-semibold text-slate-100 truncate">
+                          <span className="text-sm font-semibold text-slate-100 break-words">
                             {item.playerName}
                           </span>
                           {item.position && (
-                            <StatusBadge tone="neutral" size="xs" wrap={false}>
+                            <StatusBadge tone="neutral" size="xs">
                               {item.position}
                             </StatusBadge>
                           )}
@@ -348,8 +344,8 @@ export const SquadMedicalFitnessView: React.FC<SquadMedicalFitnessViewProps> = (
                           )}
                         </div>
                       </div>
-                      <div className="shrink-0">
-                        <StatusBadge tone="critical" size="sm" wrap={false}>
+                      <div className="min-w-0 max-w-full sm:shrink-0">
+                        <StatusBadge tone="critical" size="sm">
                           Banned ({item.matchesRemaining}m)
                         </StatusBadge>
                       </div>
@@ -363,7 +359,7 @@ export const SquadMedicalFitnessView: React.FC<SquadMedicalFitnessViewProps> = (
                         key={item.key}
                         type="button"
                         onClick={() => onSelectPlayer(matchedPlayer)}
-                        className="w-full text-left py-2 first:pt-1 last:pb-1 min-h-[44px] flex flex-wrap sm:flex-nowrap items-center justify-between gap-3 hover:bg-slate-800/70 -mx-2 px-2 rounded-lg transition-colors"
+                        className="w-full text-left py-2 first:pt-1 last:pb-1 min-h-[44px] flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 sm:gap-3 hover:bg-slate-800/70 px-2 rounded-lg transition-colors"
                       >
                         {content}
                       </button>
@@ -373,7 +369,7 @@ export const SquadMedicalFitnessView: React.FC<SquadMedicalFitnessViewProps> = (
                   return (
                     <div
                       key={item.key}
-                      className="py-2 first:pt-1 last:pb-1 flex flex-wrap sm:flex-nowrap items-center justify-between gap-3"
+                      className="py-2 first:pt-1 last:pb-1 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 sm:gap-3"
                     >
                       {content}
                     </div>
@@ -388,7 +384,7 @@ export const SquadMedicalFitnessView: React.FC<SquadMedicalFitnessViewProps> = (
         <div className="lg:col-span-5 flex flex-col gap-4 min-w-0">
           {/* Card 3: Injury-Prone Starters */}
           <section className="rounded-xl border border-slate-800 bg-slate-900 p-4">
-            <div className="flex items-center justify-between gap-2 mb-3">
+            <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 mb-3">
               <div className="flex items-center gap-2 min-w-0">
                 <span aria-hidden="true" className="w-2 h-2 rounded-full bg-amber-400 shrink-0" />
                 <SectionHeading level={2} scale="section" className="text-slate-100">
@@ -411,10 +407,10 @@ export const SquadMedicalFitnessView: React.FC<SquadMedicalFitnessViewProps> = (
                     <>
                       <div className="min-w-0 flex-1">
                         <div className="flex flex-wrap items-center gap-2 mb-1">
-                          <span className="text-sm font-semibold text-slate-100 truncate">
+                          <span className="text-sm font-semibold text-slate-100 break-words">
                             {item.player.name}
                           </span>
-                          <StatusBadge tone="neutral" size="xs" wrap={false}>
+                          <StatusBadge tone="neutral" size="xs">
                             {item.player.position}
                           </StatusBadge>
                         </div>
@@ -429,11 +425,10 @@ export const SquadMedicalFitnessView: React.FC<SquadMedicalFitnessViewProps> = (
                           ))}
                         </div>
                       </div>
-                      <div className="shrink-0">
+                      <div className="min-w-0 max-w-full sm:shrink-0">
                         <StatusBadge
                           tone={item.riskBadge === 'Injury-Prone' ? 'critical' : 'warning'}
                           size="xs"
-                          wrap={false}
                         >
                           {item.riskBadge}
                         </StatusBadge>
@@ -447,7 +442,7 @@ export const SquadMedicalFitnessView: React.FC<SquadMedicalFitnessViewProps> = (
                         key={item.key}
                         type="button"
                         onClick={() => onSelectPlayer(item.player)}
-                        className="w-full text-left py-2 first:pt-1 last:pb-1 min-h-[44px] flex items-center justify-between gap-3 hover:bg-slate-800/70 -mx-2 px-2 rounded-lg transition-colors"
+                        className="w-full text-left py-2 first:pt-1 last:pb-1 min-h-[44px] flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 sm:gap-3 hover:bg-slate-800/70 px-2 rounded-lg transition-colors"
                       >
                         {content}
                       </button>
@@ -457,7 +452,7 @@ export const SquadMedicalFitnessView: React.FC<SquadMedicalFitnessViewProps> = (
                   return (
                     <div
                       key={item.key}
-                      className="py-2 first:pt-1 last:pb-1 flex items-center justify-between gap-3"
+                      className="py-2 first:pt-1 last:pb-1 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 sm:gap-3"
                     >
                       {content}
                     </div>
@@ -469,7 +464,7 @@ export const SquadMedicalFitnessView: React.FC<SquadMedicalFitnessViewProps> = (
 
           {/* Card 4: Low Condition (< 90%) */}
           <section className="rounded-xl border border-slate-800 bg-slate-900 p-4">
-            <div className="flex items-center justify-between gap-2 mb-3">
+            <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 mb-3">
               <SectionHeading level={2} scale="section" className="text-slate-100">
                 Low Condition (&lt; {LOW_CONDITION_THRESHOLD}%)
               </SectionHeading>
@@ -489,12 +484,12 @@ export const SquadMedicalFitnessView: React.FC<SquadMedicalFitnessViewProps> = (
                   const textTone = item.condition < 80 ? 'text-rose-300' : 'text-amber-300';
                   const content = (
                     <>
-                      <div className="flex items-center justify-between gap-2 mb-1">
-                        <div className="flex items-center gap-2 min-w-0">
-                          <span className="text-xs font-semibold text-slate-100 truncate">
+                      <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 mb-1">
+                        <div className="flex flex-wrap items-center gap-x-2 gap-y-1 min-w-0">
+                          <span className="text-xs font-semibold text-slate-100 break-words">
                             {item.player.name}
                           </span>
-                          <span className="font-mono text-xs text-slate-400 shrink-0">
+                          <span className="font-mono text-xs text-slate-400 break-words">
                             {item.player.position}
                           </span>
                         </div>
@@ -519,7 +514,7 @@ export const SquadMedicalFitnessView: React.FC<SquadMedicalFitnessViewProps> = (
                         key={item.key}
                         type="button"
                         onClick={() => onSelectPlayer(item.player)}
-                        className="w-full text-left py-1 min-h-[44px] flex flex-col justify-center hover:bg-slate-800/70 -mx-2 px-2 rounded-lg transition-colors"
+                        className="w-full text-left py-1 min-h-[44px] flex flex-col justify-center hover:bg-slate-800/70 px-2 rounded-lg transition-colors"
                       >
                         {content}
                       </button>
@@ -538,7 +533,7 @@ export const SquadMedicalFitnessView: React.FC<SquadMedicalFitnessViewProps> = (
 
           {/* Card 5: Low Match Sharpness (< 70%) */}
           <section className="rounded-xl border border-slate-800 bg-slate-900 p-4">
-            <div className="flex items-center justify-between gap-2 mb-1">
+            <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 mb-1">
               <SectionHeading level={2} scale="section" className="text-slate-100">
                 Low Match Sharpness (&lt; {LOW_SHARPNESS_THRESHOLD}%)
               </SectionHeading>
@@ -559,18 +554,17 @@ export const SquadMedicalFitnessView: React.FC<SquadMedicalFitnessViewProps> = (
                 {report.lowSharpness.map((item) => {
                   const content = (
                     <>
-                      <div className="flex items-center gap-2 min-w-0">
-                        <span className="text-xs font-semibold text-slate-100 truncate">
+                      <div className="flex flex-wrap items-center gap-2 min-w-0">
+                        <span className="text-xs font-semibold text-slate-100 break-words">
                           {item.player.name}
                         </span>
-                        <StatusBadge tone="neutral" size="xs" wrap={false}>
+                        <StatusBadge tone="neutral" size="xs">
                           {item.player.position}
                         </StatusBadge>
                       </div>
                       <StatusBadge
                         tone={item.sharpness < 55 ? 'critical' : 'warning'}
                         size="xs"
-                        wrap={false}
                         className="font-mono tabular-nums shrink-0"
                       >
                         {item.sharpness}%
@@ -584,7 +578,7 @@ export const SquadMedicalFitnessView: React.FC<SquadMedicalFitnessViewProps> = (
                         key={item.key}
                         type="button"
                         onClick={() => onSelectPlayer(item.player)}
-                        className="w-full text-left py-2 first:pt-0.5 last:pb-0.5 min-h-[44px] flex items-center justify-between gap-2 hover:bg-slate-800/70 -mx-2 px-2 rounded-lg transition-colors"
+                        className="w-full text-left py-2 first:pt-0.5 last:pb-0.5 min-h-[44px] flex flex-wrap items-center justify-between gap-2 hover:bg-slate-800/70 px-2 rounded-lg transition-colors"
                       >
                         {content}
                       </button>
@@ -594,7 +588,7 @@ export const SquadMedicalFitnessView: React.FC<SquadMedicalFitnessViewProps> = (
                   return (
                     <div
                       key={item.key}
-                      className="py-2 first:pt-0.5 last:pb-0.5 flex items-center justify-between gap-2"
+                      className="py-2 first:pt-0.5 last:pb-0.5 flex flex-wrap items-center justify-between gap-2"
                     >
                       {content}
                     </div>
