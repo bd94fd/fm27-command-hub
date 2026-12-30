@@ -746,7 +746,8 @@ if (fs.existsSync(assetsDir)) {
       // R809: +~5.0 KiB from shared R764 postDealBudgetLedger + R766 windowTransferPlanner parity in offline briefings (grouped into shared-lazy-recruitment-engines / shared-lazy-analyst-grounding with zero new precache entries).
       // R830: +~0.2 KiB from expanded FM27 accuracy guardrail clause/phase/hidden-attribute checks and paired CA/PA privacy patterns (shared-lazy-accuracy-check / shared-lazy-leaf-helpers).
       // R913: Split lean async entry point (offlineBriefingAsync) with dynamic domain loaders for fmSyncEngine, shared-lazy-staff, shared-lazy-knowledge-base, and fm27SaveCompatibility (-25.7 KiB inc).
-      maxIncrementalGzipBytes: 165 * 1024,
+      // Dynamic squadMedicalFitness loader + medical availability/training sharpness sentinel wiring (+~0.3 KiB inc).
+      maxIncrementalGzipBytes: 166 * 1024,
       forbidden: [
         /^lazy-analyst-panels-/,
         /^AutoSyncWorkspace-/,

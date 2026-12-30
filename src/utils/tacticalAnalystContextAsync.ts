@@ -174,6 +174,12 @@ import {
   selectActiveFirstTeamSolverPool,
 } from './analystContextGuards';
 import type { hydrateStaff as HydrateStaffFn } from './hydrateStaff';
+import type {
+  buildSquadMedicalFitnessReport as BuildSquadMedicalFitnessReportFn,
+  formatMedicalInjurySummary as FormatMedicalInjurySummaryFn,
+  formatMedicalReadinessForAnalyst as FormatMedicalReadinessForAnalystFn,
+  normalizeFitnessPercent as NormalizeFitnessPercentFn,
+} from './squadMedicalFitness';
 
 export interface LiveAnalystDomainDeps {
   buildDynamicSetPieceRoutines?: typeof BuildDynamicSetPieceRoutinesFn;
@@ -215,6 +221,10 @@ export interface LiveAnalystDomainDeps {
   getBestIpRoleFitForPlayer?: typeof GetBestIpRoleFitForPlayerFn;
   normalizeJobVacancy?: typeof NormalizeJobVacancyFn;
   normalizePositiveClubReputation?: typeof NormalizePositiveClubReputationFn;
+  buildSquadMedicalFitnessReport?: typeof BuildSquadMedicalFitnessReportFn;
+  formatMedicalInjurySummary?: typeof FormatMedicalInjurySummaryFn;
+  formatMedicalReadinessForAnalyst?: typeof FormatMedicalReadinessForAnalystFn;
+  normalizeFitnessPercent?: typeof NormalizeFitnessPercentFn;
 }
 
 const SEASON_RECAP_QUERY_PATTERN =
@@ -781,6 +791,9 @@ const THREE_TIER_DEPTH_QUERY_PATTERN =
 const PLAY_VS_INSTRUCTIONS_QUERY_PATTERN =
   /\b(play\s*(?:vs\.?|versus)\s*instructions?|tactical\s*(?:alignment|execution|drift)|instructions?\s*(?:alignment|check|audit|drift|mismatch)|following\s+(?:our\s+)?(?:team\s+)?instructions?|executing\s+(?:our\s+)?(?:tactics?|instructions?))\b/i;
 
+const MEDICAL_FITNESS_QUERY_PATTERN =
+  /\b(injur(?:y|ies|ed|y[- ]?prone)|medical|fitness|fatigu(?:e|ed)|sharpness|condition|rotat(?:e|ion|ing)|workload|load\s*risk|match\s*load|recovery|physio|return\s*(?:date|dates|timeline|fixture)|training(?:\s*(?:focus|load|intensity|schedule|plan|recovery))?)\b/i;
+
 function matchesQueryPattern(pattern: RegExp, userQuery?: string | null): boolean {
   const trimmed = (userQuery || '').trim();
   return trimmed.length > 0 && pattern.test(trimmed);
@@ -806,6 +819,10 @@ export function isPlayVsInstructionsQuery(userQuery?: string | null): boolean {
   return matchesQueryPattern(PLAY_VS_INSTRUCTIONS_QUERY_PATTERN, userQuery);
 }
 
+export function isMedicalFitnessQuery(userQuery?: string | null): boolean {
+  return matchesQueryPattern(MEDICAL_FITNESS_QUERY_PATTERN, userQuery);
+}
+
 const PROMOTABLE_P3_BLOCK_MATCHERS: Readonly<
   Record<string, (userQuery?: string | null) => boolean>
 > = {
@@ -814,6 +831,7 @@ const PROMOTABLE_P3_BLOCK_MATCHERS: Readonly<
   three_tier_depth: isThreeTierDepthQuery,
   mentoring_optimizer: isMentoringQuery,
   captaincy_audit: isCaptaincyQuery,
+  medical_fitness_readiness: isMedicalFitnessQuery,
 };
 
 function memoizeLazyP3Block(
@@ -1160,7 +1178,38 @@ function createCachedAnalystAssembler(
     }
   }
 
-  if (decoded?.activeInjuries && decoded.activeInjuries.length > 0) {
+  let cachedMedicalFitnessReport:
+    ReturnType<typeof BuildSquadMedicalFitnessReportFn> | null | undefined;
+  const getMedicalFitnessReport = () => {
+    if (!deps.buildSquadMedicalFitnessReport) return null;
+    if (cachedMedicalFitnessReport === undefined) {
+      cachedMedicalFitnessReport = deps.buildSquadMedicalFitnessReport({
+        players,
+        activeInjuries: decoded?.activeInjuries ?? null,
+        activeSuspensions: decoded?.activeSuspensions ?? null,
+        upcomingFixtures: decoded?.upcomingFixtures ?? null,
+        scope: 'full_pool',
+      });
+    }
+    return cachedMedicalFitnessReport;
+  };
+  const hasActiveInjuries =
+    (decoded?.activeInjuries?.length ?? 0) > 0 || players.some((p) => p.status === 'Injured');
+
+  const p0MedicalReport = hasActiveInjuries ? getMedicalFitnessReport() : null;
+  if (
+    p0MedicalReport &&
+    p0MedicalReport.activeInjuries.length > 0 &&
+    deps.formatMedicalInjurySummary
+  ) {
+    const fmtInjury = deps.formatMedicalInjurySummary;
+    clubLines.push(
+      `Active Injuries (${p0MedicalReport.activeInjuries.length}): ${p0MedicalReport.activeInjuries
+        .slice(0, 6)
+        .map((item) => fmtInjury(item, false))
+        .join(' | ')}`,
+    );
+  } else if (decoded?.activeInjuries && decoded.activeInjuries.length > 0) {
     clubLines.push(
       `Active Injuries (${decoded.activeInjuries.length}): ${decoded.activeInjuries
         .slice(0, 6)
@@ -2286,6 +2335,19 @@ function createCachedAnalystAssembler(
 
     blocks.push(
       memoizeLazyP3Block(
+        'medical_fitness_readiness',
+        () => {
+          const report = getMedicalFitnessReport();
+          return report && deps.formatMedicalReadinessForAnalyst
+            ? deps.formatMedicalReadinessForAnalyst(report)
+            : null;
+        },
+        () => Boolean(deps.buildSquadMedicalFitnessReport && deps.formatMedicalReadinessForAnalyst),
+      ),
+    );
+
+    blocks.push(
+      memoizeLazyP3Block(
         'season_recap_awards',
         () => {
           const seasonRecap = deps.buildSeasonRecapReport!({
@@ -2913,13 +2975,19 @@ function createCachedAnalystAssembler(
 
     const wantSeasonRecap =
       players.length > 0 && (isSeasonRecapQueryLocal(query) || hasLeftoverP3Budget);
-    const wantMentoring = players.length > 0 && (isMentoringQuery(query) || hasLeftoverP3Budget);
+    const wantMentoring = players.length > 0;
     const wantPressing =
       players.length > 0 && (isPressingLeadersQuery(query) || hasLeftoverP3Budget);
+    const hasTacticalMismatchSignalInputs = matches.length >= 3 && Boolean(lastTactic);
     const wantTacticalDepth =
-      isThreeTierDepthQuery(query) || isPlayVsInstructionsQuery(query) || hasLeftoverP3Budget;
+      isThreeTierDepthQuery(query) ||
+      isPlayVsInstructionsQuery(query) ||
+      hasLeftoverP3Budget ||
+      hasTacticalMismatchSignalInputs;
     const wantCaptaincy =
       !gov && players.length > 0 && (isCaptaincyQuery(query) || hasLeftoverP3Budget);
+    const wantMedicalFitness =
+      players.length > 0 && (hasActiveInjuries || isMedicalFitnessQuery(query));
     const wantKnowledge =
       Boolean(query?.trim()) ||
       hasFixtureCongestion ||
@@ -2927,6 +2995,7 @@ function createCachedAnalystAssembler(
       (hydratedFmSave?.governance?.pendingContractRenewals?.length ?? 0) > 0 ||
       (hydratedFmSave?.governance?.agentContractDiscussions?.length ?? 0) > 0 ||
       transferAudit.expiringWithin12mCount >= 3 ||
+      Boolean(hydratedFmSave?.decodedPayload?.setPieces) ||
       wantMentoring ||
       wantTacticalDepth;
 
@@ -2970,6 +3039,16 @@ function createCachedAnalystAssembler(
         import('./captaincyAudit').then((mod) => {
           deps.buildCaptaincyAudit = mod.buildCaptaincyAudit;
           deps.formatCaptaincyAuditForAnalyst = mod.formatCaptaincyAuditForAnalyst;
+        }),
+      );
+    }
+    if (wantMedicalFitness && !deps.buildSquadMedicalFitnessReport) {
+      loaders.push(
+        import('./squadMedicalFitness').then((mod) => {
+          deps.buildSquadMedicalFitnessReport = mod.buildSquadMedicalFitnessReport;
+          deps.formatMedicalInjurySummary = mod.formatMedicalInjurySummary;
+          deps.formatMedicalReadinessForAnalyst = mod.formatMedicalReadinessForAnalyst;
+          deps.normalizeFitnessPercent = mod.normalizeFitnessPercent;
         }),
       );
     }
@@ -3270,6 +3349,18 @@ async function loadSnapshotDomainDeps(
         import('./captaincyAudit').then((mod) => {
           deps.buildCaptaincyAudit = mod.buildCaptaincyAudit;
           deps.formatCaptaincyAuditForAnalyst = mod.formatCaptaincyAuditForAnalyst;
+        }),
+      );
+    }
+    const hasActiveInjuries =
+      (decoded?.activeInjuries?.length ?? 0) > 0 || players.some((p) => p.status === 'Injured');
+    if (hasActiveInjuries || (players.length > 0 && isMedicalFitnessQuery(state.userQuery))) {
+      loaders.push(
+        import('./squadMedicalFitness').then((mod) => {
+          deps.buildSquadMedicalFitnessReport = mod.buildSquadMedicalFitnessReport;
+          deps.formatMedicalInjurySummary = mod.formatMedicalInjurySummary;
+          deps.formatMedicalReadinessForAnalyst = mod.formatMedicalReadinessForAnalyst;
+          deps.normalizeFitnessPercent = mod.normalizeFitnessPercent;
         }),
       );
     }

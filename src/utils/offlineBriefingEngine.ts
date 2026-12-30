@@ -6,6 +6,7 @@ import { buildDynamicSetPieceRoutines } from './fmSyncEngine';
 import { filterKnowledgeEntriesForGrounding } from './knowledgeGrounding';
 import { buildStaffActionPlan } from './staffActionPlan';
 import { formatStars } from './staffRatings';
+import { buildOfflineMedicalSummary } from './squadMedicalFitness';
 import {
   buildOfflineTacticalBriefingCore,
   classifyOfflineBriefingIntentWithDeps,
@@ -37,6 +38,7 @@ const SYNC_OFFLINE_BRIEFING_DEPS: OfflineBriefingDomainDeps = {
   buildDynamicSetPieceRoutines,
   buildStaffActionPlan,
   formatStars,
+  buildOfflineMedicalSummary,
   searchGroundedKnowledge: syncSearchKb,
 };
 

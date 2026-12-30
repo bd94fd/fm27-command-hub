@@ -48,6 +48,12 @@ import { buildLiveKnowledgeGroundingBlock } from './knowledgeGrounding';
 import { getBestIpRoleFitForPlayer } from './playerCardAnalysis';
 import { normalizeJobVacancy, normalizePositiveClubReputation } from './jobVacancies';
 import {
+  buildSquadMedicalFitnessReport,
+  formatMedicalInjurySummary,
+  formatMedicalReadinessForAnalyst,
+  normalizeFitnessPercent,
+} from './squadMedicalFitness';
+import {
   buildLiveTacticalAnalystContextWithDeps,
   type LiveAnalystDomainDeps,
   type LiveAnalystStateInput,
@@ -95,6 +101,10 @@ const SYNC_LIVE_ANALYST_DEPS: LiveAnalystDomainDeps = {
   getBestIpRoleFitForPlayer,
   normalizeJobVacancy,
   normalizePositiveClubReputation,
+  buildSquadMedicalFitnessReport,
+  formatMedicalInjurySummary,
+  formatMedicalReadinessForAnalyst,
+  normalizeFitnessPercent,
 };
 
 export function buildLiveTacticalAnalystContext(state: LiveAnalystStateInput): string {

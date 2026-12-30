@@ -7902,3 +7902,294 @@ test('R913: buildLiveTacticalAnalystContextAsync matches sync output on cold cac
     null,
   );
 });
+
+test('decouples mentoring and tactical-depth signal analyzers from P3 budget gating and includes decoded set pieces in wantKnowledge', async () => {
+  const positions = [
+    'GK',
+    'D (R)',
+    'D (C)',
+    'D (C)',
+    'D (L)',
+    'DM',
+    'M (C)',
+    'AM (R)',
+    'AM (C)',
+    'AM (L)',
+    'ST (C)',
+  ];
+  const fullSquad: PlayerRecord[] = Array.from({ length: 35 }, (_, idx) => ({
+    ...samplePlayers[idx % samplePlayers.length],
+    id: `full-p-${idx + 1}`,
+    uid: 80000 + idx + 1,
+    number: idx + 1,
+    name: idx === 0 ? 'Vince Mercenary' : `Full Save Player ${idx + 1}`,
+    position: positions[idx % positions.length],
+    age: idx === 0 ? 31 : 20 + (idx % 10),
+    status: idx < 11 ? 'Starter' : idx < 22 ? 'Rotation' : 'Surplus',
+    personality: idx === 0 ? 'Slack' : idx < 5 ? 'Model Professional' : 'Balanced',
+    attributes:
+      idx === 0
+        ? { ...samplePlayers[0].attributes, determination: 6 }
+        : samplePlayers[idx % samplePlayers.length].attributes,
+    ability: 3.5,
+    potential: 4.0,
+    condition: 96,
+    sharpness: 92,
+    minutes: 900,
+    apps: '10',
+  }));
+
+  const mismatchMatches: MatchLogEntry[] = [1, 2, 3, 4].map((n) => ({
+    id: `mm-${n}`,
+    eventNumber: n,
+    date: `2027-02-0${n}`,
+    competition: 'Premier League',
+    opponent: `Rival ${n}`,
+    venue: n % 2 === 0 ? 'A' : 'H',
+    result: 'L',
+    score: '0-2',
+    xGFor: 0.5,
+    xGAgainst: 2.1,
+    possession: 38,
+    passCompletion: 72,
+    shotsFor: '6',
+    shotsAgainst: '18',
+    cccFor: 0,
+    cccAgainst: 4,
+    goalTimeline: '',
+    potm: '',
+    defensiveWatchpoints: '',
+    tacticalAudit: '',
+  }));
+
+  const hydratedWithSetPieces = {
+    decodedPayload: {
+      meta: {
+        clubName: 'KVV Zelzate',
+        gameVersion: '27.2.1',
+        buildNumber: 2536568,
+        gameDateIso: '2027-02-21',
+      },
+      setPieces: {
+        totalSlots: 2,
+        routines: [{ name: 'Near Post Overload' }, { name: 'Zonal Six-Yard Box' }],
+      },
+      activeInjuries: [],
+      activeSuspensions: [],
+      upcomingFixtures: [],
+    },
+  } as unknown as Parameters<typeof buildLiveTacticalAnalystContext>[0]['hydratedFmSave'];
+
+  const fullSaveState: Parameters<typeof buildLiveTacticalAnalystContext>[0] = {
+    clubName: 'KVV Zelzate',
+    managerName: 'Boss',
+    saveDate: '21/02/2027',
+    nextFixture: 'KAA Gent (H)',
+    leagueStandingSub: '#4 in Eerste Nationale VV',
+    wageSpend: '£45K/wk',
+    balance: '£1.2M',
+    players: fullSquad,
+    matches: mismatchMatches,
+    hydratedFmSave: hydratedWithSetPieces,
+    liveLastMatchTactic: {
+      tacticName: 'High-Press Control 4-3-3',
+      inPossessionFormation: '4-3-3 DM Wide',
+      outOfPossessionFormation: '4-4-2',
+      mentality: 'Positive',
+      styleName: 'Gegenpress',
+      tacticalEffectivenessScore: 68,
+      teamInstructions: {
+        inPossession: ['Shorter Passing', 'Work Ball Into Box', 'Play Out Of Defence'],
+        inTransition: ['Counter-Press', 'Counter'],
+        outOfPossession: ['Much More Often', 'Higher Defensive Line', 'High Press'],
+      },
+      starters: [],
+      substitutes: [],
+      tacticalEffectivenessNotes: [],
+    } as unknown as Parameters<typeof buildLiveTacticalAnalystContext>[0]['liveLastMatchTactic'],
+    userQuery: 'How should we set up for the next match?',
+    storage: null,
+  };
+
+  const syncCtx = buildLiveTacticalAnalystContext(fullSaveState);
+  const asyncCtx = await buildLiveTacticalAnalystContextAsync(fullSaveState);
+  assert.ok(asyncCtx, 'Expected non-null async context');
+  assert.ok(
+    syncCtx.length >= 10_000,
+    `Expected full-save context >= 10,000 chars so P3 budget is saturated, got ${syncCtx.length}`,
+  );
+  assert.equal(
+    asyncCtx,
+    syncCtx,
+    'Expected exact sync-vs-async parity on saturated 35-player save',
+  );
+  assert.ok(asyncCtx.includes('VERIFIED FM27 KNOWLEDGE BASE'));
+  // Unpromoted P3 prose blocks remain omitted when P0-P2 saturate soft cap
+  assert.equal(asyncCtx.includes('=== MENTORING OPTIMIZER'), false);
+
+  // Saturated 35-player save with mentoring bad-influence signal (and no other competing KB signals)
+  // explicitly emits [Squad Dynamics & Mentoring] identically across sync and async
+  const mentoringOnlyState: Parameters<typeof buildLiveTacticalAnalystContext>[0] = {
+    ...fullSaveState,
+    matches: [],
+    liveLastMatchTactic: null,
+    hydratedFmSave: null,
+    userQuery: '',
+  };
+  const mentoringSync = buildLiveTacticalAnalystContext(mentoringOnlyState);
+  const mentoringAsync = await buildLiveTacticalAnalystContextAsync(mentoringOnlyState);
+  assert.ok(mentoringAsync && mentoringSync.length >= 10_000);
+  assert.equal(mentoringAsync, mentoringSync);
+  assert.ok(mentoringAsync.includes('[Squad Dynamics & Mentoring'));
+
+  // Empty-query turn with decoded setPieces only (no players, no other signals) still loads KB grounding
+  const setPieceOnlyState: Parameters<typeof buildLiveTacticalAnalystContext>[0] = {
+    clubName: 'KVV Zelzate',
+    managerName: 'Boss',
+    saveDate: '21/02/2027',
+    nextFixture: 'KAA Gent (H)',
+    leagueStandingSub: '#4',
+    wageSpend: '£45K/wk',
+    balance: '£1.2M',
+    players: [],
+    matches: [],
+    hydratedFmSave: hydratedWithSetPieces,
+    userQuery: '',
+    storage: null,
+  };
+  const spSync = buildLiveTacticalAnalystContext(setPieceOnlyState);
+  const spAsync = await buildLiveTacticalAnalystContextAsync(setPieceOnlyState);
+  assert.equal(spAsync, spSync);
+  assert.ok(spAsync && spAsync.includes('VERIFIED FM27 KNOWLEDGE BASE'));
+});
+
+test('wires live P0 injury timelines and promotable medical_fitness_readiness block while keeping healthy non-medical turns clean', async () => {
+  const medicalSquad: PlayerRecord[] = [
+    {
+      ...samplePlayers[0],
+      id: 'med-1',
+      uid: 70001,
+      name: 'Tomas De Smet',
+      position: 'ST (C)',
+      status: 'Injured',
+      condition: 75,
+      sharpness: 60,
+    },
+    {
+      ...samplePlayers[1],
+      id: 'med-2',
+      uid: 70002,
+      name: 'Bram Peeters',
+      position: 'M (C)',
+      status: 'Starter',
+      condition: 84,
+      sharpness: 0, // Missing-sharpness sentinel — must NOT appear as 0%
+      attributes: {
+        ...samplePlayers[1].attributes,
+        stamina: 9,
+        naturalFitness: 8,
+      },
+    },
+    {
+      ...samplePlayers[0],
+      id: 'med-3',
+      uid: 70003,
+      name: 'Lukas Vermeulen',
+      position: 'D (C)',
+      status: 'Rotation',
+      condition: 95,
+      sharpness: 55,
+    },
+  ];
+
+  const hydratedMedical = {
+    decodedPayload: {
+      meta: {
+        clubName: 'KVV Zelzate',
+        gameVersion: '27.2.1',
+        buildNumber: 2536568,
+        gameDateIso: '2027-11-01',
+      },
+      activeInjuries: [
+        {
+          playerUid: 70001,
+          playerName: 'Tomas De Smet',
+          typeName: 'Pulled Hamstring',
+          severity: 'Moderate',
+          cause: 'Match',
+          expectedReturn: '2027-11-12',
+        },
+      ],
+      activeSuspensions: [],
+      upcomingFixtures: [
+        { dateIso: '2027-11-05', opponent: 'Lokeren', venue: 'A', competition: 'League' },
+        { dateIso: '2027-11-09', opponent: 'Deinze', venue: 'H', competition: 'League' },
+        { dateIso: '2027-11-15', opponent: 'Gent', venue: 'H', competition: 'League' },
+      ],
+    },
+  } as unknown as Parameters<typeof buildLiveTacticalAnalystContext>[0]['hydratedFmSave'];
+
+  const readKeys: string[] = [];
+  const spyStorage = {
+    getItem: (k: string) => {
+      readKeys.push(k);
+      return null;
+    },
+    setItem: () => {},
+    removeItem: () => {},
+  };
+
+  const baseMedState: Parameters<typeof buildLiveTacticalAnalystContext>[0] = {
+    clubName: 'KVV Zelzate',
+    managerName: 'Boss',
+    saveDate: '01/11/2027',
+    nextFixture: 'Lokeren (A)',
+    leagueStandingSub: '#3',
+    wageSpend: '£40K/wk',
+    balance: '£1.0M',
+    players: medicalSquad,
+    matches: [],
+    hydratedFmSave: hydratedMedical,
+    storage: spyStorage,
+  };
+
+  // 1. P0 club_snapshot includes return date, severity, and missed-match count even on a general query
+  const generalAsync = await buildLiveTacticalAnalystContextAsync({
+    ...baseMedState,
+    userQuery: 'What is our transfer budget?',
+  });
+  assert.ok(generalAsync);
+  assert.match(
+    generalAsync,
+    /Active Injuries \(1\): Tomas De Smet \(Pulled Hamstring, Moderate, ret 12 Nov, misses 2m\)/,
+  );
+
+  // 2. Medical / rotation query promotes medical_fitness_readiness with return fixture, low condition, low sharpness, load risk, and excludes 0% sentinel
+  const medQueryAsync = await buildLiveTacticalAnalystContextAsync({
+    ...baseMedState,
+    userQuery: 'Who is injured and which starters need rotation for fatigue?',
+  });
+  assert.ok(medQueryAsync);
+  assert.ok(medQueryAsync.includes('=== SQUAD MEDICAL & FITNESS READINESS ==='));
+  assert.ok(medQueryAsync.includes('back vs Gent (H)'));
+  assert.ok(medQueryAsync.includes('Bram Peeters (M (C), 84%)'));
+  assert.ok(medQueryAsync.includes('Lukas Vermeulen (D (C), 55%)'));
+  assert.ok(medQueryAsync.includes('Bram Peeters (M (C), Load Risk:'));
+  assert.equal(medQueryAsync.includes('Bram Peeters (M (C), 0%)'), false);
+  assert.equal(
+    readKeys.some((k) => k.toLowerCase().includes('club_dna') || k.toLowerCase().includes('dna')),
+    false,
+    'R470 guard: must not read Club DNA storage when shortlist is empty',
+  );
+
+  // 3. Healthy squad + unrelated query does NOT emit medical_fitness_readiness
+  const healthySquad = medicalSquad.slice(1);
+  const healthyUnrelated = await buildLiveTacticalAnalystContextAsync({
+    ...baseMedState,
+    players: healthySquad,
+    hydratedFmSave: null,
+    userQuery: 'What is our transfer budget?',
+  });
+  assert.ok(healthyUnrelated);
+  assert.equal(healthyUnrelated.includes('=== SQUAD MEDICAL & FITNESS READINESS ==='), false);
+});

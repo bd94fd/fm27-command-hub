@@ -13,7 +13,7 @@ so the result does not depend on the browser's compression settings.
 
 | Measurement                         |    Budget |                                                                                                         Build on 28 Nov 2026 |
 | ----------------------------------- | --------: | ---------------------------------------------------------------------------------------------------------------------------: |
-| Total `dist/` size                  |   5.14 MB |                                                                                   2.58 MB (3.04 MB at R230; 3.81 MB at R494) |
+| Total `dist/` size                  |   5.15 MB |                                                                                   2.58 MB (3.04 MB at R230; 3.81 MB at R494) |
 | App JavaScript, all chunks, gzip    |   1.23 MB | 484.9 KiB (539.0 KiB at R116; 562.5 KiB at R131; 584.8 KiB at R140; 605.3 KiB at R187; 653.9 KiB at R230; 853.8 KiB at R494) |
 | Initial JavaScript, gzip            | 138.7 KiB |                                        120.9 KiB (130.8 KiB at R131; 131.8 KiB at R140; 129.9 KiB at R230; 72.2 KiB at R494) |
 | Initial CSS, gzip                   |  26.9 KiB |                                                                                23.5 KiB (23.4 KiB at R230; 24.3 KiB at R494) |
@@ -115,6 +115,8 @@ so the result does not depend on the browser's compression settings.
 > **29 Dec 2026 (League standings match-evidence drilldown tray):** Raised `totalDistBytes` minimally (`5_355_000 → 5_365_000 B`, `5.12 MB`) for the lazy-loaded `LeagueMatchEvidenceTray` chunk and pure `leagueMatchEvidence.ts` fixture-filtering helper (`5,358,271 B` actual vs `5,355,000 B`, where `main` had ~8.5 KB uncompressed headroom; `totalJsGzipBytes`, initial/shell/largest-async/font/precache, and all route/tab/overlay/hub-card closures unchanged).
 >
 > **29 Dec 2026 (Season Recap Turning Points simulator):** Raised `totalDistBytes` (`5_365_000 → 5_390_000 B`, `5.14 MB`) and `totalJsGzipBytes` (`1_275_000 → 1_285_000 B`, `1.23 MB`) for the standalone lazy-loaded `SeasonTurningPointsPanel` chunk and pure `seasonTurningPoints.ts` counterfactual engine (`5,379,662 B` dist / `1,279,266 B` app JS gzip; initial JS `73.2 / 138.7 KiB`, initial CSS `23.9 / 26.9 KiB`, initial shell `97.8 / 175.8 KiB`, largest lazy chunk `41.3 / 43.9 KiB`, precache `21 / 30`, and `SeasonRecapAwardsCard` closure `43.0 / 50.0 KiB` all unchanged).
+>
+> **30 Dec 2026 (Analyst grounding & medical readiness wiring):** Raised `totalDistBytes` minimally (`5_390_000 → 5_405_000 B`, `5.15 MB`) for the shared dynamically loaded `squadMedicalFitness.ts` chunk and live/offline medical readiness formatters where `main` (`a78e8027`) had only `48 B` of remaining `totalDistBytes` headroom (`5,389,952 / 5,390,000 B`); `totalJsGzipBytes`, initial JS/CSS/shell, largest lazy chunk, precache entries, and all route/tab/overlay/util closures remain unchanged.
 
 The "initial shell transfer" is the gzip size of `index.html` plus every script
 and stylesheet that `index.html` references. It is a transfer-weight proxy for

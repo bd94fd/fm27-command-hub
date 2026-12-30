@@ -52,7 +52,8 @@ export const PERFORMANCE_BUDGETS = {
     // Squad Medical & Fitness sub-tab: +~17.5 KB uncompressed lazy chunk (`SquadMedicalFitnessView` + `squadMedicalFitness.ts`, `5,346,424 B` actual vs `5,335,000 B` where `main` had ~9.5 KB headroom); raised `totalDistBytes` minimally (`5_335_000 → 5_355_000 B`, `5.11 MB`) while keeping `totalJsGzipBytes`, initial/shell/largest-async/font/precache, and all route/tab/overlay closures unchanged.
     // League standings match-evidence drilldown tray: +~11.8 KB uncompressed lazy chunk (`LeagueMatchEvidenceTray` + `leagueMatchEvidence.ts`, `5,358,271 B` actual vs `5,355,000 B` where `main` had ~8.5 KB headroom); raised `totalDistBytes` minimally (`5_355_000 → 5_365_000 B`, `5.12 MB`) while keeping `totalJsGzipBytes`, initial/shell/largest-async/font/precache, and all route/tab/overlay/hub-card closures unchanged.
     // Season Recap Turning Points simulator: +~20 KB uncompressed / +~4.3 KB gzip standalone lazy chunk (`SeasonTurningPointsPanel` + `seasonTurningPoints.ts`, `5,379,662 B` dist / `1,279,266 B` app JS gzip); raised `totalDistBytes` (`5_365_000 → 5_390_000 B`, `5.14 MB`) and `totalJsGzipBytes` (`1_275_000 → 1_285_000 B`, `1.23 MB`) while keeping initial/shell/largest-async/font/precache and `SeasonRecapAwardsCard` closure (`43.0 / 50.0 KiB`) unchanged.
-    totalDistBytes: 5_390_000,
+    // Analyst grounding & medical readiness wiring: +~7.3 KB uncompressed dist from splitting `squadMedicalFitness.ts` into a shared dynamic chunk + shared live/offline formatters (`5,397,319 B` actual vs `5,390,000 B` where `main` at `a78e8027` had only `48 B` headroom); raised `totalDistBytes` minimally (`5_390_000 → 5_405_000 B`, `5.15 MB`) while keeping `totalJsGzipBytes`, initial/shell/largest-async/font/precache, and all route/tab/overlay/util closures unchanged.
+    totalDistBytes: 5_405_000,
     totalJsGzipBytes: 1_285_000,
     entryJsGzipBytes: 142_000,
     initialCssGzipBytes: 27_500,
