@@ -3518,6 +3518,223 @@ describe('R374 LeagueReportPanel & ClubBaselineStrip integration', () => {
     view.unmount();
   });
 
+  test('scrolls evidence tray into view on stat-cell activation (smooth vs reduced-motion), wraps heading on mobile, and pins Club column in Standings mode', async () => {
+    const rows = [
+      ...make16ClubRows().slice(0, 3),
+      {
+        position: 4,
+        clubUid: 104,
+        clubName: 'Wolverhampton Wanderers',
+        played: 12,
+        won: 5,
+        drawn: 2,
+        lost: 5,
+        goalsFor: 16,
+        goalsAgainst: 20,
+        goalDifference: -4,
+        points: 17,
+        form: ['L', 'W', 'D', 'L', 'W'],
+      },
+    ];
+    const fixtures = [
+      {
+        homeClubUid: 101,
+        awayClubUid: 104,
+        homeGoals: 2,
+        awayGoals: 1,
+        dateIso: '2026-12-14',
+        played: true,
+      },
+      {
+        homeClubUid: 104,
+        awayClubUid: 102,
+        homeGoals: 1,
+        awayGoals: 3,
+        dateIso: '2026-12-07',
+        played: true,
+      },
+    ];
+
+    const scrollCalls: Array<{
+      arg: ScrollIntoViewOptions | boolean | undefined;
+      testId: string | null;
+    }> = [];
+    const htmlProto = harness.window.HTMLElement.prototype;
+    const hadOwnScrollIntoView = Object.prototype.hasOwnProperty.call(htmlProto, 'scrollIntoView');
+    const origScrollIntoView = htmlProto.scrollIntoView;
+    const origMatchMedia = window.matchMedia;
+    let reducedMotion = false;
+
+    htmlProto.scrollIntoView = function (this: HTMLElement, arg?: ScrollIntoViewOptions | boolean) {
+      scrollCalls.push({ arg, testId: this.getAttribute('data-testid') });
+    };
+    window.matchMedia = ((query: string) =>
+      ({
+        matches: query === '(prefers-reduced-motion: reduce)' ? reducedMotion : false,
+        media: query,
+        onchange: null,
+        addListener: () => {},
+        removeListener: () => {},
+        addEventListener: () => {},
+        removeEventListener: () => {},
+        dispatchEvent: () => false,
+      }) as MediaQueryList) as typeof window.matchMedia;
+
+    try {
+      const view = render(
+        <CurrencyProvider currencySymbol="£">
+          <LeagueReportPanel
+            clubName="Albion Rovers"
+            clubUid={101}
+            players={[makePlayer({ id: 'p1', name: 'Test GK', position: 'GK' })]}
+            leagueStanding={{
+              competitionName: 'Premier Division',
+              position: 1,
+              totalTeams: 4,
+              played: 12,
+              won: 9,
+              drawn: 2,
+              lost: 1,
+              goalsFor: 26,
+              goalsAgainst: 10,
+              goalDiff: 16,
+              points: 29,
+              nextOpponentStanding: null,
+              top5: [],
+              rows,
+              fixtures,
+            }}
+            divisionBenchmarks={SAMPLE_BENCHMARKS}
+            competitionRules={SAMPLE_RULES}
+          />
+        </CurrencyProvider>,
+      );
+
+      // Standings mode pins Club with left-0, mobile width cap, mobile right border, and opaque bg-slate-900
+      const standingsClubHeader = screen.getByRole('columnheader', { name: 'Club' });
+      const standingsHeaderTokens = standingsClubHeader.className.split(/\s+/);
+      assert.ok(standingsHeaderTokens.includes('sticky'));
+      assert.ok(standingsHeaderTokens.includes('left-0'));
+      assert.ok(!standingsHeaderTokens.includes('sm:left-16'));
+      assert.ok(standingsHeaderTokens.includes('w-[132px]'));
+      assert.ok(standingsHeaderTokens.includes('min-w-[132px]'));
+      assert.ok(standingsHeaderTokens.includes('max-w-[132px]'));
+      assert.ok(standingsHeaderTokens.includes('sm:w-auto'));
+      assert.ok(standingsHeaderTokens.includes('sm:min-w-0'));
+      assert.ok(standingsHeaderTokens.includes('sm:max-w-none'));
+      assert.ok(standingsHeaderTokens.includes('border-r'));
+      assert.ok(standingsHeaderTokens.includes('border-slate-800'));
+      assert.ok(standingsHeaderTokens.includes('sm:border-r-0'));
+
+      const firstBodyRow = screen.getAllByRole('row')[1];
+      const standingsClubCell = firstBodyRow.querySelectorAll('td')[1];
+      const standingsCellTokens = standingsClubCell.className.split(/\s+/);
+      assert.ok(standingsCellTokens.includes('sticky'));
+      assert.ok(standingsCellTokens.includes('left-0'));
+      assert.ok(standingsCellTokens.includes('bg-slate-900'));
+      assert.ok(standingsCellTokens.includes('w-[132px]'));
+      assert.ok(standingsCellTokens.includes('border-r'));
+      assert.ok(standingsCellTokens.includes('border-slate-800'));
+      assert.ok(standingsCellTokens.includes('sm:border-r-0'));
+      const yourClubBadgeSpan = within(standingsClubCell).getByText('Your Club');
+      assert.ok(yourClubBadgeSpan.className.split(/\s+/).includes('hidden'));
+      assert.ok(yourClubBadgeSpan.className.split(/\s+/).includes('sm:inline'));
+      assert.ok(within(standingsClubCell).getByText('You'));
+
+      // Activating a stat cell scrolls the scroll-mt-20 wrapper with smooth behavior by default
+      const wolvesGaBtn = screen.getByRole('button', {
+        name: '20 goals against for Wolverhampton Wanderers',
+      });
+      fireEvent.click(wolvesGaBtn);
+
+      const container = screen.getByTestId('league-match-evidence-container');
+      assert.ok(container.className.split(/\s+/).includes('scroll-mt-20'));
+      assert.equal(scrollCalls.length, 1);
+      assert.equal(scrollCalls[0].testId, 'league-match-evidence-container');
+      assert.deepEqual(scrollCalls[0].arg, { behavior: 'smooth', block: 'start' });
+
+      const tray = await waitFor(() => screen.getByTestId('league-match-evidence-tray'));
+      const heading = within(tray).getByRole('heading', {
+        name: /Wolverhampton Wanderers · Goals Against/,
+      });
+      const headingTokens = heading.className.split(/\s+/);
+      assert.ok(headingTokens.includes('whitespace-normal'));
+      assert.ok(headingTokens.includes('break-words'));
+      assert.ok(headingTokens.includes('leading-snug'));
+      assert.ok(headingTokens.includes('sm:truncate'));
+      assert.ok(!headingTokens.includes('truncate'));
+
+      const headingWrapper = heading.parentElement;
+      assert.ok(headingWrapper);
+      assert.ok(headingWrapper.className.split(/\s+/).includes('items-start'));
+      const accentBar = headingWrapper.querySelector('span[aria-hidden="true"]');
+      assert.ok(accentBar);
+      assert.ok(accentBar.className.split(/\s+/).includes('mt-0.5'));
+
+      // Clicking internal filter pills does NOT re-scroll
+      fireEvent.click(within(tray).getByRole('button', { name: 'All (2)' }));
+      assert.equal(scrollCalls.length, 1);
+      fireEvent.click(within(tray).getByRole('button', { name: 'GF (2)' }));
+      assert.equal(scrollCalls.length, 1);
+
+      // Under prefers-reduced-motion: reduce, switching to another stat cell scrolls with behavior: 'auto'
+      reducedMotion = true;
+      const albionWonBtn = screen.getByRole('button', { name: '9 wins for Albion Rovers' });
+      fireEvent.click(albionWonBtn);
+      assert.equal(scrollCalls.length, 2);
+      assert.deepEqual(scrollCalls[1].arg, { behavior: 'auto', block: 'start' });
+
+      // Toggling the active stat cell closed does NOT trigger another scroll
+      fireEvent.click(albionWonBtn);
+      assert.equal(screen.queryByTestId('league-match-evidence-tray'), null);
+      assert.equal(scrollCalls.length, 2);
+
+      // Close button restores focus to triggering stat cell
+      fireEvent.click(wolvesGaBtn);
+      const trayAfterReopen = await waitFor(() => screen.getByTestId('league-match-evidence-tray'));
+      assert.equal(scrollCalls.length, 3);
+      fireEvent.click(within(trayAfterReopen).getByTestId('close-match-evidence-btn'));
+      assert.equal(screen.queryByTestId('league-match-evidence-tray'), null);
+      await waitFor(() => {
+        assert.equal(document.activeElement, wolvesGaBtn);
+      });
+
+      // Escape key also restores focus to triggering stat cell
+      fireEvent.click(albionWonBtn);
+      await waitFor(() => screen.getByTestId('league-match-evidence-tray'));
+      fireEvent.keyDown(window, { key: 'Escape' });
+      assert.equal(screen.queryByTestId('league-match-evidence-tray'), null);
+      await waitFor(() => {
+        assert.equal(document.activeElement, albionWonBtn);
+      });
+
+      // Switching to All mode preserves dual-sticky Pos + Club (left-0 sm:left-16)
+      fireEvent.click(screen.getByRole('button', { name: 'All' }));
+      const allClubHeader = screen.getByRole('columnheader', { name: 'Club' });
+      const allHeaderTokens = allClubHeader.className.split(/\s+/);
+      assert.ok(allHeaderTokens.includes('sticky'));
+      assert.ok(allHeaderTokens.includes('left-0'));
+      assert.ok(allHeaderTokens.includes('sm:left-16'));
+      assert.ok(!allHeaderTokens.includes('sm:border-r-0'));
+
+      // Switching to Finances keeps Club non-sticky
+      fireEvent.click(screen.getByRole('button', { name: 'Finances' }));
+      const financesClubHeader = screen.getByRole('columnheader', { name: 'Club' });
+      const financesHeaderTokens = financesClubHeader.className.split(/\s+/);
+      assert.ok(!financesHeaderTokens.includes('left-0'));
+      assert.ok(!financesHeaderTokens.includes('w-[132px]'));
+
+      view.unmount();
+    } finally {
+      if (hadOwnScrollIntoView) {
+        htmlProto.scrollIntoView = origScrollIntoView;
+      } else {
+        delete (htmlProto as { scrollIntoView?: unknown }).scrollIntoView;
+      }
+      window.matchMedia = origMatchMedia;
+    }
+  });
+
   test('W/D/L/GF/GA cells stay plain static text when leagueStanding.fixtures is missing or empty', () => {
     const rows = make16ClubRows().slice(0, 3);
     const view = render(

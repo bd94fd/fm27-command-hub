@@ -284,4 +284,80 @@ describe('R526 FixtureRunInStrip accessibility and list semantics', () => {
     assert.ok(screen.getByTestId('fixture-run-in-card-0'));
     assert.ok(screen.getByTestId('fixture-run-in-card-1'));
   });
+
+  test('bounds header flex groups for mobile reflow while scoping shrink-0 to desktop and keeping 44px toggle', () => {
+    const summary = buildFixtureRunInSummary(
+      [
+        {
+          dateIso: '2027-03-14',
+          dateDmy: '14/03/2027',
+          competitionId: 11,
+          competition: 'Premier League',
+          opponent: 'Arsenal',
+          venue: 'A',
+        },
+        {
+          dateIso: '2027-03-17',
+          dateDmy: '17/03/2027',
+          competitionId: 99,
+          competition: 'FA Cup',
+          opponent: 'Newcastle',
+          venue: 'H',
+        },
+      ],
+      {
+        competitionId: 11,
+        competitionName: 'Premier League',
+        totalTeams: 20,
+        rows: [
+          {
+            position: 1,
+            clubName: 'Arsenal',
+            clubUid: 102,
+            played: 28,
+            won: 20,
+            drawn: 5,
+            lost: 3,
+            goalsFor: 60,
+            goalsAgainst: 22,
+            goalDifference: 38,
+            points: 65,
+            form: ['W', 'W', 'D', 'W', 'W'],
+          },
+        ],
+      },
+    );
+
+    render(<FixtureRunInStrip summary={summary} compact collapsible headingLevel={2} />);
+
+    const heading = screen.getByRole('heading', { name: /Upcoming Run-In \(2\)/ });
+    const titleWrapper = heading.parentElement;
+    assert.ok(titleWrapper, 'Expected title wrapper element around heading');
+    const titleTokens = titleWrapper.className.split(/\s+/);
+    assert.ok(titleTokens.includes('min-w-0'));
+    assert.ok(titleTokens.includes('max-w-full'));
+    assert.ok(titleTokens.includes('desktop-shell:shrink-0'));
+    assert.ok(!titleTokens.includes('shrink-0'));
+
+    const leftHeaderGroup = titleWrapper.parentElement;
+    assert.ok(leftHeaderGroup, 'Expected left header group around title wrapper');
+    const leftGroupTokens = leftHeaderGroup.className.split(/\s+/);
+    assert.ok(leftGroupTokens.includes('min-w-0'));
+    assert.ok(leftGroupTokens.includes('max-w-full'));
+
+    const toggle = screen.getByRole('button', { name: /Expand Run-In/i });
+    const toggleTokens = toggle.className.split(/\s+/);
+    assert.ok(toggleTokens.includes('min-h-[44px]'));
+    assert.ok(toggleTokens.includes('desktop-shell:min-h-[32px]'));
+    assert.ok(toggleTokens.includes('max-w-full'));
+
+    const badgeAndToggleGroup = toggle.parentElement;
+    assert.ok(badgeAndToggleGroup, 'Expected badge and toggle container around DisclosureButton');
+    const badgeGroupTokens = badgeAndToggleGroup.className.split(/\s+/);
+    assert.ok(badgeGroupTokens.includes('flex-wrap'));
+    assert.ok(badgeGroupTokens.includes('min-w-0'));
+    assert.ok(badgeGroupTokens.includes('max-w-full'));
+    assert.ok(badgeGroupTokens.includes('desktop-shell:shrink-0'));
+    assert.ok(!badgeGroupTokens.includes('shrink-0'));
+  });
 });

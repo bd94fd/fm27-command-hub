@@ -633,7 +633,7 @@ test('R681: Wave 3 preserves ChartRankedListToggle wrap, ResponsiveChartFrame pa
     leaguePanel,
     /hidden sm:table-cell !pl-2 !pr-1 !py-1 sm:w-16 sm:min-w-16 sm:max-w-16/,
   );
-  assert.match(leaguePanel, /stickyLeftClassName: 'left-0 sm:left-16'/);
+  assert.match(leaguePanel, /stickyLeftClassName: isAllView \? 'left-0 sm:left-16' : 'left-0'/);
   assert.match(shortlist, /View Dossier/);
   assert.match(shortlist, /Apply Cap Filter/);
   assert.match(appHeader, /gap-2 xl:gap-4/);

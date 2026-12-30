@@ -120,12 +120,16 @@ export const LeagueMatchEvidenceTray: React.FC<LeagueMatchEvidenceTrayProps> = R
         className="surface-elevated border rounded-xl p-4 space-y-3"
       >
         <div className="flex items-start justify-between gap-2">
-          <div className="flex items-center gap-2 min-w-0">
+          <div className="flex items-start gap-2 min-w-0">
             <span
               aria-hidden="true"
-              className="w-1 h-4 rounded-full bg-emerald-400 shrink-0 inline-block"
+              className="w-1 h-4 mt-0.5 rounded-full bg-emerald-400 shrink-0 inline-block"
             />
-            <SectionHeading level={3} scale="card" className="text-white truncate">
+            <SectionHeading
+              level={3}
+              scale="card"
+              className="text-white whitespace-normal break-words leading-snug sm:truncate"
+            >
               {headingText}
             </SectionHeading>
           </div>
