@@ -467,7 +467,7 @@ for arg in sys.argv[1:]:
                 includeDependenciesRecursively: false,
                 name(moduleId) {
                   if (
-                    /[\\/]src[\\/](?:context[\\/](?:CurrencyContext|CompareTrayContext|WorkspaceSessionContext)\.tsx|components[\\/](?:DisclosureButton|IconButton|WorkspaceSkeletons|mobile[\\/]MobileSectionBanner)\.tsx|hooks[\\/](?:useIsMobileViewport|useInlineConfirm|useHistoryNavigation|useMobileSwipeNav)\.ts|data[\\/](?:fm27PatchVersion|squadData)\.ts|utils[\\/](?:accessibleName|ageValidity|attributeValidity|browserStorage|checkpointStageLabel|clubKey|playerIdentity|playerMetricGuards|playerSurname|feedbackBus|sectionLabels|navigationUrl|mobileSwipeNav|privacyCopy|viewPreferences|matchScopeHelpers|pwaUpdateCheck|viewportBreakpoints|compareTray|valueGuards)\.ts)$/.test(
+                    /[\\/]src[\\/](?:context[\\/](?:CurrencyContext|CompareTrayContext|WorkspaceSessionContext)\.tsx|components[\\/](?:DisclosureButton|IconButton|WorkspaceSkeletons|mobile[\\/]MobileSectionBanner)\.tsx|hooks[\\/](?:useIsMobileViewport|useInlineConfirm|useHistoryNavigation|useMobileSwipeNav)\.ts|data[\\/](?:fm27PatchVersion|squadData)\.ts|utils[\\/](?:accessibleName|ageValidity|attributeValidity|browserStorage|checkpointStageLabel|clubKey|playedFixtureGuard|playerIdentity|playerMetricGuards|playerSurname|feedbackBus|sectionLabels|navigationUrl|mobileSwipeNav|privacyCopy|viewPreferences|matchScopeHelpers|pwaUpdateCheck|viewportBreakpoints|compareTray|valueGuards)\.ts)$/.test(
                       moduleId,
                     )
                   ) {

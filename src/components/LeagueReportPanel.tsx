@@ -26,6 +26,7 @@ import type {
 } from '../types/fmSave';
 import type { DecodedFmSavePayload } from '../utils/fmSaveHydrator';
 import { normalizeClubUid } from '../utils/clubKey';
+import { isValidPlayedFixture } from '../utils/playedFixtureGuard';
 import { captureEvent } from '../utils/telemetry';
 import {
   buildDivisionComparison,
@@ -354,18 +355,9 @@ export const LeagueReportPanel: React.FC<LeagueReportPanelProps> = React.memo(
       if (!fixtures || fixtures.length === 0) return uids;
       for (let i = 0; i < fixtures.length; i += 1) {
         const fx = fixtures[i];
-        if (
-          fx.played &&
-          typeof fx.homeGoals === 'number' &&
-          Number.isFinite(fx.homeGoals) &&
-          typeof fx.awayGoals === 'number' &&
-          Number.isFinite(fx.awayGoals) &&
-          fx.homeClubUid !== fx.awayClubUid
-        ) {
-          const homeUid = normalizeClubUid(fx.homeClubUid);
-          const awayUid = normalizeClubUid(fx.awayClubUid);
-          if (homeUid !== null) uids.add(homeUid);
-          if (awayUid !== null) uids.add(awayUid);
+        if (isValidPlayedFixture(fx)) {
+          uids.add(fx.homeClubUid);
+          uids.add(fx.awayClubUid);
         }
       }
       return uids;

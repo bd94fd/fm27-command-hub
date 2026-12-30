@@ -402,4 +402,202 @@ describe('seasonTurningPoints', () => {
     assert.equal(midSim.neighborWindowLabel, 'Pos 4\u20139');
     assert.equal(midSim.neighborRows.length, 6);
   });
+
+  test('R919: preserves baseline H2H tie order and negative points deductions when overrides are empty', () => {
+    const h2hAndDeductedRows: LeagueTableRow[] = [
+      makeRow(1, 401, 'Real Madrid', 78, 65, 33, 38), // GD +32, ahead on H2H
+      makeRow(2, 402, 'Barcelona', 78, 79, 38, 38), // GD +41, 2nd on H2H
+      makeRow(3, 403, 'Luton', -2, 22, 48, 38),
+      makeRow(4, 404, 'Derby', -6, 20, 50, 38),
+    ];
+
+    const realMadridBaseline = recalculateTurningPointsStandings({
+      rows: h2hAndDeductedRows,
+      managedClubUid: 401,
+      matches: [],
+      overrides: {},
+    });
+    assert.equal(realMadridBaseline.summary.activeFlipCount, 0);
+    assert.equal(realMadridBaseline.summary.simulatedPosition, 1);
+    assert.equal(realMadridBaseline.summary.positionDelta, 0);
+    assert.equal(realMadridBaseline.summary.pointsDelta, 0);
+    assert.deepEqual(
+      realMadridBaseline.rows.map((r) => ({
+        club: r.clubName,
+        pts: r.points,
+        ptsDelta: r.pointsDelta,
+        pos: r.simulatedPosition,
+        posDelta: r.positionDelta,
+      })),
+      [
+        { club: 'Real Madrid', pts: 78, ptsDelta: 0, pos: 1, posDelta: 0 },
+        { club: 'Barcelona', pts: 78, ptsDelta: 0, pos: 2, posDelta: 0 },
+        { club: 'Luton', pts: -2, ptsDelta: 0, pos: 3, posDelta: 0 },
+        { club: 'Derby', pts: -6, ptsDelta: 0, pos: 4, posDelta: 0 },
+      ],
+    );
+
+    // Flipping a loss to a win for Derby (-6 pts) adds +3 without clamping to 0
+    const derbyFlip = recalculateTurningPointsStandings({
+      rows: h2hAndDeductedRows,
+      managedClubUid: 404,
+      matches: [
+        {
+          id: 'derby-loss',
+          opponentClubUid: 403,
+          goalsFor: 0,
+          goalsAgainst: 1,
+          actualOutcome: 'L',
+        },
+      ],
+      overrides: { 'derby-loss': 'W' },
+    });
+    assert.equal(derbyFlip.summary.actualPoints, -6);
+    assert.equal(derbyFlip.summary.simulatedPoints, -3);
+    assert.equal(derbyFlip.summary.pointsDelta, 3);
+    assert.equal(derbyFlip.summary.simulatedPosition, 3);
+    assert.equal(derbyFlip.summary.positionDelta, 1);
+
+    const lutonAfter = derbyFlip.rows.find((r) => r.clubUid === 403);
+    assert.ok(lutonAfter);
+    assert.equal(lutonAfter.points, -5);
+    assert.equal(lutonAfter.pointsDelta, -3);
+    assert.equal(lutonAfter.simulatedPosition, 4);
+
+    // Untouched 78-pt H2H tier retains original actualPosition order (Real Madrid 1st, Barcelona 2nd)
+    assert.equal(derbyFlip.rows[0].clubName, 'Real Madrid');
+    assert.equal(derbyFlip.rows[0].simulatedPosition, 1);
+    assert.equal(derbyFlip.rows[0].positionDelta, 0);
+    assert.equal(derbyFlip.rows[1].clubName, 'Barcelona');
+    assert.equal(derbyFlip.rows[1].simulatedPosition, 2);
+    assert.equal(derbyFlip.rows[1].positionDelta, 0);
+  });
+
+  test('R919: maintains strict weak ordering when a flipped club joins a 3-club tie tier', () => {
+    const threeWayRows: LeagueTableRow[] = [
+      makeRow(1, 501, 'Club H2H First', 50, 40, 30, 30), // GD +10, GF 40
+      makeRow(2, 502, 'Club GD Leader', 50, 52, 32, 30), // GD +20, GF 52
+      makeRow(3, 503, 'Club Challenger', 47, 46, 30, 30), // GD +16, GF 46
+      makeRow(4, 504, 'Club Opponent', 44, 30, 40, 30), // GD -10, GF 30
+    ];
+
+    const match = {
+      id: 'challenger-flip',
+      opponentClubUid: 504,
+      goalsFor: 0,
+      goalsAgainst: 1,
+      actualOutcome: 'L' as const,
+    };
+
+    // Flipping Challenger L (0-1) -> W (1-0) brings it to 50 pts, GD +18, GF 47
+    // Now the 50-pt tier has an affected club -> ordered cleanly by GD, GF, actualPosition
+    const forward = recalculateTurningPointsStandings({
+      rows: threeWayRows,
+      managedClubUid: 503,
+      matches: [match],
+      overrides: { 'challenger-flip': 'W' },
+    });
+    const reversedInput = recalculateTurningPointsStandings({
+      rows: [...threeWayRows].reverse(),
+      managedClubUid: 503,
+      matches: [match],
+      overrides: { 'challenger-flip': 'W' },
+    });
+
+    assert.deepEqual(
+      forward.rows.map((r) => r.clubName),
+      ['Club GD Leader', 'Club Challenger', 'Club H2H First', 'Club Opponent'],
+    );
+    assert.deepEqual(
+      reversedInput.rows.map((r) => r.clubName),
+      forward.rows.map((r) => r.clubName),
+    );
+  });
+
+  test('R919: buildSeasonTurningPoints avoids phantom rankSwing inflation for deducted clubs and untouched H2H ties', () => {
+    const rows: LeagueTableRow[] = [
+      makeRow(1, 601, 'Real Madrid', 78, 65, 33, 38), // GD +32 (H2H 1st)
+      makeRow(2, 602, 'Barcelona', 78, 79, 38, 38), // GD +41 (H2H 2nd)
+      makeRow(3, 603, 'Midtable FC', 30, 35, 35, 38),
+      makeRow(4, 604, 'Luton', 1, 22, 48, 38),
+      makeRow(5, 605, 'Derby', -6, 20, 50, 38),
+    ];
+
+    const report = buildSeasonTurningPoints({
+      clubName: 'Derby',
+      leagueStanding: {
+        competitionName: 'Championship',
+        position: 5,
+        totalTeams: rows.length,
+        played: 38,
+        points: -6,
+        goalDiff: -30,
+        rows,
+        fixtures: [
+          // Loss to Midtable FC (30 pts): flipping L->W moves Derby -6 -> -3, still 5th (rankSwing 0)
+          makeFixture(603, 605, 1, 0, '2027-04-01'),
+          // Loss to Real Madrid: flipping L->W moves Derby -6 -> -3, still 5th (rankSwing 0)
+          makeFixture(601, 605, 2, 0, '2027-03-10'),
+        ],
+      },
+    });
+
+    assert.equal(report.available, true);
+    assert.equal(report.baselineStandings?.summary.simulatedPoints, -6);
+    assert.equal(report.baselineStandings?.summary.simulatedPosition, 5);
+    assert.equal(report.baselineStandings?.summary.positionDelta, 0);
+    assert.equal(report.baselineStandings?.rows[0].clubName, 'Real Madrid');
+    assert.equal(report.baselineStandings?.rows[1].clubName, 'Barcelona');
+    for (const tp of report.turningPoints) {
+      assert.equal(
+        tp.maxRankSwing,
+        0,
+        `Expected 0 rankSwing for Derby (-6 -> -3 still behind Luton at 1 pt), got ${tp.maxRankSwing}`,
+      );
+    }
+  });
+
+  test('R919: rejects negative goal sentinel fixtures while preserving 0-0 draws', () => {
+    const negativeOnly = buildSeasonTurningPoints({
+      clubName: 'FC Tactical',
+      leagueStanding: {
+        competitionName: 'Premier League',
+        position: 2,
+        totalTeams: SAMPLE_ROWS.length,
+        played: 38,
+        points: 78,
+        goalDiff: 36,
+        rows: SAMPLE_ROWS,
+        fixtures: [
+          makeFixture(101, 100, -1, -1, '2027-03-14', true),
+          makeFixture(100, 102, -1, 2, '2027-03-21', true),
+          makeFixture(100, 103, 2, -1, '2027-03-28', true),
+        ],
+      },
+    });
+    assert.equal(negativeOnly.available, false);
+    assert.equal(negativeOnly.unavailableReason, 'no_played_matches');
+    assert.equal(negativeOnly.playedLeagueMatchesCount, 0);
+
+    const withZeroZero = buildSeasonTurningPoints({
+      clubName: 'FC Tactical',
+      leagueStanding: {
+        competitionName: 'Premier League',
+        position: 2,
+        totalTeams: SAMPLE_ROWS.length,
+        played: 38,
+        points: 78,
+        goalDiff: 36,
+        rows: SAMPLE_ROWS,
+        fixtures: [
+          makeFixture(101, 100, -1, -1, '2027-03-14', true),
+          makeFixture(100, 102, 0, 0, '2027-03-21', true),
+        ],
+      },
+    });
+    assert.equal(withZeroZero.available, true);
+    assert.equal(withZeroZero.playedLeagueMatchesCount, 1);
+    assert.equal(withZeroZero.turningPoints[0].scoreline, '0-0');
+    assert.equal(withZeroZero.turningPoints[0].actualOutcome, 'D');
+  });
 });

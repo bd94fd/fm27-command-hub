@@ -12,6 +12,7 @@ import {
   filterClubMatchEvidence,
   isPlayedDivisionFixture,
 } from './leagueMatchEvidence';
+import { isValidPlayedFixture } from './playedFixtureGuard';
 
 const SAMPLE_ROWS: Pick<LeagueTableRow, 'clubUid' | 'clubName'>[] = [
   { clubUid: 101, clubName: 'Liverpool' },
@@ -231,5 +232,71 @@ describe('leagueMatchEvidence', () => {
     });
     assert.equal(noMatches.allMatches.length, 0);
     assert.equal(noMatches.matchCounts.all, 0);
+  });
+
+  test('R919: rejects negative goal sentinel fixtures while preserving 0-0 and shutouts', () => {
+    const negativeFixtures: DivisionFixture[] = [
+      {
+        homeClubUid: 101,
+        awayClubUid: 102,
+        homeGoals: -1,
+        awayGoals: -1,
+        dateIso: '2026-12-10',
+        played: true,
+      },
+      {
+        homeClubUid: 102,
+        awayClubUid: 103,
+        homeGoals: -1,
+        awayGoals: 0,
+        dateIso: '2026-12-03',
+        played: true,
+      },
+      {
+        homeClubUid: 102,
+        awayClubUid: 104,
+        homeGoals: 2,
+        awayGoals: -1,
+        dateIso: '2026-11-29',
+        played: true,
+      },
+    ];
+
+    for (const fx of negativeFixtures) {
+      assert.equal(isValidPlayedFixture(fx), false);
+      assert.equal(isPlayedDivisionFixture(fx), false);
+    }
+
+    const zeroZeroFixture: DivisionFixture = {
+      homeClubUid: 101,
+      awayClubUid: 102,
+      homeGoals: 0,
+      awayGoals: 0,
+      dateIso: '2026-11-20',
+      played: true,
+    };
+    assert.equal(isValidPlayedFixture(zeroZeroFixture), true);
+    assert.equal(isPlayedDivisionFixture(zeroZeroFixture), true);
+
+    const negSummary = buildClubMatchEvidence({
+      clubUid: 102,
+      fixtures: negativeFixtures,
+      rows: SAMPLE_ROWS,
+    });
+    assert.equal(negSummary.allMatches.length, 0);
+    assert.equal(negSummary.matchCounts.all, 0);
+    assert.equal(negSummary.totalGoalsFor, 0);
+    assert.equal(negSummary.totalGoalsAgainst, 0);
+
+    const mixedSummary = buildClubMatchEvidence({
+      clubUid: 102,
+      fixtures: [...negativeFixtures, zeroZeroFixture],
+      rows: SAMPLE_ROWS,
+    });
+    assert.equal(mixedSummary.allMatches.length, 1);
+    assert.equal(mixedSummary.allMatches[0].scoreline, '0\u20130');
+    assert.equal(mixedSummary.allMatches[0].result, 'D');
+    assert.equal(mixedSummary.totalGoalsFor, 0);
+    assert.equal(mixedSummary.totalGoalsAgainst, 0);
   });
 });

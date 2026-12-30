@@ -18,6 +18,7 @@ import type {
 import type { DecodedFmSavePayload } from './fmSaveHydrator';
 import type { StandingsZone } from './divisionComparison';
 import { formatOrdinal } from './formatting';
+import { isValidPlayedFixture, type ValidPlayedFixture } from './playedFixtureGuard';
 import { normalizeNameKey as normalizeName } from './valueGuards';
 
 export { formatOrdinal };
@@ -218,17 +219,8 @@ export function fitGoalModel(
   }
 
   const playedFixtures = (fixtures ?? []).filter(
-    (fx) =>
-      fx.played &&
-      typeof fx.homeGoals === 'number' &&
-      Number.isFinite(fx.homeGoals) &&
-      fx.homeGoals >= 0 &&
-      typeof fx.awayGoals === 'number' &&
-      Number.isFinite(fx.awayGoals) &&
-      fx.awayGoals >= 0 &&
-      validUids.has(fx.homeClubUid) &&
-      validUids.has(fx.awayClubUid) &&
-      fx.homeClubUid !== fx.awayClubUid,
+    (fx): fx is ValidPlayedFixture =>
+      isValidPlayedFixture(fx) && validUids.has(fx.homeClubUid) && validUids.has(fx.awayClubUid),
   );
 
   const minPlayedForFixtureFit = Math.max(4, Math.floor(rows.length / 2));
@@ -238,8 +230,8 @@ export function fitGoalModel(
     let totalAwayGoals = 0;
     const matchCount = new Map<number, number>();
     for (const fx of playedFixtures) {
-      totalHomeGoals += fx.homeGoals!;
-      totalAwayGoals += fx.awayGoals!;
+      totalHomeGoals += fx.homeGoals;
+      totalAwayGoals += fx.awayGoals;
       matchCount.set(fx.homeClubUid, (matchCount.get(fx.homeClubUid) ?? 0) + 1);
       matchCount.set(fx.awayClubUid, (matchCount.get(fx.awayClubUid) ?? 0) + 1);
     }
@@ -1245,15 +1237,10 @@ export function buildSeasonTrajectory(params: {
 
   const playedFixtures = leagueStanding.fixtures
     .filter(
-      (fx) =>
-        fx.played &&
-        typeof fx.homeGoals === 'number' &&
-        Number.isFinite(fx.homeGoals) &&
-        typeof fx.awayGoals === 'number' &&
-        Number.isFinite(fx.awayGoals) &&
+      (fx): fx is ValidPlayedFixture =>
+        isValidPlayedFixture(fx) &&
         uidToIndex.has(fx.homeClubUid) &&
-        uidToIndex.has(fx.awayClubUid) &&
-        fx.homeClubUid !== fx.awayClubUid,
+        uidToIndex.has(fx.awayClubUid),
     )
     .sort((a, b) => (a.dateIso ?? '9999-12-31').localeCompare(b.dateIso ?? '9999-12-31'));
 

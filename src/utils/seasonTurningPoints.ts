@@ -10,15 +10,12 @@
  * storage side effects).
  */
 
-import type {
-  CompetitionRegistrationRules,
-  DivisionFixture,
-  LeagueTableRow,
-} from '../types/fmSave';
+import type { CompetitionRegistrationRules, LeagueTableRow } from '../types/fmSave';
 import { normalizeClubUid } from './clubKey';
 import { MISSING_VALUE } from './displayValue';
 import { resolveStandingsZone, type StandingsZone } from './divisionComparison';
 import { formatDisplayDate } from './formatting';
+import { isValidPlayedFixture } from './playedFixtureGuard';
 import type { SeasonRecapLeagueSnapshot } from './seasonRecapAwards';
 
 export type TurningPointOutcome = 'W' | 'D' | 'L';
@@ -199,21 +196,6 @@ function resolveSimulatedScore(
   return { simGoalsFor: goalsFor, simGoalsAgainst: goalsAgainst + 1 };
 }
 
-function isPlayedFixture(
-  fx: DivisionFixture,
-): fx is DivisionFixture & { homeGoals: number; awayGoals: number } {
-  return (
-    fx.played &&
-    typeof fx.homeGoals === 'number' &&
-    Number.isFinite(fx.homeGoals) &&
-    typeof fx.awayGoals === 'number' &&
-    Number.isFinite(fx.awayGoals) &&
-    normalizeClubUid(fx.homeClubUid) !== null &&
-    normalizeClubUid(fx.awayClubUid) !== null &&
-    fx.homeClubUid !== fx.awayClubUid
-  );
-}
-
 function findManagedClubRow(
   rows: readonly LeagueTableRow[],
   clubName: string,
@@ -342,9 +324,10 @@ function sliceNeighborRows(
 /**
  * Recalculates counterfactual standings by applying any combination of
  * user-selected `W | D | L` overrides across the provided turning-point matches.
- * Updates both the managed club and every affected opponent row, sorts by
- * points, goal difference, and goals scored, and resolves standings zones via
- * `resolveStandingsZone`.
+ * Preserves negative points deductions, keeps parsed baseline table order when
+ * no flips are active, and preserves `actualPosition` order within untouched
+ * tied-points tiers while resolving affected tied-points tiers by goal
+ * difference, goals scored, `actualPosition`, and club name.
  */
 export function recalculateTurningPointsStandings(params: {
   readonly rows: readonly LeagueTableRow[];
@@ -418,7 +401,7 @@ export function recalculateTurningPointsStandings(params: {
     const goalsFor = Math.max(0, row.goalsFor + (adj?.gfDelta ?? 0));
     const goalsAgainst = Math.max(0, row.goalsAgainst + (adj?.gaDelta ?? 0));
     const goalDifference = row.goalDifference + ((adj?.gfDelta ?? 0) - (adj?.gaDelta ?? 0));
-    const points = Math.max(0, row.points + (adj?.ptsDelta ?? 0));
+    const points = row.points + (adj?.ptsDelta ?? 0);
 
     return {
       clubUid: uid,
@@ -441,13 +424,25 @@ export function recalculateTurningPointsStandings(params: {
     };
   });
 
-  unsortedSimulated.sort((a, b) => {
-    if (b.points !== a.points) return b.points - a.points;
-    if (b.goalDifference !== a.goalDifference) return b.goalDifference - a.goalDifference;
-    if (b.goalsFor !== a.goalsFor) return b.goalsFor - a.goalsFor;
-    if (a.actualPosition !== b.actualPosition) return a.actualPosition - b.actualPosition;
-    return a.clubName.localeCompare(b.clubName);
-  });
+  if (activeFlipCount > 0) {
+    const affectedPointTiers = new Set<number>();
+    for (let i = 0; i < unsortedSimulated.length; i += 1) {
+      const item = unsortedSimulated[i];
+      if (item.pointsDelta !== 0 || item.goalDiffDelta !== 0) {
+        affectedPointTiers.add(item.points);
+      }
+    }
+
+    unsortedSimulated.sort((a, b) => {
+      if (b.points !== a.points) return b.points - a.points;
+      if (affectedPointTiers.has(a.points)) {
+        if (b.goalDifference !== a.goalDifference) return b.goalDifference - a.goalDifference;
+        if (b.goalsFor !== a.goalsFor) return b.goalsFor - a.goalsFor;
+      }
+      if (a.actualPosition !== b.actualPosition) return a.actualPosition - b.actualPosition;
+      return a.clubName.localeCompare(b.clubName);
+    });
+  }
 
   const sortedRows: CounterfactualStandingRow[] = unsortedSimulated.map((item, idx) => {
     const simulatedPosition = idx + 1;
@@ -611,7 +606,7 @@ export function buildSeasonTurningPoints(
   const playedFixtures: PlayedClubFixture[] = [];
   for (let i = 0; i < fixtures.length; i += 1) {
     const fx = fixtures[i];
-    if (!isPlayedFixture(fx)) continue;
+    if (!isValidPlayedFixture(fx)) continue;
     if (fx.homeClubUid !== managedClubUid && fx.awayClubUid !== managedClubUid) continue;
 
     const isHome = fx.homeClubUid === managedClubUid;

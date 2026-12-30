@@ -11,6 +11,7 @@ import type { DivisionFixture, LeagueTableRow } from '../types/fmSave';
 import { normalizeClubUid } from './clubKey';
 import { doesDateRangeSpanYears, formatShortChartDate } from './dateFormat';
 import { MISSING_VALUE } from './displayValue';
+import { isValidPlayedFixture, type ValidPlayedFixture } from './playedFixtureGuard';
 
 export type MatchEvidenceFilter = 'all' | 'won' | 'drawn' | 'lost' | 'goalsFor' | 'goalsAgainst';
 export type MatchEvidenceStatFilter = Exclude<MatchEvidenceFilter, 'all'>;
@@ -39,26 +40,14 @@ export interface ClubMatchEvidenceSummary {
   readonly totalGoalsAgainst: number;
 }
 
-export type PlayedDivisionFixture = DivisionFixture & {
-  readonly homeGoals: number;
-  readonly awayGoals: number;
-};
+export type PlayedDivisionFixture = ValidPlayedFixture;
 
 /**
- * Returns true when a division fixture has been played with valid finite scores
- * between two distinct positive club UIDs.
+ * Returns true when a division fixture has been played with valid finite
+ * non-negative scores between two distinct positive club UIDs.
  */
 export function isPlayedDivisionFixture(fx: DivisionFixture): fx is PlayedDivisionFixture {
-  return (
-    fx.played &&
-    typeof fx.homeGoals === 'number' &&
-    Number.isFinite(fx.homeGoals) &&
-    typeof fx.awayGoals === 'number' &&
-    Number.isFinite(fx.awayGoals) &&
-    normalizeClubUid(fx.homeClubUid) !== null &&
-    normalizeClubUid(fx.awayClubUid) !== null &&
-    fx.homeClubUid !== fx.awayClubUid
-  );
+  return isValidPlayedFixture(fx);
 }
 
 /**
