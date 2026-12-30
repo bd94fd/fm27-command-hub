@@ -378,13 +378,10 @@ export function AppErrorBoundaryFallback({
   }
 
   return (
-    <div
-      role="alert"
-      className="rounded-2xl border border-rose-500/40 bg-slate-900/95 p-6 text-slate-100 shadow-xl space-y-4 max-w-2xl mx-auto my-6"
-    >
-      <div className="flex items-start gap-3">
+    <div className="rounded-2xl border border-rose-500/40 bg-slate-900/95 p-6 text-slate-100 shadow-xl space-y-4 max-w-2xl mx-auto my-6">
+      <div role="alert" aria-live="assertive" aria-atomic="true" className="flex items-start gap-3">
         <div className="rounded-xl bg-rose-500/20 border border-rose-500/40 p-3 text-rose-300 shrink-0">
-          <AlertTriangle className="h-5 w-5" />
+          <AlertTriangle aria-hidden="true" className="h-5 w-5" />
         </div>
         <div className="space-y-1 min-w-0">
           <SectionHeading level={headingLevel} className="text-white">

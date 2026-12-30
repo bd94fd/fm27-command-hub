@@ -1951,7 +1951,7 @@ test('WCAG 2.2 SC 4.1.3 & 2.4.3: InteractivePitchBuilder and PwaStatusBanners ad
   );
 });
 
-test('WCAG 2.2 SC 4.1.2 & 4.1.3: AST contract enforces DisclosureButton controlsId and forbids interactive descendants inside role="status"', async () => {
+test('WCAG 2.2 SC 4.1.2 & 4.1.3: AST contract enforces DisclosureButton controlsId and forbids interactive descendants inside role="status" and role="alert"', async () => {
   const { parseSync } = await import('oxc-parser');
 
   const INTERACTIVE_TAGS = new Set([
@@ -1965,18 +1965,6 @@ test('WCAG 2.2 SC 4.1.2 & 4.1.3: AST contract enforces DisclosureButton controls
     'DisclosureButton',
     'ToggleButton',
     'IconButton',
-  ]);
-
-  // Explicit legacy allowlist for pre-existing untouched files only.
-  // InteractivePitchBuilder.tsx, PwaStatusBanners.tsx, and ShortlistView.tsx are strictly excluded.
-  const LEGACY_ROLE_STATUS_ALLOWLIST = new Set([
-    'src/components/FmUploadProgressCard.tsx',
-    'src/components/MentoringOptimizerCard.tsx',
-    'src/components/analyst/HubOnboardingCard.tsx',
-    'src/components/recruitment/WindowTransferPlannerPanel.tsx',
-    'src/components/shell/SaveLibraryDrawer.tsx',
-    'src/components/ui/FilteredEmptyState.tsx',
-    'src/components/ui/PartialSaveNotice.tsx',
   ]);
 
   const getTagName = (opening: Record<string, unknown> | undefined): string | null => {
@@ -2024,16 +2012,16 @@ test('WCAG 2.2 SC 4.1.2 & 4.1.3: AST contract enforces DisclosureButton controls
   const scanFile = (rel: string, src: string) => {
     const parsed = parseSync(rel, src, { lang: 'tsx' });
     const missingControls: string[] = [];
-    const statusInteractive: string[] = [];
+    const liveInteractive: string[] = [];
 
-    const visit = (node: unknown, insideStatus: boolean) => {
+    const visit = (node: unknown, liveRole: 'status' | 'alert' | null) => {
       if (!node || typeof node !== 'object') return;
       if (Array.isArray(node)) {
-        for (const item of node) visit(item, insideStatus);
+        for (const item of node) visit(item, liveRole);
         return;
       }
       const rec = node as Record<string, unknown>;
-      let nextInsideStatus = insideStatus;
+      let nextLiveRole = liveRole;
 
       if (rec.type === 'JSXElement') {
         const opening = rec.openingElement as Record<string, unknown> | undefined;
@@ -2045,25 +2033,26 @@ test('WCAG 2.2 SC 4.1.2 & 4.1.3: AST contract enforces DisclosureButton controls
           missingControls.push(`${rel}:${line}: <DisclosureButton> must specify controlsId`);
         }
 
-        if (insideStatus && tag && INTERACTIVE_TAGS.has(tag)) {
-          statusInteractive.push(
-            `${rel}:${line}: <${tag}> must not sit inside a role="status" live region`,
+        if (liveRole && tag && INTERACTIVE_TAGS.has(tag)) {
+          liveInteractive.push(
+            `${rel}:${line}: <${tag}> must not sit inside a role="${liveRole}" live region`,
           );
         }
 
-        if (getStringLiteralAttr(getAttr(opening, 'role')) === 'status') {
-          nextInsideStatus = true;
+        const roleAttr = getStringLiteralAttr(getAttr(opening, 'role'));
+        if (roleAttr === 'status' || roleAttr === 'alert') {
+          nextLiveRole = roleAttr;
         }
       }
 
       for (const key of Object.keys(rec)) {
         if (key === 'type' || key === 'start' || key === 'end' || key === 'loc') continue;
-        if (rec[key] && typeof rec[key] === 'object') visit(rec[key], nextInsideStatus);
+        if (rec[key] && typeof rec[key] === 'object') visit(rec[key], nextLiveRole);
       }
     };
 
-    visit(parsed.program, false);
-    return { missingControls, statusInteractive };
+    visit(parsed.program, null);
+    return { missingControls, liveInteractive };
   };
 
   // Synthetic positive & negative fixture self-checks
@@ -2079,18 +2068,27 @@ test('WCAG 2.2 SC 4.1.2 & 4.1.3: AST contract enforces DisclosureButton controls
           <button type="button">Undo</button>
           <PrimaryButton>Retry</PrimaryButton>
         </div>
+        <div role="alert">
+          <span>Error occurred</span>
+          <button type="button">Retry</button>
+          <PrimaryButton>Reload</PrimaryButton>
+        </div>
         <div>
           <span role="status">Saved</span>
           <button type="button">Undo</button>
+        </div>
+        <div>
+          <span role="alert">Error occurred</span>
+          <button type="button">Retry</button>
         </div>
       </>
     );`,
   );
   assert.equal(synthetic.missingControls.length, 2);
-  assert.equal(synthetic.statusInteractive.length, 2);
+  assert.equal(synthetic.liveInteractive.length, 4);
 
   const repoMissingControls: string[] = [];
-  const repoStatusInteractive: string[] = [];
+  const repoLiveInteractive: string[] = [];
   const scanDir = (dir: string) => {
     for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
       const full = path.join(dir, entry.name);
@@ -2101,16 +2099,16 @@ test('WCAG 2.2 SC 4.1.2 & 4.1.3: AST contract enforces DisclosureButton controls
       if (!entry.name.endsWith('.tsx') || entry.name.includes('.test.')) continue;
       const rel = full.replace(/\\/g, '/');
       const src = read(rel);
-      if (!src.includes('DisclosureButton') && !src.includes('status')) continue;
-      const { missingControls, statusInteractive } = scanFile(rel, src);
-      repoMissingControls.push(...missingControls);
-      if (!LEGACY_ROLE_STATUS_ALLOWLIST.has(rel)) {
-        repoStatusInteractive.push(...statusInteractive);
+      if (!src.includes('DisclosureButton') && !src.includes('status') && !src.includes('alert')) {
+        continue;
       }
+      const { missingControls, liveInteractive } = scanFile(rel, src);
+      repoMissingControls.push(...missingControls);
+      repoLiveInteractive.push(...liveInteractive);
     }
   };
   scanDir('src/components');
 
   assert.deepEqual(repoMissingControls, []);
-  assert.deepEqual(repoStatusInteractive, []);
+  assert.deepEqual(repoLiveInteractive, []);
 });

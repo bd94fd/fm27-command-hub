@@ -132,11 +132,15 @@ export const SaveLibraryDrawer: React.FC<SaveLibraryDrawerProps> = ({
         {/* Demo Mode isolation notice */}
         {isDemoMode && (
           <div
-            role="status"
             data-testid="save-library-demo-notice"
             className="rounded-xl border border-amber-500/40 bg-amber-500/10 p-3 flex flex-col gap-2"
           >
-            <div className="flex items-start gap-2">
+            <div
+              role="status"
+              aria-live="polite"
+              aria-atomic="true"
+              className="flex items-start gap-2"
+            >
               <ShieldCheck aria-hidden="true" className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
               <p className="text-xs text-amber-200 leading-snug">
                 Demo Mode is active. Your saved careers are protected in read-only view until you
@@ -167,17 +171,18 @@ export const SaveLibraryDrawer: React.FC<SaveLibraryDrawerProps> = ({
           </div>
         ) : entries.length === 0 && loadError ? (
           <div
-            role="alert"
             data-testid="save-library-load-error"
             className="rounded-xl border border-rose-500/40 bg-rose-500/10 p-5 text-center space-y-3"
           >
-            <div className="mx-auto w-9 h-9 rounded-xl bg-rose-500/15 text-rose-400 flex items-center justify-center">
-              <AlertTriangle aria-hidden="true" className="w-4 h-4" />
+            <div role="alert" aria-live="assertive" aria-atomic="true" className="space-y-3">
+              <div className="mx-auto w-9 h-9 rounded-xl bg-rose-500/15 text-rose-400 flex items-center justify-center">
+                <AlertTriangle aria-hidden="true" className="w-4 h-4" />
+              </div>
+              <SectionHeading level={3} scale="card" className="text-slate-100">
+                Could not load Save Library
+              </SectionHeading>
+              <p className="text-xs text-slate-300 leading-relaxed">{loadError}</p>
             </div>
-            <SectionHeading level={3} scale="card" className="text-slate-100">
-              Could not load Save Library
-            </SectionHeading>
-            <p className="text-xs text-slate-300 leading-relaxed">{loadError}</p>
             {onRetry && (
               <div className="pt-1 flex justify-center">
                 <button

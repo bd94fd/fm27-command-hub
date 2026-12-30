@@ -7,6 +7,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { SectionHeading } from './ui/SectionHeading';
 import { StatusBadge } from './ui/StatusBadge';
 import { PrimaryButton } from './ui/PrimaryButton';
+import { StatusBanner } from './StatusBanner';
 import type { SemanticTone } from '../design/statusTokens';
 import {
   AlertTriangle,
@@ -983,39 +984,38 @@ export const MentoringOptimizerCard: React.FC<MentoringOptimizerCardProps> = ({
       </div>
 
       {isEditing && showUnsavedExitPrompt && hasUnsavedChanges && (
-        <div
-          role="status"
-          aria-live="polite"
+        <StatusBanner
+          severity="status"
           className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs text-amber-200"
-        >
-          <span className="font-medium">
-            You have unsaved mentoring edits. Save your plan or discard changes before leaving edit
-            mode.
-          </span>
-          <div className="flex flex-wrap items-center gap-1.5 min-w-0 max-w-full desktop-shell:shrink-0">
-            <PrimaryButton size="sm" onClick={handleSaveAndExit}>
-              <Save className="w-3.5 h-3.5" aria-hidden="true" />
-              <span>Save &amp; exit</span>
-            </PrimaryButton>
-            <button
-              type="button"
-              onClick={handleDiscardAndExit}
-              className="min-h-[44px] desktop-shell:min-h-[36px] px-3 py-1.5 rounded-lg border border-rose-500/40 bg-rose-500/10 text-rose-200 hover:bg-rose-500/20 text-xs font-semibold inline-flex items-center cursor-pointer"
-            >
-              Discard changes
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                focusHandoff.requestFocus(['edit-toggle']);
-                setShowUnsavedExitPrompt(false);
-              }}
-              className="min-h-[44px] desktop-shell:min-h-[36px] px-3 py-1.5 rounded-lg border border-slate-700 bg-slate-900/70 text-slate-200 hover:bg-slate-800 text-xs font-medium inline-flex items-center cursor-pointer"
-            >
-              Keep editing
-            </button>
-          </div>
-        </div>
+          bodyClassName="font-medium"
+          actionsClassName="flex flex-wrap items-center gap-1.5 min-w-0 max-w-full desktop-shell:shrink-0"
+          message="You have unsaved mentoring edits. Save your plan or discard changes before leaving edit mode."
+          actions={
+            <>
+              <PrimaryButton size="sm" onClick={handleSaveAndExit}>
+                <Save className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>Save &amp; exit</span>
+              </PrimaryButton>
+              <button
+                type="button"
+                onClick={handleDiscardAndExit}
+                className="min-h-[44px] desktop-shell:min-h-[36px] px-3 py-1.5 rounded-lg border border-rose-500/40 bg-rose-500/10 text-rose-200 hover:bg-rose-500/20 text-xs font-semibold inline-flex items-center cursor-pointer"
+              >
+                Discard changes
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  focusHandoff.requestFocus(['edit-toggle']);
+                  setShowUnsavedExitPrompt(false);
+                }}
+                className="min-h-[44px] desktop-shell:min-h-[36px] px-3 py-1.5 rounded-lg border border-slate-700 bg-slate-900/70 text-slate-200 hover:bg-slate-800 text-xs font-medium inline-flex items-center cursor-pointer"
+              >
+                Keep editing
+              </button>
+            </>
+          }
+        />
       )}
 
       {hasDetails && (!isMobileViewport || expandedOnMobile) && (

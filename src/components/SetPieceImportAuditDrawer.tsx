@@ -169,25 +169,24 @@ export const SetPieceImportAuditDrawer: React.FC<SetPieceImportAuditDrawerProps>
       {/* Drawer Body */}
       <div className="flex-1 min-h-[11rem] desktop-shell:min-h-0 short-viewport:min-h-[11rem] overflow-y-auto overscroll-contain p-5 short-viewport:py-2 space-y-4">
         {error ? (
-          <div
-            role="alert"
-            className="rounded-xl border border-rose-800 bg-slate-900/70 p-4 space-y-3"
-          >
-            <div className="flex items-start gap-3">
-              <FileWarning className="h-5 w-5 text-rose-400 shrink-0 mt-0.5" aria-hidden="true" />
-              <div className="space-y-1 min-w-0">
-                <div className="text-sm font-semibold text-rose-300">
-                  Could not import set-piece file
+          <div className="rounded-xl border border-rose-800 bg-slate-900/70 p-4 space-y-3">
+            <div role="alert" aria-live="assertive" aria-atomic="true" className="space-y-3">
+              <div className="flex items-start gap-3">
+                <FileWarning className="h-5 w-5 text-rose-400 shrink-0 mt-0.5" aria-hidden="true" />
+                <div className="space-y-1 min-w-0">
+                  <div className="text-sm font-semibold text-rose-300">
+                    Could not import set-piece file
+                  </div>
+                  <p className="text-xs text-slate-300 break-words leading-relaxed">
+                    {error.message}
+                  </p>
                 </div>
-                <p className="text-xs text-slate-300 break-words leading-relaxed">
-                  {error.message}
-                </p>
               </div>
+              <p className="text-xs text-slate-400 leading-relaxed">
+                Select a valid FM27 set-piece archive (.acspr, .dcspr, .afkspr, .dfkspr, .tispr, or
+                .fmf). Your current squad and saved routines were not modified.
+              </p>
             </div>
-            <p className="text-xs text-slate-400 leading-relaxed">
-              Select a valid FM27 set-piece archive (.acspr, .dcspr, .afkspr, .dfkspr, .tispr, or
-              .fmf). Your current squad and saved routines were not modified.
-            </p>
             <PrimaryButton size="sm" onClick={onImportAnother} className="gap-2">
               <Upload className="h-4 w-4 shrink-0" aria-hidden="true" />
               <span>Choose Another File</span>

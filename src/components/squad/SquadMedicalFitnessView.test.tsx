@@ -719,4 +719,89 @@ describe('SquadMedicalFitnessView', () => {
       assert.doesNotMatch(statusBadge.className, /\bwhitespace-nowrap\b/);
     }
   });
+
+  test('WCAG 2.2 SC 4.1.3: mounts quiet-on-mount FilterResultsStatus, announces scope toggles including identical counts, and keeps controls outside role="status"', () => {
+    const firstTeamPlayer = makePlayer({
+      id: 'p-ft-1',
+      uid: 401,
+      name: 'Declan Rice',
+      position: 'DM',
+      condition: 80,
+      sharpness: 92,
+    });
+    const youthPlayer = makePlayer({
+      id: 'p-u21-1',
+      uid: 402,
+      name: 'Ethan Nwaneri',
+      position: 'AM',
+      status: 'Youth',
+      squadUnit: 'U21',
+      teamType: 10,
+      condition: 75,
+      sharpness: 60,
+    });
+
+    const beforeStorageCount = window.localStorage.length;
+    const { rerender } = render(
+      <SquadMedicalFitnessView players={[firstTeamPlayer, youthPlayer]} />,
+    );
+
+    const liveStatus = screen.getByTestId('squad-medical-scope-status');
+    assert.equal(liveStatus.getAttribute('role'), 'status');
+    assert.equal(liveStatus.getAttribute('aria-live'), 'polite');
+    assert.equal(liveStatus.getAttribute('aria-atomic'), 'true');
+    assert.equal(liveStatus.textContent, '');
+
+    // Visible summary paragraph remains free of live-region attributes to prevent duplicate announcements
+    const visibleSummary = screen.getByText(
+      '0 Injured · 0 Banned · 0 Load Risk · 1 Low Condition · 0 Low Sharpness',
+    );
+    assert.equal(visibleSummary.getAttribute('role'), null);
+    assert.equal(visibleSummary.getAttribute('aria-live'), null);
+
+    // Interactive scope toggle buttons sit outside role="status"
+    const firstTeamBtn = screen.getByRole('button', { name: 'First Team' });
+    const fullPoolBtn = screen.getByRole('button', { name: 'Full Pool' });
+    assert.equal(liveStatus.contains(firstTeamBtn), false);
+    assert.equal(liveStatus.contains(fullPoolBtn), false);
+    assert.equal(firstTeamBtn.closest('[role="status"]') === null, true);
+    assert.equal(fullPoolBtn.closest('[role="status"]') === null, true);
+
+    // Toggling to Full Pool announces updated scope and counts
+    fireEvent.click(fullPoolBtn);
+    assert.equal(
+      liveStatus.textContent,
+      'Full Pool: 0 Injured · 0 Banned · 0 Load Risk · 2 Low Condition · 1 Low Sharpness',
+    );
+
+    // Toggling back to First Team announces updated scope and counts
+    fireEvent.click(firstTeamBtn);
+    assert.equal(
+      liveStatus.textContent,
+      'First Team: 0 Injured · 0 Banned · 0 Load Risk · 1 Low Condition · 0 Low Sharpness',
+    );
+
+    // Identical counts across First Team and Full Pool still trigger scope announcements
+    const healthyFirstTeam = makePlayer({
+      id: 'p-healthy-ft',
+      uid: 403,
+      name: 'William Saliba',
+      position: 'CB',
+      condition: 98,
+      sharpness: 95,
+    });
+    rerender(<SquadMedicalFitnessView players={[healthyFirstTeam]} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Full Pool' }));
+    assert.equal(
+      liveStatus.textContent,
+      'Full Pool: 0 Injured · 0 Banned · 0 Load Risk · 0 Low Condition · 0 Low Sharpness',
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'First Team' }));
+    assert.equal(
+      liveStatus.textContent,
+      'First Team: 0 Injured · 0 Banned · 0 Load Risk · 0 Low Condition · 0 Low Sharpness',
+    );
+
+    assert.equal(window.localStorage.length, beforeStorageCount);
+  });
 });

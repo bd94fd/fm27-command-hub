@@ -831,39 +831,48 @@ export const WindowTransferPlannerPanel: React.FC<WindowTransferPlannerPanelProp
             </div>
 
             {/* Live export status */}
-            <div role="status" aria-live="polite" aria-atomic="true">
-              {exportStatus && (
-                <div
-                  data-testid="window-plan-export-status"
-                  className={`flex flex-wrap items-center justify-between gap-2 rounded-lg border px-3 py-2 text-xs ${
-                    exportStatus.tone === 'positive'
-                      ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-300'
-                      : 'border-amber-500/40 bg-amber-500/10 text-amber-300'
-                  }`}
-                >
-                  <div className="flex items-start gap-2 min-w-0">
+            <div
+              data-testid={exportStatus ? 'window-plan-export-status' : undefined}
+              className={
+                exportStatus
+                  ? `flex flex-wrap items-center justify-between gap-2 rounded-lg border px-3 py-2 text-xs ${
+                      exportStatus.tone === 'positive'
+                        ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-300'
+                        : 'border-amber-500/40 bg-amber-500/10 text-amber-300'
+                    }`
+                  : undefined
+              }
+            >
+              <div
+                role="status"
+                aria-live="polite"
+                aria-atomic="true"
+                className={exportStatus ? 'flex items-start gap-2 min-w-0' : undefined}
+              >
+                {exportStatus && (
+                  <>
                     <CheckCircle2 aria-hidden="true" className="h-4 w-4 shrink-0 mt-0.5" />
                     <span className="min-w-0 break-words">{exportStatus.message}</span>
-                  </div>
-                  {exportStatus.tone === 'positive' && onOpenFinances && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        captureEvent('window_transfer_plan_finances_opened', {
-                          move_count: savedMoveCount,
-                          budget_status: plan.budgetStatus,
-                          is_demo_mode: isDemoMode,
-                        });
-                        onOpenFinances();
-                      }}
-                      data-testid="window-plan-open-finances-btn"
-                      className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center gap-1 rounded-lg border border-emerald-500/40 bg-emerald-500/15 hover:bg-emerald-500/25 px-3 py-2 text-xs font-semibold text-emerald-200 whitespace-nowrap shrink-0 transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400"
-                    >
-                      <span>Open Finance Sandbox</span>
-                      <ArrowRight aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
-                    </button>
-                  )}
-                </div>
+                  </>
+                )}
+              </div>
+              {exportStatus?.tone === 'positive' && onOpenFinances && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    captureEvent('window_transfer_plan_finances_opened', {
+                      move_count: savedMoveCount,
+                      budget_status: plan.budgetStatus,
+                      is_demo_mode: isDemoMode,
+                    });
+                    onOpenFinances();
+                  }}
+                  data-testid="window-plan-open-finances-btn"
+                  className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center gap-1 rounded-lg border border-emerald-500/40 bg-emerald-500/15 hover:bg-emerald-500/25 px-3 py-2 text-xs font-semibold text-emerald-200 whitespace-nowrap shrink-0 transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400"
+                >
+                  <span>Open Finance Sandbox</span>
+                  <ArrowRight aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
+                </button>
               )}
             </div>
           </div>
