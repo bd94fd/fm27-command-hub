@@ -244,4 +244,129 @@ describe('SquadMedicalFitnessView', () => {
     assert.ok(screen.getByText('No available players below 90% condition.'));
     assert.ok(screen.getByText('No available players below 70% match sharpness.'));
   });
+
+  test('renders major/minor/null injury severities, cup/continental/all-comps suspension scopes, and read-only rows when onSelectPlayer is omitted', () => {
+    const p1 = makePlayer({
+      id: 'p-1',
+      uid: 301,
+      name: 'Gabriel Magalhaes',
+      position: 'CB',
+      status: 'Injured',
+    });
+    const p2 = makePlayer({
+      id: 'p-2',
+      uid: 302,
+      name: 'Jurrien Timber',
+      position: 'RB',
+      status: 'Injured',
+    });
+    const p3 = makePlayer({
+      id: 'p-3',
+      uid: 303,
+      name: 'Kai Havertz',
+      position: 'ST',
+      status: 'Injured',
+    });
+    const p4 = makePlayer({
+      id: 'p-4',
+      uid: 304,
+      name: 'Ben White',
+      position: 'RB',
+      status: 'Starter',
+    });
+    const p5 = makePlayer({
+      id: 'p-5',
+      uid: 305,
+      name: 'David Raya',
+      position: 'GK',
+      status: 'Starter',
+    });
+    const p6 = makePlayer({
+      id: 'p-6',
+      uid: 306,
+      name: 'Mikel Merino',
+      position: 'CM',
+      status: 'Starter',
+    });
+
+    const injuries: DecodedActiveInjury[] = [
+      {
+        playerUid: 301,
+        playerName: 'Gabriel Magalhaes',
+        typeName: 'ACL Tear',
+        date: '01/01/2027',
+        expectedReturn: '2027-02-15',
+        severity: 'Major',
+        cause: 'Training',
+        kind: 'injury',
+      },
+      {
+        playerUid: 302,
+        playerName: 'Jurrien Timber',
+        typeName: 'Dead Leg',
+        date: '08/01/2027',
+        expectedReturn: null,
+        severity: 'Minor',
+        cause: null,
+        kind: 'injury',
+      },
+      {
+        playerUid: 303,
+        playerName: 'Kai Havertz',
+        typeName: 'Knock',
+        date: '09/01/2027',
+        expectedReturn: null,
+        severity: null,
+        cause: null,
+        kind: 'injury',
+      },
+    ];
+
+    const suspensions: ActiveSuspensionRecord[] = [
+      {
+        playerUid: 304,
+        playerName: 'Ben White',
+        matchesRemaining: 2,
+        competitionName: 'FA Cup',
+        scope: 'cup',
+        reason: 'Straight Red Card',
+      },
+      {
+        playerUid: 305,
+        playerName: 'David Raya',
+        matchesRemaining: 3,
+        competitionName: 'Champions League',
+        scope: 'continental',
+        reason: '',
+      },
+      {
+        playerUid: 306,
+        playerName: 'Mikel Merino',
+        matchesRemaining: 4,
+        competitionName: 'All Competitions',
+        scope: 'all',
+        reason: '',
+      },
+    ];
+
+    render(
+      <SquadMedicalFitnessView
+        players={[p1, p2, p3, p4, p5, p6]}
+        activeInjuries={injuries}
+        activeSuspensions={suspensions}
+        upcomingFixtures={FIXTURES}
+      />,
+    );
+
+    assert.ok(screen.getByText('Major'));
+    assert.ok(screen.getByText('Minor'));
+    assert.ok(screen.getByText('Cup'));
+    assert.ok(screen.getByText('Continental'));
+    assert.ok(screen.getByText('All Comps'));
+    assert.ok(screen.getByText('2 matches remaining'));
+    assert.ok(screen.getByText('3 matches remaining'));
+    // Rows render as read-only divs when onSelectPlayer is omitted
+    assert.equal(screen.getByText('Gabriel Magalhaes').closest('button'), null);
+    assert.equal(screen.getByText('Ben White').closest('button'), null);
+  });
 });

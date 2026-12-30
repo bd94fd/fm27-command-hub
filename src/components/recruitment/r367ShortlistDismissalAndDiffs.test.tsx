@@ -704,4 +704,95 @@ describe('R367: shortlist dismissal schema, default exclusion, quick actions, an
     assert.ok(screen.getByText('Not For Sale'));
     assert.ok(screen.getByText(/Dismissed/));
   });
+
+  test('AgentQuoteEditorModal handles null target, free/loan deal modes, validation errors, dismiss toggle, and Clear action', () => {
+    const saved: ShortlistAgentQuote[] = [];
+    const cleared: number[] = [];
+    let closedCount = 0;
+
+    // Null target renders nothing
+    const { rerender } = render(
+      <CurrencyProvider currencySymbol="£">
+        <AgentQuoteEditorModal
+          target={null}
+          existingQuote={null}
+          onClose={() => {
+            closedCount += 1;
+          }}
+          onSave={(q) => saved.push(q)}
+          onClear={(uid) => cleared.push(uid)}
+        />
+      </CurrencyProvider>,
+    );
+    assert.equal(screen.queryByText(/Log FM27 Agent Quote/i), null);
+
+    // Loan candidate target with invalid input -> validation error -> valid free-agent submit
+    const loanTarget = makeTarget({
+      uid: 801,
+      name: 'Loan Prospect',
+      isLoanCandidate: true,
+    });
+    rerender(
+      <CurrencyProvider currencySymbol="£">
+        <AgentQuoteEditorModal
+          target={loanTarget}
+          existingQuote={null}
+          saveDate="2027-03-14"
+          clubName="Arsenal FC"
+          wageBudgetWeekly={500_000}
+          onClose={() => {
+            closedCount += 1;
+          }}
+          onSave={(q) => saved.push(q)}
+          onClear={(uid) => cleared.push(uid)}
+        />
+      </CurrencyProvider>,
+    );
+
+    // Loan deal type defaults for loan candidate — exercise wage & fee validation errors
+    const wageInput = screen.getByLabelText(/Our Weekly Wage Share/i);
+    fireEvent.change(wageInput, { target: { value: 'not-a-number' } });
+    const feeInput = screen.getByLabelText(/Monthly Loan Fee/i);
+    fireEvent.change(feeInput, { target: { value: 'bad-fee' } });
+    assert.equal(screen.getAllByRole('alert').length, 2);
+    fireEvent.change(feeInput, { target: { value: '2.5k' } });
+
+    // Switch to Free deal type and toggle dismiss picker on & off
+    fireEvent.click(screen.getByRole('button', { name: /^Free$/i }));
+    fireEvent.change(screen.getByLabelText(/Quoted Wage Demand/i), { target: { value: '1.2k' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Dismiss Target' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Clear Dismissal' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save Quote' }));
+    assert.equal(saved.length, 1);
+    assert.equal(saved[0].dealType, 'free');
+    assert.equal(saved[0].quotedFee, 0);
+
+    // Existing quote with Clear button
+    const existing: ShortlistAgentQuote = {
+      targetUid: 801,
+      interest: 'unsure',
+      dealType: 'permanent',
+      quotedWagePw: 2000,
+      quotedFee: 100_000,
+      notes: 'Needs regular football',
+      updatedAt: '2027-03-10',
+    };
+    rerender(
+      <CurrencyProvider currencySymbol="£">
+        <AgentQuoteEditorModal
+          target={loanTarget}
+          existingQuote={existing}
+          onClose={() => {
+            closedCount += 1;
+          }}
+          onSave={(q) => saved.push(q)}
+          onClear={(uid) => cleared.push(uid)}
+        />
+      </CurrencyProvider>,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: /^Clear$/i }));
+    assert.deepEqual(cleared, [801]);
+    assert.ok(closedCount >= 2);
+  });
 });

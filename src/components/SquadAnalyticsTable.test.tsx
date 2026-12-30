@@ -348,4 +348,39 @@ describe('SquadAnalyticsTable Squad List interaction telemetry', () => {
     assert.ok(colResetEvent);
     assert.equal(colResetEvent.properties?.is_custom, false);
   });
+
+  test('debounces rapid numeric filter updates and emits squad_list_filtered after settling', async () => {
+    render(
+      <CurrencyProvider currencySymbol="£">
+        <CompareTrayProvider>
+          <SquadAnalyticsTable
+            players={TELEMETRY_SQUAD}
+            clubName="Arsenal FC"
+            saveDate="14/03/2027"
+          />
+        </CompareTrayProvider>
+      </CurrencyProvider>,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: /Filters/i }));
+    const minAgeInput = screen.getByLabelText(/Minimum age/i);
+    fireEvent.change(minAgeInput, { target: { value: '19' } });
+    fireEvent.change(minAgeInput, { target: { value: '21' } });
+
+    // Not emitted synchronously while debounce timer is pending
+    assert.equal(
+      captured.filter(
+        (e) => e.event === 'squad_list_filtered' && e.properties?.control === 'numeric_range',
+      ).length,
+      0,
+    );
+
+    await waitFor(() => {
+      const ageRangeEvents = captured.filter(
+        (e) => e.event === 'squad_list_filtered' && e.properties?.control === 'numeric_range',
+      );
+      assert.equal(ageRangeEvents.length, 1);
+      assert.equal(ageRangeEvents[0].properties?.active_filter_count, 1);
+    });
+  });
 });
