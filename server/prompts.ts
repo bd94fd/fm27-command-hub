@@ -1,6 +1,7 @@
 import { buildAnalystCitationPromptRules } from '../src/utils/analystCitations.ts';
 import { FM27_GUIDANCE_REGISTRY } from '../src/data/fm27GuidanceRegistry.ts';
 import { scrubRawCaPaTokens } from '../src/utils/caPaPrivacy.ts';
+import { scrubHiddenAttributeTokens } from '../src/utils/hiddenAttributePrivacy.ts';
 import { resolveFm27PatchLabel, resolveFmsaveVersion } from '../src/utils/fm27SaveCompatibility.ts';
 import { DEFAULT_CURRENCY_SYMBOL, type CurrencySymbol } from '../src/utils/formatting.ts';
 import { MAX_CLUB_NAME_CHARS } from './config.ts';
@@ -28,8 +29,8 @@ export function resolveDefaultedCurrencySymbol(raw: unknown): CurrencySymbol | u
 
 /**
  * Sanitizes single-line prompt metadata (club names, save dates) by collapsing
- * newlines and ASCII control characters into spaces, scrubbing raw CA/PA tokens,
- * and enforcing the configured character cap.
+ * newlines and ASCII control characters into spaces, scrubbing raw CA/PA and
+ * hidden-attribute tokens, and enforcing the configured character cap.
  */
 export function sanitizePromptMetadataText(raw: unknown, maxChars: number): string | undefined {
   if (typeof raw !== 'string') return undefined;
@@ -44,7 +45,9 @@ export function sanitizePromptMetadataText(raw: unknown, maxChars: number): stri
   }
   const singleLine = normalized.replace(/\s+/g, ' ').trim();
   if (!singleLine) return undefined;
-  const scrubbed = scrubRawCaPaTokens(singleLine).replace(/\s+/g, ' ').trim();
+  const scrubbed = scrubHiddenAttributeTokens(scrubRawCaPaTokens(singleLine))
+    .replace(/\s+/g, ' ')
+    .trim();
   if (!scrubbed) return undefined;
   const capped = scrubbed.slice(0, Math.max(0, maxChars)).trim();
   return capped || undefined;

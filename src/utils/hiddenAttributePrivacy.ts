@@ -110,7 +110,11 @@ const TABLE_HIDDEN_HEADER_RE = new RegExp(
   'i',
 );
 const TABLE_HIDDEN_INT_RE = /^(?:20|1\d|[1-9])(?:\s*\/\s*20)?$/;
-const TABLE_HIDDEN_RANGE_RE = /^(20|1\d|[1-9])\s*[-–—]\s*(20|1\d|[1-9])(?:\s*\/\s*20)?$/;
+const TABLE_HIDDEN_APPROX_PREFIX_RE =
+  /^(?:(?:approx(?:\.|imately)?|around|about|roughly)\s+)?(?:[~≈]\s*)?/i;
+const TABLE_HIDDEN_TRAILING_QUALIFIER_RE = /\s*\([^()]*\)\s*$/;
+const TABLE_HIDDEN_RANGE_RE =
+  /^(20|1\d|[1-9])(?:\s*[-–—]\s*|\s+to\s+)(20|1\d|[1-9])(?:\s*\/\s*20)?$/i;
 
 function stripInlineMarkdown(text: string): string {
   return text
@@ -137,7 +141,11 @@ function resolveHiddenAttributeTableHeader(cleanedCell: string): CanonicalHidden
 function isHiddenAttributeTableCell(rawCell: string): boolean {
   const cleaned = rawCell.replace(TABLE_CELL_WRAP_RE, '').trim();
   if (!cleaned || /%|★|⭐|stars?/i.test(cleaned)) return false;
-  const token = cleaned.replace(/^[~≈]\s*/, '').trim();
+  const token = cleaned
+    .replace(TABLE_HIDDEN_TRAILING_QUALIFIER_RE, '')
+    .trim()
+    .replace(TABLE_HIDDEN_APPROX_PREFIX_RE, '')
+    .trim();
   if (!token) return false;
   if (TABLE_HIDDEN_INT_RE.test(token)) {
     return true;
@@ -270,13 +278,14 @@ export function findHiddenAttributeLeak(
 ): string | null {
   if (!safeText) return null;
   const useDefault = patterns === HIDDEN_ATTRIBUTE_LEAK_PATTERNS;
+  const normalizedText = useDefault ? stripInlineMarkdown(safeText) : safeText;
   const activePatterns = useDefault ? GLOBAL_HIDDEN_ATTRIBUTE_LEAK_PATTERNS : patterns;
   for (const pattern of activePatterns) {
     const globalPattern = useDefault ? pattern : toGlobalLeakPattern(pattern);
     globalPattern.lastIndex = 0;
-    for (const match of safeText.matchAll(globalPattern)) {
+    for (const match of normalizedText.matchAll(globalPattern)) {
       const matchText = match[0];
-      if (isSkippedScorelineMatch(safeText, match.index ?? 0, matchText)) {
+      if (isSkippedScorelineMatch(normalizedText, match.index ?? 0, matchText)) {
         continue;
       }
       return matchText;
@@ -284,7 +293,7 @@ export function findHiddenAttributeLeak(
   }
   if (useDefault) {
     let tableMatch: string | null = null;
-    scanMarkdownPipeTables(safeText, {
+    scanMarkdownPipeTables(normalizedText, {
       resolveHeader: resolveHiddenAttributeTableHeader,
       isSensitiveCell: isHiddenAttributeTableCell,
       onMatch: (headerLabel, rawCell) => {
@@ -318,6 +327,14 @@ function getForbiddenHiddenAttributeKeyRe(): RegExp {
     );
   }
   return cachedForbiddenKeyRe;
+}
+
+/**
+ * Returns true if a JSON object key name is a forbidden hidden-attribute key
+ * (such as `consistency`, `injury_proneness`, `importantMatches`, or `big_matches`).
+ */
+export function isForbiddenHiddenAttributeKey(key: string): boolean {
+  return getForbiddenHiddenAttributeKeyRe().test(key.trim());
 }
 
 /**

@@ -4,7 +4,7 @@
  * fm27KnowledgeBase.ts and fm27Roles.json into the cold-start bundle.
  */
 
-import { detectRawCaPaTokens, RAW_CA_PA_PATTERNS } from './caPaPrivacy.ts';
+import { detectRawCaPaTokens, RAW_CA_PA_PATTERNS, scanMarkdownPipeTables } from './caPaPrivacy.ts';
 import {
   detectHiddenAttributeNames,
   findHiddenAttributeLeak,
@@ -227,8 +227,15 @@ function buildRoleAssignmentRegex(flexibleRole: string): RegExp {
   );
 }
 
+const IP_PHASE_LABEL =
+  '(?:in[- ]possession(?:\\s*\\(\\s*IP\\s*\\))?|IP(?:\\s*\\(\\s*in[- ]possession\\s*\\))?)';
+const OOP_PHASE_LABEL =
+  '(?:out[- ]of[- ]possession(?:\\s*\\(\\s*OOP\\s*\\))?|OOP(?:\\s*\\(\\s*out[- ]of[- ]possession\\s*\\))?)';
+const ANY_PHASE_LABEL = `(?:${IP_PHASE_LABEL}|${OOP_PHASE_LABEL})(?:\\s+roles?)?`;
+
 const OOP_ROLE_AS_IP_MATCHERS: ReadonlyArray<{
   role: string;
+  roleRegex: RegExp;
   assignmentRegex: RegExp;
   leadingRoleRegex: RegExp;
   patterns: [RegExp, RegExp];
@@ -236,6 +243,7 @@ const OOP_ROLE_AS_IP_MATCHERS: ReadonlyArray<{
   const flexible = buildFlexibleRolePattern(role);
   return {
     role,
+    roleRegex: new RegExp(`\\b${flexible}\\b`, 'i'),
     assignmentRegex: buildRoleAssignmentRegex(flexible),
     leadingRoleRegex: new RegExp(`^(?:an?\\s+)?${flexible}\\b`, 'i'),
     patterns: [
@@ -244,7 +252,7 @@ const OOP_ROLE_AS_IP_MATCHERS: ReadonlyArray<{
         'i',
       ),
       new RegExp(
-        `\\b(?:in[- ]possession|IP)\\s*(?:role\\s*)?(?:[:=\\-–—]|as\\s+an?)\\s*${flexible}\\b`,
+        `\\b${IP_PHASE_LABEL}\\s*(?:roles?\\s*)?(?:[:=\\-–—]|as\\s+an?)\\s*(?:an?\\s+)?${flexible}\\b`,
         'i',
       ),
     ],
@@ -253,6 +261,7 @@ const OOP_ROLE_AS_IP_MATCHERS: ReadonlyArray<{
 
 const IP_ROLE_AS_OOP_MATCHERS: ReadonlyArray<{
   role: string;
+  roleRegex: RegExp;
   assignmentRegex: RegExp;
   leadingRoleRegex: RegExp;
   patterns: [RegExp, RegExp];
@@ -260,6 +269,7 @@ const IP_ROLE_AS_OOP_MATCHERS: ReadonlyArray<{
   const flexible = buildFlexibleRolePattern(role);
   return {
     role,
+    roleRegex: new RegExp(`\\b${flexible}\\b`, 'i'),
     assignmentRegex: buildRoleAssignmentRegex(flexible),
     leadingRoleRegex: new RegExp(`^(?:an?\\s+)?${flexible}\\b`, 'i'),
     patterns: [
@@ -268,7 +278,7 @@ const IP_ROLE_AS_OOP_MATCHERS: ReadonlyArray<{
         'i',
       ),
       new RegExp(
-        `\\b(?:out[- ]of[- ]possession|OOP)\\s*(?:role\\s*)?(?:[:=\\-–—]|as\\s+an?)\\s*${flexible}\\b`,
+        `\\b${OOP_PHASE_LABEL}\\s*(?:roles?\\s*)?(?:[:=\\-–—]|as\\s+an?)\\s*(?:an?\\s+)?${flexible}\\b`,
         'i',
       ),
     ],
@@ -278,8 +288,21 @@ const IP_ROLE_AS_OOP_MATCHERS: ReadonlyArray<{
 const PHASE_CLAUSE_ASSIGNMENT_LEAD_RE =
   /\b(?:use(?:s|d|ing)?|assign(?:s|ed|ing)?|deploy(?:s|ed|ing)?|field(?:s|ed|ing)?|run(?:s|ning)?|try(?:ing)?|play(?:s|ing)?|set(?:s|ting)?|pair(?:s|ed|ing)?|switch(?:es|ed|ing)?|convert(?:s|ed|ing)?|as\s+an?)\b/i;
 
-const MIXED_PHASE_SPLIT_RE =
-  /(?:,?\s+(?:and|while|whereas|with|but)\s+|\s+(?=(?:in[- ]possession|out[- ]of[- ]possession|IP|OOP)\s*(?:role\s*)?[:=–—-]))/i;
+const MIXED_PHASE_SPLIT_RE = new RegExp(
+  `(?:,?\\s+(?:and|while|whereas|with|but)\\s+|(?:\\s*,\\s*|\\s+)(?=${ANY_PHASE_LABEL}\\s*[:=–—-]))`,
+  'i',
+);
+
+const TABLE_IP_HEADER_RE = new RegExp(
+  `^(?:${IP_PHASE_LABEL}(?:\\s+roles?)?|roles?\\s*\\(\\s*(?:ip|in[- ]possession)\\s*\\))$`,
+  'i',
+);
+const TABLE_OOP_HEADER_RE = new RegExp(
+  `^(?:${OOP_PHASE_LABEL}(?:\\s+roles?)?|roles?\\s*\\(\\s*(?:oop|out[- ]of[- ]possession)\\s*\\))$`,
+  'i',
+);
+const MARKDOWN_HEADING_RE = /^#{1,6}\s+(.+)$/;
+const MARKDOWN_LIST_ITEM_RE = /^(?:[-*+]|\d+[.)])\s+(.+)$/;
 
 const NEGATIVE_CONTEXT_PATTERNS: RegExp[] = [
   /\b(?:retired|deprecated|legacy|obsolete|abolished)\b/i,
@@ -295,8 +318,10 @@ const NEGATIVE_CONTEXT_PATTERNS: RegExp[] = [
   /\b(?:never\s+use|stop\s+using|not\s+in\s+fm27|absent\s+from\s+fm27)\b/i,
 ];
 
-const CLAUSE_SPLIT_RE =
-  /(?:\r?\n|[!?;]+|\.+(?=\s|$)|,\s+(?=(?:so|but|however|instead)\b)|(?<!\b(?:in[- ]possession|out[- ]of[- ]possession|ip|oop)(?:\s+role)?):(?!(?:\d{2}\b|\s*(?:in[- ]possession|out[- ]of[- ]possession|ip|oop)\b))|(?<!\b(?:in[- ]possession|out[- ]of[- ]possession|ip|oop)(?:\s+role)?)\s+[-–—]\s+(?!(?:in[- ]possession|out[- ]of[- ]possession|ip|oop|defend|support|attack|de|su|at)\b))+/i;
+const CLAUSE_SPLIT_RE = new RegExp(
+  `(?:\\r?\\n|[!?;]+|\\.+(?=\\s|$)|,\\s+(?=(?:so|but|however|instead)\\b)|(?<!\\b${ANY_PHASE_LABEL}):(?!(?:\\d{2}\\b|\\s*(?:in[- ]possession|out[- ]of[- ]possession|ip|oop)\\b))|(?<!\\b${ANY_PHASE_LABEL})\\s+[-–—]\\s+(?!(?:in[- ]possession|out[- ]of[- ]possession|ip|oop|defend|support|attack|de|su|at)\\b))+`,
+  'i',
+);
 
 function splitIntroductoryNegativeCommas(clause: string): string[] {
   const result: string[] = [];
@@ -593,6 +618,12 @@ export function checkFm27ResponseWarnings(
     }
   }
 
+  const pushPhaseWarning = (message: string): void => {
+    if (!warnings.includes(message)) {
+      warnings.push(message);
+    }
+  };
+
   if (ipClauses.length > 0) {
     for (const { role, assignmentRegex, leadingRoleRegex, patterns } of OOP_ROLE_AS_IP_MATCHERS) {
       if (
@@ -604,7 +635,7 @@ export function checkFm27ResponseWarnings(
                 (inheritedAssignment && leadingRoleRegex.test(clause)))),
         )
       ) {
-        warnings.push(
+        pushPhaseWarning(
           `Conflated FM27 phase: "${role}" is an Out-of-Possession (OOP) role, not an In-Possession (IP) role.`,
         );
       }
@@ -622,10 +653,75 @@ export function checkFm27ResponseWarnings(
                 (inheritedAssignment && leadingRoleRegex.test(clause)))),
         )
       ) {
-        warnings.push(
+        pushPhaseWarning(
           `Conflated FM27 phase: "${role}" is an In-Possession (IP) role, not an Out-of-Possession (OOP) role.`,
         );
       }
+    }
+  }
+
+  const flagScopedRoles = (phase: 'IP' | 'OOP', snippet: string): void => {
+    if (isNegativeContextClause(snippet)) return;
+    if (phase === 'IP') {
+      if (OOP_PHASE_CUE_RE.test(snippet)) return;
+      for (const { role, roleRegex } of OOP_ROLE_AS_IP_MATCHERS) {
+        if (roleRegex.test(snippet)) {
+          pushPhaseWarning(
+            `Conflated FM27 phase: "${role}" is an Out-of-Possession (OOP) role, not an In-Possession (IP) role.`,
+          );
+        }
+      }
+    } else {
+      if (IP_PHASE_CUE_RE.test(snippet)) return;
+      for (const { role, roleRegex } of IP_ROLE_AS_OOP_MATCHERS) {
+        if (roleRegex.test(snippet)) {
+          pushPhaseWarning(
+            `Conflated FM27 phase: "${role}" is an In-Possession (IP) role, not an Out-of-Possession (OOP) role.`,
+          );
+        }
+      }
+    }
+  };
+
+  scanMarkdownPipeTables(safeText, {
+    resolveHeader: (cleanedCell) =>
+      TABLE_IP_HEADER_RE.test(cleanedCell)
+        ? 'IP'
+        : TABLE_OOP_HEADER_RE.test(cleanedCell)
+          ? 'OOP'
+          : null,
+    isSensitiveCell: (rawCell) => rawCell.trim().length > 0,
+    onMatch: (phase, rawCell) => flagScopedRoles(phase as 'IP' | 'OOP', rawCell.trim()),
+  });
+
+  if (text && text.includes('#')) {
+    let activeHeadingPhase: 'IP' | 'OOP' | null = null;
+    for (const rawLine of text.split(/\r?\n/)) {
+      const trimmed = rawLine.trim();
+      if (!trimmed) continue;
+      const headingMatch = trimmed.match(MARKDOWN_HEADING_RE);
+      if (headingMatch) {
+        const headingText = normalizeInlineMarkdown(headingMatch[1]).trim();
+        const headingHasIp = IP_PHASE_CUE_RE.test(headingText);
+        const headingHasOop = OOP_PHASE_CUE_RE.test(headingText);
+        activeHeadingPhase =
+          !isNegativeContextClause(headingText) && headingHasIp !== headingHasOop
+            ? headingHasIp
+              ? 'IP'
+              : 'OOP'
+            : null;
+        continue;
+      }
+      const listMatch = trimmed.match(MARKDOWN_LIST_ITEM_RE);
+      if (listMatch) {
+        if (activeHeadingPhase) {
+          for (const subClause of splitIntoClauses(normalizeInlineMarkdown(listMatch[1]).trim())) {
+            flagScopedRoles(activeHeadingPhase, subClause);
+          }
+        }
+        continue;
+      }
+      activeHeadingPhase = null;
     }
   }
 

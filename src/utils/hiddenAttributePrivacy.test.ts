@@ -202,3 +202,45 @@ test('scrubHiddenAttributesInPayload recursively scrubs strings and optionally s
 
   assert.ok(HIDDEN_ATTRIBUTE_LEAK_PATTERNS.length > 0);
 });
+
+test('hiddenAttributePrivacy locks table headers past Pressure data rows, catches approx/word-range/qualified cells, and normalizes inline Markdown in findHiddenAttributeLeak', () => {
+  const resetAttemptTable = [
+    '| Player | Consistency | Big Matches | Role Note |',
+    '| --- | ---: | ---: | --- |',
+    '| Jane Doe | around 16 | 17 (Elite) | Pressure |',
+    '| Alex Roe | approx. 15 | 14 to 16 | Consistency |',
+    '| Sam Coe | approx 14 | approximately 18 (Clutch) | Steady |',
+    '| Pat Poe | about 13 | roughly 15 to 17/20 | Leader |',
+  ].join('\n');
+
+  assert.deepEqual(detectHiddenAttributeNames(resetAttemptTable), [
+    'Consistency',
+    'Important Matches',
+  ]);
+  const scrubbed = scrubHiddenAttributeTokens(resetAttemptTable);
+  assert.ok(scrubbed.includes('| Jane Doe | [redacted] | [redacted] | Pressure |'));
+  assert.ok(scrubbed.includes('| Alex Roe | [redacted] | [redacted] | Consistency |'));
+  assert.ok(scrubbed.includes('| Sam Coe | [redacted] | [redacted] | Steady |'));
+  assert.ok(scrubbed.includes('| Pat Poe | [redacted] | [redacted] | Leader |'));
+  assert.deepEqual(detectHiddenAttributeNames(scrubbed), []);
+
+  // Safe scale references, percentages, stars, and qualitative parenthesized text stay intact
+  const safeTable = [
+    '| Player | Consistency | Big Matches | Pressure |',
+    '| --- | --- | --- | --- |',
+    '| Jane Doe | 1 to 20 | 4.5★ (Elite) | 86% (High) |',
+    '| Alex Roe | Low Risk (1-20) | 4/5 stars | 2-1 |',
+  ].join('\n');
+  assert.deepEqual(detectHiddenAttributeNames(safeTable), []);
+  assert.equal(findHiddenAttributeLeak(safeTable), null);
+  assert.equal(scrubHiddenAttributeTokens(safeTable), safeTable);
+
+  // findHiddenAttributeLeak catches Markdown-wrapped labels with default patterns
+  assert.equal(findHiddenAttributeLeak('**Consistency**: 16 across the year.'), 'Consistency: 16');
+  assert.equal(
+    findHiddenAttributeLeak('_Injury Proneness_: 14 is a concern.'),
+    'Injury Proneness: 14',
+  );
+  assert.equal(findHiddenAttributeLeak('`Big Matches`: 17 in finals.'), 'Big Matches: 17');
+  assert.equal(findHiddenAttributeLeak('We won **big matches** 2-1 against rivals.'), null);
+});
