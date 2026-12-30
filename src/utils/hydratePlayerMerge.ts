@@ -10,6 +10,7 @@ import {
   clampConditionSharpness,
 } from '../types/fmSave';
 import type { DecodedFmSavePlayer, DecodedFmSavePayload } from './fmSaveHydrator';
+import { isValidAttribute } from './attributeValidity';
 import { isPlaceholderValue, normalizePlayerName } from './displayValue';
 import { inferFm27Roles } from './fm27RoleMatcher';
 import {
@@ -433,8 +434,8 @@ export function mergeSquadWithSave({
       next.sharpness = clampConditionSharpness(dp.sharpness);
     }
     if (dp.heightCm) next.heightCm = dp.heightCm;
-    if (dp.leftFoot) next.leftFoot = dp.leftFoot;
-    if (dp.rightFoot) next.rightFoot = dp.rightFoot;
+    if (isValidAttribute(dp.leftFoot)) next.leftFoot = clampAttributeValue(dp.leftFoot);
+    if (isValidAttribute(dp.rightFoot)) next.rightFoot = clampAttributeValue(dp.rightFoot);
     const prefFoot = inferPreferredFoot(dp.leftFoot, dp.rightFoot, dp.preferredFoot);
     if (prefFoot) next.preferredFoot = prefFoot;
     const positionRatingsChanged = Boolean(
@@ -506,7 +507,7 @@ export function mergeSquadWithSave({
       const keys = Object.keys(dp.attributes) as Array<keyof PlayerRecord['attributes']>;
       for (const k of keys) {
         const rawVal = dp.attributes[k];
-        if (typeof rawVal === 'number' && rawVal > 0) {
+        if (isValidAttribute(rawVal)) {
           const clampedVal = clampAttributeValue(rawVal);
           if (clampedVal !== existing.attributes[k]) {
             changes.push(`${k} ${existing.attributes[k] ?? '--'}→${clampedVal}`);
@@ -642,8 +643,8 @@ export function mergeSquadWithSave({
         dp.sharpness !== null && dp.sharpness !== undefined
           ? clampConditionSharpness(dp.sharpness)
           : null,
-      leftFoot: dp.leftFoot,
-      rightFoot: dp.rightFoot,
+      leftFoot: isValidAttribute(dp.leftFoot) ? clampAttributeValue(dp.leftFoot) : undefined,
+      rightFoot: isValidAttribute(dp.rightFoot) ? clampAttributeValue(dp.rightFoot) : undefined,
       preferredFoot: inferPreferredFoot(dp.leftFoot, dp.rightFoot, dp.preferredFoot),
       heightCm: dp.heightCm,
       positionRatings: dp.positionRatings ?? null,
@@ -662,7 +663,7 @@ export function mergeSquadWithSave({
       nation: dp.nation?.trim() || MISSING_VALUE,
       wagePw: dp.onTrial
         ? 0
-        : typeof dp.wagePw === 'number' && Number.isFinite(dp.wagePw)
+        : typeof dp.wagePw === 'number' && Number.isFinite(dp.wagePw) && dp.wagePw >= 0
           ? dp.wagePw
           : NaN,
       marketValue: dp.marketValue ?? null,
@@ -798,8 +799,10 @@ export function clampPlayerAttributesRecord<T extends Record<string, number | un
   const out = { ...attrs };
   for (const key of Object.keys(out) as Array<keyof T>) {
     const v = out[key];
-    if (typeof v === 'number') {
+    if (isValidAttribute(v)) {
       out[key] = clampAttributeValue(v) as T[keyof T];
+    } else {
+      delete out[key];
     }
   }
   return out;
@@ -826,9 +829,11 @@ function inferPreferredFoot(
   explicit?: 'Left' | 'Right' | 'Either',
 ): 'Left' | 'Right' | 'Either' | undefined {
   if (explicit) return explicit;
-  if (typeof leftFoot !== 'number' && typeof rightFoot !== 'number') return undefined;
-  const lf = leftFoot ?? 0;
-  const rf = rightFoot ?? 0;
+  const hasValidLeft = isValidAttribute(leftFoot);
+  const hasValidRight = isValidAttribute(rightFoot);
+  if (!hasValidLeft && !hasValidRight) return undefined;
+  const lf = hasValidLeft ? clampAttributeValue(leftFoot) : 0;
+  const rf = hasValidRight ? clampAttributeValue(rightFoot) : 0;
   if (lf >= 15 && rf >= 15) return 'Either';
   if (lf > rf) return 'Left';
   return 'Right';

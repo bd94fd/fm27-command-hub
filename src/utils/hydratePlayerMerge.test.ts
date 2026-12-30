@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { mergeSquadWithSave } from './hydratePlayerMerge.ts';
+import { clampPlayerAttributesRecord, mergeSquadWithSave } from './hydratePlayerMerge.ts';
 import { buildAvailabilityIndex } from './hydrateAvailability.ts';
 import type { DecodedFmSavePayload } from './fmSaveHydrator';
 import type { PlayerRecord } from '../types/fm27';
@@ -720,4 +720,125 @@ test('R903: mergeSquadWithSave preserves valid ratings and contractExpiryMonths 
 
   assert.equal(byUid.get(505)?.rating, 7.85);
   assert.equal(byUid.get(505)?.contractExpiryMonths, 12);
+});
+
+test('clampPlayerAttributesRecord drops 0, negative, NaN, Infinity, and >20 sentinels instead of clamping them to 1 or 20', () => {
+  const cleaned = clampPlayerAttributesRecord({
+    pace: 0,
+    passing: -1,
+    finishing: Number.NaN,
+    tackling: 255,
+    stamina: Number.POSITIVE_INFINITY,
+    dribbling: 21,
+    decisions: 1,
+    vision: 14.6,
+    composure: 20,
+  });
+
+  assert.equal(cleaned.pace, undefined);
+  assert.equal(cleaned.passing, undefined);
+  assert.equal(cleaned.finishing, undefined);
+  assert.equal(cleaned.tackling, undefined);
+  assert.equal(cleaned.stamina, undefined);
+  assert.equal(cleaned.dribbling, undefined);
+  assert.equal(cleaned.decisions, 1);
+  assert.equal(cleaned.vision, 15);
+  assert.equal(cleaned.composure, 20);
+});
+
+test('mergeSquadWithSave preserves existing valid attributes and Left preferredFoot against sentinel values on matched players', () => {
+  const existing = squadPlayer(601, 'Lefty Midfielder', {
+    leftFoot: 18,
+    rightFoot: 9,
+    preferredFoot: 'Left',
+    attributes: {
+      pace: 14,
+      acceleration: 13,
+      stamina: 13,
+      jumpingReach: 10,
+      determination: 14,
+      passing: 15,
+      finishing: 12,
+      tackling: 11,
+      firstTouch: 14,
+      decisions: 13,
+      workRate: 14,
+      offTheBall: 12,
+    },
+  });
+
+  const decoded = decodedWith([
+    savePlayer(601, 'Lefty Midfielder', {
+      leftFoot: 0,
+      rightFoot: 0,
+      preferredFoot: undefined,
+      attributes: {
+        pace: 0,
+        passing: -1,
+        finishing: Number.NaN,
+        tackling: 255,
+        stamina: Number.POSITIVE_INFINITY,
+        firstTouch: 16,
+      },
+    }),
+  ]);
+
+  const result = merge(decoded, [existing]);
+  const merged = result.squad[0];
+
+  assert.equal(merged.attributes.pace, 14);
+  assert.equal(merged.attributes.passing, 15);
+  assert.equal(merged.attributes.finishing, 12);
+  assert.equal(merged.attributes.tackling, 11);
+  assert.equal(merged.attributes.stamina, 13);
+  assert.equal(merged.attributes.firstTouch, 16);
+  assert.equal(merged.leftFoot, 18);
+  assert.equal(merged.rightFoot, 9);
+  assert.equal(merged.preferredFoot, 'Left');
+});
+
+test('mergeSquadWithSave leaves sentinel attributes, 0/0 foot ratings, and negative wagePw unfabricated on new players', () => {
+  const decoded = decodedWith([
+    savePlayer(701, 'Sentinel New Signing', {
+      leftFoot: 0,
+      rightFoot: 0,
+      preferredFoot: undefined,
+      wagePw: -1,
+      attributes: {
+        pace: 0,
+        passing: -1,
+        finishing: Number.NaN,
+        tackling: 255,
+        stamina: 14,
+      },
+    }),
+    savePlayer(702, 'Zero Wage Prospect', {
+      leftFoot: 17,
+      rightFoot: 8,
+      preferredFoot: undefined,
+      wagePw: 0,
+      attributes: { pace: 13 },
+    }),
+  ]);
+
+  const result = merge(decoded, []);
+  const sentinel = result.squad.find((p) => p.uid === 701);
+  const valid = result.squad.find((p) => p.uid === 702);
+
+  assert.ok(sentinel);
+  assert.equal(sentinel.attributes.pace, undefined);
+  assert.equal(sentinel.attributes.passing, undefined);
+  assert.equal(sentinel.attributes.finishing, undefined);
+  assert.equal(sentinel.attributes.tackling, undefined);
+  assert.equal(sentinel.attributes.stamina, 14);
+  assert.equal(sentinel.leftFoot, undefined);
+  assert.equal(sentinel.rightFoot, undefined);
+  assert.equal(sentinel.preferredFoot, undefined);
+  assert.ok(Number.isNaN(sentinel.wagePw));
+
+  assert.ok(valid);
+  assert.equal(valid.leftFoot, 17);
+  assert.equal(valid.rightFoot, 8);
+  assert.equal(valid.preferredFoot, 'Left');
+  assert.equal(valid.wagePw, 0);
 });
