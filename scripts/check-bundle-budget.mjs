@@ -295,6 +295,20 @@ if (fs.existsSync(assetsDir)) {
     }
   }
 
+  // R938: Fail if any chunk statically reverse-imports TacticalWarRoom-*.js.
+  const tacticalWarRoomChunk = assetJsNames.find((name) => name.startsWith('TacticalWarRoom-'));
+  if (tacticalWarRoomChunk) {
+    const tacticsReverseImporters = assetJsNames.filter(
+      (name) =>
+        name !== tacticalWarRoomChunk && (staticAdj.get(name) ?? []).includes(tacticalWarRoomChunk),
+    );
+    if (tacticsReverseImporters.length > 0) {
+      violations.push(
+        `chunks statically reverse-import ${tacticalWarRoomChunk}: ${tacticsReverseImporters.join(', ')}`,
+      );
+    }
+  }
+
   // R359/R467: Guard SharedReportView so share links stay lean and never pull CommandHubApp, heavy UI, or Hub storage.
   const sharedReportChunk = assetJsNames.find((name) => name.startsWith('SharedReportView-'));
   if (!sharedReportChunk) {
@@ -514,8 +528,10 @@ if (fs.existsSync(assetsDir)) {
     {
       label: 'overlay: ShareReportModal',
       prefix: 'ShareReportModal-',
-      maxIncrementalGzipBytes: 98 * 1024,
+      // R938: Moved chronicleScope into shared-lazy-leaf-helpers to decouple from SaveChroniclePanel (-23.1 KiB inc; ~64.7 KiB baseline).
+      maxIncrementalGzipBytes: 76 * 1024,
       forbidden: [
+        /^SaveChroniclePanel-/,
         /^offlineBriefing(?:Engine|Async)-/,
         /^shared-lazy-ui-(?!primitives-)/,
         /^shared-lazy-compare-/,
@@ -1265,7 +1281,10 @@ if (fs.existsSync(assetsDir)) {
     {
       label: 'lazy: lazy-transfer-decision-queues',
       prefix: 'lazy-transfer-decision-queues-',
+      // R938: Extracted contractDecision leaf helpers into shared-lazy-palette-helpers to stop reverse-importing RecruitmentWorkspace (-71.2 KiB inc; ~134.6 KiB baseline).
+      maxIncrementalGzipBytes: 150 * 1024,
       forbidden: [
+        /^RecruitmentWorkspace-/,
         /^squadViewHelpers-/,
         /^fmSyncEngine-/,
         /^shared-lazy-guidance-/,
@@ -1299,8 +1318,10 @@ if (fs.existsSync(assetsDir)) {
     {
       label: 'panel: SeasonTurningPointsPanel',
       prefix: 'SeasonTurningPointsPanel-',
-      maxIncrementalGzipBytes: 105 * 1024,
+      // R938: Extracted standingsZone leaf helper into shared-lazy-leaf-helpers to decouple from LeagueReportPanel (-55.7 KiB inc; ~38.8 KiB baseline).
+      maxIncrementalGzipBytes: 46 * 1024,
       forbidden: [
+        /^LeagueReportPanel-/,
         /^shared-lazy-save-runtime-/,
         /^shared-lazy-save-cache-/,
         /^offlineBriefing(?:Engine|Async)-/,
@@ -1326,8 +1347,10 @@ if (fs.existsSync(assetsDir)) {
     {
       label: 'subtab: LeaguePlayerLeadersView',
       prefix: 'LeaguePlayerLeadersView-',
-      maxIncrementalGzipBytes: 105 * 1024,
+      // R938: Removed playerLeaderboard from LeagueReportPanel chunk group (-35.6 KiB inc; ~57.2 KiB baseline).
+      maxIncrementalGzipBytes: 66 * 1024,
       forbidden: [
+        /^LeagueReportPanel-/,
         /^shared-lazy-save-runtime-/,
         /^shared-lazy-save-cache-/,
         /^offlineBriefing(?:Engine|Async)-/,
@@ -1384,6 +1407,7 @@ if (fs.existsSync(assetsDir)) {
     'lazy-hub-save-status-', // Hub save status sub-cards
     'lazy-knowledge-base-tabs-', // Knowledge base secondary tabs
     'lazy-staff-subtabs-', // Staff secondary sub-tabs
+    'lazy-tactics-pitch-builder-', // Tactics InteractivePitchBuilder + sub-panels split from TacticalWarRoom (R938)
     'lazy-tactics-set-pieces-', // Tactics set-pieces sub-tab
     'lazy-tactics-subtabs-', // Tactics secondary sub-tabs
   ];

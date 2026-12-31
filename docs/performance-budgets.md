@@ -12,14 +12,14 @@ table after verified build changes with `npm run budget:check -- --sync-docs`.
 
 | Measurement                         |    Budget | Verified build (31 Dec 2026) |
 | ----------------------------------- | --------: | ---------------------------: |
-| Total `dist/` size                  |   5.53 MB |                      5.20 MB |
-| App JavaScript, all chunks, gzip    |   1.32 MB |                      1.24 MB |
-| Initial JavaScript, gzip            | 138.7 KiB |                     73.5 KiB |
-| Initial CSS, gzip                   |  26.9 KiB |                     24.0 KiB |
-| Initial shell transfer, gzip        | 175.8 KiB |                     98.2 KiB |
-| Largest lazy JavaScript chunk, gzip |  43.9 KiB |                     41.5 KiB |
-| Font files                          | 244.1 KiB |                    143.3 KiB |
-| Service-worker precache entries     |        30 |                           20 |
+| Total `dist/` size | 5.53 MB | 5.20 MB |
+| App JavaScript, all chunks, gzip | 1.32 MB | 1.24 MB |
+| Initial JavaScript, gzip | 138.7 KiB | 73.5 KiB |
+| Initial CSS, gzip | 26.9 KiB | 24.0 KiB |
+| Initial shell transfer, gzip | 175.8 KiB | 98.2 KiB |
+| Largest lazy JavaScript chunk, gzip | 43.9 KiB | 39.4 KiB |
+| Font files | 244.1 KiB | 143.3 KiB |
+| Service-worker precache entries | 30 | 20 |
 
 > **31 Dec 2026 (R934 — Budget governance automation, headroom reclamation & medical leaf chunks):** Decoupled `PwaStatusBanners` from `lucide-lazy-icons` (inline SVGs) and `shared-lazy-ui-primitives` (`shared-lazy-banner-primitives`, `23.2 → 4.5 KiB` inc, cap tightened `24 → 12 KiB`), extracted `playerDurability.ts` and `suspensionLookup` helpers + reassigned `hydrateAvailability.ts` into `shared-lazy-leaf-helpers` (`SquadMedicalFitnessView` `195.3 → 38.1 KiB` inc, guarded at `45 KiB`), consolidated eligible micro-chunks (`balancedGrid`, `chartSeriesEncoding`, `playerDetailFormat`), added closure guards for all five previously unguarded lazy views (`SquadMedicalFitnessView`, `SeasonTurningPointsPanel`, `LeagueMatchEvidenceTray`, `LeaguePlayerLeadersView`, `lazy-season-recap-panels`), added fail-closed unguarded-view discovery, stale-pattern checks, 95% utilization warnings, and automated doc-sync verification, and restored `>= 5%` headroom on aggregate ceilings (`totalDistBytes` `5_455_000 → 5_800_000 B`, `totalJsGzipBytes` `1_305_000 → 1_385_000 B`, `HUB_BOOT_MAX_BYTES` `169 → 178 KiB`) while keeping all six critical-path startup caps unchanged.
 >

@@ -13,7 +13,7 @@
 import type { CompetitionRegistrationRules, LeagueTableRow } from '../types/fmSave';
 import { normalizeClubUid } from './clubKey';
 import { MISSING_VALUE } from './displayValue';
-import { resolveStandingsZone, type StandingsZone } from './divisionComparison';
+import { resolveStandingsZone, type StandingsZone } from './standingsZone';
 import { formatDisplayDate } from './formatting';
 import { isValidPlayedFixture } from './playedFixtureGuard';
 import type { SeasonRecapLeagueSnapshot } from './seasonRecapAwards';

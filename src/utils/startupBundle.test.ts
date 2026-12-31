@@ -1770,3 +1770,165 @@ test('vite.config.ts manual chunk paths exist on disk and docs/performance-budge
     );
   }
 });
+
+test('R938: pure leaf helpers decouple sibling view chunks and split tactics engines/pitch builder with zero TacticalWarRoom reverse importers', () => {
+  const standingsZoneSource = readFileSync(new URL('./standingsZone.ts', import.meta.url), 'utf8');
+  const contractDecisionSource = readFileSync(
+    new URL('./contractDecision.ts', import.meta.url),
+    'utf8',
+  );
+  const chronicleScopeSource = readFileSync(
+    new URL('./chronicleScope.ts', import.meta.url),
+    'utf8',
+  );
+  const seasonTurningPointsSource = readFileSync(
+    new URL('./seasonTurningPoints.ts', import.meta.url),
+    'utf8',
+  );
+  const contractExpiryComponentSource = readFileSync(
+    new URL('../components/recruitment/ContractExpiryCentre.tsx', import.meta.url),
+    'utf8',
+  );
+
+  // Pure leaf modules stay free of React UI, IndexedDB, and raw CA/PA dependencies.
+  for (const [name, src] of [
+    ['standingsZone.ts', standingsZoneSource],
+    ['contractDecision.ts', contractDecisionSource],
+    ['chronicleScope.ts', chronicleScopeSource],
+  ] as const) {
+    assert.doesNotMatch(
+      src,
+      /^import\s+.*from\s+['"][^'"]*(?:react|saveCache|idb|IndexedDB)/m,
+      `${name} must stay free of React UI and IndexedDB imports`,
+    );
+    assert.doesNotMatch(
+      src,
+      /\b(?:indexedDB|localStorage|sessionStorage)\b/,
+      `${name} must stay free of browser storage access`,
+    );
+  }
+
+  assert.match(seasonTurningPointsSource, /from '\.\/standingsZone'/);
+  assert.doesNotMatch(seasonTurningPointsSource, /from '\.\/divisionComparison'/);
+  assert.match(contractExpiryComponentSource, /from '\.\.\/\.\.\/utils\/contractDecision'/);
+  assert.doesNotMatch(
+    contractExpiryComponentSource,
+    /import\s+\{[^}]*isContractDecisionAllowed[^}]*\}\s+from\s+['"]\.\.\/\.\.\/utils\/contractExpiryCentre['"]/,
+  );
+
+  const distAssetsDir = path.resolve(process.cwd(), 'dist', 'assets');
+  if (requireDistBundleChecks) {
+    assert.ok(
+      existsSync(distAssetsDir),
+      'dist/assets is missing. Run `npm run build` before `npm run verify:bundle`.',
+    );
+  }
+  if (!existsSync(distAssetsDir)) return;
+
+  const assetJsNames = readdirSync(distAssetsDir).filter((name) => name.endsWith('.js'));
+  const staticAdj = new Map<string, string[]>();
+  for (const name of assetJsNames) {
+    const code = readFileSync(path.join(distAssetsDir, name), 'utf8');
+    const deps = [
+      ...[...code.matchAll(/from\s*["']\.\/([^"']+)["']/g)].map((m) => m[1]),
+      ...[...code.matchAll(/import\s*["']\.\/([^"']+)["']/g)].map((m) => m[1]),
+    ];
+    staticAdj.set(name, [...new Set(deps)]);
+  }
+  const getClosure = (start: string): string[] => {
+    const visited = new Set<string>();
+    const stack = [start];
+    while (stack.length > 0) {
+      const current = stack.pop()!;
+      if (visited.has(current)) continue;
+      visited.add(current);
+      for (const next of staticAdj.get(current) ?? []) {
+        if (!visited.has(next)) stack.push(next);
+      }
+    }
+    return [...visited];
+  };
+  const gzipBytes = (name: string): number =>
+    zlib.gzipSync(readFileSync(path.join(distAssetsDir, name)), { level: 9 }).length;
+
+  const turningPointsChunk = assetJsNames.find((n) => n.startsWith('SeasonTurningPointsPanel-'))!;
+  const playerLeadersChunk = assetJsNames.find((n) => n.startsWith('LeaguePlayerLeadersView-'))!;
+  const shareModalChunk = assetJsNames.find((n) => n.startsWith('ShareReportModal-'))!;
+  const decisionQueuesChunk = assetJsNames.find((n) =>
+    n.startsWith('lazy-transfer-decision-queues-'),
+  )!;
+  const tacticalWarRoomChunk = assetJsNames.find((n) => n.startsWith('TacticalWarRoom-'))!;
+  const pitchBuilderChunk = assetJsNames.find((n) => n.startsWith('lazy-tactics-pitch-builder-'))!;
+  const pitchOverlayChunk = assetJsNames.find((n) => n.startsWith('shared-lazy-pitch-overlay-'))!;
+  const tacticsSynergyChunk = assetJsNames.find((n) =>
+    n.startsWith('shared-lazy-tactics-synergy-'),
+  )!;
+  const tacticsSubtabsChunk = assetJsNames.find((n) => n.startsWith('lazy-tactics-subtabs-'))!;
+
+  assert.ok(turningPointsChunk, 'Expected SeasonTurningPointsPanel-*.js');
+  assert.ok(playerLeadersChunk, 'Expected LeaguePlayerLeadersView-*.js');
+  assert.ok(shareModalChunk, 'Expected ShareReportModal-*.js');
+  assert.ok(decisionQueuesChunk, 'Expected lazy-transfer-decision-queues-*.js');
+  assert.ok(tacticalWarRoomChunk, 'Expected TacticalWarRoom-*.js');
+  assert.ok(pitchBuilderChunk, 'Expected lazy-tactics-pitch-builder-*.js');
+  assert.ok(pitchOverlayChunk, 'Expected shared-lazy-pitch-overlay-*.js');
+  assert.ok(tacticsSynergyChunk, 'Expected shared-lazy-tactics-synergy-*.js');
+  assert.ok(tacticsSubtabsChunk, 'Expected lazy-tactics-subtabs-*.js');
+
+  assert.equal(
+    getClosure(turningPointsChunk).some((n) => n.startsWith('LeagueReportPanel-')),
+    false,
+    'SeasonTurningPointsPanel must not pull LeagueReportPanel',
+  );
+  assert.equal(
+    getClosure(playerLeadersChunk).some((n) => n.startsWith('LeagueReportPanel-')),
+    false,
+    'LeaguePlayerLeadersView must not pull LeagueReportPanel',
+  );
+  assert.equal(
+    getClosure(shareModalChunk).some((n) => n.startsWith('SaveChroniclePanel-')),
+    false,
+    'ShareReportModal must not pull SaveChroniclePanel',
+  );
+  assert.equal(
+    getClosure(decisionQueuesChunk).some((n) => n.startsWith('RecruitmentWorkspace-')),
+    false,
+    'lazy-transfer-decision-queues must not pull RecruitmentWorkspace',
+  );
+
+  // Zero static reverse importers on TacticalWarRoom-*.js
+  const tacticsReverseImporters = assetJsNames.filter(
+    (n) => n !== tacticalWarRoomChunk && (staticAdj.get(n) ?? []).includes(tacticalWarRoomChunk),
+  );
+  assert.deepEqual(
+    tacticsReverseImporters,
+    [],
+    `TacticalWarRoom must have 0 static reverse importers, found: ${tacticsReverseImporters.join(', ')}`,
+  );
+
+  // lazy-tactics-subtabs imports shared-lazy-tactics-synergy instead of TacticalWarRoom
+  const subtabsDeps = staticAdj.get(tacticsSubtabsChunk) ?? [];
+  assert.ok(
+    subtabsDeps.includes(tacticsSynergyChunk),
+    'lazy-tactics-subtabs must statically import shared-lazy-tactics-synergy',
+  );
+  assert.equal(
+    subtabsDeps.includes(tacticalWarRoomChunk),
+    false,
+    'lazy-tactics-subtabs must not statically import TacticalWarRoom',
+  );
+
+  // All split tactics chunks stay >= 2.0 KiB and < 30 KiB gzipped
+  for (const chunk of [
+    tacticalWarRoomChunk,
+    pitchBuilderChunk,
+    pitchOverlayChunk,
+    tacticsSynergyChunk,
+  ]) {
+    const size = gzipBytes(chunk);
+    assert.ok(
+      size >= 2 * 1024 && size < 30 * 1024,
+      `${chunk} gzip size ${(size / 1024).toFixed(2)} KiB must be within [2.0 KiB, 30.0 KiB)`,
+    );
+  }
+});
