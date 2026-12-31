@@ -14,6 +14,8 @@ import {
 } from '../test/domTestHarness';
 import type { DivisionClubSummary, RecruitmentTarget } from '../types/fmSave';
 import type { NormalizedStandingRow } from '../utils/divisionComparison';
+import { initTelemetry, resetTelemetryStateForTests } from '../utils/telemetry';
+import { resetUsageSignalStateForTests } from '../utils/usageSignals';
 import { RivalSquadDrawer } from './RivalSquadDrawer';
 
 const RIVAL_CLUB: DivisionClubSummary = {
@@ -223,5 +225,113 @@ describe('R696 RivalSquadDrawer player actions and FilteredEmptyState', () => {
     fireEvent.click(backdrop);
     fireEvent.keyDown(document, { key: 'Escape' });
     assert.ok(closeCount >= 3);
+  });
+
+  test('R942: emits rival_squad_filtered (without per-keystroke flood or raw query) and rival_squad_action_clicked', async () => {
+    resetTelemetryStateForTests();
+    resetUsageSignalStateForTests();
+    const captured: Array<{ event: string; properties?: Record<string, unknown> }> = [];
+    await initTelemetry(
+      { posthogKey: 'phc_r942_rival_drawer' },
+      {
+        loadPostHog: async () => ({
+          init: () => {},
+          capture: (event, properties) => {
+            captured.push({ event, properties });
+          },
+        }),
+      },
+    );
+    const stripAppVersion = (props?: Record<string, unknown>) => {
+      const { app_version: _v, ...rest } = props ?? {};
+      return rest;
+    };
+
+    try {
+      render(
+        <RivalSquadDrawer
+          rival={RIVAL_CLUB}
+          standing={
+            {
+              position: 2,
+              clubName: 'KSC Lokeren',
+              played: 10,
+              won: 7,
+              drawn: 2,
+              lost: 1,
+              goalsFor: 20,
+              goalsAgainst: 8,
+              goalDifference: 12,
+              points: 23,
+              isNextOpponent: true,
+            } as NormalizedStandingRow
+          }
+          currencySymbol="£"
+          relegatedClubsCount={3}
+          onClose={() => {}}
+          onOpenRelegatedRaids={() => {}}
+          onOpenShortlistTarget={() => {}}
+          onToggleTrackTarget={() => {}}
+        />,
+      );
+
+      captured.length = 0;
+
+      // Position filter (clicking active ALL is a no-op)
+      fireEvent.click(screen.getByRole('button', { name: 'ALL' }));
+      fireEvent.click(screen.getByRole('button', { name: 'GK' }));
+
+      // Typing multiple keystrokes only emits ONCE on empty -> non-empty transition
+      const searchInput = screen.getByLabelText('Filter KSC Lokeren players');
+      fireEvent.change(searchInput, { target: { value: 'N' } });
+      fireEvent.change(searchInput, { target: { value: 'Ni' } });
+      fireEvent.change(searchInput, { target: { value: 'Niels' } });
+
+      // Empty-state badge removal for Search emits clear transition
+      fireEvent.click(screen.getByRole('button', { name: /Remove Search: "Niels" filter/i }));
+
+      // Type again then click Reset filters
+      fireEvent.change(searchInput, { target: { value: 'Nobody' } });
+      fireEvent.click(screen.getByRole('button', { name: 'Reset filters' }));
+
+      const filterEvents = captured
+        .filter((e) => e.event === 'rival_squad_filtered')
+        .map((e) => stripAppVersion(e.properties));
+      assert.deepEqual(filterEvents, [
+        { control: 'position', position_group: 'GK', has_search: false, result_count: 0 },
+        { control: 'search', position_group: 'GK', has_search: true, result_count: 0 },
+        { control: 'search', position_group: 'GK', has_search: false, result_count: 0 },
+        { control: 'search', position_group: 'GK', has_search: true, result_count: 0 },
+        { control: 'reset', position_group: 'ALL', has_search: false, result_count: 2 },
+      ]);
+
+      captured.length = 0;
+
+      // Inspect player (both name and Inspect button), Track toggle, Relegated Raids CTA
+      fireEvent.click(screen.getByRole('button', { name: 'Joris Peeters' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Inspect Niels Vermeer' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Track Joris Peeters' }));
+      fireEvent.click(
+        screen.getByRole('button', {
+          name: /Relegated Club Raids \(3 clubs detected in last save diff\)/i,
+        }),
+      );
+
+      const actionEvents = captured
+        .filter((e) => e.event === 'rival_squad_action_clicked')
+        .map((e) => stripAppVersion(e.properties));
+      assert.deepEqual(actionEvents, [
+        { action: 'inspect_player', is_next_opponent: true },
+        { action: 'inspect_player', is_next_opponent: true },
+        { action: 'track_toggle', is_next_opponent: true, tracked: true },
+        { action: 'open_relegated_raids', is_next_opponent: true, relegated_clubs_count: 3 },
+      ]);
+
+      const serialized = JSON.stringify(captured);
+      assert.doesNotMatch(serialized, /Niels|Nobody|Joris Peeters|KSC Lokeren/);
+    } finally {
+      resetTelemetryStateForTests();
+      resetUsageSignalStateForTests();
+    }
   });
 });

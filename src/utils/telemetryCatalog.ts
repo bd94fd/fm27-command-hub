@@ -615,6 +615,30 @@ export type CalibrationDiagnosticKindValue = 'patch_report' | 'agent_handoff';
 export type CalibrationDictionaryImportOutcomeValue = 'merged' | 'invalid_json' | 'read_error';
 export type CalibrationDictionaryMutationActionValue = 'reset' | 'rule_deleted';
 export type CalibrationDictionaryRuleKindValue = 'role' | 'team_instruction' | 'governance_offset';
+export type TransferDecisionQueueValue = 'expiring' | 'sell_high' | 'move_on' | 'loans' | 'gaps';
+export type TransferDecisionActionQueueValue = 'sell_high' | 'move_on';
+export type TransferDecisionActionValue =
+  'filter_all' | 'filter_multi' | 'view_save_diff' | 'find_similar' | 'inspect_player';
+export type PositionalDepthItemKindValue =
+  | 'shortlist_target'
+  | 'senior_primary'
+  | 'ready_youth'
+  | 'secondary_cover'
+  | 'academy_prospect'
+  | 'on_loan_in';
+export type PositionalDepthNeedStatusValue =
+  'need_signing' | 'promote_internal' | 'succession_gap' | 'overstocked' | 'covered';
+export type RivalSquadFilterControlValue = 'position' | 'search' | 'reset';
+export type RivalSquadPositionGroupValue = 'ALL' | 'GK' | 'DEF' | 'MID' | 'FWD';
+export type RivalSquadActionValue = 'inspect_player' | 'track_toggle' | 'open_relegated_raids';
+export type TacticsSandboxDiscardSourceValue = 'draft_bar' | 'exit_confirm';
+export type TacticsCoverSheetActionValue =
+  | 'swap_into_slot'
+  | 'compare_squad_cover'
+  | 'compare_shortlist_target'
+  | 'select_player_card'
+  | 'open_full_shortlist';
+export type TacticsExportSurfaceValue = 'war_room_header' | 'pitch_builder';
 
 export type AiFailureReason =
   | 'missing_api_key'
@@ -854,7 +878,17 @@ SRTPA:outcome_flipped|outcome_reverted|flips_reset
 LMEA:opened|switched|filtered|closed
 LMEF:all|won|drawn|lost|goalsFor|goalsAgainst
 LMER:managed|next_opponent|other
-LMES:stat_cell|tray_pill|close_button|escape_key`;
+LMES:stat_cell|tray_pill|close_button|escape_key
+TDQ:expiring|sell_high|move_on|loans|gaps
+TDAQ:sell_high|move_on
+TDA:filter_all|filter_multi|view_save_diff|find_similar|inspect_player
+PDIK:shortlist_target|senior_primary|ready_youth|secondary_cover|academy_prospect|on_loan_in
+PDNS:need_signing|promote_internal|succession_gap|overstocked|covered
+RSFC:position|search|reset
+RSA:inspect_player|track_toggle|open_relegated_raids
+TSDS:draft_bar|exit_confirm
+TCSA:swap_into_slot|compare_squad_cover|compare_shortlist_target|select_player_card|open_full_shortlist
+TES:war_room_header|pitch_builder`;
 
 const RULE_ENUMS: Record<string, readonly string[]> = {
   S: USAGE_SECTIONS,
@@ -1104,7 +1138,20 @@ calibration_dictionary_imported:outcome=CLDO,new_rule_count=i,conflict_count=i,o
 calibration_dictionary_mutated:action=CLMA,rule_kind=CLRK,remaining_count=i
 analyst_handoff_clicked:surface=AHS
 squad_medical_scope_changed:scope=SMS,is_partial_save=b
-squad_medical_player_selected:card=SMC,scope=SMS`;
+squad_medical_player_selected:card=SMC,scope=SMS
+transfer_decision_queue_toggled:queue=TDQ,expanded=b,item_count=i
+transfer_decision_action_clicked:queue=TDAQ,action=TDA,has_multi_save_history=b,visible_count=i
+positional_depth_item_clicked:item_kind=PDIK,need_status=PDNS,is_actionable=b
+rival_squad_filtered:control=RSFC,position_group=YIP,has_search=b,result_count=i
+rival_squad_action_clicked:action=RSA,is_next_opponent=b,tracked=b,relegated_clubs_count=i
+tactics_sandbox_toggled:enabled=b,draft_edit_count=i
+tactics_sandbox_draft_committed:edit_count=i
+tactics_sandbox_draft_discarded:source=TSDS,edit_count=i
+tactics_preset_renamed:preset_count=i,is_sandbox_mode=b
+tactics_preset_duplicated:preset_count=i,is_sandbox_mode=b
+tactics_cover_sheet_opened:has_starter=b,cover_candidate_count=i,is_read_only=b
+tactics_cover_sheet_action:action=TCSA,is_natural_position=b,shortlist_candidate_count=i
+tactics_export_opened:surface=TES`;
 
 export type AnalyticsEventProperties = {
   section_viewed: { section: UsageSection; app_version?: string };
@@ -1973,6 +2020,66 @@ export type AnalyticsEventProperties = {
   squad_medical_player_selected: {
     card: SquadMedicalCardValue;
     scope: SquadMedicalScopeValue;
+  };
+  transfer_decision_queue_toggled: {
+    queue: TransferDecisionQueueValue;
+    expanded: boolean;
+    item_count: number;
+  };
+  transfer_decision_action_clicked: {
+    queue: TransferDecisionActionQueueValue;
+    action: TransferDecisionActionValue;
+    has_multi_save_history?: boolean;
+    visible_count?: number;
+  };
+  positional_depth_item_clicked: {
+    item_kind: PositionalDepthItemKindValue;
+    need_status: PositionalDepthNeedStatusValue;
+    is_actionable?: boolean;
+  };
+  rival_squad_filtered: {
+    control: RivalSquadFilterControlValue;
+    position_group: RivalSquadPositionGroupValue;
+    has_search: boolean;
+    result_count: number;
+  };
+  rival_squad_action_clicked: {
+    action: RivalSquadActionValue;
+    is_next_opponent: boolean;
+    tracked?: boolean;
+    relegated_clubs_count?: number;
+  };
+  tactics_sandbox_toggled: {
+    enabled: boolean;
+    draft_edit_count: number;
+  };
+  tactics_sandbox_draft_committed: {
+    edit_count: number;
+  };
+  tactics_sandbox_draft_discarded: {
+    source: TacticsSandboxDiscardSourceValue;
+    edit_count: number;
+  };
+  tactics_preset_renamed: {
+    preset_count: number;
+    is_sandbox_mode: boolean;
+  };
+  tactics_preset_duplicated: {
+    preset_count: number;
+    is_sandbox_mode: boolean;
+  };
+  tactics_cover_sheet_opened: {
+    has_starter: boolean;
+    cover_candidate_count: number;
+    is_read_only: boolean;
+  };
+  tactics_cover_sheet_action: {
+    action: TacticsCoverSheetActionValue;
+    is_natural_position?: boolean;
+    shortlist_candidate_count?: number;
+  };
+  tactics_export_opened: {
+    surface: TacticsExportSurfaceValue;
   };
 };
 

@@ -29,6 +29,7 @@ import {
   type CurrencySymbol,
 } from '../utils/formatting';
 import { classifyPositionGroup } from '../utils/positionGroup';
+import { captureEvent } from '../utils/telemetry';
 import { ScrollableTableRegion } from './ScrollableTableRegion';
 import { FilteredEmptyState, type FilteredEmptyStateBadge } from './ui/FilteredEmptyState';
 import { SlideOverDrawerShell } from './ui/SlideOverDrawerShell';
@@ -59,6 +60,22 @@ function formatContractYear(contractEnd: string | null): string {
   return match ? match[1] : contractEnd;
 }
 
+function filterRivalRoster(
+  roster: DivisionClubSummary['roster'],
+  posFilter: PositionFilter,
+  searchQuery: string,
+): DivisionClubSummary['roster'] {
+  const q = searchQuery.trim().toLowerCase();
+  return roster.filter((p) => {
+    if (posFilter !== 'ALL') {
+      const grp = p.positionGroup || classifyPositionGroup(p.position, { wingersAsForward: true });
+      if (grp !== posFilter) return false;
+    }
+    if (!q) return true;
+    return p.name.toLowerCase().includes(q) || p.position.toLowerCase().includes(q);
+  });
+}
+
 export const RivalSquadDrawer: React.FC<RivalSquadDrawerProps> = ({
   rival,
   standing = null,
@@ -76,44 +93,72 @@ export const RivalSquadDrawer: React.FC<RivalSquadDrawerProps> = ({
 }) => {
   const [posFilter, setPosFilter] = useState<PositionFilter>('ALL');
   const [searchQuery, setSearchQuery] = useState('');
+  const isNextOpponent = Boolean(standing?.isNextOpponent);
+
+  const handlePositionFilterChange = (nextPos: PositionFilter) => {
+    if (nextPos === posFilter) return;
+    setPosFilter(nextPos);
+    const nextCount = filterRivalRoster(rival.roster, nextPos, searchQuery).length;
+    captureEvent('rival_squad_filtered', {
+      control: 'position',
+      position_group: nextPos,
+      has_search: searchQuery.trim().length > 0,
+      result_count: nextCount,
+    });
+  };
+
+  const handleSearchChange = (nextQuery: string) => {
+    const prevHasSearch = searchQuery.trim().length > 0;
+    const nextHasSearch = nextQuery.trim().length > 0;
+    setSearchQuery(nextQuery);
+    if (prevHasSearch !== nextHasSearch) {
+      const nextCount = filterRivalRoster(rival.roster, posFilter, nextQuery).length;
+      captureEvent('rival_squad_filtered', {
+        control: 'search',
+        position_group: posFilter,
+        has_search: nextHasSearch,
+        result_count: nextCount,
+      });
+    }
+  };
+
+  const handleResetFilters = () => {
+    setPosFilter('ALL');
+    setSearchQuery('');
+    captureEvent('rival_squad_filtered', {
+      control: 'reset',
+      position_group: 'ALL',
+      has_search: false,
+      result_count: rival.roster.length,
+    });
+  };
 
   const trackedTargetUids = useMemo(
     () => new Set(trackedTargets.map((target) => target.uid)),
     [trackedTargets],
   );
   const showActionsColumn = Boolean(onOpenShortlistTarget || onToggleTrackTarget);
-  const activeFilterBadges = useMemo<FilteredEmptyStateBadge[]>(() => {
-    const badges: FilteredEmptyStateBadge[] = [];
-    if (posFilter !== 'ALL') {
-      badges.push({
-        label: `Position: ${posFilter}`,
-        tone: 'sky',
-        onRemove: () => setPosFilter('ALL'),
-      });
-    }
-    const trimmedSearch = searchQuery.trim();
-    if (trimmedSearch) {
-      badges.push({
-        label: `Search: "${trimmedSearch}"`,
-        tone: 'slate',
-        onRemove: () => setSearchQuery(''),
-      });
-    }
-    return badges;
-  }, [posFilter, searchQuery]);
-
-  const filteredRoster = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
-    return rival.roster.filter((p) => {
-      if (posFilter !== 'ALL') {
-        const grp =
-          p.positionGroup || classifyPositionGroup(p.position, { wingersAsForward: true });
-        if (grp !== posFilter) return false;
-      }
-      if (!q) return true;
-      return p.name.toLowerCase().includes(q) || p.position.toLowerCase().includes(q);
+  const activeFilterBadges: FilteredEmptyStateBadge[] = [];
+  if (posFilter !== 'ALL') {
+    activeFilterBadges.push({
+      label: `Position: ${posFilter}`,
+      tone: 'sky',
+      onRemove: () => handlePositionFilterChange('ALL'),
     });
-  }, [rival.roster, posFilter, searchQuery]);
+  }
+  const trimmedSearch = searchQuery.trim();
+  if (trimmedSearch) {
+    activeFilterBadges.push({
+      label: `Search: "${trimmedSearch}"`,
+      tone: 'slate',
+      onRemove: () => handleSearchChange(''),
+    });
+  }
+
+  const filteredRoster = useMemo(
+    () => filterRivalRoster(rival.roster, posFilter, searchQuery),
+    [rival.roster, posFilter, searchQuery],
+  );
 
   const rivalAgreedDeals = useMemo(() => {
     const normRival = rival.clubName.trim().toLowerCase();
@@ -192,7 +237,7 @@ export const RivalSquadDrawer: React.FC<RivalSquadDrawerProps> = ({
                   key={grp}
                   type="button"
                   aria-pressed={posFilter === grp}
-                  onClick={() => setPosFilter(grp)}
+                  onClick={() => handlePositionFilterChange(grp)}
                   className={`min-h-[44px] min-w-[44px] desktop-shell:min-h-[36px] desktop-shell:min-w-[36px] px-3 py-1 rounded-md text-xs font-mono font-medium transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${
                     posFilter === grp
                       ? 'bg-slate-800/70 text-white font-semibold'
@@ -212,7 +257,7 @@ export const RivalSquadDrawer: React.FC<RivalSquadDrawerProps> = ({
               <input
                 type="text"
                 value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
+                onChange={(e) => handleSearchChange(e.target.value)}
                 aria-label={`Filter ${rival.clubName} players`}
                 placeholder="Filter player..."
                 className="w-full min-h-[44px] desktop-shell:min-h-[36px] rounded-lg border border-slate-700 bg-slate-900/70 pl-8 pr-3 py-1 text-xs text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-500"
@@ -250,10 +295,7 @@ export const RivalSquadDrawer: React.FC<RivalSquadDrawerProps> = ({
                 title="No matching rival players"
                 description={`No visible ${rival.clubName} players match the current position or search filter.`}
                 activeFilters={activeFilterBadges}
-                onReset={() => {
-                  setPosFilter('ALL');
-                  setSearchQuery('');
-                }}
+                onReset={handleResetFilters}
               />
             </div>
           ) : (
@@ -319,7 +361,13 @@ export const RivalSquadDrawer: React.FC<RivalSquadDrawerProps> = ({
                           {onOpenShortlistTarget ? (
                             <button
                               type="button"
-                              onClick={() => onOpenShortlistTarget(resolveTarget())}
+                              onClick={() => {
+                                captureEvent('rival_squad_action_clicked', {
+                                  action: 'inspect_player',
+                                  is_next_opponent: isNextOpponent,
+                                });
+                                onOpenShortlistTarget(resolveTarget());
+                              }}
                               className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center text-left font-medium text-slate-100 hover:text-emerald-300 hover:underline transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 rounded-md"
                             >
                               {player.name}
@@ -355,7 +403,13 @@ export const RivalSquadDrawer: React.FC<RivalSquadDrawerProps> = ({
                               {onOpenShortlistTarget && (
                                 <button
                                   type="button"
-                                  onClick={() => onOpenShortlistTarget(resolveTarget())}
+                                  onClick={() => {
+                                    captureEvent('rival_squad_action_clicked', {
+                                      action: 'inspect_player',
+                                      is_next_opponent: isNextOpponent,
+                                    });
+                                    onOpenShortlistTarget(resolveTarget());
+                                  }}
                                   aria-label={`Inspect ${player.name}`}
                                   className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center gap-1 rounded-lg border border-slate-700 bg-slate-900/70 px-2 py-1 text-xs font-semibold text-slate-200 hover:border-sky-500/50 hover:text-sky-300 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
                                 >
@@ -372,7 +426,14 @@ export const RivalSquadDrawer: React.FC<RivalSquadDrawerProps> = ({
                                       ? `Stop tracking ${player.name}`
                                       : `Track ${player.name}`
                                   }
-                                  onClick={() => onToggleTrackTarget(resolveTarget())}
+                                  onClick={() => {
+                                    captureEvent('rival_squad_action_clicked', {
+                                      action: 'track_toggle',
+                                      is_next_opponent: isNextOpponent,
+                                      tracked: !isTracked,
+                                    });
+                                    onToggleTrackTarget(resolveTarget());
+                                  }}
                                   className={`min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center gap-1 rounded-lg border px-2 py-1 text-xs font-semibold transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${
                                     isTracked
                                       ? 'border-emerald-500/50 bg-emerald-500/15 text-emerald-200 hover:bg-emerald-500/25'
@@ -415,7 +476,14 @@ export const RivalSquadDrawer: React.FC<RivalSquadDrawerProps> = ({
           <div className="mt-auto desktop-shell:sticky desktop-shell:bottom-0 desktop-shell:z-10 px-4 sm:px-5 py-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] border-t border-slate-800 bg-slate-900/95 flex items-center justify-between gap-2 shrink-0">
             <button
               type="button"
-              onClick={onOpenRelegatedRaids}
+              onClick={() => {
+                captureEvent('rival_squad_action_clicked', {
+                  action: 'open_relegated_raids',
+                  is_next_opponent: isNextOpponent,
+                  relegated_clubs_count: relegatedClubsCount,
+                });
+                onOpenRelegatedRaids();
+              }}
               className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center gap-1.5 text-xs font-medium text-sky-400 hover:underline cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 rounded-md"
             >
               <TrendingDown aria-hidden="true" className="w-3.5 h-3.5 shrink-0" />

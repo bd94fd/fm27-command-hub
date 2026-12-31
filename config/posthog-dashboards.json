@@ -5251,6 +5251,186 @@
               }
             }
           }
+        },
+        {
+          "slug": "fm27-transfer-decisions-and-depth",
+          "name": "Transfer Decisions queues, Sell-High & Positional Depth",
+          "description": "Daily totals of transfer_decision_queue_toggled, transfer_decision_action_clicked, and positional_depth_item_clicked across the Recruitment Decisions view.",
+          "tags": [
+            "fm27-managed",
+            "fm27-tile:fm27-transfer-decisions-and-depth"
+          ],
+          "query": {
+            "kind": "InsightVizNode",
+            "source": {
+              "kind": "TrendsQuery",
+              "dateRange": {
+                "date_from": "-30d"
+              },
+              "interval": "day",
+              "filterTestAccounts": false,
+              "properties": [
+                {
+                  "key": "distinct_id",
+                  "value": "fm27-command-hub-server",
+                  "operator": "is_not",
+                  "type": "event"
+                }
+              ],
+              "series": [
+                {
+                  "kind": "EventsNode",
+                  "event": "transfer_decision_queue_toggled",
+                  "name": "Transfer decision queue toggled",
+                  "math": "total"
+                },
+                {
+                  "kind": "EventsNode",
+                  "event": "transfer_decision_action_clicked",
+                  "name": "Transfer decision action clicked",
+                  "math": "total"
+                },
+                {
+                  "kind": "EventsNode",
+                  "event": "positional_depth_item_clicked",
+                  "name": "Positional depth item clicked",
+                  "math": "total"
+                }
+              ],
+              "trendsFilter": {
+                "display": "ActionsBar",
+                "showLegend": true
+              }
+            }
+          }
+        },
+        {
+          "slug": "fm27-rival-scouting-engagement",
+          "name": "Rival Squad Drawer filters & scouting actions",
+          "description": "Daily totals of rival_squad_filtered and rival_squad_action_clicked across the Rival Squad Drawer without search text or club names.",
+          "tags": [
+            "fm27-managed",
+            "fm27-tile:fm27-rival-scouting-engagement"
+          ],
+          "query": {
+            "kind": "InsightVizNode",
+            "source": {
+              "kind": "TrendsQuery",
+              "dateRange": {
+                "date_from": "-30d"
+              },
+              "interval": "day",
+              "filterTestAccounts": false,
+              "properties": [
+                {
+                  "key": "distinct_id",
+                  "value": "fm27-command-hub-server",
+                  "operator": "is_not",
+                  "type": "event"
+                }
+              ],
+              "series": [
+                {
+                  "kind": "EventsNode",
+                  "event": "rival_squad_filtered",
+                  "name": "Rival squad filtered",
+                  "math": "total"
+                },
+                {
+                  "kind": "EventsNode",
+                  "event": "rival_squad_action_clicked",
+                  "name": "Rival squad action clicked",
+                  "math": "total"
+                }
+              ],
+              "trendsFilter": {
+                "display": "ActionsBar",
+                "showLegend": true
+              }
+            }
+          }
+        },
+        {
+          "slug": "fm27-tactics-sandbox-presets-and-cover",
+          "name": "Tactics Sandbox drafts, custom presets, cover sheet & export",
+          "description": "Daily totals of tactics_sandbox_toggled, tactics_sandbox_draft_committed, tactics_sandbox_draft_discarded, tactics_preset_renamed, tactics_preset_duplicated, tactics_cover_sheet_opened, tactics_cover_sheet_action, and tactics_export_opened.",
+          "tags": [
+            "fm27-managed",
+            "fm27-tile:fm27-tactics-sandbox-presets-and-cover"
+          ],
+          "query": {
+            "kind": "InsightVizNode",
+            "source": {
+              "kind": "TrendsQuery",
+              "dateRange": {
+                "date_from": "-30d"
+              },
+              "interval": "day",
+              "filterTestAccounts": false,
+              "properties": [
+                {
+                  "key": "distinct_id",
+                  "value": "fm27-command-hub-server",
+                  "operator": "is_not",
+                  "type": "event"
+                }
+              ],
+              "series": [
+                {
+                  "kind": "EventsNode",
+                  "event": "tactics_sandbox_toggled",
+                  "name": "Tactics sandbox toggled",
+                  "math": "total"
+                },
+                {
+                  "kind": "EventsNode",
+                  "event": "tactics_sandbox_draft_committed",
+                  "name": "Tactics sandbox draft committed",
+                  "math": "total"
+                },
+                {
+                  "kind": "EventsNode",
+                  "event": "tactics_sandbox_draft_discarded",
+                  "name": "Tactics sandbox draft discarded",
+                  "math": "total"
+                },
+                {
+                  "kind": "EventsNode",
+                  "event": "tactics_preset_renamed",
+                  "name": "Tactics preset renamed",
+                  "math": "total"
+                },
+                {
+                  "kind": "EventsNode",
+                  "event": "tactics_preset_duplicated",
+                  "name": "Tactics preset duplicated",
+                  "math": "total"
+                },
+                {
+                  "kind": "EventsNode",
+                  "event": "tactics_cover_sheet_opened",
+                  "name": "Tactics cover sheet opened",
+                  "math": "total"
+                },
+                {
+                  "kind": "EventsNode",
+                  "event": "tactics_cover_sheet_action",
+                  "name": "Tactics cover sheet action",
+                  "math": "total"
+                },
+                {
+                  "kind": "EventsNode",
+                  "event": "tactics_export_opened",
+                  "name": "Tactics export opened",
+                  "math": "total"
+                }
+              ],
+              "trendsFilter": {
+                "display": "ActionsBar",
+                "showLegend": true
+              }
+            }
+          }
         }
       ]
     }

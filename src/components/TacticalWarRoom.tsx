@@ -649,7 +649,10 @@ const TacticalWarRoomInner: React.FC<TacticalWarRoomProps> = ({
           {hasSquad && onOpenShareTactics && (
             <button
               type="button"
-              onClick={onOpenShareTactics}
+              onClick={() => {
+                captureEvent('tactics_export_opened', { surface: 'war_room_header' });
+                onOpenShareTactics();
+              }}
               className="hidden sm:inline-flex items-center gap-1.5 min-h-[44px] desktop-shell:min-h-[36px] px-3 py-1 rounded-lg text-xs font-semibold border border-slate-700 bg-slate-900 text-slate-300 hover:bg-slate-800 hover:text-white transition cursor-pointer whitespace-nowrap"
             >
               <Share2 aria-hidden="true" className="w-3.5 h-3.5 shrink-0" />

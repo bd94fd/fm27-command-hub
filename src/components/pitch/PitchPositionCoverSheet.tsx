@@ -29,7 +29,7 @@ import { MobilePlayerCard } from '../mobile/MobilePlayerCard';
 import { StatusBadge } from '../ui/StatusBadge';
 import { SectionHeading } from '../ui/SectionHeading';
 import type { SemanticTone } from '../../design/statusTokens';
-import type { AnalystPromptSourceValue } from '../../utils/telemetry';
+import { captureEvent, type AnalystPromptSourceValue } from '../../utils/telemetry';
 
 const QuickCompareSheet = createRetryableLazy(
   () => import('../mobile/QuickCompareSheet').then((m) => ({ default: m.QuickCompareSheet })),
@@ -139,17 +139,35 @@ export const PitchPositionCoverSheet: React.NamedExoticComponent<PitchPositionCo
                     verdictTone={item.isNaturalPosition ? 'emerald' : 'sky'}
                     onSelect={(p) => {
                       if (onSelectPlayer) {
+                        captureEvent('tactics_cover_sheet_action', {
+                          action: 'select_player_card',
+                          is_natural_position: item.isNaturalPosition,
+                        });
                         onClose();
                         onSelectPlayer(p);
                       }
                     }}
-                    onCompare={slot.player ? (p) => setCompareCandidate(p) : undefined}
+                    onCompare={
+                      slot.player
+                        ? (p) => {
+                            captureEvent('tactics_cover_sheet_action', {
+                              action: 'compare_squad_cover',
+                              is_natural_position: item.isNaturalPosition,
+                            });
+                            setCompareCandidate(p);
+                          }
+                        : undefined
+                    }
                   />
                   {!readOnly && onSwapIntoSlot && (
                     <div className="flex justify-end">
                       <button
                         type="button"
                         onClick={() => {
+                          captureEvent('tactics_cover_sheet_action', {
+                            action: 'swap_into_slot',
+                            is_natural_position: item.isNaturalPosition,
+                          });
                           onSwapIntoSlot(item.player.id);
                           onClose();
                         }}
@@ -236,7 +254,13 @@ export const PitchPositionCoverSheet: React.NamedExoticComponent<PitchPositionCo
                           {slot.player && (
                             <button
                               type="button"
-                              onClick={() => setCompareShortlistTarget(target)}
+                              onClick={() => {
+                                captureEvent('tactics_cover_sheet_action', {
+                                  action: 'compare_shortlist_target',
+                                  is_natural_position: item.isNaturalPosition,
+                                });
+                                setCompareShortlistTarget(target);
+                              }}
                               aria-label={`VS Starter: compare ${target.name} with ${slot.player.name}`}
                               className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center gap-1.5 rounded-xl border border-sky-500/40 bg-sky-500/15 hover:bg-sky-500/25 px-3 text-xs font-semibold text-sky-200 transition cursor-pointer"
                             >
@@ -256,6 +280,10 @@ export const PitchPositionCoverSheet: React.NamedExoticComponent<PitchPositionCo
                   <button
                     type="button"
                     onClick={() => {
+                      captureEvent('tactics_cover_sheet_action', {
+                        action: 'open_full_shortlist',
+                        shortlist_candidate_count: resolvedShortlistCandidates.length,
+                      });
                       onClose();
                       onOpenFullShortlistForSlot(slot);
                     }}

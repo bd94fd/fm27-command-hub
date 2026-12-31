@@ -489,4 +489,185 @@ describe('R848: Tactics surfaces telemetry instrumentation', () => {
 
     builder.unmount();
   });
+
+  test('R942: emits tactics_sandbox_toggled, commit/discard, preset rename/duplicate, cover sheet open, and export opened across TacticalWarRoom and InteractivePitchBuilder', async () => {
+    const squad = makeComponentSquad();
+    let warRoomExportCalls = 0;
+    const warRoom = render(
+      <TacticalWarRoom
+        players={squad}
+        saveDate="14/11/2026"
+        nextFixture="vs Lommel SK (H)"
+        clubName="KVV Zelzate"
+        onOpenShareTactics={() => {
+          warRoomExportCalls += 1;
+        }}
+      />,
+    );
+
+    captured.length = 0;
+    const exportButtons = screen.getAllByRole('button', { name: /Export Tactic/i });
+    assert.ok(
+      exportButtons.length >= 2,
+      'Expected both header and pitch builder Export Tactic buttons',
+    );
+    fireEvent.click(exportButtons[0]);
+    fireEvent.click(exportButtons[1]);
+    assert.equal(warRoomExportCalls, 2);
+
+    assert.deepEqual(
+      captured
+        .filter((e) => e.event === 'tactics_export_opened')
+        .map((e) => stripAppVersion(e.properties)),
+      [{ surface: 'war_room_header' }, { surface: 'pitch_builder' }],
+    );
+    warRoom.unmount();
+
+    const customPresets = [
+      {
+        id: 'preset-1',
+        name: 'Primary 4-3-3',
+        shape: '4-3-3 DM Wide' as const,
+        slots: [],
+      },
+      {
+        id: 'preset-2',
+        name: 'Away Low Block',
+        shape: '4-4-2' as const,
+        slots: [],
+      },
+    ];
+    let sandboxState = false;
+    let commitCalls = 0;
+    let discardCalls = 0;
+    const renamed: Array<{ id: string; name: string }> = [];
+    const duplicated: string[] = [];
+
+    const renderBuilder = (opts: {
+      applyToAnalystOnly: boolean;
+      sandboxDraftChangeCount: number;
+    }) => (
+      <InteractivePitchBuilder
+        players={squad}
+        activeShape="4-3-3 DM Wide"
+        onChangeShape={() => {}}
+        customSlots={[]}
+        onChangeCustomSlots={() => {}}
+        applyToAnalystOnly={opts.applyToAnalystOnly}
+        onChangeApplyToAnalystOnly={(next) => {
+          sandboxState = next;
+        }}
+        sandboxDraftChangeCount={opts.sandboxDraftChangeCount}
+        onCommitSandboxDraft={() => {
+          commitCalls += 1;
+        }}
+        onDiscardSandboxDraft={() => {
+          discardCalls += 1;
+        }}
+        customTacticPresets={customPresets}
+        activeTacticPresetId="preset-1"
+        onRenameTacticPreset={(id, name) => renamed.push({ id, name })}
+        onDuplicateTacticPreset={(id) => duplicated.push(id)}
+      />
+    );
+
+    const builder = render(
+      renderBuilder({ applyToAnalystOnly: false, sandboxDraftChangeCount: 0 }),
+    );
+    captured.length = 0;
+
+    // 1. Toggle sandbox ON cleanly
+    const sandboxCheckbox = screen.getByLabelText(/Analyst Sandbox Only/i);
+    fireEvent.click(sandboxCheckbox);
+    assert.equal(sandboxState, true);
+
+    // 2. Re-render in sandbox mode with 2 draft edits
+    builder.rerender(renderBuilder({ applyToAnalystOnly: true, sandboxDraftChangeCount: 2 }));
+
+    // 3. Commit to Preset
+    fireEvent.click(screen.getByRole('button', { name: 'Commit to Preset' }));
+    assert.equal(commitCalls, 1);
+
+    // 4. Discard Draft via draft bar (two-step ArmedConfirmButton)
+    fireEvent.click(screen.getByRole('button', { name: 'Discard Draft' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm Discard' }));
+    assert.equal(discardCalls, 1);
+
+    // 5. Uncheck sandbox with unsaved edits -> arms exit confirm -> click Discard & Exit
+    fireEvent.click(screen.getByLabelText(/Analyst Sandbox Only/i));
+    fireEvent.click(screen.getByRole('button', { name: 'Discard & Exit' }));
+    assert.equal(sandboxState, false);
+
+    // 6. Rename active preset (blank does not emit; non-empty emits without leaking name)
+    fireEvent.click(screen.getByRole('button', { name: 'Rename active preset' }));
+    const renameInput = screen.getByLabelText('Rename active preset');
+    fireEvent.change(renameInput, { target: { value: '   ' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save preset name' }));
+    assert.equal(renamed.length, 0);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Rename active preset' }));
+    fireEvent.change(screen.getByLabelText('Rename active preset'), {
+      target: { value: 'Secret Cup Counter' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Save preset name' }));
+    assert.deepEqual(renamed, [{ id: 'preset-1', name: 'Secret Cup Counter' }]);
+
+    // 7. Duplicate active preset
+    fireEvent.click(screen.getByRole('button', { name: 'Duplicate active preset' }));
+    assert.deepEqual(duplicated, ['preset-1']);
+
+    // 8. Open Cover Sheet from PitchInspectStrip
+    const inspectStrip = screen.getByTestId('pitch-inspect-strip') as HTMLElement;
+    const stripButtons = Array.from(inspectStrip.querySelectorAll('button')) as HTMLButtonElement[];
+    const detailsBtn = stripButtons.find((b) => /Details/i.test(b.textContent ?? ''));
+    if (detailsBtn) {
+      fireEvent.click(detailsBtn);
+    }
+    const coverBtn = (
+      Array.from(inspectStrip.querySelectorAll('button')) as HTMLButtonElement[]
+    ).find((b) => /^Cover\s*\(/i.test((b.textContent ?? '').trim()));
+    assert.ok(coverBtn, 'Expected Cover button inside PitchInspectStrip');
+    fireEvent.click(coverBtn);
+
+    const sandboxToggles = captured
+      .filter((e) => e.event === 'tactics_sandbox_toggled')
+      .map((e) => stripAppVersion(e.properties));
+    assert.deepEqual(sandboxToggles, [{ enabled: true, draft_edit_count: 0 }]);
+
+    const commits = captured
+      .filter((e) => e.event === 'tactics_sandbox_draft_committed')
+      .map((e) => stripAppVersion(e.properties));
+    assert.deepEqual(commits, [{ edit_count: 2 }]);
+
+    const discards = captured
+      .filter((e) => e.event === 'tactics_sandbox_draft_discarded')
+      .map((e) => stripAppVersion(e.properties));
+    assert.deepEqual(discards, [
+      { source: 'draft_bar', edit_count: 2 },
+      { source: 'exit_confirm', edit_count: 2 },
+    ]);
+
+    const renames = captured
+      .filter((e) => e.event === 'tactics_preset_renamed')
+      .map((e) => stripAppVersion(e.properties));
+    assert.deepEqual(renames, [{ preset_count: 2, is_sandbox_mode: true }]);
+
+    const duplicates = captured
+      .filter((e) => e.event === 'tactics_preset_duplicated')
+      .map((e) => stripAppVersion(e.properties));
+    assert.deepEqual(duplicates, [{ preset_count: 2, is_sandbox_mode: true }]);
+
+    const coverOpens = captured
+      .filter((e) => e.event === 'tactics_cover_sheet_opened')
+      .map((e) => stripAppVersion(e.properties));
+    assert.equal(coverOpens.length, 1);
+    assert.equal(coverOpens[0].has_starter, true);
+    assert.equal(coverOpens[0].is_read_only, false);
+    assert.equal(typeof coverOpens[0].cover_candidate_count, 'number');
+
+    const serialized = JSON.stringify(captured);
+    assert.doesNotMatch(serialized, /Secret Cup Counter|Primary 4-3-3|Away Low Block/);
+
+    builder.unmount();
+  });
 });

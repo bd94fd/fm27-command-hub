@@ -1786,6 +1786,10 @@ const InteractivePitchBuilderInner: React.FC<InteractivePitchBuilderProps> = ({
       if (isSandboxExitArmed) {
         cancelSandboxExit({ restoreFocus: false, silent: true });
       }
+      captureEvent('tactics_sandbox_toggled', {
+        enabled: checked,
+        draft_edit_count: sandboxDraftChangeCount,
+      });
       onChangeApplyToAnalystOnly(checked);
     },
     [
@@ -2489,8 +2493,13 @@ const InteractivePitchBuilderInner: React.FC<InteractivePitchBuilderProps> = ({
   );
 
   const handleOpenCoverSheet = useCallback(() => {
+    captureEvent('tactics_cover_sheet_opened', {
+      has_starter: Boolean(selectedSlot?.player),
+      cover_candidate_count: selectedSlotCoverCandidates.length,
+      is_read_only: effectiveLineupMode === 'bteam',
+    });
     setShowCoverSheet(true);
-  }, []);
+  }, [selectedSlot, selectedSlotCoverCandidates.length, effectiveLineupMode]);
 
   const handleCloseCoverSheet = useCallback(() => {
     setShowCoverSheet(false);
@@ -3097,7 +3106,10 @@ const InteractivePitchBuilderInner: React.FC<InteractivePitchBuilderProps> = ({
             {onOpenShareTactics && (
               <button
                 type="button"
-                onClick={onOpenShareTactics}
+                onClick={() => {
+                  captureEvent('tactics_export_opened', { surface: 'pitch_builder' });
+                  onOpenShareTactics();
+                }}
                 className="inline-flex items-center gap-1.5 min-h-[44px] px-3 py-1 rounded-lg text-xs font-semibold border border-emerald-500/40 bg-emerald-500/15 text-emerald-300 hover:bg-emerald-500/25 transition cursor-pointer whitespace-nowrap"
               >
                 <Share2 aria-hidden="true" className="w-3.5 h-3.5 shrink-0" />
@@ -3229,6 +3241,10 @@ const InteractivePitchBuilderInner: React.FC<InteractivePitchBuilderProps> = ({
                     variant="danger"
                     size="sm"
                     onClick={() => {
+                      captureEvent('tactics_sandbox_draft_discarded', {
+                        source: 'exit_confirm',
+                        edit_count: sandboxDraftChangeCount,
+                      });
                       completeSandboxExit();
                       onChangeApplyToAnalystOnly(false);
                     }}
@@ -3271,6 +3287,10 @@ const InteractivePitchBuilderInner: React.FC<InteractivePitchBuilderProps> = ({
                         onSubmit={(e) => {
                           e.preventDefault();
                           if (renameDraft.trim()) {
+                            captureEvent('tactics_preset_renamed', {
+                              preset_count: customTacticPresets.length,
+                              is_sandbox_mode: applyToAnalystOnly,
+                            });
                             onRenameTacticPreset(activeTacticPresetId, renameDraft.trim());
                           }
                           setRenamingPresetId(null);
@@ -3324,7 +3344,13 @@ const InteractivePitchBuilderInner: React.FC<InteractivePitchBuilderProps> = ({
                         type="button"
                         aria-label="Duplicate active preset"
                         title="Duplicate active preset"
-                        onClick={() => onDuplicateTacticPreset(activeTacticPresetId)}
+                        onClick={() => {
+                          captureEvent('tactics_preset_duplicated', {
+                            preset_count: customTacticPresets.length,
+                            is_sandbox_mode: applyToAnalystOnly,
+                          });
+                          onDuplicateTacticPreset(activeTacticPresetId);
+                        }}
                         className="min-h-[44px] min-w-[44px] desktop-shell:min-h-[34px] desktop-shell:min-w-[34px] inline-flex items-center justify-center rounded-md border border-slate-700 bg-slate-800/70 text-slate-300 hover:text-white transition cursor-pointer"
                       >
                         <Copy aria-hidden="true" className="w-3.5 h-3.5" />
@@ -3449,7 +3475,13 @@ const InteractivePitchBuilderInner: React.FC<InteractivePitchBuilderProps> = ({
             <PrimaryButton
               size="sm"
               disabled={sandboxDraftChangeCount === 0 || !onCommitSandboxDraft}
-              onClick={onCommitSandboxDraft}
+              onClick={() => {
+                if (!onCommitSandboxDraft) return;
+                captureEvent('tactics_sandbox_draft_committed', {
+                  edit_count: sandboxDraftChangeCount,
+                });
+                onCommitSandboxDraft();
+              }}
               className="min-h-[44px] desktop-shell:min-h-[32px]"
             >
               Commit to Preset
@@ -3460,6 +3492,10 @@ const InteractivePitchBuilderInner: React.FC<InteractivePitchBuilderProps> = ({
               cancelLabel="Cancel"
               disabled={sandboxDraftChangeCount === 0 || !onDiscardSandboxDraft}
               onConfirm={() => {
+                captureEvent('tactics_sandbox_draft_discarded', {
+                  source: 'draft_bar',
+                  edit_count: sandboxDraftChangeCount,
+                });
                 pitchBannerFocusHandoff.requestFocus([
                   'reset-slots',
                   'lineup-mode-save',

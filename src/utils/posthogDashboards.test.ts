@@ -1745,4 +1745,62 @@ describe('PostHog dashboard sync CLI & idempotency (R494)', () => {
       );
     }
   });
+
+  test('R942: adds managed TrendsQuery tiles for transfer decisions, rival scouting, and tactics sandbox/presets/cover sheet', () => {
+    const spec = loadDashboardSpec(DEFAULT_POSTHOG_SPEC_PATH, REPO_ROOT) as DashboardSpec;
+    const result = validateDashboardSpecAgainstCatalog(spec, ANALYTICS_EVENT_CATALOG);
+    assert.equal(result.valid, true, `Spec validation errors:\n${result.errors.join('\n')}`);
+
+    const primary = spec.dashboards.find((d) => d.slug === 'fm27-activation-retention');
+    assert.ok(primary);
+
+    const expectedTiles: Array<{ slug: string; events: string[] }> = [
+      {
+        slug: 'fm27-transfer-decisions-and-depth',
+        events: [
+          'transfer_decision_queue_toggled',
+          'transfer_decision_action_clicked',
+          'positional_depth_item_clicked',
+        ],
+      },
+      {
+        slug: 'fm27-rival-scouting-engagement',
+        events: ['rival_squad_filtered', 'rival_squad_action_clicked'],
+      },
+      {
+        slug: 'fm27-tactics-sandbox-presets-and-cover',
+        events: [
+          'tactics_sandbox_toggled',
+          'tactics_sandbox_draft_committed',
+          'tactics_sandbox_draft_discarded',
+          'tactics_preset_renamed',
+          'tactics_preset_duplicated',
+          'tactics_cover_sheet_opened',
+          'tactics_cover_sheet_action',
+          'tactics_export_opened',
+        ],
+      },
+    ];
+
+    const primaryTiles = primary.tiles;
+    for (const expected of expectedTiles) {
+      const matchedTile = primaryTiles.find((candidate) => candidate.slug === expected.slug);
+      assert.ok(matchedTile, `Expected managed tile "${expected.slug}"`);
+      assert.deepEqual(matchedTile.tags, ['fm27-managed', `fm27-tile:${expected.slug}`]);
+      const refs = extractTileQueryReferences(matchedTile.query);
+      assert.equal(refs.sourceKind, 'TrendsQuery');
+      assert.deepEqual(refs.events, expected.events);
+
+      const props = matchedTile.query.source.properties as Array<Record<string, unknown>>;
+      assert.ok(
+        props.some(
+          (p) =>
+            p.key === 'distinct_id' &&
+            p.value === 'fm27-command-hub-server' &&
+            p.operator === 'is_not',
+        ),
+        `Tile "${matchedTile.slug}" must exclude fm27-command-hub-server`,
+      );
+    }
+  });
 });

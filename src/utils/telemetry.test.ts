@@ -7599,4 +7599,205 @@ describe('telemetry', () => {
     });
     assert.equal(captured.length, 2, 'Opt-out must suppress R941 telemetry events');
   });
+
+  test('R942: transfer decisions, rival scouting, and tactics sandbox/preset/cover-sheet/export events are allow-listed and strip sensitive fields', async () => {
+    const r942Events = [
+      'transfer_decision_queue_toggled',
+      'transfer_decision_action_clicked',
+      'positional_depth_item_clicked',
+      'rival_squad_filtered',
+      'rival_squad_action_clicked',
+      'tactics_sandbox_toggled',
+      'tactics_sandbox_draft_committed',
+      'tactics_sandbox_draft_discarded',
+      'tactics_preset_renamed',
+      'tactics_preset_duplicated',
+      'tactics_cover_sheet_opened',
+      'tactics_cover_sheet_action',
+      'tactics_export_opened',
+    ] as const;
+
+    for (const eventName of r942Events) {
+      assert.equal(
+        isAllowListedAnalyticsEvent(eventName),
+        true,
+        `Expected ${eventName} allowlisted`,
+      );
+    }
+
+    assert.deepEqual(
+      sanitizeAnalyticsProperties('transfer_decision_queue_toggled', {
+        queue: 'sell_high',
+        expanded: true,
+        item_count: 4,
+        clubName: 'KVV Zelzate',
+        playerName: 'Joris Peeters',
+      }),
+      { queue: 'sell_high', expanded: true, item_count: 4 },
+    );
+
+    assert.deepEqual(
+      sanitizeAnalyticsProperties('transfer_decision_action_clicked', {
+        queue: 'sell_high',
+        action: 'filter_multi',
+        has_multi_save_history: true,
+        visible_count: 2,
+        wagePw: 12000,
+      }),
+      {
+        queue: 'sell_high',
+        action: 'filter_multi',
+        has_multi_save_history: true,
+        visible_count: 2,
+      },
+    );
+
+    assert.deepEqual(
+      sanitizeAnalyticsProperties('positional_depth_item_clicked', {
+        item_kind: 'shortlist_target',
+        need_status: 'need_signing',
+        is_actionable: true,
+        playerName: 'Kieran Dewsbury',
+      }),
+      { item_kind: 'shortlist_target', need_status: 'need_signing', is_actionable: true },
+    );
+
+    assert.deepEqual(
+      sanitizeAnalyticsProperties('rival_squad_filtered', {
+        control: 'search',
+        position_group: 'FWD',
+        has_search: true,
+        result_count: 1,
+        searchQuery: 'Niels Vermeer',
+        clubName: 'KSC Lokeren',
+      }),
+      { control: 'search', position_group: 'FWD', has_search: true, result_count: 1 },
+    );
+
+    assert.deepEqual(
+      sanitizeAnalyticsProperties('rival_squad_action_clicked', {
+        action: 'open_relegated_raids',
+        is_next_opponent: true,
+        relegated_clubs_count: 3,
+        opponentName: 'KSC Lokeren',
+      }),
+      { action: 'open_relegated_raids', is_next_opponent: true, relegated_clubs_count: 3 },
+    );
+
+    assert.deepEqual(
+      sanitizeAnalyticsProperties('tactics_sandbox_toggled', {
+        enabled: true,
+        draft_edit_count: 0,
+        presetName: 'Secret Away Plan',
+      }),
+      { enabled: true, draft_edit_count: 0 },
+    );
+
+    assert.deepEqual(
+      sanitizeAnalyticsProperties('tactics_sandbox_draft_committed', {
+        edit_count: 3,
+        clubName: 'KVV Zelzate',
+      }),
+      { edit_count: 3 },
+    );
+
+    assert.deepEqual(
+      sanitizeAnalyticsProperties('tactics_sandbox_draft_discarded', {
+        source: 'exit_confirm',
+        edit_count: 2,
+      }),
+      { source: 'exit_confirm', edit_count: 2 },
+    );
+
+    assert.deepEqual(
+      sanitizeAnalyticsProperties('tactics_preset_renamed', {
+        preset_count: 2,
+        is_sandbox_mode: false,
+        presetName: 'High Press vs Brugge',
+      }),
+      { preset_count: 2, is_sandbox_mode: false },
+    );
+
+    assert.deepEqual(
+      sanitizeAnalyticsProperties('tactics_preset_duplicated', {
+        preset_count: 2,
+        is_sandbox_mode: true,
+        presetName: 'High Press Copy',
+      }),
+      { preset_count: 2, is_sandbox_mode: true },
+    );
+
+    assert.deepEqual(
+      sanitizeAnalyticsProperties('tactics_cover_sheet_opened', {
+        has_starter: true,
+        cover_candidate_count: 3,
+        is_read_only: false,
+        slotLabel: 'ST',
+      }),
+      { has_starter: true, cover_candidate_count: 3, is_read_only: false },
+    );
+
+    assert.deepEqual(
+      sanitizeAnalyticsProperties('tactics_cover_sheet_action', {
+        action: 'open_full_shortlist',
+        shortlist_candidate_count: 2,
+        playerName: 'Sam Peeters',
+      }),
+      { action: 'open_full_shortlist', shortlist_candidate_count: 2 },
+    );
+
+    assert.deepEqual(
+      sanitizeAnalyticsProperties('tactics_export_opened', {
+        surface: 'war_room_header',
+        tacticName: 'Zelzate High Press',
+      }),
+      { surface: 'war_room_header' },
+    );
+
+    // Invalid enum values and negative integers are rejected
+    assert.equal(
+      sanitizeAnalyticsProperties('rival_squad_filtered', {
+        control: 'invalid',
+        position_group: 'WB',
+        has_search: 'yes',
+        result_count: -1,
+      }),
+      undefined,
+    );
+    assert.equal(
+      sanitizeAnalyticsProperties('tactics_export_opened', {
+        surface: 'share_modal',
+      }),
+      undefined,
+    );
+
+    const captured: Array<{ event: string; properties?: Record<string, unknown> }> = [];
+    await initTelemetry(
+      { posthogKey: 'phc_r942_catalog_test' },
+      {
+        loadPostHog: async () => ({
+          init: () => {},
+          capture: (event, properties) => {
+            captured.push({ event, properties });
+          },
+        }),
+      },
+    );
+
+    captureEvent('transfer_decision_queue_toggled', {
+      queue: 'gaps',
+      expanded: true,
+      item_count: 2,
+    });
+    captureEvent('tactics_export_opened', { surface: 'pitch_builder' });
+    assert.equal(captured.length, 2);
+
+    setUsageSignalsEnabled(false, storage);
+    captureEvent('rival_squad_action_clicked', {
+      action: 'inspect_player',
+      is_next_opponent: false,
+    });
+    captureEvent('tactics_sandbox_toggled', { enabled: true, draft_edit_count: 0 });
+    assert.equal(captured.length, 2, 'Opt-out must suppress R942 telemetry events');
+  });
 });
