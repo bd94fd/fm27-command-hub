@@ -748,7 +748,8 @@ if (fs.existsSync(assetsDir)) {
       // R830: +~0.2 KiB from expanded FM27 accuracy guardrail clause/phase/hidden-attribute checks and paired CA/PA privacy patterns (shared-lazy-accuracy-check / shared-lazy-leaf-helpers).
       // R913: Split lean async entry point (offlineBriefingAsync) with dynamic domain loaders for fmSyncEngine, shared-lazy-staff, shared-lazy-knowledge-base, and fm27SaveCompatibility (-25.7 KiB inc).
       // Dynamic squadMedicalFitness loader + medical availability/training sharpness sentinel wiring (+~0.3 KiB inc).
-      maxIncrementalGzipBytes: 166 * 1024,
+      // R607: Centralized active-squad eligibility partitioning, incoming-loan guards, unmatched player_evaluation fallthrough preloading, and offline sentinel guards (+~0.2 KiB inc, 166.2 KiB actual).
+      maxIncrementalGzipBytes: 167 * 1024,
       forbidden: [
         /^lazy-analyst-panels-/,
         /^AutoSyncWorkspace-/,
