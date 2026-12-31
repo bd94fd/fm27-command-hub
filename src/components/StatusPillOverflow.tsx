@@ -83,10 +83,10 @@ export const StatusPillOverflow: React.FC<StatusPillOverflowProps> = ({
         ) : (
           <div
             key={pill.id}
-            className="flex items-center justify-between gap-2 border-b border-slate-800/80 pb-2 last:border-b-0 last:pb-0"
+            className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800/80 pb-2 last:border-b-0 last:pb-0"
           >
             <span
-              className={`inline-flex items-center rounded-md border px-2 py-0.5 type-meta font-bold whitespace-nowrap ${getStatusBadgeClass(
+              className={`inline-flex items-center rounded-md border px-2 py-0.5 type-meta font-bold max-w-full whitespace-normal break-words leading-snug ${getStatusBadgeClass(
                 pill.tone,
               )}`}
             >
@@ -116,7 +116,7 @@ export const StatusPillOverflow: React.FC<StatusPillOverflowProps> = ({
       <span
         key={pill.id}
         title={pill.title ?? pill.ariaLabel}
-        className={`inline-flex items-center rounded-md border whitespace-nowrap ${pillSizeCls} ${getStatusBadgeClass(
+        className={`inline-flex items-center rounded-md border max-w-full whitespace-normal break-words leading-snug sm:whitespace-nowrap ${pillSizeCls} ${getStatusBadgeClass(
           pill.tone,
         )}`}
       >
@@ -231,13 +231,15 @@ export const StatusPillOverflow: React.FC<StatusPillOverflowProps> = ({
       ? 'sm:inline-flex sm:flex-row sm:flex-nowrap sm:items-center sm:overflow-x-auto no-scrollbar sm:max-w-full'
       : 'sm:inline-flex sm:flex-row sm:flex-wrap sm:items-center';
     return (
-      <div className={`flex flex-col gap-1.5 ${desktopRowClass} min-w-0 ${className}`.trim()}>
-        <div className="flex items-center gap-1.5 flex-wrap min-w-0 sm:contents">
+      <div
+        className={`flex flex-col gap-1.5 ${desktopRowClass} max-w-full min-w-0 ${className}`.trim()}
+      >
+        <div className="flex items-center gap-1.5 flex-wrap max-w-full min-w-0 sm:contents">
           {leadingSlot}
           {visiblePills}
         </div>
         {(trailingSlot || overflowTrigger) && (
-          <div className="flex items-center gap-1.5 flex-wrap sm:contents">
+          <div className="flex items-center gap-1.5 flex-wrap max-w-full min-w-0 sm:contents">
             {trailingSlot}
             {overflowTrigger}
           </div>
@@ -247,7 +249,9 @@ export const StatusPillOverflow: React.FC<StatusPillOverflowProps> = ({
   }
 
   return (
-    <div className={`inline-flex flex-wrap items-center gap-1.5 ${className}`.trim()}>
+    <div
+      className={`inline-flex flex-wrap items-center gap-1.5 max-w-full min-w-0 ${className}`.trim()}
+    >
       {leadingSlot}
       {visiblePills}
       {trailingSlot}

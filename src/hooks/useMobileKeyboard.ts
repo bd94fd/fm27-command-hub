@@ -66,10 +66,37 @@ export function isMobileViewportWidth(
   );
 }
 
+export const VISUAL_VIEWPORT_SCALE_MAX = 1.05;
+export const LAYOUT_EXPANSION_TOLERANCE_PX = 16;
+
+function isViewportExpandedOrZoomed(
+  viewportWidth: number,
+  innerWidth?: number,
+  visualViewportScale?: number,
+): boolean {
+  if (
+    typeof visualViewportScale === 'number' &&
+    Number.isFinite(visualViewportScale) &&
+    visualViewportScale > VISUAL_VIEWPORT_SCALE_MAX
+  ) {
+    return true;
+  }
+  if (
+    typeof innerWidth === 'number' &&
+    Number.isFinite(innerWidth) &&
+    innerWidth > viewportWidth + LAYOUT_EXPANSION_TOLERANCE_PX
+  ) {
+    return true;
+  }
+  return false;
+}
+
 export interface MobileKeyboardComputationInput {
   viewportWidth: number;
+  innerWidth?: number;
   innerHeight: number;
   visualViewportHeight: number;
+  visualViewportScale?: number;
   baselineHeight: number;
   isEditableFocused: boolean;
   isCoarsePointer?: boolean;
@@ -90,8 +117,10 @@ export function computeMobileKeyboardState(
 ): MobileKeyboardState {
   const {
     viewportWidth,
+    innerWidth,
     innerHeight,
     visualViewportHeight,
+    visualViewportScale,
     baselineHeight,
     isEditableFocused,
     isCoarsePointer,
@@ -99,6 +128,15 @@ export function computeMobileKeyboardState(
   } = input;
 
   if (!isMobileViewportWidth(viewportWidth, baselineHeight || innerHeight, isCoarsePointer)) {
+    return { isKeyboardOpen: false, keyboardHeight: 0 };
+  }
+
+  // Require an editable control to be focused and an unzoomed, unexpanded layout viewport
+  // so button taps, pinch zoom, or transient horizontal overflow never latch the keyboard open.
+  if (
+    !isEditableFocused ||
+    isViewportExpandedOrZoomed(viewportWidth, innerWidth, visualViewportScale)
+  ) {
     return { isKeyboardOpen: false, keyboardHeight: 0 };
   }
 
@@ -111,19 +149,29 @@ export function computeMobileKeyboardState(
   const deltaFromBaseline = Math.max(0, baselineHeight - effectiveVisualHeight);
   const keyboardHeight = Math.round(Math.max(deltaFromInner, deltaFromBaseline));
 
-  // If visualViewport shrank sharply relative to layout innerHeight (resizes-visual),
-  // we know the virtual keyboard is open even if focusin fired slightly late.
+  // If visualViewport shrank sharply relative to layout innerHeight (resizes-visual)
+  // while an editable control is focused, the virtual keyboard is open.
   if (deltaFromInner >= thresholdPx) {
     return { isKeyboardOpen: true, keyboardHeight };
   }
 
   // If Android Chrome resized layout innerHeight too (resizes-content), require
-  // an editable control to be focused so browser toolbar shifts never false-trigger.
-  if (isEditableFocused && deltaFromBaseline >= Math.max(100, thresholdPx - 20)) {
+  // a material drop from baseline so browser toolbar shifts never false-trigger.
+  if (deltaFromBaseline >= Math.max(100, thresholdPx - 20)) {
     return { isKeyboardOpen: true, keyboardHeight };
   }
 
   return { isKeyboardOpen: false, keyboardHeight: 0 };
+}
+
+function getSafeBaselineHeight(win: Window): number {
+  const width = win.visualViewport?.width ?? win.innerWidth;
+  const innerHeight = win.innerHeight;
+  const vvHeight = win.visualViewport?.height ?? innerHeight;
+  const vvScale = win.visualViewport?.scale ?? 1;
+  return isViewportExpandedOrZoomed(width, win.innerWidth, vvScale)
+    ? vvHeight
+    : Math.max(innerHeight, vvHeight);
 }
 
 /**
@@ -138,11 +186,11 @@ export function useMobileKeyboard(options?: { thresholdPx?: number }): MobileKey
   });
 
   const baselineHeightRef = useRef<number>(
-    typeof window !== 'undefined'
-      ? Math.max(window.innerHeight, window.visualViewport?.height ?? 0)
-      : 0,
+    typeof window !== 'undefined' ? getSafeBaselineHeight(window) : 0,
   );
-  const lastWidthRef = useRef<number>(typeof window !== 'undefined' ? window.innerWidth : 0);
+  const lastWidthRef = useRef<number>(
+    typeof window !== 'undefined' ? (window.visualViewport?.width ?? window.innerWidth) : 0,
+  );
 
   useEffect(() => {
     if (typeof window === 'undefined' || typeof document === 'undefined') {
@@ -150,27 +198,42 @@ export function useMobileKeyboard(options?: { thresholdPx?: number }): MobileKey
     }
 
     let blurTimer: number | null = null;
+    let focusTimer: number | null = null;
+
+    const clearFocusTimer = () => {
+      if (focusTimer !== null) {
+        window.clearTimeout(focusTimer);
+        focusTimer = null;
+      }
+    };
 
     const evaluate = () => {
       const width = window.visualViewport?.width ?? window.innerWidth;
+      const innerWidth = window.innerWidth;
       const innerHeight = window.innerHeight;
       const vvHeight = window.visualViewport?.height ?? innerHeight;
+      const vvScale = window.visualViewport?.scale ?? 1;
       const activeEl = document.activeElement as EditableElementLike | null;
       const editableFocused = isEditableInputElement(activeEl);
+      const safeBaselineCandidate = isViewportExpandedOrZoomed(width, innerWidth, vvScale)
+        ? vvHeight
+        : Math.max(innerHeight, vvHeight);
 
       // Reset baseline when orientation/width changes materially
       if (Math.abs(width - lastWidthRef.current) > 60) {
         lastWidthRef.current = width;
-        baselineHeightRef.current = Math.max(innerHeight, vvHeight);
+        baselineHeightRef.current = safeBaselineCandidate;
       } else if (!editableFocused) {
-        baselineHeightRef.current = Math.max(baselineHeightRef.current, innerHeight, vvHeight);
+        baselineHeightRef.current = Math.max(baselineHeightRef.current, safeBaselineCandidate);
       }
 
       const isCompactTouch = isCompactTouchViewport(window);
       const next = computeMobileKeyboardState({
         viewportWidth: width,
+        innerWidth,
         innerHeight,
         visualViewportHeight: vvHeight,
+        visualViewportScale: vvScale,
         baselineHeight: baselineHeightRef.current,
         isEditableFocused: editableFocused,
         isCoarsePointer: isCompactTouch,
@@ -189,12 +252,20 @@ export function useMobileKeyboard(options?: { thresholdPx?: number }): MobileKey
         window.clearTimeout(blurTimer);
         blurTimer = null;
       }
+      clearFocusTimer();
       evaluate();
-      // Android Chrome often updates visualViewport 80-200ms after focusin
-      window.setTimeout(evaluate, 150);
+      const activeEl = document.activeElement as EditableElementLike | null;
+      if (isEditableInputElement(activeEl)) {
+        // Android Chrome often updates visualViewport 80-200ms after focusin
+        focusTimer = window.setTimeout(() => {
+          focusTimer = null;
+          evaluate();
+        }, 150);
+      }
     };
 
     const handleFocusOut = () => {
+      clearFocusTimer();
       if (blurTimer !== null) {
         window.clearTimeout(blurTimer);
       }
@@ -205,7 +276,7 @@ export function useMobileKeyboard(options?: { thresholdPx?: number }): MobileKey
     };
 
     const handleOrientation = () => {
-      baselineHeightRef.current = Math.max(window.innerHeight, window.visualViewport?.height ?? 0);
+      baselineHeightRef.current = getSafeBaselineHeight(window);
       lastWidthRef.current = window.visualViewport?.width ?? window.innerWidth;
       evaluate();
     };
@@ -221,6 +292,7 @@ export function useMobileKeyboard(options?: { thresholdPx?: number }): MobileKey
     evaluate();
 
     return () => {
+      clearFocusTimer();
       if (blurTimer !== null) {
         window.clearTimeout(blurTimer);
       }

@@ -99,14 +99,14 @@ export const PartialSaveNotice: React.FC<PartialSaveNoticeProps> = ({
   return (
     <div
       data-testid={testId}
-      className={`rounded-xl border px-3 py-3 flex flex-wrap items-center justify-between gap-3 ${INLINE_TONE_CLASSES[tone]} ${className}`.trim()}
+      className={`rounded-xl border px-3 py-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 ${INLINE_TONE_CLASSES[tone]} ${className}`.trim()}
     >
       <div
         role="status"
         aria-live="polite"
         aria-atomic="true"
         aria-label={ariaLabel}
-        className="flex items-start gap-2 min-w-0 flex-1"
+        className="flex items-start gap-2 min-w-0 sm:flex-1"
       >
         <span className="mt-0.5 shrink-0" aria-hidden="true">
           {icon ?? <RefreshCw className="h-4 w-4" />}
@@ -117,7 +117,11 @@ export const PartialSaveNotice: React.FC<PartialSaveNoticeProps> = ({
         </div>
       </div>
       {onAction && (
-        <PrimaryButton size="sm" onClick={handleClick} className="whitespace-nowrap shrink-0">
+        <PrimaryButton
+          size="sm"
+          onClick={handleClick}
+          className="w-full sm:w-auto whitespace-nowrap shrink-0"
+        >
           <RefreshCw className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
           <span>{actionLabel}</span>
         </PrimaryButton>

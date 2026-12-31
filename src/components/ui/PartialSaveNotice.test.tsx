@@ -41,11 +41,37 @@ describe('R696 PartialSaveNotice', () => {
       />,
     );
 
-    assert.ok(screen.getByRole('status'));
+    const notice = screen.getByTestId('partial-save-notice');
+    const noticeTokens = notice.className.split(/\s+/);
+    assert.ok(noticeTokens.includes('flex-col'), 'Inline notice must stack vertically below sm');
+    assert.ok(
+      noticeTokens.includes('sm:flex-row'),
+      'Inline notice must lay out horizontally on sm+',
+    );
+    assert.ok(noticeTokens.includes('sm:items-center'));
+    assert.ok(noticeTokens.includes('sm:justify-between'));
+    assert.ok(noticeTokens.includes('gap-3'));
+
+    const status = screen.getByRole('status');
+    const statusTokens = status.className.split(/\s+/);
+    assert.ok(statusTokens.includes('min-w-0'));
+    assert.ok(statusTokens.includes('sm:flex-1'));
+    assert.ok(
+      !statusTokens.includes('flex-1'),
+      'Status block must not use unconditional flex-1 when stacked on mobile',
+    );
     assert.ok(screen.getByText('Fast Sync active'));
     assert.ok(screen.getByText('Season stats were skipped during Fast Sync.'));
 
-    fireEvent.click(screen.getByRole('button', { name: 'Run Full Sync' }));
+    const actionButton = screen.getByRole('button', { name: 'Run Full Sync' });
+    const buttonTokens = actionButton.className.split(/\s+/);
+    assert.ok(buttonTokens.includes('w-full'), 'Mobile CTA must span banner width');
+    assert.ok(buttonTokens.includes('sm:w-auto'), 'Desktop CTA must return to intrinsic width');
+    assert.ok(buttonTokens.includes('whitespace-nowrap'));
+    assert.ok(buttonTokens.includes('shrink-0'));
+    assert.ok(buttonTokens.includes('min-h-[44px]'), 'Mobile CTA must preserve 44px touch height');
+
+    fireEvent.click(actionButton);
     assert.equal(clicks, 1);
   });
 
