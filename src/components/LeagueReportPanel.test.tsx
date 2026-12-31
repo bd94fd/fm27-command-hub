@@ -2484,11 +2484,20 @@ describe('R374 LeagueReportPanel & ClubBaselineStrip integration', () => {
     });
 
     const externalNotice = screen.getByTestId('player-leaders-external-sync-notice');
+    assert.ok(
+      externalNotice.className.split(/\s+/).includes('lg:hidden'),
+      'Left-column Fast Sync external notice should hide at lg: to avoid desktop duplication',
+    );
     fireEvent.click(within(externalNotice).getByRole('button', { name: /Run Full Sync/i }));
     assert.equal(fullSyncCalls, 2);
 
     const summaryCard = screen.getByTestId('player-leaders-summary-card');
-    assert.ok(within(summaryCard).getByTestId('player-leaders-summary-external-notice'));
+    const summaryNotice = within(summaryCard).getByTestId('player-leaders-summary-external-notice');
+    assert.ok(summaryNotice);
+    assert.ok(
+      !summaryNotice.className.split(/\s+/).includes('lg:hidden'),
+      'Right-column summary external notice should remain visible on desktop',
+    );
     assert.doesNotMatch(summaryCard.textContent ?? '', /100% share/i);
     fireEvent.click(within(summaryCard).getByRole('button', { name: /Run Full Sync/i }));
     assert.equal(fullSyncCalls, 3);
@@ -2592,6 +2601,10 @@ describe('R374 LeagueReportPanel & ClubBaselineStrip integration', () => {
     });
 
     const externalNotice = screen.getByTestId('player-leaders-external-sync-notice');
+    assert.ok(
+      externalNotice.className.split(/\s+/).includes('lg:hidden'),
+      'Left-column Demo Mode external notice should hide at lg: to avoid desktop duplication',
+    );
     assert.match(externalNotice.textContent ?? '', /Demo Mode/i);
     assert.equal(
       within(externalNotice).queryByRole('button', { name: /Run Full Sync/i }),
@@ -2601,6 +2614,10 @@ describe('R374 LeagueReportPanel & ClubBaselineStrip integration', () => {
 
     const summaryCard = screen.getByTestId('player-leaders-summary-card');
     const summaryNotice = within(summaryCard).getByTestId('player-leaders-summary-external-notice');
+    assert.ok(
+      !summaryNotice.className.split(/\s+/).includes('lg:hidden'),
+      'Right-column summary Demo Mode notice should remain visible on desktop',
+    );
     assert.match(summaryNotice.textContent ?? '', /Demo Mode/i);
     assert.equal(
       within(summaryCard).queryByRole('button', { name: /Run Full Sync/i }),
@@ -2608,6 +2625,20 @@ describe('R374 LeagueReportPanel & ClubBaselineStrip integration', () => {
       'Non-Fast Sync summary notice should not show a Run Full Sync CTA',
     );
     assert.equal(fullSyncCalls, 0);
+
+    // R946: Scope and position filter buttons unify on rounded-lg
+    const scopeGroup = screen.getByRole('group', { name: 'Player leaders scope' });
+    for (const btn of within(scopeGroup).getAllByRole('button')) {
+      const tokens = btn.className.split(/\s+/);
+      assert.ok(tokens.includes('rounded-lg'), 'Scope button should use rounded-lg');
+      assert.ok(!tokens.includes('rounded-md'), 'Scope button should not use rounded-md');
+    }
+    const posGroup = screen.getByRole('group', { name: 'Player leaders position filter' });
+    for (const btn of within(posGroup).getAllByRole('button')) {
+      const tokens = btn.className.split(/\s+/);
+      assert.ok(tokens.includes('rounded-lg'), 'Position button should use rounded-lg');
+      assert.ok(!tokens.includes('rounded-full'), 'Position button should not use rounded-full');
+    }
   });
 
   test('R888: RivalSquadDrawer chunk rejection triggers OverlayBoundary, Close Overlay clears selectedRivalKey, and Reload View recovers', async () => {
@@ -3638,11 +3669,14 @@ describe('R374 LeagueReportPanel & ClubBaselineStrip integration', () => {
       assert.ok(standingsCellTokens.includes('border-slate-800'));
       assert.ok(standingsCellTokens.includes('sm:border-r-0'));
       const yourClubBadgeSpan = within(standingsClubCell).getByText('Your Club');
-      assert.ok(yourClubBadgeSpan.className.split(/\s+/).includes('hidden'));
-      assert.ok(yourClubBadgeSpan.className.split(/\s+/).includes('sm:inline'));
-      assert.ok(within(standingsClubCell).getByText('You'));
+      assert.ok(yourClubBadgeSpan.className.split(/\s+/).includes('sr-only'));
+      assert.ok(yourClubBadgeSpan.className.split(/\s+/).includes('2xl:not-sr-only'));
+      assert.equal(yourClubBadgeSpan.parentElement?.getAttribute('title'), 'Your Club');
+      const compactYouSpan = within(standingsClubCell).getByText('You');
+      assert.ok(compactYouSpan.className.split(/\s+/).includes('2xl:hidden'));
+      assert.equal(compactYouSpan.getAttribute('aria-hidden'), 'true');
 
-      // Activating a stat cell scrolls the scroll-mt-20 wrapper with smooth behavior by default
+      // Activating a stat cell scrolls the scroll-mt-20 wrapper once the lazy tray mounts
       const wolvesGaBtn = screen.getByRole('button', {
         name: '20 goals against for Wolverhampton Wanderers',
       });
@@ -3650,11 +3684,30 @@ describe('R374 LeagueReportPanel & ClubBaselineStrip integration', () => {
 
       const container = screen.getByTestId('league-match-evidence-container');
       assert.ok(container.className.split(/\s+/).includes('scroll-mt-20'));
-      assert.equal(scrollCalls.length, 1);
+
+      const tray = await waitFor(() => screen.getByTestId('league-match-evidence-tray'));
+      await waitFor(() => {
+        assert.equal(scrollCalls.length, 1);
+      });
       assert.equal(scrollCalls[0].testId, 'league-match-evidence-container');
       assert.deepEqual(scrollCalls[0].arg, { behavior: 'smooth', block: 'start' });
 
-      const tray = await waitFor(() => screen.getByTestId('league-match-evidence-tray'));
+      // R946: Match evidence table region caps vertical height and pins thead
+      const evidenceTable = within(tray).getByRole('table');
+      const evidenceScroller = evidenceTable.parentElement;
+      assert.ok(evidenceScroller, 'Expected ScrollableTableRegion wrapper around evidence table');
+      const scrollerTokens = evidenceScroller.className.split(/\s+/);
+      assert.ok(scrollerTokens.includes('max-h-[420px]'));
+      assert.ok(scrollerTokens.includes('overflow-y-auto'));
+      assert.ok(scrollerTokens.includes('overflow-x-auto'));
+      const evidenceThead = evidenceTable.querySelector('thead');
+      assert.ok(evidenceThead, 'Expected thead in match evidence table');
+      const theadTokens = evidenceThead.className.split(/\s+/);
+      assert.ok(theadTokens.includes('sticky'));
+      assert.ok(theadTokens.includes('top-0'));
+      assert.ok(theadTokens.includes('z-10'));
+      assert.ok(theadTokens.includes('bg-slate-900/95'));
+      assert.ok(theadTokens.includes('backdrop-blur-xs'));
       const heading = within(tray).getByRole('heading', {
         name: /Wolverhampton Wanderers · Goals Against/,
       });
@@ -4403,6 +4456,109 @@ describe('R374 LeagueReportPanel & ClubBaselineStrip integration', () => {
     // 40 Belgian leagues match, windowed back to 25
     assert.equal(getRowCount(), 25);
     assert.ok(screen.getByText('Showing 25 of 40 qualifying leagues'));
+
+    view.unmount();
+  });
+
+  test('R946: expands All view to lg:col-span-12 with 2-column Squad Benchmarks and compacts Standings badges below 2xl', () => {
+    const rows = make16ClubRows();
+    const leagueStanding: DecodedFmSavePayload['leagueStanding'] = {
+      competitionName: 'Premier Division',
+      position: 3,
+      totalTeams: 16,
+      played: 12,
+      won: 8,
+      drawn: 1,
+      lost: 3,
+      goalsFor: 23,
+      goalsAgainst: 12,
+      goalDiff: 11,
+      points: 25,
+      nextOpponentStanding: {
+        clubName: 'Westvale Athletic',
+        position: 5,
+        points: 22,
+        played: 12,
+        goalDiff: 7,
+      },
+      top5: [],
+      rows,
+    };
+    const players: PlayerRecord[] = [
+      makePlayer({ id: 'gk1', name: 'Keeper One', position: 'GK' }),
+      makePlayer({ id: 'df1', name: 'Defender One', position: 'D (C)' }),
+      makePlayer({ id: 'mf1', name: 'Midfielder One', position: 'M (C)' }),
+      makePlayer({ id: 'fw1', name: 'Striker One', position: 'ST (C)' }),
+    ];
+
+    const view = render(
+      <CurrencyProvider currencySymbol="£">
+        <LeagueReportPanel
+          clubName="FC Northbridge"
+          players={players}
+          leagueStanding={leagueStanding}
+          divisionBenchmarks={SAMPLE_BENCHMARKS}
+        />
+      </CurrencyProvider>,
+    );
+
+    const standingsSection = screen.getByRole('region', { name: 'League standings' });
+    const benchmarksSection = screen.getByRole('region', {
+      name: 'Squad versus division benchmarks',
+    });
+    const benchmarksWrapper = benchmarksSection.parentElement;
+    assert.ok(benchmarksWrapper);
+
+    // Standings keeps 8/4 desktop split and stacked position cards
+    assert.ok(standingsSection.className.split(/\s+/).includes('lg:col-span-8'));
+    assert.ok(!standingsSection.className.split(/\s+/).includes('lg:col-span-12'));
+    assert.ok(benchmarksWrapper.className.split(/\s+/).includes('lg:col-span-4'));
+    assert.ok(!benchmarksWrapper.className.split(/\s+/).includes('lg:col-span-12'));
+    const firstBenchmarkCard = benchmarksSection.querySelector('[data-surface="elevated"]');
+    assert.ok(firstBenchmarkCard?.parentElement);
+    assert.ok(firstBenchmarkCard.parentElement.className.split(/\s+/).includes('space-y-3'));
+    assert.ok(!firstBenchmarkCard.parentElement.className.split(/\s+/).includes('lg:grid-cols-2'));
+
+    // Standings compacts Your Club and Next Opponent badges below 2xl with sr-only labels and title tooltips
+    const yourClubStandings = screen.getByText('Your Club');
+    assert.ok(yourClubStandings.className.split(/\s+/).includes('sr-only'));
+    assert.ok(yourClubStandings.className.split(/\s+/).includes('2xl:not-sr-only'));
+    assert.equal(yourClubStandings.parentElement?.getAttribute('title'), 'Your Club');
+    const nextOppStandings = screen.getByText('Next Opponent');
+    assert.ok(nextOppStandings.className.split(/\s+/).includes('sr-only'));
+    assert.ok(nextOppStandings.className.split(/\s+/).includes('2xl:not-sr-only'));
+    assert.equal(nextOppStandings.parentElement?.getAttribute('title'), 'Next Opponent');
+
+    // Switching to All expands both sections to lg:col-span-12 and switches Squad Benchmarks to 2 columns
+    fireEvent.click(screen.getByRole('button', { name: 'All' }));
+    assert.ok(standingsSection.className.split(/\s+/).includes('lg:col-span-12'));
+    assert.ok(!standingsSection.className.split(/\s+/).includes('lg:col-span-8'));
+    assert.ok(benchmarksWrapper.className.split(/\s+/).includes('lg:col-span-12'));
+    assert.ok(!benchmarksWrapper.className.split(/\s+/).includes('lg:col-span-4'));
+    const allBenchmarkCard = benchmarksSection.querySelector('[data-surface="elevated"]');
+    assert.ok(allBenchmarkCard?.parentElement);
+    const allGridTokens = allBenchmarkCard.parentElement.className.split(/\s+/);
+    assert.ok(allGridTokens.includes('grid'));
+    assert.ok(allGridTokens.includes('grid-cols-1'));
+    assert.ok(allGridTokens.includes('lg:grid-cols-2'));
+    assert.ok(allGridTokens.includes('gap-3'));
+
+    // All view keeps full Your Club and Next Opponent labels from sm: upward
+    const yourClubAll = screen.getByText('Your Club');
+    assert.ok(yourClubAll.className.split(/\s+/).includes('hidden'));
+    assert.ok(yourClubAll.className.split(/\s+/).includes('sm:inline'));
+    assert.equal(yourClubAll.parentElement?.getAttribute('title'), null);
+    const nextOppAll = screen.getByText('Next Opponent');
+    assert.ok(nextOppAll.className.split(/\s+/).includes('hidden'));
+    assert.ok(nextOppAll.className.split(/\s+/).includes('sm:inline'));
+    assert.equal(nextOppAll.parentElement?.getAttribute('title'), null);
+
+    // Finances restores 8/4 split and shows full labels directly
+    fireEvent.click(screen.getByRole('button', { name: 'Finances' }));
+    assert.ok(standingsSection.className.split(/\s+/).includes('lg:col-span-8'));
+    assert.ok(benchmarksWrapper.className.split(/\s+/).includes('lg:col-span-4'));
+    const yourClubFinances = screen.getByText('Your Club');
+    assert.equal(yourClubFinances.className, '');
 
     view.unmount();
   });

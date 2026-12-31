@@ -372,13 +372,14 @@ export const SeasonTurningPointsPanel: React.FC<SeasonTurningPointsPanelProps> =
                   </StatusBadge>
                   <div className="min-w-0 space-y-1">
                     <div className="heading-card text-slate-100 leading-snug break-words">
-                      vs {match.opponentName} ({match.venue}) ·{' '}
-                      <span className="font-mono text-slate-400 tabular-nums">
+                      vs {match.opponentName} ({match.venue})
+                    </div>
+                    <div className="flex flex-wrap items-center gap-x-2 gap-y-1 type-meta">
+                      <span className="font-mono text-slate-400 tabular-nums whitespace-nowrap">
                         {match.dateLabel}
-                      </span>{' '}
-                      ·{' '}
+                      </span>
                       <span
-                        className={`font-mono tabular-nums ${getActualOutcomeTextClass(match.actualOutcome)}`}
+                        className={`font-mono tabular-nums whitespace-nowrap ${getActualOutcomeTextClass(match.actualOutcome)}`}
                       >
                         Actual: {match.scoreline} {getOutcomeLabel(match.actualOutcome)}
                       </span>

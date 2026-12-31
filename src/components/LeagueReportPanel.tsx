@@ -359,6 +359,8 @@ export const LeagueReportPanel: React.FC<LeagueReportPanelProps> = React.memo(
     const [selectedRivalKey, setSelectedRivalKey] = useState<string | null>(null);
     const [matchEvidence, setMatchEvidence] = useState<MatchEvidenceSelection | null>(null);
     const [matchEvidenceScrollTrigger, setMatchEvidenceScrollTrigger] = useState(0);
+    const [isMatchEvidenceTrayMounted, setIsMatchEvidenceTrayMounted] = useState(false);
+    const lastScrolledTriggerRef = useRef(0);
     const matchEvidenceContainerRef = useRef<HTMLDivElement | null>(null);
     const [bargainPosFilter, setBargainPosFilter] = useState<BargainPositionFilter>('ALL');
     const [bargainQuery, setBargainQuery] = useState<string>('');
@@ -414,8 +416,8 @@ export const LeagueReportPanel: React.FC<LeagueReportPanelProps> = React.memo(
             triggerStat: stat,
             clubRole,
           });
+          setMatchEvidenceScrollTrigger((prev) => prev + 1);
         }
-        setMatchEvidenceScrollTrigger((prev) => prev + 1);
       },
       [matchEvidence],
     );
@@ -435,9 +437,17 @@ export const LeagueReportPanel: React.FC<LeagueReportPanelProps> = React.memo(
     );
 
     useEffect(() => {
-      if (matchEvidenceScrollTrigger === 0) return;
+      if (
+        !matchEvidence ||
+        !isMatchEvidenceTrayMounted ||
+        matchEvidenceScrollTrigger === 0 ||
+        lastScrolledTriggerRef.current === matchEvidenceScrollTrigger
+      ) {
+        return;
+      }
       const el = matchEvidenceContainerRef.current;
       if (!el || typeof el.scrollIntoView !== 'function') return;
+      lastScrolledTriggerRef.current = matchEvidenceScrollTrigger;
       const prefersReducedMotion =
         typeof window !== 'undefined' &&
         typeof window.matchMedia === 'function' &&
@@ -446,7 +456,7 @@ export const LeagueReportPanel: React.FC<LeagueReportPanelProps> = React.memo(
         behavior: prefersReducedMotion ? 'auto' : 'smooth',
         block: 'start',
       });
-    }, [matchEvidenceScrollTrigger]);
+    }, [matchEvidence, isMatchEvidenceTrayMounted, matchEvidenceScrollTrigger]);
 
     const handleCloseMatchEvidence = useCallback(() => {
       if (matchEvidence) {
@@ -941,20 +951,54 @@ export const LeagueReportPanel: React.FC<LeagueReportPanelProps> = React.memo(
                   </span>
                 )}
                 {row.isManagedClub && (
-                  <StatusBadge tone="positive" className="shrink-0 font-medium">
-                    <span className={isClubSticky ? 'hidden sm:inline' : ''}>Your Club</span>
-                    {isClubSticky && (
-                      <span className="sm:hidden" aria-hidden="true">
+                  <StatusBadge
+                    tone="positive"
+                    title={isStandingsView ? 'Your Club' : undefined}
+                    className="shrink-0 font-medium"
+                  >
+                    <span
+                      className={
+                        isStandingsView
+                          ? 'sr-only 2xl:not-sr-only'
+                          : isAllView
+                            ? 'hidden sm:inline'
+                            : ''
+                      }
+                    >
+                      Your Club
+                    </span>
+                    {(isStandingsView || isAllView) && (
+                      <span
+                        className={isStandingsView ? '2xl:hidden' : 'sm:hidden'}
+                        aria-hidden="true"
+                      >
                         You
                       </span>
                     )}
                   </StatusBadge>
                 )}
                 {row.isNextOpponent && (
-                  <StatusBadge tone="warning" className="shrink-0 font-medium">
-                    <span className={isClubSticky ? 'hidden sm:inline' : ''}>Next Opponent</span>
-                    {isClubSticky && (
-                      <span className="sm:hidden" aria-hidden="true">
+                  <StatusBadge
+                    tone="warning"
+                    title={isStandingsView ? 'Next Opponent' : undefined}
+                    className="shrink-0 font-medium"
+                  >
+                    <span
+                      className={
+                        isStandingsView
+                          ? 'sr-only 2xl:not-sr-only'
+                          : isAllView
+                            ? 'hidden sm:inline'
+                            : ''
+                      }
+                    >
+                      Next Opponent
+                    </span>
+                    {(isStandingsView || isAllView) && (
+                      <span
+                        className={isStandingsView ? '2xl:hidden' : 'sm:hidden'}
+                        aria-hidden="true"
+                      >
                         Next
                       </span>
                     )}
@@ -1600,7 +1644,7 @@ export const LeagueReportPanel: React.FC<LeagueReportPanelProps> = React.memo(
           <section
             aria-label="League standings"
             data-surface="recessed"
-            className="lg:col-span-8 surface-recessed border rounded-xl p-4 space-y-3"
+            className={`${isAllView ? 'lg:col-span-12' : 'lg:col-span-8'} surface-recessed border rounded-xl p-4 space-y-3`}
           >
             <div className="space-y-2">
               <div className="min-w-0">
@@ -2125,6 +2169,7 @@ export const LeagueReportPanel: React.FC<LeagueReportPanelProps> = React.memo(
                           rows={leagueStanding.rows ?? EMPTY_STANDING_ROWS}
                           onFilterChange={handleMatchEvidenceFilterChange}
                           onClose={handleCloseMatchEvidence}
+                          onMountChange={setIsMatchEvidenceTrayMounted}
                         />
                       </LazyBoundary>
                     </div>
@@ -2149,7 +2194,7 @@ export const LeagueReportPanel: React.FC<LeagueReportPanelProps> = React.memo(
           </section>
 
           {/* Right Column: Market Comparison (Bargain Markets) or Squad Benchmarks */}
-          <div className="lg:col-span-4 space-y-4">
+          <div className={`${isAllView ? 'lg:col-span-12' : 'lg:col-span-4'} space-y-4`}>
             {viewMode === 'player_leaders' && playerLeaderboardResult?.hasSeasonStats && (
               <LazyBoundary
                 scopeLabel="Player Leaders Summary"
@@ -2419,7 +2464,9 @@ export const LeagueReportPanel: React.FC<LeagueReportPanelProps> = React.memo(
                 </div>
 
                 {comparison ? (
-                  <div className="space-y-3">
+                  <div
+                    className={isAllView ? 'grid grid-cols-1 lg:grid-cols-2 gap-3' : 'space-y-3'}
+                  >
                     {comparison.groups.map((grp) => {
                       const clubWageStr = formatWeeklyWage(
                         grp.clubMedianWeeklyWage,
