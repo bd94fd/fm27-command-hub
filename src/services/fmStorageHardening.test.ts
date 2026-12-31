@@ -5,6 +5,7 @@ import {
   clearPersistedFmStateFromIndexedDb,
   FM27_HYDRATED_SAVE_KEY,
   FM27_STORAGE_KEY,
+  FM27_STORAGE_META_KEY,
   FM27_TRACKED_TARGETS_KEY,
   loadPersistedFmState,
   loadPersistedFmStateFromIndexedDb,
@@ -186,6 +187,14 @@ function createMockIndexedDb(options?: {
           },
           transaction: (storeNames: string | string[]) => {
             const firstStoreName = Array.isArray(storeNames) ? storeNames[0] : storeNames;
+            let pendingOps = 0;
+            let txFailed = false;
+            const completeOp = () => {
+              pendingOps -= 1;
+              if (pendingOps === 0 && !txFailed && typeof tx.oncomplete === 'function') {
+                (tx.oncomplete as () => void)();
+              }
+            };
             const tx: Record<string, unknown> = {
               error: null,
               objectStore: (name: string) => {
@@ -194,6 +203,7 @@ function createMockIndexedDb(options?: {
                 return {
                   put: (value: unknown, key: string) => {
                     putCount += 1;
+                    pendingOps += 1;
                     const delay = options?.writeDelayMs ?? 2;
                     setTimeout(() => {
                       if (
@@ -202,6 +212,7 @@ function createMockIndexedDb(options?: {
                         (name === SAVE_CACHE_STORE || name === 'snapshot_history')
                       ) {
                         quotaFailedOnce = true;
+                        txFailed = true;
                         const err = new Error('QuotaExceededError');
                         err.name = 'QuotaExceededError';
                         tx.error = null;
@@ -217,7 +228,7 @@ function createMockIndexedDb(options?: {
                         return;
                       }
                       map.set(key, value);
-                      if (typeof tx.oncomplete === 'function') (tx.oncomplete as () => void)();
+                      completeOp();
                     }, delay);
                   },
                   get: (key: string) => {
@@ -241,17 +252,15 @@ function createMockIndexedDb(options?: {
                     return allReq;
                   },
                   delete: (key: string) => {
+                    pendingOps += 1;
                     map.delete(key);
-                    setTimeout(() => {
-                      if (typeof tx.oncomplete === 'function') (tx.oncomplete as () => void)();
-                    }, 0);
+                    setTimeout(completeOp, 0);
                   },
                   clear: () => {
+                    pendingOps += 1;
                     map.clear();
                     const delay = (options?.writeDelayMs ?? 2) + 1;
-                    setTimeout(() => {
-                      if (typeof tx.oncomplete === 'function') (tx.oncomplete as () => void)();
-                    }, delay);
+                    setTimeout(completeOp, delay);
                   },
                   openCursor: () => {
                     const cursorReq: Record<string, unknown> = {};
@@ -4210,6 +4219,651 @@ test('R922: flushOnUnload guards IndexedDB atomically across IndexedDB-only comm
     );
     assert.equal(clearedIdb.has(FM27_STORAGE_KEY), false);
   } finally {
+    if (prevWindow === undefined) {
+      delete (globalThis as unknown as { window?: unknown }).window;
+    } else {
+      (globalThis as unknown as { window?: unknown }).window = prevWindow;
+    }
+  }
+});
+
+test('unload flush defers non-hydrated localStorage writes until atomic IndexedDB guard succeeds, skips local mutations on conflict, and falls back on non-conflict IDB failure', async () => {
+  const prevWindow = (globalThis as unknown as { window?: unknown }).window;
+  const makeState = (nextFixture: string) => ({
+    saveDate: '30/12/2026',
+    nextFixture,
+    leagueStandingSub: '#1',
+    wageSpend: '£50K',
+    balance: '£2.5M',
+    players: [{ id: 'p1', name: 'Striker', position: 'ST', rating: 7.4 }] as never,
+    matches: [],
+    hydratedFmSave: null,
+  });
+
+  const installEnv = (opts: {
+    localMap: Map<string, string>;
+    idbMap: Map<string, unknown>;
+    failIdbWrite?: boolean;
+    eventLog?: string[];
+  }) => {
+    let readwriteTxCount = 0;
+    const localStorage = {
+      getItem: (k: string) => opts.localMap.get(k) ?? null,
+      setItem: (k: string, v: string) => {
+        if (k === FM27_STORAGE_KEY) opts.eventLog?.push('local:setItem');
+        opts.localMap.set(k, v);
+      },
+      removeItem: (k: string) => opts.localMap.delete(k),
+      clear: () => opts.localMap.clear(),
+    };
+    const indexedDB = {
+      open: () => {
+        const req: Record<string, unknown> = {
+          result: {
+            objectStoreNames: { contains: () => true },
+            createObjectStore: () => {},
+            close: () => {},
+            transaction: (_stores?: string | string[], mode = 'readonly') => {
+              if (mode === 'readwrite') readwriteTxCount += 1;
+              const staged: Array<{ op: 'put' | 'delete'; key: string; val?: unknown }> = [];
+              let scheduled = false;
+              const tx: Record<string, unknown> = {
+                error: null,
+                objectStore: () => ({
+                  get: (key: string) => {
+                    const getReq: Record<string, unknown> = {};
+                    queueMicrotask(() => {
+                      getReq.result = opts.idbMap.get(key);
+                      if (typeof getReq.onsuccess === 'function') {
+                        (getReq.onsuccess as () => void)();
+                      }
+                    });
+                    return getReq;
+                  },
+                  put: (val: unknown, key: string) => {
+                    if (key === FM27_STORAGE_KEY) opts.eventLog?.push('idb:put');
+                    staged.push({ op: 'put', key, val });
+                    if (!scheduled) {
+                      scheduled = true;
+                      queueMicrotask(() => {
+                        if (opts.failIdbWrite) {
+                          const err = new Error('UnknownError');
+                          err.name = 'UnknownError';
+                          tx.error = err;
+                          if (typeof tx.onerror === 'function') {
+                            (tx.onerror as (ev: { target: { error: Error } }) => void)({
+                              target: { error: err },
+                            });
+                          }
+                          return;
+                        }
+                        for (const item of staged) {
+                          if (item.op === 'put') opts.idbMap.set(item.key, item.val);
+                          else opts.idbMap.delete(item.key);
+                        }
+                        opts.eventLog?.push('idb:complete');
+                        if (typeof tx.oncomplete === 'function') {
+                          (tx.oncomplete as () => void)();
+                        }
+                      });
+                    }
+                  },
+                  delete: (key: string) => {
+                    staged.push({ op: 'delete', key });
+                  },
+                }),
+              };
+              return tx;
+            },
+          },
+        };
+        queueMicrotask(() => {
+          if (typeof req.onsuccess === 'function') (req.onsuccess as () => void)();
+        });
+        return req;
+      },
+    };
+    (globalThis as unknown as { window: unknown }).window = { localStorage, indexedDB };
+    return {
+      getReadwriteTxCount: () => readwriteTxCount,
+    };
+  };
+
+  const originalWarn = console.warn;
+  console.warn = () => {};
+  try {
+    // 1. Stale non-hydrated flushOnUnload with writable localStorage at rev 1 vs IndexedDB at rev 2.
+    const origLocalTs = '2026-12-29T08:00:00.000Z';
+    const newerIdbTs = '2026-12-29T12:00:00.000Z';
+    const staleLocal = new Map<string, string>([
+      [
+        FM27_STORAGE_KEY,
+        JSON.stringify({
+          ...makeState('vs Original Rev 1'),
+          version: 1,
+          schemaVersion: 3,
+          lastSyncedAt: origLocalTs,
+          syncRevision: 1,
+        }),
+      ],
+      [
+        FM27_STORAGE_META_KEY,
+        JSON.stringify({ revision: 1, syncedAt: origLocalTs, payloadBytes: 256 }),
+      ],
+    ]);
+    const newerIdb = new Map<string, unknown>([
+      [
+        FM27_STORAGE_KEY,
+        {
+          ...makeState('vs Newer Tab Rev 2'),
+          version: 1,
+          schemaVersion: 3,
+          lastSyncedAt: newerIdbTs,
+          syncRevision: 2,
+        },
+      ],
+    ]);
+    installEnv({ localMap: staleLocal, idbMap: newerIdb });
+    await loadPersistedFmStateFromIndexedDb();
+
+    const conflicts: Array<{ reason: string; storedRevision: number; expectedRevision: number }> =
+      [];
+    const localCommitted: number[] = [];
+    const revCommitted: number[] = [];
+    const staleResult = await savePersistedFmState(makeState('vs Stale Closing Tab'), {
+      expectedRevision: 1,
+      flushOnUnload: true,
+      onConflict: (c) =>
+        conflicts.push({
+          reason: c.reason,
+          storedRevision: c.storedRevision,
+          expectedRevision: c.expectedRevision,
+        }),
+      onLocalRevisionCommitted: (rev) => localCommitted.push(rev),
+      onRevisionCommitted: (rev) => revCommitted.push(rev),
+    });
+
+    assert.equal(staleResult, false);
+    assert.deepEqual(conflicts, [
+      { reason: 'newer_revision', storedRevision: 2, expectedRevision: 1 },
+    ]);
+    assert.deepEqual(
+      localCommitted,
+      [],
+      'conflict-rejected unload must skip onLocalRevisionCommitted',
+    );
+    assert.deepEqual(revCommitted, [], 'conflict-rejected unload must skip onRevisionCommitted');
+
+    const localAfter = JSON.parse(staleLocal.get(FM27_STORAGE_KEY) || '{}') as FmHubPersistedState;
+    const metaAfter = JSON.parse(staleLocal.get(FM27_STORAGE_META_KEY) || '{}') as {
+      revision: number;
+      syncedAt: string;
+    };
+    const idbAfter = newerIdb.get(FM27_STORAGE_KEY) as FmHubPersistedState;
+    assert.equal(localAfter.syncRevision, 1, 'FM27_STORAGE_KEY must retain revision 1');
+    assert.equal(
+      localAfter.lastSyncedAt,
+      origLocalTs,
+      'FM27_STORAGE_KEY must retain original timestamp',
+    );
+    assert.equal(localAfter.nextFixture, 'vs Original Rev 1');
+    assert.equal(metaAfter.revision, 1, 'FM27_STORAGE_META_KEY must retain revision 1');
+    assert.equal(
+      metaAfter.syncedAt,
+      origLocalTs,
+      'FM27_STORAGE_META_KEY must retain original timestamp',
+    );
+    assert.equal(idbAfter.syncRevision, 2);
+    assert.equal(idbAfter.nextFixture, 'vs Newer Tab Rev 2');
+    assert.equal(
+      isIndexedDbSnapshotNewer(idbAfter, localAfter),
+      true,
+      'reload must select newer IndexedDB snapshot over untouched localStorage',
+    );
+
+    // 2. Non-conflicting non-hydrated flushOnUnload commits IndexedDB first, then localStorage.
+    const cleanLocal = new Map<string, string>([
+      [
+        FM27_STORAGE_KEY,
+        JSON.stringify({
+          ...makeState('vs Base Rev 1'),
+          version: 1,
+          schemaVersion: 3,
+          lastSyncedAt: origLocalTs,
+          syncRevision: 1,
+        }),
+      ],
+      [
+        FM27_STORAGE_META_KEY,
+        JSON.stringify({ revision: 1, syncedAt: origLocalTs, payloadBytes: 256 }),
+      ],
+    ]);
+    const cleanIdb = new Map<string, unknown>([
+      [
+        FM27_STORAGE_KEY,
+        {
+          ...makeState('vs Base Rev 1'),
+          version: 1,
+          schemaVersion: 3,
+          lastSyncedAt: origLocalTs,
+          syncRevision: 1,
+        },
+      ],
+    ]);
+    const eventLog: string[] = [];
+    const env2 = installEnv({ localMap: cleanLocal, idbMap: cleanIdb, eventLog });
+    await loadPersistedFmStateFromIndexedDb();
+    const txBefore = env2.getReadwriteTxCount();
+    const savePromise = savePersistedFmState(makeState('vs Valid Unload Edit'), {
+      expectedRevision: 1,
+      flushOnUnload: true,
+    });
+    assert.equal(
+      env2.getReadwriteTxCount(),
+      txBefore + 1,
+      'flushOnUnload must still open readwrite IDB transaction synchronously on cached handle',
+    );
+    assert.deepEqual(eventLog, [], 'localStorage must not be written before IDB guard completes');
+    assert.equal(await savePromise, true);
+    assert.deepEqual(eventLog, ['idb:put', 'idb:complete', 'local:setItem']);
+    const committedLocal = JSON.parse(
+      cleanLocal.get(FM27_STORAGE_KEY) || '{}',
+    ) as FmHubPersistedState;
+    const committedIdb = cleanIdb.get(FM27_STORAGE_KEY) as FmHubPersistedState;
+    assert.equal(committedIdb.syncRevision, 2);
+    assert.equal(committedLocal.syncRevision, 2);
+    assert.equal(committedLocal.nextFixture, 'vs Valid Unload Edit');
+
+    // 3. Non-conflicting flushOnUnload where IndexedDB fails without conflict falls back to localStorage.
+    const fallbackLocal = new Map<string, string>([
+      [
+        FM27_STORAGE_KEY,
+        JSON.stringify({
+          ...makeState('vs Base Rev 1'),
+          version: 1,
+          schemaVersion: 3,
+          lastSyncedAt: origLocalTs,
+          syncRevision: 1,
+        }),
+      ],
+    ]);
+    const fallbackIdb = new Map<string, unknown>([
+      [
+        FM27_STORAGE_KEY,
+        {
+          ...makeState('vs Base Rev 1'),
+          version: 1,
+          schemaVersion: 3,
+          lastSyncedAt: origLocalTs,
+          syncRevision: 1,
+        },
+      ],
+    ]);
+    installEnv({ localMap: fallbackLocal, idbMap: fallbackIdb, failIdbWrite: true });
+    await loadPersistedFmStateFromIndexedDb();
+    const fallbackConflicts: string[] = [];
+    const fallbackResult = await savePersistedFmState(makeState('vs IDB Error Fallback'), {
+      expectedRevision: 1,
+      flushOnUnload: true,
+      onConflict: (c) => fallbackConflicts.push(c.reason),
+    });
+    assert.equal(fallbackResult, true);
+    assert.deepEqual(fallbackConflicts, []);
+    const fallbackLocalAfter = JSON.parse(
+      fallbackLocal.get(FM27_STORAGE_KEY) || '{}',
+    ) as FmHubPersistedState;
+    assert.equal(fallbackLocalAfter.syncRevision, 2);
+    assert.equal(fallbackLocalAfter.nextFixture, 'vs IDB Error Fallback');
+
+    // 4. Forced flushOnUnload (force: true) keeps synchronous localStorage writes.
+    const forcedEventLog: string[] = [];
+    installEnv({
+      localMap: new Map<string, string>(),
+      idbMap: new Map<string, unknown>(),
+      eventLog: forcedEventLog,
+    });
+    await loadPersistedFmStateFromIndexedDb();
+    const forcedPromise = savePersistedFmState(makeState('vs Forced Unload'), {
+      expectedRevision: 1,
+      flushOnUnload: true,
+      force: true,
+    });
+    assert.equal(
+      forcedEventLog.includes('local:setItem'),
+      true,
+      'forced flushOnUnload must keep synchronous localStorage write',
+    );
+    assert.equal(
+      forcedEventLog.includes('idb:complete'),
+      false,
+      'forced flushOnUnload must write localStorage before IDB completes',
+    );
+    assert.equal(await forcedPromise, true);
+  } finally {
+    console.warn = originalWarn;
+    if (prevWindow === undefined) {
+      delete (globalThis as unknown as { window?: unknown }).window;
+    } else {
+      (globalThis as unknown as { window?: unknown }).window = prevWindow;
+    }
+  }
+});
+
+test('same-tab unload races reconcile in-flight commits in idbRevisionGuard (Window A) and abort superseded post-lookup writes (Window B)', async () => {
+  const prevWindow = (globalThis as unknown as { window?: unknown }).window;
+  const makeState = (nextFixture: string, hydratedFmSave: unknown = null) => ({
+    saveDate: '30/12/2026',
+    nextFixture,
+    leagueStandingSub: '#1',
+    wageSpend: '£50K',
+    balance: '£2.5M',
+    players: [{ id: 'p1', name: 'Midfielder', position: 'MC', rating: 7.3 }] as never,
+    matches: [],
+    hydratedFmSave: hydratedFmSave as never,
+  });
+
+  const installControllableEnv = (localMap: Map<string, string>, idbMap: Map<string, unknown>) => {
+    let pauseNextReadwriteCommit = false;
+    let pauseNextReadonlyGet = false;
+    let releaseReadwriteCommit: ((outcome: 'complete' | 'error') => void) | null = null;
+    let releaseReadonlyGet: (() => void) | null = null;
+    let onReadwritePaused: (() => void) | null = null;
+    let onReadonlyPaused: (() => void) | null = null;
+
+    const localStorage = {
+      getItem: (k: string) => localMap.get(k) ?? null,
+      setItem: (k: string, v: string) => localMap.set(k, v),
+      removeItem: (k: string) => localMap.delete(k),
+      clear: () => localMap.clear(),
+    };
+    const indexedDB = {
+      open: () => {
+        const req: Record<string, unknown> = {
+          result: {
+            objectStoreNames: { contains: () => true },
+            createObjectStore: () => {},
+            close: () => {},
+            transaction: (_stores?: string | string[], mode = 'readonly') => {
+              const staged: Array<{ op: 'put' | 'delete'; key: string; val?: unknown }> = [];
+              let scheduled = false;
+              const shouldPauseThisWrite = mode === 'readwrite' && pauseNextReadwriteCommit;
+              if (shouldPauseThisWrite) pauseNextReadwriteCommit = false;
+              const shouldPauseThisRead = mode === 'readonly' && pauseNextReadonlyGet;
+              if (shouldPauseThisRead) pauseNextReadonlyGet = false;
+
+              const tx: Record<string, unknown> = {
+                error: null,
+                objectStore: () => ({
+                  get: (key: string) => {
+                    const getReq: Record<string, unknown> = {};
+                    const deliver = () => {
+                      getReq.result = idbMap.get(key);
+                      if (typeof getReq.onsuccess === 'function') {
+                        (getReq.onsuccess as () => void)();
+                      }
+                    };
+                    if (shouldPauseThisRead) {
+                      releaseReadonlyGet = deliver;
+                      onReadonlyPaused?.();
+                    } else {
+                      queueMicrotask(deliver);
+                    }
+                    return getReq;
+                  },
+                  put: (val: unknown, key: string) => {
+                    staged.push({ op: 'put', key, val });
+                    if (!scheduled) {
+                      scheduled = true;
+                      const finishTx = (outcome: 'complete' | 'error') => {
+                        if (outcome === 'error') {
+                          const err = new Error('AbortError');
+                          err.name = 'AbortError';
+                          tx.error = err;
+                          if (typeof tx.onerror === 'function') {
+                            (tx.onerror as (ev: { target: { error: Error } }) => void)({
+                              target: { error: err },
+                            });
+                          }
+                          return;
+                        }
+                        for (const item of staged) {
+                          if (item.op === 'put') idbMap.set(item.key, item.val);
+                          else idbMap.delete(item.key);
+                        }
+                        if (typeof tx.oncomplete === 'function') {
+                          (tx.oncomplete as () => void)();
+                        }
+                      };
+                      if (shouldPauseThisWrite) {
+                        releaseReadwriteCommit = finishTx;
+                        onReadwritePaused?.();
+                      } else {
+                        queueMicrotask(() => finishTx('complete'));
+                      }
+                    }
+                  },
+                  delete: (key: string) => {
+                    staged.push({ op: 'delete', key });
+                  },
+                }),
+              };
+              return tx;
+            },
+          },
+        };
+        queueMicrotask(() => {
+          if (typeof req.onsuccess === 'function') (req.onsuccess as () => void)();
+        });
+        return req;
+      },
+    };
+    (globalThis as unknown as { window: unknown }).window = { localStorage, indexedDB };
+    return {
+      pauseNextReadwrite: () => {
+        pauseNextReadwriteCommit = true;
+        return new Promise<void>((resolve) => {
+          onReadwritePaused = () => {
+            onReadwritePaused = null;
+            resolve();
+          };
+        });
+      },
+      releaseReadwrite: (outcome: 'complete' | 'error') => {
+        const fn = releaseReadwriteCommit;
+        releaseReadwriteCommit = null;
+        assert.ok(fn, 'expected paused readwrite transaction');
+        fn(outcome);
+      },
+      pauseNextReadonly: () => {
+        pauseNextReadonlyGet = true;
+        return new Promise<void>((resolve) => {
+          onReadonlyPaused = () => {
+            onReadonlyPaused = null;
+            resolve();
+          };
+        });
+      },
+      releaseReadonly: () => {
+        const fn = releaseReadonlyGet;
+        releaseReadonlyGet = null;
+        assert.ok(fn, 'expected paused readonly get');
+        fn();
+      },
+    };
+  };
+
+  const originalWarn = console.warn;
+  console.warn = () => {};
+  try {
+    const seedRecord = {
+      ...makeState('vs Seed Rev 1'),
+      version: 1,
+      schemaVersion: 3,
+      lastSyncedAt: '2026-12-29T08:00:00.000Z',
+      syncRevision: 1,
+    };
+    const fakeHydrated = { clubName: 'Zelzate', recruitmentTargets: [] };
+
+    // 1. Window A (happy path): hydrated W1 paused in IDB while flushOnUnload W2 runs -> W2 succeeds with zero conflicts and wins.
+    const localA1 = new Map<string, string>([[FM27_STORAGE_KEY, JSON.stringify(seedRecord)]]);
+    const idbA1 = new Map<string, unknown>([[FM27_STORAGE_KEY, { ...seedRecord }]]);
+    const ctrlA1 = installControllableEnv(localA1, idbA1);
+    await loadPersistedFmStateFromIndexedDb();
+
+    const w1Paused = ctrlA1.pauseNextReadwrite();
+    const w1Conflicts: string[] = [];
+    const w1Promise = savePersistedFmState(makeState('vs Hydrated W1', fakeHydrated), {
+      expectedRevision: 1,
+      onConflict: (c) => w1Conflicts.push(c.reason),
+    });
+    await w1Paused;
+
+    const w2Conflicts: string[] = [];
+    const w2Promise = savePersistedFmState(makeState('vs Final Unload W2', fakeHydrated), {
+      expectedRevision: 1,
+      flushOnUnload: true,
+      onConflict: (c) => w2Conflicts.push(c.reason),
+    });
+
+    ctrlA1.releaseReadwrite('complete');
+    const [w1Ok, w2Ok] = await Promise.all([w1Promise, w2Promise]);
+    assert.equal(w1Ok, true);
+    assert.equal(w2Ok, true);
+    assert.deepEqual(w1Conflicts, []);
+    assert.deepEqual(
+      w2Conflicts,
+      [],
+      'same-tab in-flight commit must not trigger false newer_revision',
+    );
+
+    const finalIdbA1 = idbA1.get(FM27_STORAGE_KEY) as FmHubPersistedState;
+    const finalLocalA1 = JSON.parse(localA1.get(FM27_STORAGE_KEY) || '{}') as FmHubPersistedState;
+    assert.equal(finalIdbA1.syncRevision, 3);
+    assert.equal(finalIdbA1.nextFixture, 'vs Final Unload W2');
+    assert.equal(finalLocalA1.syncRevision, 3);
+    assert.equal(finalLocalA1.nextFixture, 'vs Final Unload W2');
+
+    // 2. Window A (failed W1 + external tab write at rev 2): W2 must report newer_revision and preserve external rev 2.
+    const localA2 = new Map<string, string>([[FM27_STORAGE_KEY, JSON.stringify(seedRecord)]]);
+    const idbA2 = new Map<string, unknown>([[FM27_STORAGE_KEY, { ...seedRecord }]]);
+    const ctrlA2 = installControllableEnv(localA2, idbA2);
+    await loadPersistedFmStateFromIndexedDb();
+
+    const w1FailPaused = ctrlA2.pauseNextReadwrite();
+    const w1FailPromise = savePersistedFmState(makeState('vs Failing W1', fakeHydrated), {
+      expectedRevision: 1,
+    });
+    await w1FailPaused;
+
+    const w2ExtConflicts: Array<{ reason: string; storedRevision: number }> = [];
+    const w2ExtPromise = savePersistedFmState(makeState('vs Unload W2 After Fail'), {
+      expectedRevision: 1,
+      flushOnUnload: true,
+      onConflict: (c) =>
+        w2ExtConflicts.push({ reason: c.reason, storedRevision: c.storedRevision }),
+    });
+
+    // External tab commits rev 2 while W1 fails its IDB transaction.
+    idbA2.set(FM27_STORAGE_KEY, {
+      ...seedRecord,
+      nextFixture: 'vs External Tab Rev 2',
+      lastSyncedAt: '2026-12-29T12:00:00.000Z',
+      syncRevision: 2,
+    });
+    ctrlA2.releaseReadwrite('error');
+    const [w1FailOk, w2ExtOk] = await Promise.all([w1FailPromise, w2ExtPromise]);
+    assert.equal(w1FailOk, false);
+    assert.equal(w2ExtOk, false);
+    assert.deepEqual(w2ExtConflicts, [{ reason: 'newer_revision', storedRevision: 2 }]);
+    assert.equal(
+      (idbA2.get(FM27_STORAGE_KEY) as FmHubPersistedState).nextFixture,
+      'vs External Tab Rev 2',
+      'external tab rev 2 must be preserved when failed W1 leaves committedRevision unset',
+    );
+    assert.equal(
+      (JSON.parse(localA2.get(FM27_STORAGE_KEY) || '{}') as FmHubPersistedState).syncRevision,
+      1,
+      'localStorage must stay untouched on conflict',
+    );
+
+    // 3. Window A (same-tab W1 commits rev 2 + external tab writes rev 3): same-tab N must not mask external N + 1.
+    const localA3 = new Map<string, string>([[FM27_STORAGE_KEY, JSON.stringify(seedRecord)]]);
+    const idbA3 = new Map<string, unknown>([[FM27_STORAGE_KEY, { ...seedRecord }]]);
+    const ctrlA3 = installControllableEnv(localA3, idbA3);
+    await loadPersistedFmStateFromIndexedDb();
+
+    const w1MaskPaused = ctrlA3.pauseNextReadwrite();
+    const w1MaskPromise = savePersistedFmState(makeState('vs W1 Rev 2', fakeHydrated), {
+      expectedRevision: 1,
+    });
+    await w1MaskPaused;
+
+    const w2MaskConflicts: Array<{ reason: string; storedRevision: number }> = [];
+    const w2MaskPromise = savePersistedFmState(makeState('vs W2 Unload'), {
+      expectedRevision: 1,
+      flushOnUnload: true,
+      onConflict: (c) =>
+        w2MaskConflicts.push({ reason: c.reason, storedRevision: c.storedRevision }),
+    });
+
+    ctrlA3.releaseReadwrite('complete');
+    // Immediately after W1 commits rev 2, external tab writes rev 3 before W2's getReq.onsuccess fires.
+    idbA3.set(FM27_STORAGE_KEY, {
+      ...seedRecord,
+      nextFixture: 'vs External Tab Rev 3',
+      lastSyncedAt: '2026-12-29T13:00:00.000Z',
+      syncRevision: 3,
+    });
+    const [w1MaskOk, w2MaskOk] = await Promise.all([w1MaskPromise, w2MaskPromise]);
+    assert.equal(w1MaskOk, true);
+    assert.equal(w2MaskOk, false);
+    assert.deepEqual(w2MaskConflicts, [{ reason: 'newer_revision', storedRevision: 3 }]);
+    assert.equal(
+      (idbA3.get(FM27_STORAGE_KEY) as FmHubPersistedState).nextFixture,
+      'vs External Tab Rev 3',
+    );
+
+    // 4. Window B: normal W1 paused in readLatestStoredCampaignRevision while flushOnUnload W2 commits -> W1 exits cleanly without overwriting W2.
+    const localB = new Map<string, string>([[FM27_STORAGE_KEY, JSON.stringify(seedRecord)]]);
+    const idbB = new Map<string, unknown>([[FM27_STORAGE_KEY, { ...seedRecord }]]);
+    const ctrlB = installControllableEnv(localB, idbB);
+    await loadPersistedFmStateFromIndexedDb();
+
+    const w1LookupPaused = ctrlB.pauseNextReadonly();
+    const w1BConflicts: string[] = [];
+    const w1BPromise = savePersistedFmState(makeState('vs Stale Resumed W1'), {
+      expectedRevision: 1,
+      onConflict: (c) => w1BConflicts.push(c.reason),
+    });
+    await w1LookupPaused;
+
+    const w2BConflicts: string[] = [];
+    const w2BOk = await savePersistedFmState(makeState('vs Winning Unload W2'), {
+      expectedRevision: 1,
+      flushOnUnload: true,
+      onConflict: (c) => w2BConflicts.push(c.reason),
+    });
+    assert.equal(w2BOk, true);
+    assert.deepEqual(w2BConflicts, []);
+
+    // Release W1's stale revision lookup after W2 has already committed rev 2.
+    ctrlB.releaseReadonly();
+    const w1BOk = await w1BPromise;
+    assert.equal(
+      w1BOk,
+      true,
+      'same-generation superseded W1 must resolve with superseding W2 outcome',
+    );
+    assert.deepEqual(w1BConflicts, [], 'superseded W1 must not fire stale onConflict');
+
+    const finalIdbB = idbB.get(FM27_STORAGE_KEY) as FmHubPersistedState;
+    const finalLocalB = JSON.parse(localB.get(FM27_STORAGE_KEY) || '{}') as FmHubPersistedState;
+    assert.equal(finalIdbB.syncRevision, 2);
+    assert.equal(finalIdbB.nextFixture, 'vs Winning Unload W2');
+    assert.equal(finalLocalB.syncRevision, 2);
+    assert.equal(finalLocalB.nextFixture, 'vs Winning Unload W2');
+  } finally {
+    console.warn = originalWarn;
     if (prevWindow === undefined) {
       delete (globalThis as unknown as { window?: unknown }).window;
     } else {

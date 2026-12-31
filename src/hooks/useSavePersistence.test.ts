@@ -6391,7 +6391,8 @@ test('R907: pagehide and visibilitychange flush non-hydrated localStorage and ca
     runner.render({ ...handlers, snapshot: currentSnapshot });
     assert.equal(openCalls, 1);
 
-    // 2. Non-hydrated pagehide must write localStorage AND open readwrite IDB tx synchronously (no setTimeout!).
+    // 2. Non-hydrated guarded pagehide opens readwrite IDB tx synchronously on the cached handle
+    //    and defers localStorage.setItem until the atomic IDB revision guard succeeds.
     const edit1: PersistableSnapshot = { ...currentSnapshot, nextFixture: 'vs Sync PageHide' };
     runner.render({ ...handlers, snapshot: edit1 });
     const setItemBefore = setItemCalls;
@@ -6400,12 +6401,8 @@ test('R907: pagehide and visibilitychange flush non-hydrated localStorage and ca
 
     assert.equal(
       setItemCalls,
-      setItemBefore + 1,
-      'pagehide must call localStorage.setItem synchronously',
-    );
-    assert.equal(
-      (JSON.parse(localMap.get(FM27_STORAGE_KEY) || '{}') as FmHubPersistedState).nextFixture,
-      'vs Sync PageHide',
+      setItemBefore,
+      'guarded pagehide must defer localStorage.setItem until atomic IDB revision guard succeeds',
     );
     assert.equal(txLog.length, txCountBefore + 1, 'pagehide must open IDB tx synchronously');
     assert.equal(txLog[txCountBefore].mode, 'readwrite');
@@ -6414,6 +6411,15 @@ test('R907: pagehide and visibilitychange flush non-hydrated localStorage and ca
     assert.ok(
       txLog[txCountBefore].keys.includes(FM27_STORAGE_KEY),
       'pagehide must call store.put inside the readwrite transaction after atomic revision check',
+    );
+    assert.equal(
+      setItemCalls,
+      setItemBefore + 1,
+      'pagehide must commit localStorage.setItem after atomic IDB guard succeeds',
+    );
+    assert.equal(
+      (JSON.parse(localMap.get(FM27_STORAGE_KEY) || '{}') as FmHubPersistedState).nextFixture,
+      'vs Sync PageHide',
     );
 
     // 3. pagehide with InvalidStateError on cached handle evicts and falls back cleanly without throwing.
@@ -6429,13 +6435,22 @@ test('R907: pagehide and visibilitychange flush non-hydrated localStorage and ca
     });
     assert.equal(
       setItemCalls,
-      setItemBeforeFallback + 1,
-      'pagehide must still commit localStorage synchronously even when cached IDB handle throws InvalidStateError',
+      setItemBeforeFallback,
+      'guarded pagehide must wait for reopened IDB guard before writing localStorage',
     );
     await flushAsync();
     assert.equal(openCalls, 2, 'stale handle must be evicted and reopened on fallback');
     assert.equal(
       (idbStore.get(FM27_STORAGE_KEY) as FmHubPersistedState).nextFixture,
+      'vs PageHide Fallback',
+    );
+    assert.equal(
+      setItemCalls,
+      setItemBeforeFallback + 1,
+      'pagehide must commit localStorage after reopened IDB guard succeeds',
+    );
+    assert.equal(
+      (JSON.parse(localMap.get(FM27_STORAGE_KEY) || '{}') as FmHubPersistedState).nextFixture,
       'vs PageHide Fallback',
     );
 
