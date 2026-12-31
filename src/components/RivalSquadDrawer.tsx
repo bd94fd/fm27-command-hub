@@ -312,7 +312,10 @@ export const RivalSquadDrawer: React.FC<RivalSquadDrawerProps> = ({
                         <td className="py-2 pr-2 font-mono font-semibold text-sky-400 whitespace-nowrap">
                           {player.position}
                         </td>
-                        <td className="py-2 px-2 font-medium text-slate-100 whitespace-nowrap">
+                        <th
+                          scope="row"
+                          className="py-2 px-2 text-left font-medium text-slate-100 whitespace-nowrap"
+                        >
                           {onOpenShortlistTarget ? (
                             <button
                               type="button"
@@ -324,7 +327,7 @@ export const RivalSquadDrawer: React.FC<RivalSquadDrawerProps> = ({
                           ) : (
                             player.name
                           )}
-                        </td>
+                        </th>
                         <td className="py-2 px-2 text-right font-mono tabular-nums text-slate-400">
                           {player.age !== null ? player.age : MISSING_VALUE}
                         </td>

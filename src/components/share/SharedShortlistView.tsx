@@ -122,7 +122,9 @@ export const SharedShortlistView: React.FC<SharedShortlistViewProps> = ({
               <tbody className="divide-y divide-slate-800 text-sm">
                 {payload.targets.map((target, index) => (
                   <tr key={`${target.n}-${target.p}-${index}`} className="hover:bg-slate-800/70">
-                    <td className="px-4 py-3 font-semibold text-white">{target.n}</td>
+                    <th scope="row" className="px-4 py-3 text-left font-semibold text-white">
+                      {target.n}
+                    </th>
                     <td className="px-3 py-3">
                       <span className="inline-flex items-center rounded-md border border-slate-700 bg-slate-800/70 px-2 py-0.5 text-xs font-semibold text-slate-200 uppercase">
                         {target.p}

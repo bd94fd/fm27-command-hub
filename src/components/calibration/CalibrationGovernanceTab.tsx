@@ -1,4 +1,4 @@
-import React, { useRef } from 'react';
+import React, { useId, useRef } from 'react';
 import { Copy, Layers, RotateCcw, Trash2, Upload } from 'lucide-react';
 import { IconButton } from '../IconButton';
 import { resolveNeighborFocusKeys, useInlineFocusHandoff } from '../../hooks/useInlineFocusHandoff';
@@ -18,6 +18,7 @@ import { LabeledTextarea } from '../form/FormField';
 import { VERIFIED_FM27_PATCH } from '../../data/fm27GuidanceRegistry';
 import { formatDisplayDate } from '../../utils/formatting';
 import { DataTable } from '../DataTable';
+import { StatusBanner } from '../StatusBanner';
 import { useWorkspaceSession } from '../../context/WorkspaceSessionContext';
 import { ArmedConfirmButton } from '../ui/ArmedConfirmButton';
 import { PrimaryButton } from '../ui/PrimaryButton';
@@ -103,6 +104,8 @@ export const CalibrationGovernanceTab: React.FC<CalibrationGovernanceTabProps> =
   onSetStatusNotice,
 }) => {
   const { storage: sessionStorage, clubKey, sessionResetNonce } = useWorkspaceSession();
+  const mergeErrorId = useId();
+  const hasMergeError = Boolean(mergePreview && !mergePreview.valid);
   const forensics = decodedPayload?.binaryForensics ?? null;
   const importJsonButtonRef = useRef<HTMLButtonElement | null>(null);
   const dictionaryFocusHandoff = useInlineFocusHandoff({ fallbackRef: importJsonButtonRef });
@@ -304,44 +307,46 @@ export const CalibrationGovernanceTab: React.FC<CalibrationGovernanceTabProps> =
             onChange={(e) => onImportJsonPreview(e.target.value)}
             rows={3}
             placeholder="Paste a shared FM27 Binary Dictionary JSON here to preview and merge rules…"
+            aria-invalid={hasMergeError ? 'true' : undefined}
+            aria-describedby={hasMergeError ? mergeErrorId : undefined}
             className="w-full rounded-lg border border-slate-800 bg-slate-900/70 p-3 font-mono text-xs text-slate-200 placeholder:text-slate-400 focus:border-emerald-500 focus:outline-none"
           />
 
-          {mergePreview && (
-            <div
-              className={`rounded-lg border p-3 text-xs space-y-2 ${
-                mergePreview.valid
-                  ? 'border-emerald-500/35 bg-emerald-500/5 text-slate-200'
-                  : 'border-rose-500/35 bg-rose-500/10 text-rose-300'
-              }`}
-            >
-              {!mergePreview.valid ? (
-                <div role="alert">Invalid dictionary JSON: {mergePreview.error}</div>
-              ) : (
-                <>
-                  <div className="font-mono tabular-nums">
-                    Ready to merge: +{mergePreview.stats.newRoles} roles · +
-                    {mergePreview.stats.newTeamInstructions} team instr · +
-                    {mergePreview.stats.newStyleCodes} styles · +
-                    {mergePreview.stats.newPlayerInstructions} player instr · +
-                    {mergePreview.stats.newGovernanceRules} gov rules ·{' '}
-                    {mergePreview.stats.conflicts} conflict(s)
-                  </div>
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <label className="inline-flex items-center gap-2 text-slate-300">
-                      <input
-                        type="checkbox"
-                        checked={overwriteConflicts}
-                        onChange={(e) => onChangeOverwriteConflicts(e.target.checked)}
-                      />
-                      Overwrite existing conflicting rules
-                    </label>
-                    <PrimaryButton size="sm" onClick={onApplyImportMerge}>
-                      Apply Merge
-                    </PrimaryButton>
-                  </div>
-                </>
-              )}
+          <StatusBanner
+            id={mergeErrorId}
+            severity="error"
+            persistent
+            message={
+              mergePreview && !mergePreview.valid
+                ? `Invalid dictionary JSON: ${mergePreview.error}`
+                : null
+            }
+            className="rounded-lg border border-rose-500/35 bg-rose-500/10 p-3 text-xs text-rose-300"
+          />
+
+          {mergePreview?.valid && (
+            <div className="rounded-lg border border-emerald-500/35 bg-emerald-500/5 p-3 text-xs space-y-2 text-slate-200">
+              <div className="font-mono tabular-nums">
+                Ready to merge: +{mergePreview.stats.newRoles} roles · +
+                {mergePreview.stats.newTeamInstructions} team instr · +
+                {mergePreview.stats.newStyleCodes} styles · +
+                {mergePreview.stats.newPlayerInstructions} player instr · +
+                {mergePreview.stats.newGovernanceRules} gov rules · {mergePreview.stats.conflicts}{' '}
+                conflict(s)
+              </div>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <label className="inline-flex items-center gap-2 text-slate-300">
+                  <input
+                    type="checkbox"
+                    checked={overwriteConflicts}
+                    onChange={(e) => onChangeOverwriteConflicts(e.target.checked)}
+                  />
+                  Overwrite existing conflicting rules
+                </label>
+                <PrimaryButton size="sm" onClick={onApplyImportMerge}>
+                  Apply Merge
+                </PrimaryButton>
+              </div>
             </div>
           )}
         </div>

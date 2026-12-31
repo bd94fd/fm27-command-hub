@@ -333,7 +333,11 @@ const SquadListViewInner: React.FC<SquadListViewProps> = ({
         filteredCount={filteredRows.length}
         activeColumnCount={activeColumns.length}
         summarySlot={
-          <SquadSummaryStrip summary={summary} setAvailabilityFilter={setAvailabilityFilter} />
+          <SquadSummaryStrip
+            summary={summary}
+            availabilityFilter={availabilityFilter}
+            setAvailabilityFilter={setAvailabilityFilter}
+          />
         }
       />
 

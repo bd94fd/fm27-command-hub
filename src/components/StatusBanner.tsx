@@ -34,6 +34,8 @@ export function getStatusBannerLiveProps(severity: StatusBannerSeverity): Status
 }
 
 export interface StatusBannerProps {
+  /** Optional DOM id forwarded to the live-region element for aria-describedby association. */
+  id?: string;
   /** Determines ARIA live region semantics (assertive alert vs polite status). */
   severity: StatusBannerSeverity;
   /** Primary status or error message text/content. */
@@ -69,6 +71,7 @@ export interface StatusBannerProps {
  * live region contracts without ever moving keyboard focus.
  */
 export const StatusBanner: React.FC<StatusBannerProps> = ({
+  id,
   severity,
   message,
   children,
@@ -99,7 +102,7 @@ export const StatusBanner: React.FC<StatusBannerProps> = ({
     if (actions) {
       return (
         <div className={hasContent ? className || undefined : undefined}>
-          <div {...liveProps} className={hasContent ? bodyClassName : undefined}>
+          <div id={id} {...liveProps} className={hasContent ? bodyClassName : undefined}>
             {hasContent ? (
               <>
                 {renderedIcon}
@@ -114,7 +117,7 @@ export const StatusBanner: React.FC<StatusBannerProps> = ({
 
     const Tag = as;
     return (
-      <Tag {...liveProps} className={hasContent ? className || undefined : undefined}>
+      <Tag id={id} {...liveProps} className={hasContent ? className || undefined : undefined}>
         {hasContent ? (
           <>
             {renderedIcon}
@@ -130,7 +133,7 @@ export const StatusBanner: React.FC<StatusBannerProps> = ({
   if (actions) {
     return (
       <div className={className || undefined}>
-        <div {...liveProps} className={bodyClassName}>
+        <div id={id} {...liveProps} className={bodyClassName}>
           {renderedIcon}
           {content}
         </div>
@@ -141,7 +144,7 @@ export const StatusBanner: React.FC<StatusBannerProps> = ({
 
   const Tag = as;
   return (
-    <Tag {...liveProps} className={className || undefined}>
+    <Tag id={id} {...liveProps} className={className || undefined}>
       {renderedIcon}
       {content}
     </Tag>

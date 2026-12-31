@@ -6,6 +6,7 @@
 import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { ChevronDown, ChevronUp, Pencil, Plus, Trash2 } from 'lucide-react';
 import { DisclosureButton } from './DisclosureButton';
+import { StatusBanner } from './StatusBanner';
 import { PrimaryButton } from './ui/PrimaryButton';
 import { useInlineConfirm } from '../hooks/useInlineConfirm';
 import { resolveNeighborFocusKeys, useInlineFocusHandoff } from '../hooks/useInlineFocusHandoff';
@@ -274,6 +275,8 @@ export const SavedMatchTablesBar: React.FC<SavedMatchTablesBarProps> = ({
                   type="text"
                   maxLength={SAVED_MATCH_TABLE_NAME_MAX_LENGTH}
                   value={createDraft}
+                  aria-invalid={createError ? 'true' : undefined}
+                  aria-describedby={createError ? `${panelId}-create-error` : undefined}
                   onChange={(e) => {
                     setCreateDraft(e.target.value);
                     if (createError) setCreateError(null);
@@ -300,11 +303,13 @@ export const SavedMatchTablesBar: React.FC<SavedMatchTablesBarProps> = ({
                   </button>
                 </div>
               </div>
-              {createError && (
-                <p role="alert" className="text-xs text-rose-300">
-                  {createError}
-                </p>
-              )}
+              <StatusBanner
+                id={`${panelId}-create-error`}
+                severity="error"
+                as="p"
+                message={createError}
+                className="text-xs text-rose-300"
+              />
             </form>
           )}
 
