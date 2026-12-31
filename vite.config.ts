@@ -796,7 +796,7 @@ for arg in sys.argv[1:]:
                 includeDependenciesRecursively: false,
                 name(moduleId) {
                   if (
-                    /[\\/]src[\\/](?:services[\\/]fmSaveReader\.ts|utils[\\/](?:fm27BuildMemory|fmFileImporter|fmSaveHydrator|hydratePlayerMerge|hydrateAvailability|hydrateMatchLog|hydrateFinances|hydrateExecutiveLabels|hydrateAnalystContext)\.ts)$/.test(
+                    /[\\/]src[\\/](?:services[\\/]fmSaveReader\.ts|utils[\\/](?:fm27BuildMemory|fmFileImporter|fmSaveHydrator|hydratePlayerMerge|hydrateMatchLog|hydrateFinances|hydrateExecutiveLabels|hydrateAnalystContext)\.ts)$/.test(
                       moduleId,
                     )
                   ) {
@@ -851,7 +851,7 @@ for arg in sys.argv[1:]:
                 includeDependenciesRecursively: false,
                 name(moduleId) {
                   if (
-                    /[\\/]src[\\/](?:components[\\/]CompareTrayToggle\.tsx|(?:utils[\\/](?:cardIntelligenceEngine|progressionDiff)|hooks[\\/]useDeferredProgressionArchive)\.ts)$/.test(
+                    /[\\/]src[\\/](?:components[\\/]CompareTrayToggle\.tsx|(?:utils[\\/](?:cardIntelligenceEngine|playerDetailFormat|progressionDiff)|hooks[\\/]useDeferredProgressionArchive)\.ts)$/.test(
                       moduleId,
                     )
                   ) {
@@ -891,12 +891,27 @@ for arg in sys.argv[1:]:
                 },
               },
               {
+                debugName: 'shared-lazy-banner-primitives',
+                includeDependenciesRecursively: false,
+                minSize: 0,
+                name(moduleId) {
+                  if (
+                    /[\\/]src[\\/](?:components[\\/]StatusBanner\.tsx|hooks[\\/]useViewportScrollOffset\.ts|utils[\\/]viewportScrollOffsets\.ts)$/.test(
+                      moduleId,
+                    )
+                  ) {
+                    return 'shared-lazy-banner-primitives';
+                  }
+                  return null;
+                },
+              },
+              {
                 debugName: 'shared-lazy-ui-primitives',
                 includeDependenciesRecursively: false,
                 minSize: 0,
                 name(moduleId) {
                   if (
-                    /[\\/]src[\\/](?:components[\\/](?:InlineAiErrorBanner|MobileSheetFrame|StatusBanner|ToggleButton)\.tsx|components[\\/]ui[\\/](?:ArmedConfirmButton|EmptyStateActionButtons|FilterResultsStatus|PartialSaveNotice|SlideOverDrawerShell)\.tsx|components[\\/]form[\\/]FormField\.tsx|components[\\/]shell[\\/]InlineMetricStrip\.tsx|components[\\/]charts[\\/]ResponsiveChartFrame\.tsx|hooks[\\/](?:useArmedConfirm|useInlineFocusHandoff|usePopoverDialog|useRowSelection|useViewportScrollOffset)\.ts|utils[\\/](?:listboxKeyboard|viewportScrollOffsets|mobileMoreCopy)\.ts)$/.test(
+                    /[\\/]src[\\/](?:components[\\/](?:InlineAiErrorBanner|MobileSheetFrame|ToggleButton)\.tsx|components[\\/]ui[\\/](?:ArmedConfirmButton|EmptyStateActionButtons|FilterResultsStatus|PartialSaveNotice|SlideOverDrawerShell)\.tsx|components[\\/]form[\\/]FormField\.tsx|components[\\/]shell[\\/]InlineMetricStrip\.tsx|components[\\/]charts[\\/]ResponsiveChartFrame\.tsx|hooks[\\/](?:useArmedConfirm|useInlineFocusHandoff|usePopoverDialog|useRowSelection)\.ts|utils[\\/](?:balancedGrid|listboxKeyboard|mobileMoreCopy)\.ts)$/.test(
                       moduleId,
                     )
                   ) {
@@ -926,7 +941,7 @@ for arg in sys.argv[1:]:
                 minSize: 0,
                 name(moduleId) {
                   if (
-                    /[\\/]src[\\/](?:types[\\/]fmSave\.ts|utils[\\/](?:caPaPrivacy|staffScoutingKnowledge|staffStandardRoles|squadWageSubtotal|playerShirtNumber|playerBadgeFormatters|nextMatchBriefing|metricExplainers|metaScoreMetadata|fm27AttributeRegistry|saveJourneyTimeline|squadCardColumns|squadPoolSummary|activeTransferOffersSummary|valuationGuards|targetWagePrecedence|suspensionHelpers|saveImportErrorCopy|saveValidationCopy)\.ts|components[\\/]squad[\\/]squadTableConfig\.ts)$/.test(
+                    /[\\/]src[\\/](?:types[\\/]fmSave\.ts|utils[\\/](?:caPaPrivacy|staffScoutingKnowledge|staffStandardRoles|squadWageSubtotal|playerShirtNumber|playerBadgeFormatters|playerDurability|hydrateAvailability|nextMatchBriefing|metricExplainers|metaScoreMetadata|fm27AttributeRegistry|saveJourneyTimeline|squadCardColumns|squadPoolSummary|activeTransferOffersSummary|valuationGuards|targetWagePrecedence|suspensionHelpers|saveImportErrorCopy|saveValidationCopy)\.ts|components[\\/]squad[\\/]squadTableConfig\.ts)$/.test(
                       moduleId,
                     )
                   ) {
@@ -962,11 +977,26 @@ for arg in sys.argv[1:]:
                 },
               },
               {
+                debugName: 'shared-lazy-chart-ui',
+                includeDependenciesRecursively: false,
+                minSize: 0,
+                name(moduleId) {
+                  if (
+                    /[\\/]src[\\/](?:components[\\/]ChartRankedListToggle\.tsx|components[\\/]charts[\\/](?:chartScaleHelpers\.ts|chartSeriesEncoding\.tsx|ChartPointInspector\.tsx)|design[\\/]chartTokens\.ts|utils[\\/]mobileChartHelpers\.ts)$/.test(
+                      moduleId,
+                    )
+                  ) {
+                    return 'shared-lazy-chart-ui';
+                  }
+                  return null;
+                },
+              },
+              {
                 debugName: 'shared-lazy-ui',
                 includeDependenciesRecursively: false,
                 name(moduleId) {
                   if (
-                    /[\\/]src[\\/](?:components[\\/](?:AnchoredListboxPicker|EmptyStatePanel|MetricInfoPopover|ChartRankedListToggle|CompactListToolbar|KpiTile|DataTable)\.tsx|components[\\/]ui[\\/]FilteredEmptyState\.tsx|components[\\/]recruitment[\\/]FilteredEmptyState\.tsx|components[\\/]squad[\\/]SquadStatsNotice\.tsx|components[\\/]shell[\\/]WorkspaceViewShell\.tsx|components[\\/]mobile[\\/](?:MobileSubTabBar|MobileSummaryBar|MobileViewLensPicker)\.tsx|components[\\/]charts[\\/](?:chartScaleHelpers\.ts|ChartPointInspector\.tsx)|design[\\/]chartTokens\.ts|hooks[\\/](?:useAnchoredPopover|useDeveloperDiagnostics|useRelegatedClubRaids|useSubtabTelemetry)\.ts|utils[\\/](?:mobileChartHelpers|emptyStateCopy|listWindow|playerCopyCatalog)\.ts)$/.test(
+                    /[\\/]src[\\/](?:components[\\/](?:AnchoredListboxPicker|EmptyStatePanel|MetricInfoPopover|CompactListToolbar|KpiTile|DataTable)\.tsx|components[\\/]ui[\\/]FilteredEmptyState\.tsx|components[\\/]recruitment[\\/]FilteredEmptyState\.tsx|components[\\/]squad[\\/]SquadStatsNotice\.tsx|components[\\/]shell[\\/]WorkspaceViewShell\.tsx|components[\\/]mobile[\\/](?:MobileSubTabBar|MobileSummaryBar|MobileViewLensPicker)\.tsx|hooks[\\/](?:useAnchoredPopover|useDeveloperDiagnostics|useRelegatedClubRaids|useSubtabTelemetry)\.ts|utils[\\/](?:emptyStateCopy|listWindow|playerCopyCatalog)\.ts)$/.test(
                       moduleId,
                     )
                   ) {

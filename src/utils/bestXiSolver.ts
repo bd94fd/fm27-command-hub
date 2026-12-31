@@ -5,7 +5,6 @@
 
 import { PlayerRecord } from '../types/fm27';
 import { ActiveSuspensionRecord, DeepTacticRecord } from '../types/fmSave';
-import { readPlayerAttribute } from './attributeValidity';
 import {
   doesPlayerMatchRolePositionGroup,
   Fm27RoleItem,
@@ -23,109 +22,31 @@ import {
 } from './fmPositionParser';
 import { isActiveClubPlayer } from './loanSemantics';
 import type { RoleWeightOverridesMap } from './roleAttributeFit';
-import { classifyCompetitionKind, isSuspensionActiveForCompetition } from './suspensionHelpers';
+import {
+  computeDurabilityProfile,
+  normalizePlayerSharpness,
+  type PlayerDurabilityProfile,
+} from './playerDurability';
+import {
+  buildSuspensionLookup,
+  classifyCompetitionKind,
+  getPlayerSuspension,
+  isSuspensionActiveForCompetition,
+  type SuspensionLookup,
+} from './suspensionHelpers';
 import { resolveIsGoalkeeperFromIndexedRatings } from './tacticalPositionParity';
 
 export {
   FORMATION_PRESET_KEYS,
+  buildSuspensionLookup,
   classifyCompetitionKind,
+  computeDurabilityProfile,
+  getPlayerSuspension,
   isSuspensionActiveForCompetition,
   type FormationPresetKey,
+  type PlayerDurabilityProfile,
+  type SuspensionLookup,
 };
-
-export interface PlayerDurabilityProfile {
-  score: number;
-  label: 'Ironman' | 'Durable' | 'Manage Load' | 'Low Sharpness' | 'Injury-Prone' | 'Unrated';
-  stamina: number | null;
-  naturalFitness: number | null;
-  sharpness: number | null;
-  isInjuryProne: boolean;
-  summary: string;
-}
-
-function normalizePlayerSharpness(
-  player: PlayerRecord,
-  stamina: number | null = readPlayerAttribute(player, 'stamina'),
-  naturalFitness: number | null = readPlayerAttribute(player, 'naturalFitness'),
-): number | null {
-  const rawSharpness =
-    typeof player.sharpness === 'number' && Number.isFinite(player.sharpness)
-      ? Math.round(player.sharpness)
-      : null;
-  // Treat undecoded sharpness === 0 sentinel as absent when physical durability attributes are missing.
-  return stamina === null && naturalFitness === null && rawSharpness === 0 ? null : rawSharpness;
-}
-
-/**
- * Longer-term FM27 durability & match-readiness metric combining Stamina,
- * Natural Fitness, Match Sharpness, and Injury-Proneness instead of volatile
- * single-day Condition % that fluctuates every in-game day.
- */
-export function computeDurabilityProfile(player: PlayerRecord): PlayerDurabilityProfile {
-  const stamina = readPlayerAttribute(player, 'stamina');
-  const naturalFitness = readPlayerAttribute(player, 'naturalFitness');
-  const sharpness = normalizePlayerSharpness(player, stamina, naturalFitness);
-  const isInjuryProne = Boolean(
-    player.scoutBadges?.some((b) => b.toLowerCase().includes('injury')),
-  );
-
-  // Weighted durability score (0–100) from decoded components only:
-  // Stamina (45%) + Natural Fitness (35%) + Sharpness (20%), re-normalized to available weights.
-  let weightedSum = 0;
-  let totalWeight = 0;
-  if (stamina !== null) {
-    weightedSum += (stamina / 20) * 100 * 0.45;
-    totalWeight += 0.45;
-  }
-  if (naturalFitness !== null) {
-    weightedSum += (naturalFitness / 20) * 100 * 0.35;
-    totalWeight += 0.35;
-  }
-  if (sharpness !== null) {
-    weightedSum += sharpness * 0.2;
-    totalWeight += 0.2;
-  } else if (totalWeight > 0) {
-    weightedSum += 80 * 0.2;
-    totalWeight += 0.2;
-  }
-  const rawScore = totalWeight > 0 ? Math.round(weightedSum / totalWeight) : 50;
-  const score = Math.max(10, Math.min(100, isInjuryProne ? rawScore - 12 : rawScore));
-
-  let label: PlayerDurabilityProfile['label'] = 'Durable';
-  if (isInjuryProne) {
-    label = 'Injury-Prone';
-  } else if (sharpness !== null && sharpness < 65) {
-    label = 'Low Sharpness';
-  } else if (
-    (stamina !== null && stamina <= 10) ||
-    (naturalFitness !== null && naturalFitness <= 9)
-  ) {
-    label = 'Manage Load';
-  } else if (stamina === null && naturalFitness === null) {
-    label = 'Unrated';
-  } else if (
-    stamina !== null &&
-    stamina >= 14 &&
-    naturalFitness !== null &&
-    naturalFitness >= 13 &&
-    (sharpness === null || sharpness >= 80)
-  ) {
-    label = 'Ironman';
-  }
-
-  const sharpPart = sharpness !== null ? `Sharp ${sharpness}%` : 'Sharp --';
-  const summary = `Sta ${stamina ?? '--'} · NatFit ${naturalFitness ?? '--'} · ${sharpPart}${isInjuryProne ? ' · Injury-Prone' : ''}`;
-
-  return {
-    score,
-    label,
-    stamina,
-    naturalFitness,
-    sharpness,
-    isInjuryProne,
-    summary,
-  };
-}
 
 export interface FormationSlotTemplate {
   slotId: string;
@@ -698,49 +619,6 @@ function isNaturalForPositionGroup(
     positionGroup,
     undefined,
     flank,
-  );
-}
-
-export interface SuspensionLookup {
-  byUid: Map<number, ActiveSuspensionRecord>;
-  byNameLower: Map<string, ActiveSuspensionRecord>;
-  nextCompetitionName?: string | null;
-}
-
-export function buildSuspensionLookup(
-  players: PlayerRecord[],
-  activeSuspensions: ActiveSuspensionRecord[] = [],
-  nextCompetitionName?: string | null,
-): SuspensionLookup {
-  const byUid = new Map<number, ActiveSuspensionRecord>();
-  const byNameLower = new Map<string, ActiveSuspensionRecord>();
-
-  const combined = [...activeSuspensions, ...players.flatMap((p) => p.activeSuspensions || [])];
-
-  for (const ban of combined) {
-    if (!isSuspensionActiveForCompetition(ban, nextCompetitionName)) continue;
-    if (ban.playerUid && ban.playerUid > 0) {
-      byUid.set(ban.playerUid, ban);
-    }
-    if (ban.playerName) {
-      byNameLower.set(ban.playerName.trim().toLowerCase(), ban);
-    }
-  }
-
-  return { byUid, byNameLower, nextCompetitionName };
-}
-
-export function getPlayerSuspension(
-  player: PlayerRecord,
-  lookup: SuspensionLookup,
-): ActiveSuspensionRecord | undefined {
-  if (player.uid && lookup.byUid.has(player.uid)) {
-    return lookup.byUid.get(player.uid);
-  }
-  const byName = lookup.byNameLower.get(player.name.trim().toLowerCase());
-  if (byName) return byName;
-  return player.activeSuspensions?.find((b) =>
-    isSuspensionActiveForCompetition(b, lookup.nextCompetitionName),
   );
 }
 

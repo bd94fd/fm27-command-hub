@@ -9,7 +9,7 @@
 
 import type { PlayerRecord } from '../types/fm27';
 import type { ActiveSuspensionRecord, UpcomingFixtureRecord } from '../types/fmSave';
-import { computeDurabilityProfile, type PlayerDurabilityProfile } from './bestXiSolver';
+import { computeDurabilityProfile, type PlayerDurabilityProfile } from './playerDurability';
 import { formatShortChartDate } from './dateFormat';
 import { isPlaceholderValue, MISSING_VALUE, normalizePlayerName } from './displayValue';
 import { parseFmDate } from './fmDate';

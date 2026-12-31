@@ -4,7 +4,7 @@
  */
 
 import React, { useRef } from 'react';
-import { AlertTriangle, Download, RefreshCw, Share, WifiOff, X } from 'lucide-react';
+import { AlertTriangle, Download, RefreshCw, X } from 'lucide-react';
 import {
   useBottomOverlayOffset,
   useHasActiveTaskBottomDock,
@@ -22,6 +22,44 @@ const AMBER_SECONDARY_BTN_CLS =
   'px-3 py-1.5 min-h-[44px] desktop-shell:min-h-[36px] rounded-lg border border-amber-400/40 bg-slate-900/70 hover:bg-amber-900/50 text-amber-100 text-xs font-semibold transition-colors cursor-pointer whitespace-normal text-center max-w-full min-w-0 break-words';
 const ICON_DISMISS_BTN_CLS =
   'p-1.5 min-w-[44px] min-h-[44px] desktop-shell:min-w-[36px] desktop-shell:min-h-[36px] inline-flex items-center justify-center rounded-lg transition-colors cursor-pointer';
+
+const WifiOffGlyph: React.FC<{ className?: string }> = ({ className }) => (
+  <svg
+    aria-hidden="true"
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="2"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    className={className}
+  >
+    <path d="M12 20h.01" />
+    <path d="M8.5 16.429a5 5 0 0 1 7 0" />
+    <path d="M5 12.859a10 10 0 0 1 5.17-2.69" />
+    <path d="M19 12.859a10 10 0 0 0-2.007-1.523" />
+    <path d="M2 8.82a15 15 0 0 1 4.177-2.643" />
+    <path d="M22 8.82a15 15 0 0 0-11.288-3.764" />
+    <path d="m2 2 20 20" />
+  </svg>
+);
+
+const ShareGlyph: React.FC<{ className?: string }> = ({ className }) => (
+  <svg
+    aria-hidden="true"
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="2"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    className={className}
+  >
+    <path d="M12 2v13" />
+    <path d="m16 6-4-4-4 4" />
+    <path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8" />
+  </svg>
+);
 
 const AmberWarningBanner: React.FC<{
   testId: string;
@@ -271,7 +309,7 @@ export const PwaStatusBanners: React.FC<PwaStatusBannersProps> = ({
               aria-live="polite"
               className="rounded-xl border border-amber-500/40 bg-amber-950/60 px-4 py-3 flex items-start gap-3 text-xs text-amber-100"
             >
-              <WifiOff className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
+              <WifiOffGlyph className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
               <p className="leading-snug">
                 <span className="font-semibold text-amber-200">Offline mode — </span>
                 {hasLoadedSave
@@ -332,7 +370,7 @@ export const PwaStatusBanners: React.FC<PwaStatusBannersProps> = ({
               {canPromptInstall ? (
                 <Download className="w-4 h-4 text-sky-400 shrink-0" />
               ) : (
-                <Share className="w-4 h-4 text-sky-400 shrink-0" />
+                <ShareGlyph className="w-4 h-4 text-sky-400 shrink-0" />
               )}
               <div className="min-w-0 flex-1 leading-snug">
                 <div className="font-semibold text-white truncate">
