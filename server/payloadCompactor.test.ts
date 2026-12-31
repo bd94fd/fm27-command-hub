@@ -525,4 +525,114 @@ describe('payloadCompactor', () => {
     assert.equal(parsedArrExhausted.clubName, 'KVV Zelzate');
     assert.deepEqual(parsedArrExhausted.tags, []);
   });
+
+  it('trims match.managerNote before activePlaybookRules, squadProfileSummary, and divisionLevel while keeping legacy match.notes', () => {
+    const activePlaybookRules = 'Keep compact mid-block and trigger press on wide passes. '.repeat(
+      18,
+    );
+    const squadProfileSummary = 'Young high-work-rate squad built for vertical transitions.';
+    const divisionLevel = 'Belgian National Division 1';
+    const activeTacticRoles = 'ST: Pressing Forward (IP) / Tracking Striker (OOP)';
+
+    const compact = compactMatchDebriefPayload(
+      {
+        clubName: 'KVV Zelzate',
+        activeShape: '4-3-3 DM Wide',
+        activeTacticRoles,
+        divisionLevel,
+        squadProfileSummary,
+        activePlaybookRules,
+        match: {
+          opponent: 'KVK Ninove',
+          score: '2 - 1',
+          managerNote: 'M'.repeat(16_000),
+        },
+      },
+      2_500,
+    );
+
+    assert.ok(compact.length <= 2_500);
+    const parsed = JSON.parse(compact) as {
+      clubName: string;
+      activeShape: string;
+      activeTacticRoles: string;
+      divisionLevel: string;
+      squadProfileSummary: string;
+      activePlaybookRules: string;
+      match: { opponent: string; score: string; managerNote: string };
+    };
+    assert.equal(parsed.activePlaybookRules, activePlaybookRules);
+    assert.equal(parsed.squadProfileSummary, squadProfileSummary);
+    assert.equal(parsed.divisionLevel, divisionLevel);
+    assert.equal(parsed.activeTacticRoles, activeTacticRoles);
+    assert.equal(parsed.match.opponent, 'KVK Ninove');
+    assert.equal(parsed.match.score, '2 - 1');
+    assert.ok(parsed.match.managerNote.length < 2_500);
+    assert.ok(parsed.match.managerNote.endsWith('...'));
+
+    // Legacy match.notes still trims ahead of activePlaybookRules
+    const legacyCompact = compactMatchDebriefPayload(
+      {
+        clubName: 'KVV Zelzate',
+        activeShape: '4-3-3 DM Wide',
+        activeTacticRoles,
+        activePlaybookRules,
+        match: {
+          opponent: 'KVK Ninove',
+          score: '2 - 1',
+          notes: 'N'.repeat(8_000),
+        },
+      },
+      2_500,
+    );
+    assert.ok(legacyCompact.length <= 2_500);
+    const parsedLegacy = JSON.parse(legacyCompact) as {
+      activePlaybookRules: string;
+      match: { notes: string };
+    };
+    assert.equal(parsedLegacy.activePlaybookRules, activePlaybookRules);
+    assert.ok(parsedLegacy.match.notes.endsWith('...'));
+  });
+
+  it('protects match and activeTacticRoles during tight-budget Pass 3 compaction', () => {
+    const activeTacticRoles = 'DM: Anchor (IP) / Screening Midfielder (OOP) | ST: Pressing Forward';
+    const compact = compactMatchDebriefPayload(
+      {
+        clubName: 'KVV Zelzate',
+        activeShape: '4-3-3 DM Wide',
+        activeTacticRoles,
+        divisionLevel: 'Belgian National Division 1',
+        squadProfileSummary: 'S'.repeat(600),
+        activePlaybookRules: 'R'.repeat(600),
+        extraTelemetryBlob: {
+          metricA: 'A'.repeat(400),
+          metricB: 'B'.repeat(400),
+        },
+        match: {
+          opponent: 'KVK Ninove',
+          score: '3 - 0',
+          result: 'W',
+          managerNote: 'M'.repeat(4_000),
+        },
+      },
+      300,
+    );
+
+    assert.ok(compact.length <= 300);
+    const parsed = JSON.parse(compact) as {
+      clubName: string;
+      activeShape: string;
+      activeTacticRoles: string;
+      match?: { opponent: string; score: string; result: string };
+      extraTelemetryBlob?: unknown;
+    };
+    assert.equal(parsed.clubName, 'KVV Zelzate');
+    assert.equal(parsed.activeShape, '4-3-3 DM Wide');
+    assert.equal(parsed.activeTacticRoles, activeTacticRoles);
+    assert.ok(parsed.match, 'match object should survive Pass 3 under tight budgets');
+    assert.equal(parsed.match.opponent, 'KVK Ninove');
+    assert.equal(parsed.match.score, '3 - 0');
+    assert.equal(parsed.match.result, 'W');
+    assert.equal('extraTelemetryBlob' in parsed, false);
+  });
 });

@@ -567,12 +567,12 @@ const MatchLogArchiveInner: React.FC<MatchLogArchiveProps> = ({
         }
         const [
           { parseMatchDebriefResponse },
-          { mergeAnalystCitations },
+          mergeAnalystCitations,
           { mergeFm27AccuracyWarnings },
           rawData,
         ] = await Promise.all([
           import('../utils/analystResponse'),
-          import('../utils/analystCitations'),
+          import('../utils/analystCitations').then((m) => m.mergeAnalystCitations),
           import('../utils/fm27AccuracyCheck'),
           apiResponseMod.parseJsonApiResponse<unknown>(
             res,
