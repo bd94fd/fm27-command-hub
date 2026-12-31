@@ -3192,4 +3192,219 @@ describe('SeasonRecapAwardsCard (R767)', () => {
       assert.match(rowHeaders[0]!.className, /\btext-left\b/);
     }
   });
+
+  test('SeasonTurningPointsPanel wraps outcome toggles on mobile and pins the Club column in Neighbor Standings', () => {
+    render(
+      <SeasonTurningPointsPanel
+        clubName="FC Tactical"
+        leagueStanding={{
+          competitionName: 'Premier League',
+          position: 2,
+          totalTeams: 6,
+          played: 30,
+          points: 78,
+          goalDiff: 36,
+          rows: [
+            {
+              position: 1,
+              clubUid: 201,
+              clubName: 'Arsenal',
+              played: 30,
+              won: 25,
+              drawn: 5,
+              lost: 0,
+              goalsFor: 68,
+              goalsAgainst: 30,
+              goalDifference: 38,
+              points: 80,
+              form: ['W', 'W', 'W', 'W', 'W'],
+            },
+            {
+              position: 2,
+              clubUid: 100,
+              clubName: 'FC Tactical Sporting Club',
+              played: 30,
+              won: 24,
+              drawn: 6,
+              lost: 0,
+              goalsFor: 64,
+              goalsAgainst: 28,
+              goalDifference: 36,
+              points: 78,
+              form: ['W', 'W', 'W', 'D', 'W'],
+            },
+          ],
+          fixtures: [
+            {
+              homeClubUid: 201,
+              awayClubUid: 100,
+              homeGoals: 2,
+              awayGoals: 1,
+              dateIso: '2027-04-05',
+              played: true,
+            },
+          ],
+        }}
+      />,
+    );
+
+    const card1 = screen.getByTestId('turning-point-card-1');
+    const toggleGroup = within(card1).getByRole('group', {
+      name: /Simulate outcome vs Arsenal/i,
+    });
+    for (const cls of [
+      'flex',
+      'flex-wrap',
+      'max-w-full',
+      'gap-1',
+      'sm:inline-flex',
+      'sm:shrink-0',
+    ]) {
+      assert.ok(toggleGroup.classList.contains(cls), `Expected toggleGroup to have class ${cls}`);
+    }
+
+    for (const label of ['Win', 'Draw', 'Loss']) {
+      const btn = within(toggleGroup).getByRole('button', { name: label });
+      for (const cls of ['min-h-[44px]', 'min-w-[44px]', 'desktop-shell:min-h-[30px]']) {
+        assert.ok(btn.classList.contains(cls), `Expected ${label} button to have class ${cls}`);
+      }
+    }
+
+    const standingsTable = screen.getByTestId('turning-points-standings-table');
+    const clubHeader = within(standingsTable).getByRole('columnheader', { name: 'Club' });
+    for (const cls of [
+      'sticky',
+      'left-0',
+      'z-20',
+      'bg-slate-900',
+      'border-r',
+      'border-slate-800',
+      'sm:border-r-0',
+      'max-w-[140px]',
+      'sm:max-w-none',
+    ]) {
+      assert.ok(clubHeader.classList.contains(cls), `Expected Club header to have class ${cls}`);
+    }
+
+    const bodyRows = Array.from(standingsTable.querySelectorAll('tbody tr')) as HTMLElement[];
+    assert.ok(bodyRows.length >= 2);
+    for (const tr of bodyRows) {
+      const clubCell = tr.querySelector('th[scope="row"]') as HTMLElement | null;
+      assert.ok(clubCell !== null);
+      for (const cls of [
+        'sticky',
+        'left-0',
+        'z-10',
+        'bg-slate-900',
+        'border-r',
+        'border-slate-800',
+        'sm:border-r-0',
+        'max-w-[140px]',
+        'sm:max-w-none',
+      ]) {
+        assert.ok(clubCell.classList.contains(cls), `Expected Club cell to have class ${cls}`);
+      }
+      const nameSpan = clubCell.querySelector('span.truncate');
+      assert.ok(nameSpan !== null);
+      assert.ok((nameSpan.getAttribute('title') ?? '').length > 0);
+    }
+  });
+
+  test('Squad Grades pins Player & Position as a sticky left column on mobile without breaking spotlight navigation', async () => {
+    const players = makeFullSquad();
+    players[0] = makePlayer(1, {
+      name: 'Thierry Zoreaux-Van-Der-Berg',
+      position: 'GK',
+      rating: 7.45,
+      minutes: 3240,
+      goals: 0,
+      assists: 0,
+      onLoan: true,
+    });
+
+    render(
+      <SeasonRecapAwardsCard
+        clubName="AFC Richmond"
+        saveDate="2027-05-24"
+        players={players}
+        matches={makeMatches()}
+        loansOut={makeLoansOut()}
+        tacticFormation="4-3-3 DM Wide"
+      />,
+    );
+
+    const tablist = screen.getByRole('tablist', { name: 'Season recap sections' });
+    const gradesTab = within(tablist).getByRole('tab', { name: /Squad Grades/i });
+    fireEvent.click(gradesTab);
+
+    const gradesTable = await screen.findByRole('table', {
+      name: /Active squad season grades/i,
+    });
+    const playerHeader = within(gradesTable).getByRole('columnheader', {
+      name: /Player & Position/i,
+    });
+    for (const cls of [
+      'sticky',
+      'left-0',
+      'z-20',
+      'bg-slate-900',
+      'border-r',
+      'border-slate-800',
+      'min-w-[128px]',
+      'max-w-[144px]',
+      'sm:min-w-[170px]',
+      'sm:max-w-[240px]',
+      'desktop-shell:max-w-none',
+    ]) {
+      assert.ok(
+        playerHeader.classList.contains(cls),
+        `Expected Player & Position header to have class ${cls}`,
+      );
+    }
+
+    const bodyRows = Array.from(gradesTable.querySelectorAll('tbody tr')) as HTMLElement[];
+    assert.ok(bodyRows.length > 0);
+    for (const tr of bodyRows) {
+      assert.ok(tr.classList.contains('group'), 'Expected Squad Grades row to have class group');
+      const rowHeader = tr.querySelector('th[scope="row"]') as HTMLElement | null;
+      assert.ok(rowHeader !== null);
+      for (const cls of [
+        'sticky',
+        'left-0',
+        'z-10',
+        'bg-slate-900',
+        'group-hover:bg-slate-800',
+        'border-r',
+        'border-slate-800',
+        'min-w-[128px]',
+        'max-w-[144px]',
+        'sm:min-w-[170px]',
+        'sm:max-w-[240px]',
+        'desktop-shell:max-w-none',
+        'font-normal',
+        'text-left',
+      ]) {
+        assert.ok(
+          rowHeader.classList.contains(cls),
+          `Expected Player & Position row header to have class ${cls}`,
+        );
+      }
+    }
+
+    const longNameBtn = within(gradesTable).getByRole('button', {
+      name: 'Thierry Zoreaux-Van-Der-Berg',
+    });
+    assert.equal(longNameBtn.getAttribute('title'), 'Thierry Zoreaux-Van-Der-Berg');
+    assert.ok(longNameBtn.classList.contains('min-h-[44px]'));
+    assert.ok(longNameBtn.classList.contains('desktop-shell:min-h-[32px]'));
+    assert.ok(longNameBtn.querySelector('span.truncate') !== null);
+
+    fireEvent.click(longNameBtn);
+    await waitFor(() => {
+      const spotlightHeading = screen.getByRole('heading', {
+        name: /Thierry Zoreaux-Van-Der-Berg/i,
+      });
+      assert.ok(spotlightHeading !== null);
+    });
+  });
 });

@@ -364,7 +364,7 @@ export const SeasonTurningPointsPanel: React.FC<SeasonTurningPointsPanelProps> =
                 <div
                   role="group"
                   aria-label={`Simulate outcome vs ${match.opponentName}`}
-                  className="inline-flex surface-recessed p-1 rounded-lg border border-slate-800 shrink-0 self-start sm:self-center"
+                  className="flex flex-wrap max-w-full gap-1 sm:inline-flex sm:shrink-0 surface-recessed p-1 rounded-lg border border-slate-800 self-start sm:self-center"
                 >
                   {OUTCOME_OPTIONS.map((opt) => {
                     const isSelected = selectedOutcome === opt.value;
@@ -464,7 +464,10 @@ export const SeasonTurningPointsPanel: React.FC<SeasonTurningPointsPanelProps> =
                   <th scope="col" className="py-2 px-3">
                     Pos
                   </th>
-                  <th scope="col" className="py-2 px-2">
+                  <th
+                    scope="col"
+                    className="sticky left-0 z-20 bg-slate-900 border-r border-slate-800 sm:border-r-0 max-w-[140px] sm:max-w-none py-2 px-2"
+                  >
                     Club
                   </th>
                   <th scope="col" className="py-2 px-2 text-right">
@@ -528,10 +531,11 @@ export const SeasonTurningPointsPanel: React.FC<SeasonTurningPointsPanelProps> =
                       </td>
                       <th
                         scope="row"
-                        className="py-2 px-2 font-sans font-normal text-left text-xs text-slate-100"
+                        className="sticky left-0 z-10 bg-slate-900 border-r border-slate-800 sm:border-r-0 max-w-[140px] sm:max-w-none py-2 px-2 font-sans font-normal text-left text-xs text-slate-100"
                       >
                         <div className="flex flex-wrap items-center gap-2 min-w-0">
                           <span
+                            title={row.clubName}
                             className={`truncate ${row.isManagedClub ? 'font-semibold text-white' : ''}`}
                           >
                             {row.clubName}
