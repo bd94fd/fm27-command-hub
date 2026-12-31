@@ -739,8 +739,18 @@ describe('SquadMedicalFitnessView', () => {
     assert.match(returnPill.parentElement?.className || '', /\bmin-w-0\b/);
     assert.match(returnPill.parentElement?.className || '', /\bsm:shrink-0\b/);
 
-    // StatusBadge instances default to wrapping (whitespace-normal, no whitespace-nowrap)
-    const badgeTexts = ['Major', 'Banned (2m)', 'Injury-Prone', '52%'];
+    // Summary InlineMetricStrip uses rem-scaled auto-fit mobile grid while keeping sm:grid-cols-5
+    const summaryStrip = document.querySelector('dl[aria-label="Squad medical summary"]');
+    assert.ok(summaryStrip, 'expected Squad medical summary strip');
+    assert.equal(
+      summaryStrip.classList.contains('grid-cols-[repeat(auto-fit,minmax(min(100%,7.5rem),1fr))]'),
+      true,
+    );
+    assert.equal(summaryStrip.classList.contains('sm:grid-cols-5'), true);
+    assert.equal(summaryStrip.classList.contains('grid-cols-2'), false);
+
+    // StatusBadge instances (including Low Condition position badge) default to wrapping
+    const badgeTexts = ['Major', 'Banned (2m)', 'Injury-Prone', 'D/WB (R) / DM', '52%'];
     for (const label of badgeTexts) {
       const badges = screen.getAllByText(label);
       const statusBadge = badges.find((el: HTMLElement) => el.className.includes('inline-flex'));

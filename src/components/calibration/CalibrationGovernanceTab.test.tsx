@@ -657,4 +657,29 @@ describe('CalibrationGovernanceTab interactive DOM tests (R415)', () => {
       resetTelemetryStateForTests();
     }
   });
+
+  test('renders patch diagnostic StatusBadge pills with wrapping enabled for narrow mobile cards', () => {
+    const payload = makeDecodedPayload();
+    render(
+      <CalibrationGovernanceTab
+        {...makeBaseProps({
+          decodedPayload: payload,
+          patchCompat: payload.meta.patchCompatibility ?? null,
+        })}
+      />,
+    );
+
+    const sectionLabels = ['Players:', 'Tactics:', 'Finances:', 'Promises:'];
+    for (const label of sectionLabels) {
+      const labelEl = screen.getByText(label);
+      const badge = labelEl.closest('span.inline-flex');
+      assert.ok(badge, `expected StatusBadge wrapper for ${label}`);
+      assert.match(badge.className, /\bwhitespace-normal\b/);
+      assert.match(badge.className, /\bbreak-words\b/);
+      assert.match(badge.className, /\bmax-w-full\b/);
+      assert.match(badge.className, /\bflex-wrap\b/);
+      assert.doesNotMatch(badge.className, /\bwhitespace-nowrap\b/);
+      assert.match(badge.parentElement?.className || '', /\bflex-wrap\b/);
+    }
+  });
 });
