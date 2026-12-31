@@ -3,14 +3,17 @@ import type { Dispatch, SetStateAction } from 'react';
 import type { AvailabilityFilter, SquadSummaryStats } from '../../utils/squadViewHelpers';
 import { formatWeeklyWage } from '../../utils/formatting';
 import { useCurrency } from '../../context/CurrencyContext';
+import { ToggleButton } from '../ToggleButton';
 
 interface SquadSummaryStripProps {
   summary: SquadSummaryStats;
+  availabilityFilter?: AvailabilityFilter;
   setAvailabilityFilter: Dispatch<SetStateAction<AvailabilityFilter>>;
 }
 
 export const SquadSummaryStrip: React.FC<SquadSummaryStripProps> = ({
   summary,
+  availabilityFilter = 'ALL',
   setAvailabilityFilter,
 }) => {
   const { currencySymbol } = useCurrency();
@@ -39,35 +42,35 @@ export const SquadSummaryStrip: React.FC<SquadSummaryStripProps> = ({
       {(summary.bannedCount > 0 || summary.injuredCount > 0 || summary.expiringSoonCount > 0) && (
         <div className="flex flex-wrap items-center gap-1.5">
           {summary.bannedCount > 0 && (
-            <button
-              type="button"
+            <ToggleButton
+              pressed={availabilityFilter === 'UNAVAILABLE'}
               onClick={() =>
                 setAvailabilityFilter((v) => (v === 'UNAVAILABLE' ? 'ALL' : 'UNAVAILABLE'))
               }
               className="min-h-11 desktop-shell:min-h-[30px] px-3 desktop-shell:px-2 rounded-lg desktop-shell:rounded-md bg-rose-500/15 border border-rose-500/35 type-meta font-semibold inline-flex items-center text-rose-300 cursor-pointer whitespace-nowrap"
             >
               {summary.bannedCount} Banned
-            </button>
+            </ToggleButton>
           )}
           {summary.injuredCount > 0 && (
-            <button
-              type="button"
+            <ToggleButton
+              pressed={availabilityFilter === 'UNAVAILABLE'}
               onClick={() =>
                 setAvailabilityFilter((v) => (v === 'UNAVAILABLE' ? 'ALL' : 'UNAVAILABLE'))
               }
               className="min-h-11 desktop-shell:min-h-[30px] px-3 desktop-shell:px-2 rounded-lg desktop-shell:rounded-md bg-rose-500/15 border border-rose-500/35 type-meta font-semibold inline-flex items-center text-rose-300 cursor-pointer whitespace-nowrap"
             >
               {summary.injuredCount} Injured
-            </button>
+            </ToggleButton>
           )}
           {summary.expiringSoonCount > 0 && (
-            <button
-              type="button"
+            <ToggleButton
+              pressed={availabilityFilter === 'EXPIRING'}
               onClick={() => setAvailabilityFilter((v) => (v === 'EXPIRING' ? 'ALL' : 'EXPIRING'))}
               className="min-h-11 desktop-shell:min-h-[30px] px-3 desktop-shell:px-2 rounded-lg desktop-shell:rounded-md bg-amber-500/15 border border-amber-500/35 type-meta font-semibold inline-flex items-center text-amber-200 cursor-pointer whitespace-nowrap"
             >
               {summary.expiringSoonCount} Expiring ≤6m
-            </button>
+            </ToggleButton>
           )}
         </div>
       )}

@@ -830,7 +830,7 @@ export const MentoringInfluenceMap: React.FC<MentoringInfluenceMapProps> = ({ da
               <tbody className="divide-y divide-slate-800/80 tabular-nums">
                 {filteredListPoints.map((pt) => (
                   <tr key={pt.playerId} className="hover:bg-slate-800">
-                    <td className="py-2 px-3 font-medium text-slate-100">
+                    <th scope="row" className="py-2 px-3 text-left font-medium text-slate-100">
                       <div>
                         {pt.name} <span className="text-slate-400">({pt.age}y)</span>
                       </div>
@@ -838,7 +838,7 @@ export const MentoringInfluenceMap: React.FC<MentoringInfluenceMapProps> = ({ da
                         {pt.position}
                         {pt.isCaptain ? ' · Captain' : pt.isViceCaptain ? ' · Vice-Captain' : ''}
                       </div>
-                    </td>
+                    </th>
                     <td className="py-2 px-3">
                       <StatusBadge tone={QUADRANT_BADGES[pt.quadrant].tone} size="xs">
                         {pt.groupLabel

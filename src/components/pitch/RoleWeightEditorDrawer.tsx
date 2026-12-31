@@ -43,6 +43,7 @@ import {
   type RoleWeightImportResult,
   type RoleWeightProfile,
 } from '../../utils/roleWeightProfilesSchema';
+import { StatusBanner } from '../StatusBanner';
 import {
   captureEvent,
   reportWorkflowFailure,
@@ -228,6 +229,8 @@ export const RoleWeightEditorDrawer: React.FC<RoleWeightEditorDrawerProps> = ({
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const newProfileFormId = useId();
   const importPanelId = useId();
+  const importErrorId = useId();
+  const isImportError = importStatus?.tone === 'critical';
   const pendingDiscardActionRef = useRef<PendingRoleWeightDiscardAction | null>(null);
 
   const resetScopeLabel = activeProfile ? `"${activeProfile.name}"` : 'all custom role weights';
@@ -1011,6 +1014,8 @@ export const RoleWeightEditorDrawer: React.FC<RoleWeightEditorDrawerProps> = ({
               rows={3}
               placeholder='{"schema":"fm27_role_weight_profile_v1", ...}'
               aria-label="Paste role weight profile JSON"
+              aria-invalid={isImportError ? 'true' : undefined}
+              aria-describedby={isImportError ? importErrorId : undefined}
               className="w-full rounded-lg border border-slate-700 bg-slate-800 px-3 py-2 font-mono text-xs text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-400"
             />
             <div className="flex justify-end">
@@ -1026,18 +1031,19 @@ export const RoleWeightEditorDrawer: React.FC<RoleWeightEditorDrawerProps> = ({
           </div>
         )}
 
-        {importStatus && (
-          <div
-            role="status"
-            className={`rounded-lg border px-3 py-2 text-xs ${
-              importStatus.tone === 'positive'
-                ? 'border-emerald-500/40 bg-emerald-950/30 text-emerald-200'
-                : 'border-rose-500/40 bg-rose-950/30 text-rose-200'
-            }`}
-          >
-            {importStatus.message}
-          </div>
-        )}
+        <StatusBanner
+          id={importErrorId}
+          severity="error"
+          persistent
+          message={isImportError ? importStatus?.message : null}
+          className="rounded-lg border border-rose-500/40 bg-rose-950/30 px-3 py-2 text-xs text-rose-200"
+        />
+        <StatusBanner
+          severity="status"
+          persistent
+          message={importStatus?.tone === 'positive' ? importStatus.message : null}
+          className="rounded-lg border border-emerald-500/40 bg-emerald-950/30 px-3 py-2 text-xs text-emerald-200"
+        />
       </div>
 
       {/* Category Tabs (Physical / Mental / Technical / Goalkeeping) */}

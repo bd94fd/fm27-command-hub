@@ -670,7 +670,7 @@ describe('R717: RoleWeightEditorDrawer, useRoleWeightProfiles & roleWeightProfil
       assert.ok(capturedEvents.some((e) => e.event === 'role_weight_profile_export_failed'));
       assert.ok(
         screen
-          .getAllByRole('status')
+          .getAllByRole('alert')
           .some((el: HTMLElement) =>
             /Could not export the role weight profile/i.test(el.textContent ?? ''),
           ),
@@ -714,7 +714,7 @@ describe('R717: RoleWeightEditorDrawer, useRoleWeightProfiles & roleWeightProfil
       );
       assert.ok(
         screen
-          .getAllByRole('status')
+          .getAllByRole('alert')
           .some((el: HTMLElement) =>
             /Could not read the selected role weight profile file/i.test(el.textContent ?? ''),
           ),

@@ -8,7 +8,7 @@
  * budget checks and AI Analyst verdicts use verified FM27 numbers.
  */
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useId, useState } from 'react';
 import { MessageSquareQuote, Trash2 } from 'lucide-react';
 import { useCurrency } from '../../context/CurrencyContext';
 import { formatExactMoney, formatExactWeeklyWage } from '../../utils/formatting';
@@ -21,6 +21,7 @@ import {
   type AgentQuoteInterest,
   type ShortlistAgentQuote,
 } from '../../utils/shortlistAgentQuotes';
+import { DisclosureButton } from '../DisclosureButton';
 import { MobileSheetFrame } from '../MobileSheetFrame';
 import { PrimaryButton } from '../ui/PrimaryButton';
 import { SectionHeading } from '../ui/SectionHeading';
@@ -55,6 +56,7 @@ export const AgentQuoteEditorModal: React.FC<AgentQuoteEditorModalProps> = ({
   onClear,
 }) => {
   const { currencySymbol } = useCurrency();
+  const dismissReasonGroupId = useId();
   const [interest, setInterest] = useState<AgentQuoteInterest>(
     () => existingQuote?.interest ?? 'interested',
   );
@@ -231,8 +233,9 @@ export const AgentQuoteEditorModal: React.FC<AgentQuoteEditorModalProps> = ({
               Dismiss Target from Active Shortlist
             </div>
             {interest !== 'not_interested' && (
-              <button
-                type="button"
+              <DisclosureButton
+                expanded={showDismissPicker}
+                controlsId={dismissReasonGroupId}
                 onClick={() => {
                   if (showDismissPicker) {
                     setDismissPickerOpen(false);
@@ -249,11 +252,12 @@ export const AgentQuoteEditorModal: React.FC<AgentQuoteEditorModalProps> = ({
                 }`}
               >
                 {showDismissPicker ? 'Clear Dismissal' : 'Dismiss Target'}
-              </button>
+              </DisclosureButton>
             )}
           </div>
           {showDismissPicker && (
             <div
+              id={dismissReasonGroupId}
               role="group"
               aria-label="Dismissal reason"
               className="grid grid-cols-2 sm:grid-cols-3 gap-1.5"

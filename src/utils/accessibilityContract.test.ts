@@ -2114,56 +2114,230 @@ test('WCAG 2.2 SC 4.1.2 & 4.1.3: AST contract enforces DisclosureButton controls
   assert.deepEqual(repoLiveInteractive, []);
 });
 
-test('WCAG 2.2 SC 1.3.1: all DataTable instances enable rowHeader and standalone tables emit <th scope="row">', () => {
-  const dataTableConsumers: ReadonlyArray<{ file: string; expectedCount: number }> = [
-    { file: 'src/components/LeagueReportPanel.tsx', expectedCount: 3 },
-    { file: 'src/components/squad/SquadDataTable.tsx', expectedCount: 1 },
-    { file: 'src/components/StaffDirectory.tsx', expectedCount: 1 },
-    { file: 'src/components/staff/JobMarketPanel.tsx', expectedCount: 1 },
-    { file: 'src/components/staff/HireTargetsPanel.tsx', expectedCount: 1 },
-    { file: 'src/components/LeaguePlayerLeadersView.tsx', expectedCount: 1 },
-    { file: 'src/components/squad/SquadCompareView.tsx', expectedCount: 1 },
-    { file: 'src/components/Fm27BinaryCalibrationLab.tsx', expectedCount: 3 },
-    { file: 'src/components/SetPiecesAndTraining.tsx', expectedCount: 2 },
-    { file: 'src/components/player-detail/ContractTab.tsx', expectedCount: 1 },
-    { file: 'src/components/calibration/CalibrationGovernanceTab.tsx', expectedCount: 1 },
-    { file: 'src/components/analyst/HubFinancesPanel.tsx', expectedCount: 1 },
-  ];
+test('WCAG 2.2 SC 1.3.1: recursive AST scan enforces rowHeader on all DataTable consumers and <th scope="row"> on all standalone tables', async () => {
+  const { parseSync } = await import('oxc-parser');
 
-  for (const { file, expectedCount } of dataTableConsumers) {
-    const src = read(file);
-    const matches = src.match(/\browHeader:\s*true\b/g) ?? [];
-    assert.equal(
-      matches.length,
-      expectedCount,
-      `Expected ${expectedCount} rowHeader: true declarations in ${file}, found ${matches.length}`,
+  const STANDALONE_TABLE_ALLOWLIST = new Set([
+    'src/components/DataTable.tsx',
+    'src/components/analyst/AnalystChatFeed.tsx',
+  ]);
+  const TEXT_LEFT_RE = /\btext-left\b/;
+  const FONT_WEIGHT_RE = /\bfont-(?:normal|medium|semibold)\b/;
+
+  const getTagName = (opening: Record<string, unknown> | undefined): string | null => {
+    const name = opening?.name as Record<string, unknown> | undefined;
+    return name?.type === 'JSXIdentifier' && typeof name.name === 'string' ? name.name : null;
+  };
+
+  const getAttr = (opening: Record<string, unknown> | undefined, attrName: string) => {
+    const attrs = (opening?.attributes ?? []) as Array<Record<string, unknown>>;
+    return attrs.find(
+      (a) =>
+        a.type === 'JSXAttribute' &&
+        (a.name as Record<string, unknown> | undefined)?.type === 'JSXIdentifier' &&
+        (a.name as Record<string, unknown>).name === attrName,
     );
-  }
+  };
 
-  const standaloneTables: ReadonlyArray<{ file: string; expectedCount: number }> = [
-    { file: 'src/components/SeasonTurningPointsPanel.tsx', expectedCount: 1 },
-    { file: 'src/components/squad/IndividualTrainingAuditPanel.tsx', expectedCount: 1 },
-    { file: 'src/components/LeagueMatchEvidenceTray.tsx', expectedCount: 1 },
-    { file: 'src/components/SeasonRecapAwardsCard.tsx', expectedCount: 2 },
-    { file: 'src/components/RelegatedClubRaidsTab.tsx', expectedCount: 1 },
-    { file: 'src/components/analyst/HubFinancesPanel.tsx', expectedCount: 1 },
-    { file: 'src/components/pitch/FormationFitRetrainingDrawer.tsx', expectedCount: 2 },
-    { file: 'src/components/pitch/PreMatchDiagnosticsPanel.tsx', expectedCount: 1 },
-  ];
-
-  for (const { file, expectedCount } of standaloneTables) {
-    const src = read(file);
-    const rowHeaderTags = src.match(/<th\b[^>]*\bscope="row"[^>]*>/g) ?? [];
-    assert.equal(
-      rowHeaderTags.length,
-      expectedCount,
-      `Expected ${expectedCount} <th scope="row"> elements in ${file}, found ${rowHeaderTags.length}`,
-    );
-    for (const tag of rowHeaderTags) {
-      assert.match(tag, /\bfont-normal\b/, `Expected font-normal on <th scope="row"> in ${file}`);
-      assert.match(tag, /\btext-left\b/, `Expected text-left on <th scope="row"> in ${file}`);
+  const getStaticStringValue = (attr: Record<string, unknown> | undefined): string => {
+    const value = attr?.value as Record<string, unknown> | undefined;
+    if (!value) return '';
+    if (value.type === 'Literal' && typeof value.value === 'string') return value.value;
+    if (value.type === 'JSXExpressionContainer') {
+      const expr = value.expression as Record<string, unknown> | undefined;
+      if (expr?.type === 'Literal' && typeof expr.value === 'string') return expr.value;
+      if (expr?.type === 'TemplateLiteral' && Array.isArray(expr.quasis)) {
+        return expr.quasis
+          .map((q) => {
+            const qVal = (q as Record<string, unknown>).value as
+              Record<string, unknown> | undefined;
+            return typeof qVal?.raw === 'string' ? qVal.raw : '';
+          })
+          .join(' ');
+      }
     }
-  }
+    return '';
+  };
+
+  const scanTableFile = (rel: string, src: string) => {
+    const parsed = parseSync(rel, src, { lang: 'tsx' });
+    let tableCount = 0;
+    let dataTableCount = 0;
+    let rowHeaderTrueCount = 0;
+    const rowHeaders: Array<{ line: number; className: string }> = [];
+
+    const visit = (node: unknown) => {
+      if (!node || typeof node !== 'object') return;
+      if (Array.isArray(node)) {
+        for (const item of node) visit(item);
+        return;
+      }
+      const rec = node as Record<string, unknown>;
+
+      if (rec.type === 'JSXElement') {
+        const opening = rec.openingElement as Record<string, unknown> | undefined;
+        const tag = getTagName(opening);
+        if (tag === 'table') {
+          tableCount += 1;
+        } else if (tag === 'DataTable') {
+          dataTableCount += 1;
+        } else if (tag === 'th') {
+          const scopeVal = getStaticStringValue(getAttr(opening, 'scope'));
+          if (scopeVal === 'row') {
+            const start = typeof opening?.start === 'number' ? opening.start : 0;
+            const line = src.slice(0, start).split('\n').length;
+            const className = getStaticStringValue(getAttr(opening, 'className'));
+            rowHeaders.push({ line, className });
+          }
+        }
+      } else if (rec.type === 'Property') {
+        const key = rec.key as Record<string, unknown> | undefined;
+        const val = rec.value as Record<string, unknown> | undefined;
+        if (
+          key?.type === 'Identifier' &&
+          key.name === 'rowHeader' &&
+          val?.type === 'Literal' &&
+          val.value === true
+        ) {
+          rowHeaderTrueCount += 1;
+        }
+      }
+
+      for (const key of Object.keys(rec)) {
+        if (key === 'type' || key === 'start' || key === 'end' || key === 'loc') continue;
+        if (rec[key] && typeof rec[key] === 'object') visit(rec[key]);
+      }
+    };
+
+    visit(parsed.program);
+
+    const violations: string[] = [];
+    if (!STANDALONE_TABLE_ALLOWLIST.has(rel) && tableCount > 0) {
+      if (rowHeaders.length < tableCount) {
+        violations.push(
+          `${rel}: found ${tableCount} <table> element(s) but only ${rowHeaders.length} <th scope="row"> row header(s)`,
+        );
+      }
+      for (const rh of rowHeaders) {
+        if (!TEXT_LEFT_RE.test(rh.className)) {
+          violations.push(`${rel}:${rh.line}: <th scope="row"> must specify explicit text-left`);
+        }
+        if (!FONT_WEIGHT_RE.test(rh.className)) {
+          violations.push(
+            `${rel}:${rh.line}: <th scope="row"> must specify explicit font-normal, font-medium, or font-semibold`,
+          );
+        }
+      }
+    }
+
+    if (rel !== 'src/components/DataTable.tsx' && dataTableCount > 0) {
+      if (rowHeaderTrueCount < dataTableCount) {
+        violations.push(
+          `${rel}: found ${dataTableCount} <DataTable> instance(s) but only ${rowHeaderTrueCount} rowHeader: true declaration(s)`,
+        );
+      }
+    }
+
+    return { tableCount, dataTableCount, rowHeaders, rowHeaderTrueCount, violations };
+  };
+
+  // Synthetic negative fixtures proving the scanner rejects missing row headers and styling
+  const missingRowHeaderFixture = scanTableFile(
+    'src/components/SyntheticBadTable.tsx',
+    `export const BadTable = () => (
+      <table>
+        <thead><tr><th scope="col">Player</th><th scope="col">Age</th></tr></thead>
+        <tbody><tr><td>Alex</td><td>22</td></tr></tbody>
+      </table>
+    );`,
+  );
+  assert.equal(missingRowHeaderFixture.violations.length, 1);
+  assert.match(missingRowHeaderFixture.violations[0] ?? '', /<th scope="row">/);
+
+  const missingRowHeaderClassesFixture = scanTableFile(
+    'src/components/SyntheticUnstyledRowHeader.tsx',
+    `export const UnstyledRowHeader = () => (
+      <table>
+        <thead><tr><th scope="col">Player</th></tr></thead>
+        <tbody><tr><th scope="row" className="px-2 py-1">Alex</th></tr></tbody>
+      </table>
+    );`,
+  );
+  assert.equal(missingRowHeaderClassesFixture.violations.length, 2);
+
+  const missingDataTableRowHeaderFixture = scanTableFile(
+    'src/components/SyntheticBadDataTable.tsx',
+    `export const BadDataTable = () => (
+      <DataTable columns={[{ id: 'name', header: 'Name' }]} rows={[]} />
+    );`,
+  );
+  assert.equal(missingDataTableRowHeaderFixture.violations.length, 1);
+  assert.match(missingDataTableRowHeaderFixture.violations[0] ?? '', /rowHeader: true/);
+
+  const validRowHeadersFixture = scanTableFile(
+    'src/components/SyntheticValidTables.tsx',
+    `export const ValidTables = () => (
+      <>
+        <table><tbody><tr><th scope="row" className="py-2 text-left font-medium">A</th></tr></tbody></table>
+        <table><tbody><tr><th scope="row" className="py-2 text-left font-semibold">B</th></tr></tbody></table>
+      </>
+    );`,
+  );
+  assert.deepEqual(validRowHeadersFixture.violations, []);
+
+  // Recursive scan across all non-test .tsx files under src/components/
+  const repoViolations: string[] = [];
+  const discoveredStandaloneFiles: string[] = [];
+  const discoveredDataTableFiles: string[] = [];
+
+  const scanDir = (dir: string) => {
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      const full = path.join(dir, entry.name);
+      if (entry.isDirectory()) {
+        scanDir(full);
+        continue;
+      }
+      if (!entry.name.endsWith('.tsx') || entry.name.includes('.test.')) continue;
+      const rel = full.replace(/\\/g, '/');
+      const src = read(rel);
+      if (!src.includes('<table') && !src.includes('<DataTable')) continue;
+      const result = scanTableFile(rel, src);
+      if (!STANDALONE_TABLE_ALLOWLIST.has(rel) && result.tableCount > 0) {
+        discoveredStandaloneFiles.push(rel);
+      }
+      if (rel !== 'src/components/DataTable.tsx' && result.dataTableCount > 0) {
+        discoveredDataTableFiles.push(rel);
+      }
+      repoViolations.push(...result.violations);
+    }
+  };
+  scanDir('src/components');
+
+  assert.deepEqual(repoViolations, []);
+  assert.ok(
+    discoveredStandaloneFiles.includes('src/components/RivalSquadDrawer.tsx'),
+    'Scanner must discover RivalSquadDrawer.tsx',
+  );
+  assert.ok(
+    discoveredStandaloneFiles.includes('src/components/MentoringInfluenceMap.tsx'),
+    'Scanner must discover MentoringInfluenceMap.tsx',
+  );
+  assert.ok(
+    discoveredStandaloneFiles.includes('src/components/share/SharedShortlistView.tsx'),
+    'Scanner must discover SharedShortlistView.tsx',
+  );
+  assert.ok(
+    discoveredStandaloneFiles.includes('src/components/OpponentConquestDexPanel.tsx'),
+    'Scanner must discover OpponentConquestDexPanel.tsx',
+  );
+  assert.ok(
+    discoveredStandaloneFiles.includes('src/components/staff/JobMarketPanel.tsx'),
+    'Scanner must discover JobMarketPanel.tsx',
+  );
+  assert.ok(
+    discoveredDataTableFiles.length >= 12,
+    `Expected at least 12 DataTable consumer files, found ${discoveredDataTableFiles.length}`,
+  );
 });
 
 test('WCAG 2.2 SC 2.2.1 / 2.4.3 / 4.1.3: armed confirmations default to untimed with focus handoffs and alert error announcement', () => {
@@ -2186,7 +2360,10 @@ test('WCAG 2.2 SC 2.2.1 / 2.4.3 / 4.1.3: armed confirmations default to untimed 
   const governanceTab = read('src/components/calibration/CalibrationGovernanceTab.tsx');
   assert.match(governanceTab, /useInlineFocusHandoff/);
   assert.match(governanceTab, /resolveNeighborFocusKeys/);
-  assert.match(governanceTab, /<div role="alert">Invalid dictionary JSON:/);
+  assert.match(
+    governanceTab,
+    /<StatusBanner[\s\S]*?severity="error"[\s\S]*?Invalid dictionary JSON:/,
+  );
 
   const transferSandbox = read('src/components/TransferPlanSandbox.tsx');
   assert.match(transferSandbox, /useInlineFocusHandoff/);
@@ -2241,5 +2418,277 @@ test('WCAG 2.2 SC 2.4.3 / 4.1.2 / 4.1.3: shared steppers use boundary-safe aria-
     rolling,
     /\bdisabled=\{activePoint\.index\s*<=|\bdisabled=\{activePoint\.index\s*>=/,
     'RollingXgTrendChart must delegate stepping to ChartPointInspector',
+  );
+});
+
+test('WCAG 2.2 SC 3.3.1 / 4.1.2 / 4.1.3: StatusBanner id forwarding, form error associations, and ToggleButton/DisclosureButton AST & render contracts', async () => {
+  const [
+    { parseSync },
+    { renderToStaticMarkup },
+    { StatusBanner },
+    { SquadSummaryStrip },
+    { CurrencyProvider },
+  ] = await Promise.all([
+    import('oxc-parser'),
+    import('react-dom/server'),
+    import('../components/StatusBanner'),
+    import('../components/squad/SquadSummaryStrip'),
+    import('../context/CurrencyContext'),
+  ]);
+
+  // 1. StatusBanner id forwarding across non-persistent, persistent, and actions variants
+  const alertHtml = renderToStaticMarkup(
+    React.createElement(StatusBanner, {
+      id: 'create-table-err',
+      severity: 'error',
+      as: 'p',
+      message: 'Name is required',
+      className: 'text-xs text-rose-300',
+    }),
+  );
+  assert.match(
+    alertHtml,
+    /<p[^>]*id="create-table-err"[^>]*role="alert"[^>]*aria-live="assertive"[^>]*aria-atomic="true"[^>]*>Name is required<\/p>/,
+  );
+
+  const persistentEmptyHtml = renderToStaticMarkup(
+    React.createElement(StatusBanner, {
+      id: 'persistent-err',
+      severity: 'error',
+      persistent: true,
+      message: null,
+    }),
+  );
+  assert.match(
+    persistentEmptyHtml,
+    /<div[^>]*id="persistent-err"[^>]*role="alert"[^>]*aria-live="assertive"[^>]*aria-atomic="true"[^>]*><\/div>/,
+  );
+
+  const actionsHtml = renderToStaticMarkup(
+    React.createElement(StatusBanner, {
+      id: 'status-with-actions',
+      severity: 'status',
+      persistent: true,
+      message: 'Saved changes',
+      actions: React.createElement('button', { type: 'button' }, 'Undo'),
+    }),
+  );
+  assert.match(
+    actionsHtml,
+    /<div[^>]*id="status-with-actions"[^>]*role="status"[^>]*aria-live="polite"[^>]*aria-atomic="true"[^>]*>Saved changes<\/div>/,
+  );
+  assert.doesNotMatch(
+    actionsHtml,
+    /<div[^>]*role="status"[^>]*>(?:(?!<\/div>\s*<div[^>]*>)[\s\S])*?<button\b/,
+    'Action buttons must stay outside StatusBanner live region',
+  );
+
+  // 2. SquadSummaryStrip SSR check for ToggleButton aria-pressed and stable visible text
+  const stripUnavailableHtml = renderToStaticMarkup(
+    React.createElement(CurrencyProvider, {
+      currencySymbol: '£',
+      children: React.createElement(SquadSummaryStrip, {
+        summary: {
+          count: 25,
+          avgAge: 24.5,
+          totalWagePw: 50000,
+          bannedCount: 1,
+          injuredCount: 2,
+          expiringSoonCount: 3,
+        },
+        availabilityFilter: 'UNAVAILABLE',
+        setAvailabilityFilter: () => {},
+      }),
+    }),
+  );
+  assert.match(stripUnavailableHtml, /aria-pressed="true"[^>]*>1 Banned<\/button>/);
+  assert.match(stripUnavailableHtml, /aria-pressed="true"[^>]*>2 Injured<\/button>/);
+  assert.match(stripUnavailableHtml, /aria-pressed="false"[^>]*>3 Expiring ≤6m<\/button>/);
+
+  // 3. oxc-parser AST checks across the five updated components
+  const getTagName = (opening: Record<string, unknown> | undefined): string | null => {
+    const name = opening?.name as Record<string, unknown> | undefined;
+    return name?.type === 'JSXIdentifier' && typeof name.name === 'string' ? name.name : null;
+  };
+
+  const getAttr = (opening: Record<string, unknown> | undefined, attrName: string) => {
+    const attrs = (opening?.attributes ?? []) as Array<Record<string, unknown>>;
+    return attrs.find(
+      (a) =>
+        a.type === 'JSXAttribute' &&
+        (a.name as Record<string, unknown> | undefined)?.type === 'JSXIdentifier' &&
+        (a.name as Record<string, unknown>).name === attrName,
+    );
+  };
+
+  const getStringLiteralAttr = (attr: Record<string, unknown> | undefined): string | null => {
+    const value = attr?.value as Record<string, unknown> | undefined;
+    if (!value) return null;
+    if (value.type === 'Literal' && typeof value.value === 'string') return value.value;
+    if (value.type === 'JSXExpressionContainer') {
+      const expr = value.expression as Record<string, unknown> | undefined;
+      if (expr?.type === 'Literal' && typeof expr.value === 'string') return expr.value;
+    }
+    return null;
+  };
+
+  const hasTruthyBooleanProp = (attr: Record<string, unknown> | undefined): boolean => {
+    if (!attr) return false;
+    const value = attr.value as Record<string, unknown> | null | undefined;
+    if (!value) return true; // shorthand JSX boolean prop e.g. `persistent`
+    if (value.type === 'JSXExpressionContainer') {
+      const expr = value.expression as Record<string, unknown> | undefined;
+      return expr?.type === 'Literal' && expr.value === true;
+    }
+    return false;
+  };
+
+  const collectJsxElements = (rel: string) => {
+    const src = read(rel);
+    const parsed = parseSync(rel, src, { lang: 'tsx' });
+    const elements: Array<{ tag: string; opening: Record<string, unknown> }> = [];
+    const visit = (node: unknown) => {
+      if (!node || typeof node !== 'object') return;
+      if (Array.isArray(node)) {
+        for (const item of node) visit(item);
+        return;
+      }
+      const rec = node as Record<string, unknown>;
+      if (rec.type === 'JSXElement') {
+        const opening = rec.openingElement as Record<string, unknown> | undefined;
+        const tag = getTagName(opening);
+        if (tag && opening) elements.push({ tag, opening });
+      }
+      for (const key of Object.keys(rec)) {
+        if (key === 'type' || key === 'start' || key === 'end' || key === 'loc') continue;
+        if (rec[key] && typeof rec[key] === 'object') visit(rec[key]);
+      }
+    };
+    visit(parsed.program);
+    return elements;
+  };
+
+  // SavedMatchTablesBar: create-table input has aria-invalid & aria-describedby + StatusBanner(error, as="p", id)
+  const savedTablesEls = collectJsxElements('src/components/SavedMatchTablesBar.tsx');
+  const invalidDescribedInputs = savedTablesEls.filter(
+    (el) =>
+      el.tag === 'input' &&
+      Boolean(getAttr(el.opening, 'aria-invalid')) &&
+      Boolean(getAttr(el.opening, 'aria-describedby')),
+  );
+  assert.ok(
+    invalidDescribedInputs.length >= 2,
+    'SavedMatchTablesBar must wire aria-invalid and aria-describedby on both create and rename inputs',
+  );
+  assert.ok(
+    savedTablesEls.some(
+      (el) =>
+        el.tag === 'StatusBanner' &&
+        getStringLiteralAttr(getAttr(el.opening, 'severity')) === 'error' &&
+        getStringLiteralAttr(getAttr(el.opening, 'as')) === 'p' &&
+        Boolean(getAttr(el.opening, 'id')),
+    ),
+    'SavedMatchTablesBar create form must render StatusBanner with severity="error", as="p", and id',
+  );
+
+  // RoleWeightEditorDrawer: textarea has aria-invalid & aria-describedby + separate persistent error & status StatusBanners
+  const roleWeightEls = collectJsxElements('src/components/pitch/RoleWeightEditorDrawer.tsx');
+  assert.ok(
+    roleWeightEls.some(
+      (el) =>
+        el.tag === 'textarea' &&
+        Boolean(getAttr(el.opening, 'aria-invalid')) &&
+        Boolean(getAttr(el.opening, 'aria-describedby')),
+    ),
+    'RoleWeightEditorDrawer import textarea must wire aria-invalid and aria-describedby',
+  );
+  assert.ok(
+    roleWeightEls.some(
+      (el) =>
+        el.tag === 'StatusBanner' &&
+        getStringLiteralAttr(getAttr(el.opening, 'severity')) === 'error' &&
+        hasTruthyBooleanProp(getAttr(el.opening, 'persistent')) &&
+        Boolean(getAttr(el.opening, 'id')),
+    ),
+    'RoleWeightEditorDrawer must mount a persistent error StatusBanner with id',
+  );
+  assert.ok(
+    roleWeightEls.some(
+      (el) =>
+        el.tag === 'StatusBanner' &&
+        getStringLiteralAttr(getAttr(el.opening, 'severity')) === 'status' &&
+        hasTruthyBooleanProp(getAttr(el.opening, 'persistent')),
+    ),
+    'RoleWeightEditorDrawer must mount a separate persistent status StatusBanner',
+  );
+
+  // CalibrationGovernanceTab: LabeledTextarea has aria-invalid & aria-describedby + persistent error StatusBanner with id
+  const calibrationEls = collectJsxElements(
+    'src/components/calibration/CalibrationGovernanceTab.tsx',
+  );
+  assert.ok(
+    calibrationEls.some(
+      (el) =>
+        el.tag === 'LabeledTextarea' &&
+        Boolean(getAttr(el.opening, 'aria-invalid')) &&
+        Boolean(getAttr(el.opening, 'aria-describedby')),
+    ),
+    'CalibrationGovernanceTab LabeledTextarea must wire aria-invalid and aria-describedby',
+  );
+  assert.ok(
+    calibrationEls.some(
+      (el) =>
+        el.tag === 'StatusBanner' &&
+        getStringLiteralAttr(getAttr(el.opening, 'severity')) === 'error' &&
+        hasTruthyBooleanProp(getAttr(el.opening, 'persistent')) &&
+        Boolean(getAttr(el.opening, 'id')),
+    ),
+    'CalibrationGovernanceTab must render persistent error StatusBanner with id',
+  );
+
+  // AgentQuoteEditorModal: DisclosureButton with expanded & controlsId matching role="group" id
+  const agentQuoteEls = collectJsxElements('src/components/recruitment/AgentQuoteEditorModal.tsx');
+  assert.ok(
+    agentQuoteEls.some(
+      (el) =>
+        el.tag === 'DisclosureButton' &&
+        Boolean(getAttr(el.opening, 'expanded')) &&
+        Boolean(getAttr(el.opening, 'controlsId')),
+    ),
+    'AgentQuoteEditorModal must use DisclosureButton with expanded and controlsId',
+  );
+  assert.ok(
+    agentQuoteEls.some(
+      (el) =>
+        el.tag === 'div' &&
+        getStringLiteralAttr(getAttr(el.opening, 'role')) === 'group' &&
+        getStringLiteralAttr(getAttr(el.opening, 'aria-label')) === 'Dismissal reason' &&
+        Boolean(getAttr(el.opening, 'id')),
+    ),
+    'AgentQuoteEditorModal dismissal reason group must expose an id matching controlsId',
+  );
+
+  // SquadListView & SquadSummaryStrip: passes availabilityFilter and uses ToggleButton for all three quick filters
+  const squadListEls = collectJsxElements('src/components/squad/SquadListView.tsx');
+  assert.ok(
+    squadListEls.some(
+      (el) => el.tag === 'SquadSummaryStrip' && Boolean(getAttr(el.opening, 'availabilityFilter')),
+    ),
+    'SquadListView must pass availabilityFilter to SquadSummaryStrip',
+  );
+
+  const summaryStripEls = collectJsxElements('src/components/squad/SquadSummaryStrip.tsx');
+  const toggleButtons = summaryStripEls.filter(
+    (el) => el.tag === 'ToggleButton' && Boolean(getAttr(el.opening, 'pressed')),
+  );
+  assert.equal(
+    toggleButtons.length,
+    3,
+    'SquadSummaryStrip must render 3 ToggleButton quick filters with pressed state',
+  );
+  assert.equal(
+    summaryStripEls.filter((el) => el.tag === 'button').length,
+    0,
+    'SquadSummaryStrip must not leave raw <button> elements for quick-filter toggles',
   );
 });
