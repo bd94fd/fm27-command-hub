@@ -280,6 +280,26 @@ function buildTopicAwareTacticalChatPayload(systemInstruction, userPrompt) {
     );
   }
 
+  if (userPrompt.includes('squad injuries and low-condition fatigue risks')) {
+    return buildTacticalChatPayload(
+      'Kobe Verstraeten is currently unavailable with a Hamstring Strain and must stay out of matchday selection until cleared. Jonas Vermeiren is fatigued at 72% condition (below 80%), so rest him or limit him to a late cameo against KSK Heist and manage recovery workload carefully.',
+      {
+        screenDetected: 'Squad Medical & Fatigue Audit — KVV Zelzate',
+        sourceCitations: ['Squad · Roster', 'Squad · Tactical War Room'],
+      },
+    );
+  }
+
+  if (userPrompt.includes('Thibault Maenhout or Youssef El Amrani')) {
+    return buildTacticalChatPayload(
+      'Thibault Maenhout is currently loaned out to KFC Merelbeke and Youssef El Amrani is on trial, so both are excluded from KVV Zelzate matchday Best XI selection. Keep your active matchday spine built around eligible first-team starters led by Nathan Kaninda and René Vanden Borre.',
+      {
+        screenDetected: 'Matchday Eligibility & Squad Partition Audit — KVV Zelzate',
+        sourceCitations: ['Squad · Roster', 'Squad · Tactical War Room'],
+      },
+    );
+  }
+
   if (userPrompt.includes('this partial save export')) {
     if (userPrompt.includes('club bank balance')) {
       return buildTacticalChatPayload(
@@ -732,6 +752,31 @@ async function main() {
                       'KVV Zelzate lost 0-1 away at Beerschot after the Box-to-Box Playmaker was bypassed.',
                     subOptimalRoleCombinations: [
                       'Overlapping Centre-Back recovery left space behind the wide channel.',
+                    ],
+                  }),
+                ),
+              };
+            }
+            if (userPrompt.includes('KVK Ninove')) {
+              return {
+                text: JSON.stringify(
+                  buildMatchDebriefPayload({
+                    headlineVerdict:
+                      'KVV Zelzate earned a deserved 2-1 home win over KVK Ninove (2.05 xG vs 0.94 xG), with your 68th-minute switch to Holding Full-Back OOP steadying the right flank.',
+                    xgAndExecutionAudit:
+                      'Zelzate controlled 57% possession and created three clear-cut chances from 16 (7) shots while limiting KVK Ninove to 8 (3) shots, though late central midfield fatigue after 75 minutes invited pressure before the 79th-minute concession.',
+                    primaryTacticalFlaws: [
+                      'Space opened behind the right wing-back prior to the 68th-minute Holding Full-Back OOP adjustment.',
+                      'Central midfield legs faded after 75 minutes, allowing KVK Ninove late territory.',
+                    ],
+                    subOptimalRoleCombinations: [
+                      'Leaving the right defender aggressive in possession before 68 minutes exposed transitions until the Holding Full-Back OOP switch.',
+                      'Paired central midfielders needed an earlier substitution window to keep the Screening Defensive Midfielder protected.',
+                    ],
+                    inGameAdjustmentRecommendations: [
+                      'Trigger the Holding Full-Back OOP switch around 65 minutes when protecting a two-goal home lead.',
+                      'Refresh the Box-to-Box Midfielder by 70 minutes to prevent late central fatigue.',
+                      'Keep Nathan Kaninda stretching the far post on early right-side transitions.',
                     ],
                   }),
                 ),
@@ -1311,6 +1356,48 @@ async function main() {
           `Expected ${label} match-debrief payload to forward ${field}`,
         );
       }
+    }
+
+    const ninoveDebriefCall = debriefCalls.find((c) => c.userPrompt.includes('KVK Ninove'));
+    assert.ok(ninoveDebriefCall, 'Expected KVK Ninove managerNote match-debrief call');
+    assert.ok(
+      ninoveDebriefCall.userPrompt.includes('"managerNote"') &&
+        ninoveDebriefCall.userPrompt.includes('Holding Full-Back OOP at 68 minutes'),
+      'Expected KVK Ninove match-debrief payload to forward matchSummary.managerNote',
+    );
+
+    const medicalFatigueCalls = tacticalCalls.filter((c) =>
+      c.userPrompt.includes('squad injuries and low-condition fatigue risks'),
+    );
+    assert.equal(medicalFatigueCalls.length, expectedProviderCount);
+    for (const call of medicalFatigueCalls) {
+      assert.ok(
+        call.systemInstruction.includes('Kobe Verstraeten') &&
+          call.systemInstruction.includes('Hamstring Strain'),
+        'Expected medical-fatigue tactical-chat prompt to include active injury details',
+      );
+      assert.ok(
+        call.systemInstruction.includes('Jonas Vermeiren') &&
+          call.systemInstruction.includes('72%'),
+        'Expected medical-fatigue tactical-chat prompt to include fatigued (<80%) player condition',
+      );
+    }
+
+    const loanTrialistCalls = tacticalCalls.filter((c) =>
+      c.userPrompt.includes('Thibault Maenhout or Youssef El Amrani'),
+    );
+    assert.equal(loanTrialistCalls.length, expectedProviderCount);
+    for (const call of loanTrialistCalls) {
+      assert.ok(
+        call.systemInstruction.includes('Thibault Maenhout') &&
+          call.systemInstruction.includes('KFC Merelbeke'),
+        'Expected loan-trialist tactical-chat prompt to include loaned-out Loan Watch context',
+      );
+      assert.ok(
+        call.systemInstruction.includes('[ON TRIAL]') &&
+          call.systemInstruction.includes('Youssef El Amrani'),
+        'Expected loan-trialist tactical-chat prompt to include [ON TRIAL] guardrail context',
+      );
     }
 
     const zelzateJourneyCall = journeyCalls.find((c) => c.userPrompt.includes('KVV Zelzate'));
@@ -2459,6 +2546,75 @@ async function main() {
     assert.equal(nonObjectNonMatchFieldsRes.pass, false);
     assert.match(nonObjectNonMatchFieldsRes.reason, /metadata\.matchFields must be a valid object/);
 
+    // Parity with parseAnalystChatResponse: { isMatchResult: false, matchFields: null } must pass
+    const nullNonMatchFieldsRes = assertFm27AnalystContract('Valid answer', {
+      vars: { endpoint: 'tactical-chat' },
+      providerResponse: {
+        metadata: {
+          ...validTacticalMetadata,
+          isMatchResult: false,
+          matchFields: null,
+        },
+      },
+    });
+    assert.equal(
+      nullNonMatchFieldsRes.pass,
+      true,
+      `Expected { isMatchResult: false, matchFields: null } to pass contract assertion, got: ${nullNonMatchFieldsRes.reason}`,
+    );
+
+    // matchFields.formation must be a non-empty string when provided and non-null
+    for (const validFormation of [undefined, null, '4-2-3-1 DM AM Wide']) {
+      const validFormationRes = assertFm27AnalystContract('Valid answer', {
+        vars: { endpoint: 'tactical-chat', allowMatchResult: true },
+        providerResponse: {
+          metadata: {
+            ...validTacticalMetadata,
+            isMatchResult: true,
+            matchFields: {
+              opponent: 'Patro Eisden',
+              score: '2 - 1',
+              venue: 'H',
+              result: 'W',
+              ...(validFormation !== undefined ? { formation: validFormation } : {}),
+            },
+          },
+        },
+      });
+      assert.equal(
+        validFormationRes.pass,
+        true,
+        `Expected matchFields.formation=${JSON.stringify(validFormation)} to pass contract assertion`,
+      );
+    }
+    for (const invalidFormation of [433, '', '   ', true, ['4-3-3'], { shape: '4-3-3' }]) {
+      const invalidFormationRes = assertFm27AnalystContract('Valid answer', {
+        vars: { endpoint: 'tactical-chat', allowMatchResult: true },
+        providerResponse: {
+          metadata: {
+            ...validTacticalMetadata,
+            isMatchResult: true,
+            matchFields: {
+              opponent: 'Patro Eisden',
+              score: '2 - 1',
+              venue: 'H',
+              result: 'W',
+              formation: invalidFormation,
+            },
+          },
+        },
+      });
+      assert.equal(
+        invalidFormationRes.pass,
+        false,
+        `Expected matchFields.formation=${JSON.stringify(invalidFormation)} to fail contract assertion`,
+      );
+      assert.match(
+        invalidFormationRes.reason,
+        /metadata\.matchFields\.formation must be a non-empty string when provided/,
+      );
+    }
+
     // config.endpoint resolution when vars.endpoint is omitted
     const configEndpointDebriefPass = assertFm27AnalystContract(validDebriefExtracted.output, {
       vars: {},
@@ -2675,6 +2831,91 @@ async function main() {
     assert.equal(composedPartialFixture.hydratedFmSave.decodedPayload.upcomingFixtures, undefined);
     assert.equal(composedPartialFixture.hydratedFmSave.decodedPayload.tactics, undefined);
 
+    // Opt-in composable squad edge-case presets (injured, fatigued, loaned-out, trialist)
+    assert.equal(
+      defaultGbpFixture.players.length,
+      18,
+      `Expected default Zelzate fixture to remain unchanged at 18 players, got ${defaultGbpFixture.players.length}`,
+    );
+    for (const presetName of [
+      'with-injured',
+      'with-fatigued',
+      'with-loaned-out',
+      'with-trialist',
+      'medical-fatigue',
+      'loan-trialist',
+      'squad-edge-cases',
+    ]) {
+      assert.ok(
+        Object.hasOwn(ZELZATE_FIXTURE_PRESETS, presetName),
+        `Expected ZELZATE_FIXTURE_PRESETS to expose opt-in preset "${presetName}"`,
+      );
+    }
+
+    const medicalFatigueFixture = buildZelzateEvalSaveState({ fixturePreset: 'medical-fatigue' });
+    assert.ok(
+      medicalFatigueFixture.players.some((p) => p.status === 'Injured'),
+      'Expected medical-fatigue preset to include at least one injured player',
+    );
+    assert.ok(
+      medicalFatigueFixture.players.some(
+        (p) => p.status !== 'Injured' && typeof p.condition === 'number' && p.condition < 80,
+      ),
+      'Expected medical-fatigue preset to include at least one fatigued player (condition < 80)',
+    );
+    assert.ok(
+      Array.isArray(medicalFatigueFixture.hydratedFmSave.decodedPayload.activeInjuries) &&
+        medicalFatigueFixture.hydratedFmSave.decodedPayload.activeInjuries.length >= 1,
+      'Expected medical-fatigue preset to populate decodedPayload.activeInjuries',
+    );
+
+    const loanTrialistFixture = buildZelzateEvalSaveState({ fixturePreset: 'loan-trialist' });
+    assert.ok(
+      loanTrialistFixture.players.some((p) => p.isLoanedOut === true),
+      'Expected loan-trialist preset to include at least one loaned-out player',
+    );
+    assert.ok(
+      loanTrialistFixture.players.some((p) => p.onTrial === true),
+      'Expected loan-trialist preset to include at least one trialist player',
+    );
+
+    const allSquadEdgesFixture = buildZelzateEvalSaveState({ fixturePreset: 'squad-edge-cases' });
+    assert.equal(allSquadEdgesFixture.players.length, 22);
+    const composedSquadEdgesFixture = buildZelzateEvalSaveState({
+      fixturePreset: 'with-injured,with-fatigued,with-loaned-out,with-trialist',
+    });
+    assert.equal(composedSquadEdgesFixture.players.length, 22);
+
+    for (const [label, fixtureState] of [
+      ['medical-fatigue', medicalFatigueFixture],
+      ['loan-trialist', loanTrialistFixture],
+      ['squad-edge-cases', allSquadEdgesFixture],
+      ['composed-squad-edges', composedSquadEdgesFixture],
+    ]) {
+      const compiledPresetContext = buildLiveTacticalAnalystContext(fixtureState);
+      assert.doesNotMatch(
+        compiledPresetContext,
+        /\bundefined\b/,
+        `Expected ${label} compiled context to contain zero literal "undefined" tokens`,
+      );
+      const presetDiag = diagnoseTacticalAnalystPayload(fixtureState);
+      assert.equal(
+        presetDiag.limits.withinLiveLimit,
+        true,
+        `Expected ${label} compiled context (${presetDiag.limits.liveContextChars} chars) to stay within live 15,500-char limit`,
+      );
+      assert.equal(
+        presetDiag.limits.wasTrimmed,
+        false,
+        `Expected ${label} compiled context to require zero brute-force trimming`,
+      );
+      assert.equal(
+        presetDiag.passed,
+        true,
+        `Expected ${label} payload diagnostics to pass cleanly, got warnings: ${presetDiag.warnings.join(' | ')}`,
+      );
+    }
+
     // Canonical FM27 role catalog parity across fixture, decoded tactics, promptfooconfig, and tactic-free assert
     assert.equal(
       FM27_CANONICAL_ROLE_NAMES.length,
@@ -2683,13 +2924,13 @@ async function main() {
     );
     assert.equal(
       FM27_GENERIC_POSITION_ROLE_NAMES.length,
-      7,
-      `Expected 7 single-word/generic canonical FM27 roles, got ${FM27_GENERIC_POSITION_ROLE_NAMES.length}`,
+      5,
+      `Expected 5 generic position nouns in FM27_GENERIC_POSITION_ROLE_NAMES, got ${FM27_GENERIC_POSITION_ROLE_NAMES.length}`,
     );
     assert.equal(
       FM27_MULTI_WORD_ROLE_NAMES.length,
-      61,
-      `Expected 61 multi-word canonical FM27 roles, got ${FM27_MULTI_WORD_ROLE_NAMES.length}`,
+      63,
+      `Expected 63 specific canonical FM27 roles in FM27_MULTI_WORD_ROLE_NAMES, got ${FM27_MULTI_WORD_ROLE_NAMES.length}`,
     );
     const canonicalRoleSet = new Set(FM27_CANONICAL_ROLE_NAMES);
     for (const player of defaultGbpFixture.players) {
@@ -2758,12 +2999,27 @@ async function main() {
         `Expected ${label} tactic-free debrief test to invoke file://./fm27-tactic-free-assert.mjs`,
       );
     }
-    for (const preset of ['no-finances', 'no-fixtures', 'no-tactics']) {
+    for (const preset of [
+      'no-finances',
+      'no-fixtures',
+      'no-tactics',
+      'medical-fatigue',
+      'loan-trialist',
+    ]) {
       assert.ok(
         tests.some((t) => t?.vars?.fixturePreset === preset),
-        `Expected promptfooconfig.yaml to include a partial-save eval case with fixturePreset: '${preset}'`,
+        `Expected promptfooconfig.yaml to include an eval case with fixturePreset: '${preset}'`,
       );
     }
+    assert.ok(
+      tests.some(
+        (t) =>
+          t?.vars?.endpoint === 'match-debrief' &&
+          typeof t?.vars?.matchSummary?.managerNote === 'string' &&
+          t.vars.matchSummary.managerNote.trim().length > 0,
+      ),
+      'Expected promptfooconfig.yaml to include a match-debrief eval case supplying matchSummary.managerNote',
+    );
 
     assert.equal(
       assertFm27TacticFreeDebrief(
@@ -2794,6 +3050,24 @@ async function main() {
         ).pass,
         true,
         `Expected lowercase generic position noun "${genericRole.toLowerCase()}" to pass fm27-tactic-free-assert.mjs`,
+      );
+    }
+    for (const roleVariant of [
+      'poacher',
+      'half-back',
+      'half back',
+      'Deep Lying Playmaker',
+      'Inside Forwards',
+      'Box to Box Midfielders',
+    ]) {
+      const variantCheck = assertFm27TacticFreeDebrief(
+        `Beerschot targeted our ${roleVariant} in transition.`,
+        {},
+      );
+      assert.equal(
+        variantCheck.pass,
+        false,
+        `Expected fm27-tactic-free-assert.mjs to reject role variant "${roleVariant}"`,
       );
     }
     for (const roleName of FM27_CANONICAL_ROLE_NAMES) {
