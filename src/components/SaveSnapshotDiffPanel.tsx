@@ -529,12 +529,12 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
         const [
           { parseJourneyBriefingResponse },
           { mergeFm27AccuracyWarnings },
-          { mergeAnalystCitations },
+          mergeAnalystCitations,
           parsed,
         ] = await Promise.all([
           import('../utils/analystResponse'),
           import('../utils/fm27AccuracyCheck'),
-          import('../utils/analystCitations'),
+          import('../utils/analystCitations').then((m) => m.mergeAnalystCitations),
           parseJsonApiResponse<Record<string, unknown>>(
             res,
             'Live AI Journey Briefing could not complete this request.',
@@ -625,11 +625,11 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
           const [
             { parseJourneyBriefingResponse },
             { mergeFm27AccuracyWarnings },
-            { mergeAnalystCitations },
+            mergeAnalystCitations,
           ] = await Promise.all([
             import('../utils/analystResponse'),
             import('../utils/fm27AccuracyCheck'),
-            import('../utils/analystCitations'),
+            import('../utils/analystCitations').then((m) => m.mergeAnalystCitations),
           ]);
           const validCached = parseJourneyBriefingResponse(cached);
           if (!active) return;

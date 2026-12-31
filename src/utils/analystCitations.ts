@@ -22,7 +22,9 @@ export const ANALYST_CITATION_SECTIONS = [
 
 export type AnalystCitationSection = (typeof ANALYST_CITATION_SECTIONS)[number];
 
-const CANONICAL_ANALYST_CITATION_SET: ReadonlySet<string> = new Set(ANALYST_CITATION_SECTIONS);
+const CANONICAL_ANALYST_CITATION_SET: ReadonlySet<string> = /*#__PURE__*/ new Set(
+  ANALYST_CITATION_SECTIONS,
+);
 
 export function isCanonicalAnalystCitation(value: unknown): value is AnalystCitationSection {
   return typeof value === 'string' && CANONICAL_ANALYST_CITATION_SET.has(value);
@@ -53,33 +55,23 @@ const CLOSE_EMPHASIS_LOOKAHEAD = `(?=(?:${EMPH})(?:$|[\\s.,;:!?)\\]]))`;
 const CITATION_STRIP_PASSES = [
   PARENTHESIZED_CITATION_GROUP_SOURCE,
   PLAIN_CITATION_GROUP_SOURCE,
-].map(
-  (src) =>
-    [
-      new RegExp(wrapEmphasisSource(src), 'g'),
-      new RegExp(`${OPEN_EMPHASIS_PREFIX}${src}${WS}`, 'g'),
-      new RegExp(`${WS}${src}${WS}${CLOSE_EMPHASIS_LOOKAHEAD}`, 'g'),
-      new RegExp(src, 'g'),
-    ] as const,
-);
+].flatMap((src) => [
+  [new RegExp(wrapEmphasisSource(src), 'g'), ''] as const,
+  [new RegExp(`${OPEN_EMPHASIS_PREFIX}${src}${WS}`, 'g'), '$1$2'] as const,
+  [new RegExp(`${WS}${src}${WS}${CLOSE_EMPHASIS_LOOKAHEAD}`, 'g'), ''] as const,
+  [new RegExp(src, 'g'), ''] as const,
+]);
 const BARE_LIST_MARKER_PATTERN = /^(?:[-*]|\d+[.)])$/;
-
 const CODE_FENCE_OPEN_PATTERN = /^(`{3,}|~{3,})(.*)$/;
+const INLINE_CODE_SPAN_PATTERN = /(?<!`)(`+)(?!`)[\s\S]*?(?<!`)\1(?!`)/g;
 
-interface OpenCodeFence {
-  char: '`' | '~';
-  length: number;
-}
-
-function nextCodeFence(trimmedLine: string, openFence: OpenCodeFence | null): OpenCodeFence | null {
+function nextCodeFence(trimmedLine: string, openFence: string | null): string | null {
   if (!openFence) {
     const match = trimmedLine.match(CODE_FENCE_OPEN_PATTERN);
-    if (!match) return null;
-    const char = match[1][0] as '`' | '~';
-    return char === '`' && match[2].includes('`') ? null : { char, length: match[1].length };
+    return !match || (match[1][0] === '`' && match[2].includes('`')) ? null : match[1];
   }
   return trimmedLine.length >= openFence.length &&
-    trimmedLine === openFence.char.repeat(trimmedLine.length)
+    trimmedLine === openFence[0].repeat(trimmedLine.length)
     ? null
     : openFence;
 }
@@ -94,45 +86,14 @@ function maskInlineCodeSpans(body: string): {
   let sentinel = 'FM27CODESPAN';
   while (body.includes(sentinel)) sentinel += 'X';
   const spans: string[] = [];
-  const runEnd = (pos: number): number => {
-    let end = pos;
-    while (body[end] === '`') end += 1;
-    return end;
-  };
-  let out = '';
-  for (let i = 0; i < body.length;) {
-    if (body[i] !== '`') {
-      out += body[i++];
-      continue;
-    }
-    const openEnd = runEnd(i);
-    const tickCount = openEnd - i;
-    let closeStart = -1;
-    for (let j = openEnd; j < body.length;) {
-      if (body[j] !== '`') {
-        j += 1;
-        continue;
-      }
-      const next = runEnd(j);
-      if (next - j === tickCount) {
-        closeStart = j;
-        break;
-      }
-      j = next;
-    }
-    if (closeStart !== -1) {
-      const spanEnd = closeStart + tickCount;
-      out += `${sentinel}${spans.push(body.slice(i, spanEnd)) - 1}END`;
-      i = spanEnd;
-    } else {
-      out += body.slice(i, openEnd);
-      i = openEnd;
-    }
-  }
+  const masked = body.replace(
+    INLINE_CODE_SPAN_PATTERN,
+    (span) => `${sentinel}${spans.push(span) - 1}END`,
+  );
   if (spans.length === 0) return { masked: body, restore: identityText };
   const restorePattern = new RegExp(`${sentinel}(\\d+)END`, 'g');
   return {
-    masked: out,
+    masked,
     restore: (cleaned) => cleaned.replace(restorePattern, (_, idx: string) => spans[Number(idx)]),
   };
 }
@@ -167,23 +128,20 @@ export function normalizeCanonicalAnalystCitations(
   raw: unknown,
   limit = 10,
 ): AnalystCitationSection[] {
-  return normalizeAnalystCitations(raw, limit).filter((label): label is AnalystCitationSection =>
-    isCanonicalAnalystCitation(label),
-  );
+  return normalizeAnalystCitations(raw, limit).filter(isCanonicalAnalystCitation);
 }
 
 export function extractInlineCitations(markdown?: string | null): string[] {
-  if (typeof markdown !== 'string' || markdown.length === 0) return [];
+  if (typeof markdown !== 'string' || !markdown) return [];
   const found: string[] = [];
-  let openFence: OpenCodeFence | null = null;
+  let openFence: string | null = null;
   for (const line of markdown.split('\n')) {
     const next = nextCodeFence(line.trim(), openFence);
     if (openFence || next) {
       openFence = next;
       continue;
     }
-    const { masked } = maskInlineCodeSpans(line);
-    for (const match of masked.matchAll(INLINE_CITATION_PATTERN)) {
+    for (const match of maskInlineCodeSpans(line).masked.matchAll(INLINE_CITATION_PATTERN)) {
       const label = match[1].trim();
       if (label) found.push(label);
     }
@@ -197,8 +155,8 @@ export function extractInlineCitations(markdown?: string | null): string[] {
  * remain visible in the structured "Grounded in" footer chips.
  */
 export function stripInlineCitations(markdown?: string | null): string {
-  if (typeof markdown !== 'string' || markdown.length === 0) return '';
-  let openFence: OpenCodeFence | null = null;
+  if (typeof markdown !== 'string' || !markdown) return '';
+  let openFence: string | null = null;
   return markdown
     .split('\n')
     .map((line) => {
@@ -212,12 +170,8 @@ export function stripInlineCitations(markdown?: string | null): string {
       const rawBody = line.slice(indent.length);
       const { masked, restore } = maskInlineCodeSpans(rawBody);
       let stripped = masked;
-      for (const [wrapped, afterOpen, beforeClose, plain] of CITATION_STRIP_PASSES) {
-        stripped = stripped
-          .replace(wrapped, '')
-          .replace(afterOpen, '$1$2')
-          .replace(beforeClose, '')
-          .replace(plain, '');
+      for (const [pattern, replacement] of CITATION_STRIP_PASSES) {
+        stripped = stripped.replace(pattern, replacement);
       }
       const cleanedBody = restore(
         stripped
@@ -236,15 +190,11 @@ export function stripInlineCitations(markdown?: string | null): string {
 
 function collectSourceCitations(
   sources: ReadonlyArray<string | readonly string[] | null | undefined>,
-  canonicalOnly = false,
 ): string[] {
   const extracted: string[] = [];
   for (const source of sources) {
-    const items = typeof source === 'string' ? [source] : Array.isArray(source) ? source : [];
-    for (const item of items) {
-      if (typeof item !== 'string') continue;
-      const list = extractInlineCitations(item);
-      extracted.push(...(canonicalOnly ? normalizeCanonicalAnalystCitations(list) : list));
+    for (const item of Array.isArray(source) ? source : [source]) {
+      if (typeof item === 'string') extracted.push(...extractInlineCitations(item));
     }
   }
   return extracted;
@@ -270,14 +220,14 @@ export function mergeRouteAnalystCitations(
   raw: unknown,
   ...sources: Array<string | readonly string[] | null | undefined>
 ): unknown {
-  if (raw !== undefined && !Array.isArray(raw)) {
-    return raw;
-  }
-  if (Array.isArray(raw) && raw.some((item) => typeof item !== 'string')) {
+  if (
+    (raw !== undefined && !Array.isArray(raw)) ||
+    (Array.isArray(raw) && raw.some((item) => typeof item !== 'string'))
+  ) {
     return raw;
   }
   return normalizeAnalystCitations([
     ...normalizeAnalystCitations(raw),
-    ...collectSourceCitations(sources, true),
+    ...collectSourceCitations(sources).filter(isCanonicalAnalystCitation),
   ]);
 }
