@@ -109,6 +109,45 @@ test('computeMobileKeyboardState detects Android Chrome resizes-visual, resizes-
     isEditableFocused: true,
   });
   assert.equal(desktop.isKeyboardOpen, false);
+
+  // Non-editable focus must never report keyboard open even when deltaFromInner >= threshold
+  const unfocusedShrink = computeMobileKeyboardState({
+    viewportWidth: 390,
+    innerWidth: 390,
+    innerHeight: 844,
+    visualViewportHeight: 500,
+    visualViewportScale: 1,
+    baselineHeight: 844,
+    isEditableFocused: false,
+  });
+  assert.equal(unfocusedShrink.isKeyboardOpen, false);
+  assert.equal(unfocusedShrink.keyboardHeight, 0);
+
+  // Layout viewport expansion (e.g. 782x1691 vs 390x844 visual viewport) must not false-trigger
+  const layoutExpanded = computeMobileKeyboardState({
+    viewportWidth: 390,
+    innerWidth: 782,
+    innerHeight: 1691,
+    visualViewportHeight: 844,
+    visualViewportScale: 1,
+    baselineHeight: 844,
+    isEditableFocused: true,
+  });
+  assert.equal(layoutExpanded.isKeyboardOpen, false);
+  assert.equal(layoutExpanded.keyboardHeight, 0);
+
+  // Pinch zoom (scale > 1.05) must not false-trigger keyboard open
+  const pinchZoomed = computeMobileKeyboardState({
+    viewportWidth: 390,
+    innerWidth: 390,
+    innerHeight: 844,
+    visualViewportHeight: 422,
+    visualViewportScale: 2,
+    baselineHeight: 844,
+    isEditableFocused: true,
+  });
+  assert.equal(pinchZoomed.isKeyboardOpen, false);
+  assert.equal(pinchZoomed.keyboardHeight, 0);
 });
 
 test('runtime: useMobileKeyboard reacts to visualViewport resize, orientationchange resets, and focusin/focusout timers', (t) => {
@@ -151,8 +190,9 @@ test('runtime: useMobileKeyboard reacts to visualViewport resize, orientationcha
 
   assert.deepEqual(result.current, { isKeyboardOpen: false, keyboardHeight: 0 });
 
-  // 1. visualViewport resize shrinks height -> keyboard opens
+  // 1. visualViewport resize shrinks height while editable input is focused -> keyboard opens
   act(() => {
+    input.focus();
     vv.setSize(390, 500);
     vv.dispatch('resize');
   });
@@ -282,4 +322,106 @@ test('R723: useMobileKeyboard covers tagName/type fallbacks, invalid widths, mis
   assert.equal(timers.size, 1);
 
   unmount();
+});
+
+test('runtime: useMobileKeyboard ignores non-editable button taps, layout expansion, pinch zoom, isolates baseline, and clears focus timers', (t) => {
+  const env = createDomTestEnv({ width: 390, height: 844 });
+  t.after(env.cleanup);
+
+  env.stubMatchMedia((query) => query.includes('max-width: 1023px'));
+  const vv = env.stubVisualViewport({ width: 390, height: 844 });
+
+  let nextTimerId = 1;
+  const timers = new Map<number, { fn: () => void; delay: number }>();
+  env.window.setTimeout = ((fn: TimerHandler, delay = 0) => {
+    const id = nextTimerId++;
+    if (typeof fn === 'function') {
+      timers.set(id, { fn: fn as () => void, delay: Number(delay) });
+    }
+    return id;
+  }) as typeof env.window.setTimeout;
+  env.window.clearTimeout = ((id?: number) => {
+    if (typeof id === 'number') {
+      timers.delete(id);
+    }
+  }) as typeof env.window.clearTimeout;
+
+  const button = env.document.createElement('button');
+  button.type = 'button';
+  env.document.body.appendChild(button);
+
+  const input = env.document.createElement('input');
+  input.type = 'text';
+  env.document.body.appendChild(input);
+
+  const { result, unmount, act } = renderHook(() => useMobileKeyboard(), { env });
+  t.after(unmount);
+
+  // 1. Tapping a non-editable button during layout expansion (782x1691 vs 390x844) must not open keyboard or schedule 150ms timer
+  Object.defineProperty(env.window, 'innerWidth', { value: 782, configurable: true });
+  Object.defineProperty(env.window, 'innerHeight', { value: 1691, configurable: true });
+  vv.setSize(390, 844);
+  act(() => {
+    button.focus();
+    env.document.dispatchEvent(new env.window.Event('focusin'));
+    vv.dispatch('resize');
+  });
+  assert.deepEqual(result.current, { isKeyboardOpen: false, keyboardHeight: 0 });
+  assert.equal(timers.size, 0, 'Non-editable focusin must not schedule the 150ms focus timer');
+
+  // 2. Recovering from layout expansion keeps baselineHeightRef isolated from 1691px
+  Object.defineProperty(env.window, 'innerWidth', { value: 390, configurable: true });
+  Object.defineProperty(env.window, 'innerHeight', { value: 844, configurable: true });
+  vv.setSize(390, 844);
+  act(() => {
+    input.focus();
+    env.document.dispatchEvent(new env.window.Event('focusin'));
+  });
+  assert.deepEqual(result.current, { isKeyboardOpen: false, keyboardHeight: 0 });
+  assert.equal(timers.size, 1, 'Editable focusin schedules a tracked 150ms timer');
+
+  // Overlapping editable focusin replaces the previous 150ms timer rather than leaking
+  act(() => {
+    env.document.dispatchEvent(new env.window.Event('focusin'));
+  });
+  assert.equal(timers.size, 1);
+
+  // focusout clears the pending 150ms focus timer and schedules only the 120ms blur timer
+  act(() => {
+    env.document.dispatchEvent(new env.window.Event('focusout'));
+  });
+  assert.equal(timers.size, 1);
+  assert.equal([...timers.values()][0]?.delay, 120);
+
+  // 3. Pinch zoom (scale: 2) while editable input is focused must not report keyboard open
+  vv.scale = 2;
+  vv.setSize(390, 422);
+  act(() => {
+    input.focus();
+    env.document.dispatchEvent(new env.window.Event('focusin'));
+    vv.dispatch('resize');
+  });
+  assert.deepEqual(result.current, { isKeyboardOpen: false, keyboardHeight: 0 });
+
+  // Orientation change while zoomed uses safe vvHeight instead of inflated innerHeight
+  Object.defineProperty(env.window, 'innerWidth', { value: 844, configurable: true });
+  Object.defineProperty(env.window, 'innerHeight', { value: 1200, configurable: true });
+  vv.setSize(422, 390);
+  act(() => {
+    env.window.dispatchEvent(new env.window.Event('orientationchange'));
+  });
+  assert.deepEqual(result.current, { isKeyboardOpen: false, keyboardHeight: 0 });
+
+  // 4. Unmount clears any pending 150ms focus timer
+  vv.scale = 1;
+  Object.defineProperty(env.window, 'innerWidth', { value: 390, configurable: true });
+  Object.defineProperty(env.window, 'innerHeight', { value: 844, configurable: true });
+  vv.setSize(390, 844);
+  act(() => {
+    input.focus();
+    env.document.dispatchEvent(new env.window.Event('focusin'));
+  });
+  assert.equal(timers.size, 1);
+  unmount();
+  assert.equal(timers.size, 0, 'Unmount must clear pending 150ms focus timer');
 });

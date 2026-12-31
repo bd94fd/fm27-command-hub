@@ -243,10 +243,13 @@ export const SquadAdviceView: React.FC<SquadAdviceViewProps> = ({
                       : isOptionTag
                         ? STATUS_PRIORITY.availabilityInfo
                         : STATUS_PRIORITY.secondaryMeta + idx;
+                const isPromoteBackupDetailTag = tag.startsWith('Promote to Backup (');
                 return {
                   id: `tag-${idx}`,
                   label: tag,
+                  compactLabel: isPromoteBackupDetailTag ? 'Promote to Backup' : undefined,
                   ariaLabel: tag,
+                  title: tag,
                   tone,
                   priority,
                 };

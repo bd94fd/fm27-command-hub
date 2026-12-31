@@ -813,3 +813,75 @@ test('R646: SquadAdviceView renders surface-elevated, InlineMetricStrip, StatusP
   assert.match(html, /border-l-2 border-emerald-500\/80/);
   assert.match(html, /Action:/);
 });
+
+test('SquadAdviceView renders compact mobile label for Promote to Backup (...) tags while preserving full title and desktop label', () => {
+  const youthPlayer = {
+    id: 'nwaneri-1',
+    name: 'Ethan Nwaneri',
+    position: 'AM (RC)',
+    age: 19,
+    ability: 3.0,
+    potential: 4.5,
+    wagePw: 18000,
+    expires: '2029-06-30',
+    apps: 14,
+    minutes: 820,
+    marketValue: 28000000,
+    status: 'Breakthrough Prospect',
+  } as unknown as PlayerRecord;
+
+  const fullTag = 'Promote to Backup (Raheem Sterling, Leandro Trossard)';
+  const adviceItem = {
+    player: youthPlayer,
+    verdict: 'Hold',
+    monthsLeft: 30,
+    abilityReadinessTier: 'starter_level',
+    abilityReadinessLabel: 'First-Team Ready',
+    tags: [fullTag, 'U21 · First-Team Ready'],
+    headline: 'Promote to Backup behind departing wingers',
+    rationale: 'Ready to absorb rotation minutes immediately.',
+    recommendedMove:
+      'Promote into first-team rotation once Raheem Sterling and Leandro Trossard depart.',
+    priority: 2,
+  } as unknown as PlayerAdviceItem;
+
+  const html = renderToStaticMarkup(
+    React.createElement(CurrencyProvider, {
+      currencySymbol: '£',
+      children: React.createElement(SquadAdviceView, {
+        scopedPlayerAdvice: [adviceItem],
+        scopedCountsByVerdict: {
+          'Renew Now': 0,
+          'Protect Youth Asset': 0,
+          'Sell / Transfer List': 0,
+          'Replace Before Selling': 0,
+          'Loan Out': 0,
+          'Let Expire': 0,
+          Hold: 1,
+        },
+        verdictFilter: 'ALL',
+        setVerdictFilter: () => {},
+        search: '',
+        setSearch: () => {},
+        filteredAdvice: [adviceItem],
+        onSelectPlayer: () => {},
+      }),
+    }),
+  );
+
+  assert.match(
+    html,
+    /title="Promote to Backup \(Raheem Sterling, Leandro Trossard\)"/,
+    'Full Promote to Backup tag must be preserved in title attribute',
+  );
+  assert.match(
+    html,
+    /<span class="sm:hidden">Promote to Backup<\/span>/,
+    'Mobile pill must render compact Promote to Backup label',
+  );
+  assert.match(
+    html,
+    /<span class="hidden sm:inline">Promote to Backup \(Raheem Sterling, Leandro Trossard\)<\/span>/,
+    'Desktop pill must preserve full Promote to Backup tag',
+  );
+});

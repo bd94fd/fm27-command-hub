@@ -171,5 +171,75 @@ describe('StatusPillOverflow interactive portals and layouts', () => {
 
     const outer = container.firstElementChild as HTMLElement | null;
     assert.ok(outer?.className.includes('sm:flex-nowrap'), 'desktopSingleRow stays preserved');
+    const outerTokens = outer?.className.split(/\s+/) ?? [];
+    assert.ok(
+      outerTokens.includes('max-w-full'),
+      'mobileTwoRow outer container must include max-w-full',
+    );
+    assert.ok(outerTokens.includes('min-w-0'), 'mobileTwoRow outer container must include min-w-0');
+    assert.ok(firstRowTokens.includes('max-w-full'), 'First mobile row must include max-w-full');
+    assert.ok(firstRowTokens.includes('min-w-0'), 'First mobile row must include min-w-0');
+  });
+
+  test('bounds default strip containers with max-w-full min-w-0 and allows wrapping on visible and overflow pills', () => {
+    const longPills: readonly PrioritizedStatusPill[] = [
+      {
+        id: 'promote',
+        label: 'Promote to Backup (Raheem Sterling, Leandro Trossard)',
+        compactLabel: 'Promote to Backup',
+        ariaLabel: 'Promote to Backup (Raheem Sterling, Leandro Trossard)',
+        title: 'Promote to Backup (Raheem Sterling, Leandro Trossard)',
+        tone: 'positive',
+        priority: 10,
+      },
+      {
+        id: 'surplus',
+        label: 'Surplus To Requirements',
+        ariaLabel: 'Surplus To Requirements',
+        tone: 'neutral',
+        priority: 20,
+      },
+    ];
+
+    const { container } = render(
+      <StatusPillOverflow pills={longPills} maxVisible={1} popoverAriaLabel="Long status tags" />,
+    );
+
+    const outer = container.firstElementChild as HTMLElement | null;
+    const outerTokens = outer?.className.split(/\s+/) ?? [];
+    assert.ok(
+      outerTokens.includes('max-w-full'),
+      'Default strip container must include max-w-full',
+    );
+    assert.ok(outerTokens.includes('min-w-0'), 'Default strip container must include min-w-0');
+
+    const visiblePill = outer?.querySelector(
+      'span[title="Promote to Backup (Raheem Sterling, Leandro Trossard)"]',
+    ) as HTMLElement | null;
+    assert.ok(visiblePill, 'Expected visible pill with full title preserved');
+    const visiblePillTokens = visiblePill.className.split(/\s+/);
+    assert.ok(visiblePillTokens.includes('max-w-full'));
+    assert.ok(visiblePillTokens.includes('whitespace-normal'));
+    assert.ok(visiblePillTokens.includes('break-words'));
+    assert.ok(visiblePillTokens.includes('leading-snug'));
+    assert.ok(visiblePillTokens.includes('sm:whitespace-nowrap'));
+    assert.ok(!visiblePillTokens.includes('whitespace-nowrap'));
+
+    fireEvent.click(screen.getByRole('button', { name: 'Show 1 more status tag' }));
+    const dialog = screen.getByRole('dialog', { name: 'Long status tags' });
+    const overflowPill = within(dialog).getByText('Surplus To Requirements');
+    const overflowPillTokens = overflowPill.className.split(/\s+/);
+    assert.ok(overflowPillTokens.includes('max-w-full'));
+    assert.ok(overflowPillTokens.includes('whitespace-normal'));
+    assert.ok(overflowPillTokens.includes('break-words'));
+    assert.ok(overflowPillTokens.includes('leading-snug'));
+    assert.ok(!overflowPillTokens.includes('whitespace-nowrap'));
+
+    const overflowRow = overflowPill.parentElement;
+    assert.ok(overflowRow, 'Expected overflow pill row wrapper');
+    assert.ok(
+      overflowRow.className.split(/\s+/).includes('flex-wrap'),
+      'Overflow pill row wrapper must include flex-wrap',
+    );
   });
 });
