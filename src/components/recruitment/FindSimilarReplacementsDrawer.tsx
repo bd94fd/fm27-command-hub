@@ -9,7 +9,7 @@
  */
 
 import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
-import { AlertTriangle, GitCompare, Search } from 'lucide-react';
+import { GitCompare, Search } from 'lucide-react';
 import { VList, type CustomItemComponentProps, type VListHandle } from 'virtua';
 import type { PlayerRecord } from '../../types/fm27';
 import type { RecruitmentTarget } from '../../types/fmSave';
@@ -27,6 +27,12 @@ import { captureEvent } from '../../utils/telemetry';
 import { PrimaryButton } from '../ui/PrimaryButton';
 import { SlideOverDrawerShell } from '../ui/SlideOverDrawerShell';
 import { StatusBadge } from '../ui/StatusBadge';
+import { StatusPillOverflow } from '../StatusPillOverflow';
+import {
+  STATUS_PILL_CAPS,
+  STATUS_PRIORITY,
+  type PrioritizedStatusPill,
+} from '../../design/statusTokens';
 
 export type SimilarReplacementFilter = 'all' | 'budget_ready' | 'u26';
 
@@ -248,6 +254,44 @@ export const FindSimilarReplacementsDrawer: React.FC<FindSimilarReplacementsDraw
                     target.currentWagePw ??
                     0;
                   const wageLabel = formatWeeklyWage(expectedWage, currencySymbol);
+                  const statusPills: PrioritizedStatusPill[] = [];
+                  if (passesBudgetGate === false) {
+                    statusPills.push({
+                      id: 'budget-blocked',
+                      label: 'Budget Blocked',
+                      ariaLabel: 'Budget Blocked',
+                      tone: 'warning',
+                      priority: STATUS_PRIORITY.availabilityWarning,
+                    });
+                  }
+                  if (similarity.isLowConfidence) {
+                    statusPills.push({
+                      id: 'low-confidence',
+                      label: similarity.confidenceLabel,
+                      ariaLabel: similarity.confidenceLabel,
+                      tone: 'warning',
+                      priority: STATUS_PRIORITY.contractWarning,
+                    });
+                  }
+                  if (passesBudgetGate === true) {
+                    statusPills.push({
+                      id: 'budget-ready',
+                      label: 'Budget-Ready',
+                      ariaLabel: 'Budget-Ready',
+                      tone: 'positive',
+                      priority: STATUS_PRIORITY.verdictOrFit,
+                    });
+                  }
+                  if (item.ageDelta !== null && item.ageDelta < 0) {
+                    const years = Math.abs(item.ageDelta);
+                    statusPills.push({
+                      id: 'age-delta',
+                      label: `${years}y younger`,
+                      ariaLabel: `${years} years younger`,
+                      tone: 'info',
+                      priority: STATUS_PRIORITY.secondaryMeta,
+                    });
+                  }
 
                   return (
                     <div
@@ -282,38 +326,26 @@ export const FindSimilarReplacementsDrawer: React.FC<FindSimilarReplacementsDraw
                         </div>
 
                         {/* Confidence & Budget Status Row */}
-                        <div className="flex flex-wrap items-center gap-1.5">
-                          {passesBudgetGate === true && (
-                            <StatusBadge tone="positive">Budget-Ready</StatusBadge>
-                          )}
-                          {passesBudgetGate === false && (
-                            <StatusBadge tone="warning">Budget Blocked</StatusBadge>
-                          )}
-                          {similarity.isLowConfidence && (
-                            <StatusBadge tone="warning">
-                              <AlertTriangle aria-hidden="true" className="mr-1 inline h-3 w-3" />
-                              {similarity.confidenceLabel}
-                            </StatusBadge>
-                          )}
-                          {item.ageDelta !== null && item.ageDelta < 0 && (
-                            <StatusBadge tone="info">
-                              {Math.abs(item.ageDelta)}y younger
-                            </StatusBadge>
-                          )}
-                        </div>
+                        {statusPills.length > 0 && (
+                          <StatusPillOverflow
+                            pills={statusPills}
+                            maxVisible={STATUS_PILL_CAPS.card}
+                            popoverAriaLabel={`${target.name} status tags`}
+                            size="xs"
+                          />
+                        )}
 
                         {/* Top Matching Visible Attributes + Key Gaps */}
                         {(similarity.topMatchingAttributes.length > 0 ||
                           similarity.keyGaps.length > 0) && (
                           <div className="flex flex-wrap gap-1.5">
                             {similarity.topMatchingAttributes.map((attr) => (
-                              <StatusBadge
+                              <span
                                 key={attr.key}
-                                tone="positive"
-                                className="px-2 font-mono font-normal tabular-nums"
+                                className="rounded-md border border-slate-700 bg-slate-800/70 px-2 py-0.5 type-meta font-mono text-slate-300 tabular-nums"
                               >
                                 {attr.label} {attr.candidateValue}/20
-                              </StatusBadge>
+                              </span>
                             ))}
                             {similarity.keyGaps.slice(0, 1).map((gap) => (
                               <span

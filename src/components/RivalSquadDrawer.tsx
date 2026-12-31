@@ -171,9 +171,9 @@ export const RivalSquadDrawer: React.FC<RivalSquadDrawerProps> = ({
                 <button
                   type="button"
                   onClick={onAskAnalyst}
-                  className="min-h-[44px] desktop-shell:min-h-[36px] max-w-full inline-flex items-center justify-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-slate-100 bg-slate-800 hover:bg-slate-700 border border-slate-700 rounded-lg transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+                  className="min-h-[44px] desktop-shell:min-h-[36px] max-w-full inline-flex items-center justify-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-sky-200 bg-sky-500/15 hover:bg-sky-500/25 border border-sky-500/40 rounded-lg transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400"
                 >
-                  <BarChart3 aria-hidden="true" className="w-3.5 h-3.5 shrink-0 text-emerald-400" />
+                  <BarChart3 aria-hidden="true" className="w-3.5 h-3.5 shrink-0 text-sky-300" />
                   <span>Ask Analyst</span>
                 </button>
               )}

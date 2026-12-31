@@ -203,10 +203,14 @@ describe('R765 Loan Realism UI component suite', () => {
       </CurrencyProvider>,
     );
 
-    // Pre-filtered to realistic loans by drilldown
+    // Pre-filtered to realistic loans by drilldown; positive loan realism collapses into "+N more" when card hits 2-pill cap
     assert.ok(screen.queryByLabelText("Select Callum O'Hare") !== null);
     assert.ok(screen.queryByLabelText('Select Ben White') === null);
     assert.ok(screen.queryByLabelText('Select Unknown Status Loanee') === null);
+    const callumOverflowBtn = screen.queryByRole('button', { name: /Show \d+ more status tag/i });
+    if (callumOverflowBtn) {
+      fireEvent.click(callumOverflowBtn);
+    }
     assert.ok(screen.queryByText('Loan: Realistic · Rotation') !== null);
 
     // Quick Loan Realism selector is visible and switches to All to reveal Unavailable badge

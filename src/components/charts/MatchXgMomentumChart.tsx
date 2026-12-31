@@ -242,12 +242,12 @@ export const MatchXgMomentumChart: React.FC<MatchXgMomentumChartProps> = ({
                 </span>
               )}
               {activeVenueLabel && (
-                <StatusBadge tone="positive" size="sm" className="font-mono">
+                <StatusBadge tone="info" size="sm" className="font-mono">
                   {activeVenueLabel}
                 </StatusBadge>
               )}
               {activeFormationLabel && (
-                <StatusBadge tone="positive" size="sm" className="font-mono">
+                <StatusBadge tone="info" size="sm" className="font-mono">
                   {activeFormationLabel}
                 </StatusBadge>
               )}

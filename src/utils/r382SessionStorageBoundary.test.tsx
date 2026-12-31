@@ -1669,6 +1669,9 @@ describe('R382: session-scoped storage boundary and unified transition reset', (
       await harness.flushMicrotasks(4);
     });
     assert.ok(view.getByText(/Price -£200K/));
+    // R937: Secondary save-diff pills beyond STATUS_PILL_CAPS.card (2) collapse into the "+N more" popover
+    const overflowBtn = view.getByRole('button', { name: /Show 2 more status tags/i });
+    fireEvent.click(overflowBtn);
     assert.ok(view.getByText('Moved → KV Mechelen'));
   });
 

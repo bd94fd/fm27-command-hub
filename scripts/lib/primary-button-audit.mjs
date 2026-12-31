@@ -340,3 +340,168 @@ export function runPrimaryButtonAudit({ repoRoot = process.cwd() } = {}) {
     violations,
   };
 }
+
+const ASK_ANALYST_EXEMPT_PREFIXES = ['src/components/mobile/'];
+const ASK_ANALYST_EXEMPT_FILES = new Set(['src/components/shell/MobileClubHome.tsx']);
+const ASK_ANALYST_BUTTON_TAGS = new Set(['button', 'PrimaryButton', 'ActionButton']);
+const ASK_ANALYST_HANDLER_RX = /^(?:onAskAnalyst|handleAskAnalyst|handleAuditTactic)/i;
+const ASK_ANALYST_LABEL_RX =
+  /\b(?:Ask Analyst|Audit\s+.+\s+in\s+Analyst|AI Season Story|Scout Raid Targets)\b/i;
+const ASK_ANALYST_SKY_BG_RX = /\bbg-sky-(?:400|500)\/\d+\b/;
+const ASK_ANALYST_SKY_BORDER_RX = /\bborder-sky-\d+(?:\/\d+)?\b/;
+const ASK_ANALYST_SKY_TEXT_RX = /\btext-sky-\d+\b/;
+const ASK_ANALYST_NON_INFO_TONE_RX =
+  /\b(?:(?:hover|focus|focus-visible):)*(?:bg|border|text|ring)-(?:emerald|amber|rose)-\d+(?:\/\d+)?\b|\bbg-slate-(?:800|900|950)(?:\/\d+)?\b/;
+
+function collectJsxLabelText(children) {
+  const parts = [];
+  walkAst(children, (child) => {
+    if (child.type === 'JSXText') {
+      parts.push(child.value ?? '');
+    } else if (child.type === 'Literal' && typeof child.value === 'string') {
+      parts.push(child.value);
+    } else if (child.type === 'TemplateElement') {
+      parts.push(child.value?.cooked ?? child.value?.raw ?? '');
+    }
+  });
+  return parts.join(' ').replace(/\s+/g, ' ').trim();
+}
+
+function hasAskAnalystHandler(openingElement) {
+  const onClickAttr = (openingElement.attributes ?? []).find(
+    (attr) =>
+      attr.type === 'JSXAttribute' &&
+      attr.name?.type === 'JSXIdentifier' &&
+      attr.name.name === 'onClick',
+  );
+  if (!onClickAttr || !onClickAttr.value) return false;
+  let matched = false;
+  walkAst(onClickAttr.value, (node) => {
+    if (matched) return;
+    if (node.type === 'Identifier' && ASK_ANALYST_HANDLER_RX.test(node.name)) {
+      matched = true;
+    }
+  });
+  return matched;
+}
+
+function isStaticDisabledFallbackButton(openingElement) {
+  return (openingElement.attributes ?? []).some(
+    (attr) =>
+      attr.type === 'JSXAttribute' &&
+      attr.name?.type === 'JSXIdentifier' &&
+      attr.name.name === 'disabled' &&
+      attr.value === null,
+  );
+}
+
+/**
+ * Parses a single TSX file into an AST and enforces the R937 Ask Analyst CTA
+ * visual hierarchy rule across desktop components:
+ * - `<PrimaryButton>` / `<ActionButton>` Analyst triggers must set `variant="info"`.
+ * - Raw `<button>` Analyst triggers must use canonical translucent `sky` styling
+ *   (`border-sky-500/40 bg-sky-500/15 text-sky-200`) without emerald, amber, rose,
+ *   or dark slate fill overrides.
+ * Mobile-shell triggers (`src/components/mobile/`) and static `disabled` fallback
+ * buttons remain explicitly exempt.
+ */
+export function scanAskAnalystCtas(relPath, sourceText) {
+  const normalizedRel = relPath.replace(/\\/g, '/');
+  if (
+    EXEMPT_FILES.has(normalizedRel) ||
+    ASK_ANALYST_EXEMPT_FILES.has(normalizedRel) ||
+    ASK_ANALYST_EXEMPT_PREFIXES.some((prefix) => normalizedRel.startsWith(prefix))
+  ) {
+    return { violations: [] };
+  }
+
+  const lineStarts = buildLineStarts(sourceText);
+  const parsed = parseSync(normalizedRel, sourceText);
+  const violations = [];
+  if (parsed.errors && parsed.errors.length > 0) {
+    violations.push(`${normalizedRel}: AST parse error (${parsed.errors[0].message})`);
+    return { violations };
+  }
+
+  const localBindings = collectLocalStringBindings(parsed.program);
+
+  walkAst(parsed.program, (node) => {
+    if (node.type !== 'JSXElement') return;
+    const opening = node.openingElement;
+    if (!opening || opening.name?.type !== 'JSXIdentifier') return;
+    const tagName = opening.name.name;
+    if (!ASK_ANALYST_BUTTON_TAGS.has(tagName)) return;
+    if (isStaticDisabledFallbackButton(opening)) return;
+
+    const labelText = collectJsxLabelText(node.children ?? []);
+    const isAskAnalystTrigger =
+      hasAskAnalystHandler(opening) || ASK_ANALYST_LABEL_RX.test(labelText);
+    if (!isAskAnalystTrigger) return;
+
+    const lineNo = getLineNumber(lineStarts, opening.start ?? 0);
+
+    if (CANONICAL_ACTION_BUTTON_TAGS.has(tagName)) {
+      const variantAttr = (opening.attributes ?? []).find(
+        (attr) =>
+          attr.type === 'JSXAttribute' &&
+          attr.name?.type === 'JSXIdentifier' &&
+          attr.name.name === 'variant',
+      );
+      const isInfoVariant =
+        variantAttr?.value?.type === 'Literal' && variantAttr.value.value === 'info';
+      if (!isInfoVariant) {
+        violations.push(
+          `${normalizedRel}:${lineNo}: Ask Analyst <${tagName}> must use variant="info"`,
+        );
+      }
+      return;
+    }
+
+    const classAttr = (opening.attributes ?? []).find(
+      (attr) =>
+        attr.type === 'JSXAttribute' &&
+        attr.name?.type === 'JSXIdentifier' &&
+        attr.name.name === 'className',
+    );
+    const segments = [];
+    if (classAttr?.value) {
+      collectButtonClassSegments(classAttr.value, segments, localBindings, new Set());
+    }
+    const combined = segments.map((segment) => segment.text).join(' ');
+
+    const hasCanonicalSky =
+      ASK_ANALYST_SKY_BG_RX.test(combined) &&
+      ASK_ANALYST_SKY_BORDER_RX.test(combined) &&
+      ASK_ANALYST_SKY_TEXT_RX.test(combined);
+    const nonInfoMatch = combined.match(ASK_ANALYST_NON_INFO_TONE_RX);
+
+    if (!hasCanonicalSky || nonInfoMatch) {
+      const detail = nonInfoMatch
+        ? `uses non-info token (${nonInfoMatch[0].trim()})`
+        : 'missing canonical translucent sky tokens (border-sky-500/40 bg-sky-500/15 text-sky-200)';
+      violations.push(
+        `${normalizedRel}:${lineNo}: Ask Analyst <button> ${detail}; use canonical translucent sky styling or <PrimaryButton variant="info">`,
+      );
+    }
+  });
+
+  return { violations };
+}
+
+export function runAskAnalystCtaAudit({ repoRoot = process.cwd() } = {}) {
+  const componentsDir = join(repoRoot, 'src', 'components');
+  const files = collectNonTestSourceFiles(componentsDir, /\.tsx$/);
+  const violations = [];
+
+  for (const absPath of files) {
+    const relPath = relative(repoRoot, absPath).replace(/\\/g, '/');
+    const sourceText = readFileSync(absPath, 'utf8');
+    const result = scanAskAnalystCtas(relPath, sourceText);
+    violations.push(...result.violations);
+  }
+
+  return {
+    scannedFiles: files.length,
+    violations,
+  };
+}

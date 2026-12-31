@@ -5,11 +5,14 @@ import path from 'node:path';
 import { parseSync } from 'oxc-parser';
 import { walkAst } from '../../scripts/lib/ast-audit-helpers.mjs';
 import {
+  runAskAnalystCtaAudit,
   runPrimaryButtonAudit,
+  scanAskAnalystCtas,
   scanPrimaryButtons,
 } from '../../scripts/lib/primary-button-audit.mjs';
 import { scanSourceTypography } from '../../scripts/lib/typography-audit.mjs';
 import { CANONICAL_CHART_HEX_ALLOWLIST, isCanonicalChartHex } from '../design/chartTokens';
+import { getRoleFitTone } from '../design/statusTokens';
 
 const read = (rel: string) => fs.readFileSync(path.join(process.cwd(), rel), 'utf8');
 
@@ -2390,20 +2393,6 @@ test('R912 semantic badge & score tone guard: staff star badges use suitability 
     return violations;
   };
 
-  const scanAskAnalystNonInfoCta = (relPath: string, sourceText: string): string[] => {
-    const violations: string[] = [];
-    const btnRe =
-      /<(?:PrimaryButton|ActionButton)\b([\s\S]*?)>([\s\S]*?)<\/(?:PrimaryButton|ActionButton)>/g;
-    for (const match of sourceText.matchAll(btnRe)) {
-      const attrs = match[1] ?? '';
-      const children = match[2] ?? '';
-      if (/\bAsk Analyst\b/.test(children) && !/\bvariant="info"/.test(attrs)) {
-        violations.push(`${relPath}: Ask Analyst CTA must use variant="info"`);
-      }
-    }
-    return violations;
-  };
-
   // 1. ClubBaselineStrip Demo Mode chrome uses warning amber
   const baselineSrc = read('src/components/shell/ClubBaselineStrip.tsx');
   assert.deepEqual(
@@ -2470,7 +2459,7 @@ test('R912 semantic badge & score tone guard: staff star badges use suitability 
     'SquadSummaryStrip Injured pill must use rose (critical) styling',
   );
 
-  // 6. CTA button variants across PwaStatusBanners, WindowTransferPlannerPanel, LeagueReportPanel, ScoutTargetDetailModal
+  // 6. CTA button variants across PwaStatusBanners, WindowTransferPlannerPanel, and repo-wide Ask Analyst AST guard (R937)
   const pwaSrc = read('src/components/PwaStatusBanners.tsx');
   assert.deepEqual(scanExportBackupDangerCta('src/components/PwaStatusBanners.tsx', pwaSrc), []);
   assert.match(
@@ -2491,18 +2480,89 @@ test('R912 semantic badge & score tone guard: staff star badges use suitability 
     'WindowTransferPlannerPanel armed overwrite confirmation must stay amber',
   );
 
-  const leagueReportSrc = read('src/components/LeagueReportPanel.tsx');
-  assert.deepEqual(
-    scanAskAnalystNonInfoCta('src/components/LeagueReportPanel.tsx', leagueReportSrc),
-    [],
+  const askAnalystAudit = runAskAnalystCtaAudit({ repoRoot: process.cwd() });
+  assert.ok(
+    askAnalystAudit.scannedFiles >= 180,
+    `Expected Ask Analyst AST guard to scan all src/components/**/*.tsx files, scanned ${askAnalystAudit.scannedFiles}`,
   );
-  const scoutModalSrc = read('src/components/ScoutTargetDetailModal.tsx');
   assert.deepEqual(
-    scanAskAnalystNonInfoCta('src/components/ScoutTargetDetailModal.tsx', scoutModalSrc),
+    askAnalystAudit.violations,
     [],
+    `Found non-info desktop Ask Analyst CTAs:\n${askAnalystAudit.violations.join('\n')}`,
   );
 
-  // Synthetic positive/negative tests for R930 semantic tone & CTA scanners
+  // 7. R937 semantic badge tone guards across 6 desktop/shared sites + getRoleFitTone helper
+  assert.equal(getRoleFitTone(85), 'positive');
+  assert.equal(getRoleFitTone(80), 'positive');
+  assert.equal(getRoleFitTone(79), 'info');
+  assert.equal(getRoleFitTone(65), 'info');
+  assert.equal(getRoleFitTone(64), 'warning');
+  assert.equal(getRoleFitTone(null), 'neutral');
+  assert.equal(getRoleFitTone(undefined), 'neutral');
+  assert.equal(getRoleFitTone(Number.NaN), 'neutral');
+
+  const pitchBuilderSrc = read('src/components/InteractivePitchBuilder.tsx');
+  assert.match(
+    pitchBuilderSrc,
+    /<StatusBadge[\s\S]{0,120}?tone=\{getRoleFitTone\(selectedSlot\.combinedFitPct\)\}/,
+    'InteractivePitchBuilder selected slot fit badge must use getRoleFitTone(selectedSlot.combinedFitPct)',
+  );
+  assert.doesNotMatch(
+    pitchBuilderSrc,
+    /<StatusBadge\s+tone="positive"[^>]*>\s*Fit \{selectedSlot\.combinedFitPct\}%/,
+    'InteractivePitchBuilder must not hardcode tone="positive" on selectedSlot.combinedFitPct',
+  );
+
+  const pitchStripSrc = read('src/components/PitchInspectStrip.tsx');
+  assert.match(
+    pitchStripSrc,
+    /getRoleFitTone\(slot\.combinedFitPct\)/,
+    'PitchInspectStrip must derive fitTone from getRoleFitTone(slot.combinedFitPct)',
+  );
+
+  assert.match(
+    progressionSrc,
+    /<StatusBadge\s+tone=\{getPhysicalScoreTone\(entry\.physicalEngineScore\)\}/,
+    'SquadProgressionView physical score badge must use getPhysicalScoreTone(entry.physicalEngineScore)',
+  );
+  assert.doesNotMatch(
+    progressionSrc,
+    /<StatusBadge\s+tone="info"[^>]*>\s*Phys \{entry\.physicalEngineScore\}\/100/,
+    'SquadProgressionView must not hardcode tone="info" on physicalEngineScore',
+  );
+
+  const overviewTabSrc = read('src/components/player-detail/OverviewTab.tsx');
+  assert.match(
+    overviewTabSrc,
+    /<StatusBadge\s+tone=\{getShortlistTierTone\(up\.badgeTone\)\}>\s*\{up\.tierLabel\}\s*<\/StatusBadge>/,
+    'OverviewTab shortlist upgrade tier badge must use getShortlistTierTone(up.badgeTone)',
+  );
+  assert.doesNotMatch(
+    overviewTabSrc,
+    /<StatusBadge\s+tone="positive">\s*\{up\.tierLabel\}\s*<\/StatusBadge>/,
+    'OverviewTab must not hardcode tone="positive" on up.tierLabel',
+  );
+
+  const xgMomentumSrc = read('src/components/charts/MatchXgMomentumChart.tsx');
+  assert.match(
+    xgMomentumSrc,
+    /<StatusBadge\s+tone="info"\s+size="sm"\s+className="font-mono">\s*\{activeVenueLabel\}\s*<\/StatusBadge>/,
+    'MatchXgMomentumChart activeVenueLabel badge must use tone="info"',
+  );
+  assert.match(
+    xgMomentumSrc,
+    /<StatusBadge\s+tone="info"\s+size="sm"\s+className="font-mono">\s*\{activeFormationLabel\}\s*<\/StatusBadge>/,
+    'MatchXgMomentumChart activeFormationLabel badge must use tone="info"',
+  );
+
+  const scoutModalSrc = read('src/components/ScoutTargetDetailModal.tsx');
+  assert.match(
+    scoutModalSrc,
+    /<StatusBadge\s+tone="info"\s+size="xs"\s+className="font-mono">\s*\{target\.primaryPosition\}\s*<\/StatusBadge>/,
+    'ScoutTargetDetailModal primaryPosition badge must use tone="info"',
+  );
+
+  // Synthetic positive/negative tests for R930/R937 semantic tone & Ask Analyst AST scanners
   assert.equal(
     scanDemoModePositiveBadge(
       'src/components/FakeStrip.tsx',
@@ -2532,17 +2592,83 @@ test('R912 semantic badge & score tone guard: staff star badges use suitability 
     [],
   );
   assert.equal(
-    scanAskAnalystNonInfoCta(
+    scanAskAnalystCtas(
       'src/components/FakePanel.tsx',
-      '<PrimaryButton size="sm" onClick={fn}><span>Ask Analyst</span></PrimaryButton>',
-    ).length,
+      'export const C = ({ onAskAnalyst }: any) => <PrimaryButton size="sm" onClick={onAskAnalyst}><span>Scout Raid Targets</span></PrimaryButton>;',
+    ).violations.length,
+    1,
+  );
+  assert.equal(
+    scanAskAnalystCtas(
+      'src/components/FakePanel.tsx',
+      'export const C = ({ onAskAnalyst }: any) => <button type="button" onClick={onAskAnalyst} className="border-emerald-500/40 bg-emerald-500/15 text-emerald-200">Ask Analyst</button>;',
+    ).violations.length,
+    1,
+  );
+  assert.equal(
+    scanAskAnalystCtas(
+      'src/components/FakePanel.tsx',
+      'export const C = ({ onAskAnalyst }: any) => <button type="button" onClick={onAskAnalyst} className="border-amber-500/40 bg-amber-500/15 text-amber-300">Audit Captaincy in Analyst</button>;',
+    ).violations.length,
+    1,
+  );
+  assert.equal(
+    scanAskAnalystCtas(
+      'src/components/FakePanel.tsx',
+      'export const C = ({ onAskAnalyst }: any) => <button type="button" onClick={onAskAnalyst} className="border-slate-700 bg-slate-900/95 text-emerald-300">Audit Governance in Analyst</button>;',
+    ).violations.length,
     1,
   );
   assert.deepEqual(
-    scanAskAnalystNonInfoCta(
+    scanAskAnalystCtas(
       'src/components/FakePanel.tsx',
-      '<PrimaryButton variant="info" size="sm" onClick={fn}><span>Ask Analyst</span></PrimaryButton>',
-    ),
+      `export const C = ({ onAskAnalyst }: any) => (
+        <div>
+          <PrimaryButton variant="info" size="sm" onClick={onAskAnalyst}><span>Ask Analyst</span></PrimaryButton>
+          <button type="button" onClick={onAskAnalyst} className="border-sky-500/40 bg-sky-500/15 hover:bg-sky-500/25 text-sky-200 focus-visible:ring-sky-400">Ask Analyst</button>
+          <button type="button" disabled className="border-slate-700 bg-slate-800/70 text-slate-400">Ask Analyst</button>
+        </div>
+      );`,
+    ).violations,
     [],
+  );
+});
+
+test('R937 recruitment card pill-cap guard: ShortlistView and FindSimilarReplacementsDrawer route card status rows through StatusPillOverflow and render neutral attribute chips', () => {
+  const shortlistSrc = read('src/components/recruitment/ShortlistView.tsx');
+  const badgeRowStart = shortlistSrc.indexOf('const ShortlistTargetBadgeRow');
+  const badgeRowEnd = shortlistSrc.indexOf('interface CompareTrayToggleButtonProps', badgeRowStart);
+  assert.ok(badgeRowStart > 0 && badgeRowEnd > badgeRowStart);
+  const badgeRowSlice = shortlistSrc.slice(badgeRowStart, badgeRowEnd);
+  assert.match(
+    badgeRowSlice,
+    /<StatusPillOverflow[\s\S]*?maxVisible=\{STATUS_PILL_CAPS\.card\}/,
+    'ShortlistTargetBadgeRow must render card status pills via StatusPillOverflow with STATUS_PILL_CAPS.card',
+  );
+  assert.doesNotMatch(
+    badgeRowSlice,
+    /<StatusBadge\b/,
+    'ShortlistTargetBadgeRow must not render uncapped inline StatusBadge pills',
+  );
+
+  const drawerSrc = read('src/components/recruitment/FindSimilarReplacementsDrawer.tsx');
+  assert.match(
+    drawerSrc,
+    /<StatusPillOverflow[\s\S]*?maxVisible=\{STATUS_PILL_CAPS\.card\}/,
+    'FindSimilarReplacementsDrawer must route candidate status row through StatusPillOverflow with STATUS_PILL_CAPS.card',
+  );
+  const attrsStart = drawerSrc.indexOf('Top Matching Visible Attributes + Key Gaps');
+  const attrsEnd = drawerSrc.indexOf('Action Row', attrsStart);
+  assert.ok(attrsStart > 0 && attrsEnd > attrsStart);
+  const attrsSlice = drawerSrc.slice(attrsStart, attrsEnd);
+  assert.doesNotMatch(
+    attrsSlice,
+    /<StatusBadge\b/,
+    'FindSimilarReplacementsDrawer topMatchingAttributes must render as neutral chips, not StatusBadge pills',
+  );
+  assert.match(
+    attrsSlice,
+    /border-slate-700 bg-slate-800\/70[\s\S]*?text-slate-300/,
+    'FindSimilarReplacementsDrawer topMatchingAttributes must match the neutral Gap chip styling',
   );
 });

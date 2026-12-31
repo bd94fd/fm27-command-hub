@@ -276,7 +276,13 @@ import { MetricInfoPopover } from '../MetricInfoPopover';
 import { FilterResultsStatus } from '../ui/FilterResultsStatus';
 import { SectionHeading } from '../ui/SectionHeading';
 import { StatusBadge } from '../ui/StatusBadge';
-import { getShortlistTierTone } from '../../design/statusTokens';
+import { StatusPillOverflow } from '../StatusPillOverflow';
+import {
+  getShortlistTierTone,
+  STATUS_PILL_CAPS,
+  STATUS_PRIORITY,
+  type PrioritizedStatusPill,
+} from '../../design/statusTokens';
 import {
   buildShortlistActiveFilterBadges,
   buildTrackedTargetKeySet,
@@ -439,8 +445,8 @@ interface ShortlistTargetBadgeRowProps {
   tierLabel: string;
   target: RecruitmentTarget;
   diffBadges: ReadonlyArray<ShortlistWatchlistChangeBadge>;
-  unavailableBadge?: React.ReactNode;
-  extraBadges?: React.ReactNode;
+  unavailablePill?: PrioritizedStatusPill;
+  extraPills?: ReadonlyArray<PrioritizedStatusPill>;
 }
 
 const ShortlistTargetBadgeRow: React.FC<ShortlistTargetBadgeRowProps> = ({
@@ -448,8 +454,8 @@ const ShortlistTargetBadgeRow: React.FC<ShortlistTargetBadgeRowProps> = ({
   tierLabel,
   target,
   diffBadges,
-  unavailableBadge,
-  extraBadges,
+  unavailablePill,
+  extraPills,
 }) => {
   const dest = target.agreedTransferClub?.trim();
   const dt = target.agreedTransferDate?.trim();
@@ -467,29 +473,62 @@ const ShortlistTargetBadgeRow: React.FC<ShortlistTargetBadgeRowProps> = ({
       : `Unconfirmed future ${target.agreedTransferType === 'loan' ? 'loan' : 'contract'} entry${dt ? ` (${dt})` : ''}`
   }. FM27 save contract chains can include unaccepted offers, so this does not prove an agreed move.`;
 
+  const pills: PrioritizedStatusPill[] = [
+    {
+      id: 'tier',
+      label: tierLabel,
+      ariaLabel: tierLabel,
+      tone: getShortlistTierTone(tierTone),
+      priority: STATUS_PRIORITY.verdictOrFit,
+    },
+  ];
+
+  if (target.transferValueState === 'capped') {
+    pills.push({
+      id: 'not-for-sale',
+      label: 'Not For Sale',
+      ariaLabel: 'Not For Sale',
+      tone: 'warning',
+      priority: STATUS_PRIORITY.availabilityWarning,
+    });
+  }
+
+  if (unavailablePill) {
+    pills.push(unavailablePill);
+  }
+
+  if (target.hasAgreedFutureTransfer === true) {
+    pills.push({
+      id: 'future-transfer',
+      label: futureTransferLabel,
+      ariaLabel: futureTransferLabel,
+      title: futureTransferTitle,
+      tone: 'warning',
+      priority: STATUS_PRIORITY.contractWarning,
+    });
+  }
+
+  if (extraPills && extraPills.length > 0) {
+    pills.push(...extraPills);
+  }
+
+  diffBadges.forEach((badge, idx) => {
+    pills.push({
+      id: `diff-${badge.kind}-${idx}`,
+      label: badge.label,
+      ariaLabel: badge.label,
+      tone: badge.tone,
+      priority: STATUS_PRIORITY.secondaryMeta,
+    });
+  });
+
   return (
-    <div className="flex flex-wrap items-center gap-1.5">
-      <StatusBadge tone={getShortlistTierTone(tierTone)} wrap className="font-bold max-w-full">
-        {tierLabel}
-      </StatusBadge>
-      {target.transferValueState === 'capped' && (
-        <StatusBadge tone="warning" wrap className="max-w-full">
-          Not For Sale
-        </StatusBadge>
-      )}
-      {unavailableBadge}
-      {target.hasAgreedFutureTransfer === true && (
-        <StatusBadge tone="warning" wrap className="max-w-full" title={futureTransferTitle}>
-          {futureTransferLabel}
-        </StatusBadge>
-      )}
-      {extraBadges}
-      {diffBadges.map((badge, idx) => (
-        <StatusBadge key={`${badge.kind}-${idx}`} tone={badge.tone} wrap className="max-w-full">
-          {badge.label}
-        </StatusBadge>
-      ))}
-    </div>
+    <StatusPillOverflow
+      pills={pills}
+      maxVisible={STATUS_PILL_CAPS.card}
+      popoverAriaLabel={`${target.name} status tags`}
+      size="xs"
+    />
   );
 };
 
@@ -676,60 +715,88 @@ const ShortlistTargetCard: React.FC<ShortlistTargetCardProps> = memo(
             tierLabel={item.tierLabel}
             target={target}
             diffBadges={diffBadges}
-            extraBadges={
-              <>
-                {eligibility.shortBadgeLabel && (
-                  <StatusBadge tone="warning" wrap className="max-w-full">
-                    {eligibility.shortBadgeLabel}
-                  </StatusBadge>
-                )}
-                {eligibility.hasEuEeaPassport &&
-                  (passportFilter === 'EU_EEA' || eligibility.hasDualNationality) && (
-                    <StatusBadge tone="positive" wrap className="max-w-full">
-                      EU / EEA Passport
-                    </StatusBadge>
-                  )}
-                {eligibility.needsNoWorkPermit &&
-                  (passportFilter === 'NO_WORK_PERMIT' || eligibility.hasDualNationality) && (
-                    <StatusBadge tone="positive" wrap className="max-w-full">
-                      No Work Permit
-                    </StatusBadge>
-                  )}
-                {item.willingness && item.willingness.verdict !== 'Unknown' && (
-                  <StatusBadge
-                    wrap
-                    className="max-w-full"
-                    tone={
-                      item.willingness.verdict === 'Likely'
-                        ? 'positive'
-                        : item.willingness.verdict === 'Possible'
-                          ? 'warning'
-                          : 'critical'
-                    }
-                  >
-                    Rep: {item.willingness.verdict}
-                  </StatusBadge>
-                )}
-                {(showLoanRealismBadge ||
-                  item.budget.dealRoute === 'loan_option' ||
-                  item.target.isLoanCandidate) &&
-                  item.loanRealism && (
-                    <StatusBadge
-                      wrap
-                      className="max-w-full"
-                      tone={
+            extraPills={[
+              ...(eligibility.shortBadgeLabel
+                ? [
+                    {
+                      id: 'eligibility-warning',
+                      label: eligibility.shortBadgeLabel,
+                      ariaLabel: eligibility.shortBadgeLabel,
+                      tone: 'warning' as const,
+                      priority: STATUS_PRIORITY.availabilityWarning,
+                    },
+                  ]
+                : []),
+              ...(eligibility.hasEuEeaPassport &&
+              (passportFilter === 'EU_EEA' || eligibility.hasDualNationality)
+                ? [
+                    {
+                      id: 'eu-eea-passport',
+                      label: 'EU / EEA Passport',
+                      ariaLabel: 'EU / EEA Passport',
+                      tone: 'positive' as const,
+                      priority: STATUS_PRIORITY.secondaryMeta,
+                    },
+                  ]
+                : []),
+              ...(eligibility.needsNoWorkPermit &&
+              (passportFilter === 'NO_WORK_PERMIT' || eligibility.hasDualNationality)
+                ? [
+                    {
+                      id: 'no-work-permit',
+                      label: 'No Work Permit',
+                      ariaLabel: 'No Work Permit',
+                      tone: 'positive' as const,
+                      priority: STATUS_PRIORITY.secondaryMeta,
+                    },
+                  ]
+                : []),
+              ...(item.willingness && item.willingness.verdict !== 'Unknown'
+                ? [
+                    {
+                      id: 'willingness',
+                      label: `Rep: ${item.willingness.verdict}`,
+                      ariaLabel: `Reputation willingness: ${item.willingness.verdict}`,
+                      tone:
+                        item.willingness.verdict === 'Likely'
+                          ? ('positive' as const)
+                          : item.willingness.verdict === 'Possible'
+                            ? ('warning' as const)
+                            : ('critical' as const),
+                      priority:
+                        item.willingness.verdict === 'Likely'
+                          ? STATUS_PRIORITY.secondaryMeta
+                          : item.willingness.verdict === 'Possible'
+                            ? STATUS_PRIORITY.contractWarning
+                            : STATUS_PRIORITY.availabilityCritical,
+                    },
+                  ]
+                : []),
+              ...((showLoanRealismBadge ||
+                item.budget.dealRoute === 'loan_option' ||
+                item.target.isLoanCandidate) &&
+              item.loanRealism
+                ? [
+                    {
+                      id: 'loan-realism',
+                      label: item.loanRealism.badgeLabel,
+                      ariaLabel: item.loanRealism.badgeLabel,
+                      tone:
                         item.loanRealism.verdict === 'Realistic'
-                          ? 'positive'
+                          ? ('positive' as const)
                           : item.loanRealism.verdict === 'Stretch'
-                            ? 'warning'
-                            : 'critical'
-                      }
-                    >
-                      {item.loanRealism.badgeLabel}
-                    </StatusBadge>
-                  )}
-              </>
-            }
+                            ? ('warning' as const)
+                            : ('critical' as const),
+                      priority:
+                        item.loanRealism.verdict === 'Realistic'
+                          ? STATUS_PRIORITY.secondaryMeta
+                          : item.loanRealism.verdict === 'Stretch'
+                            ? STATUS_PRIORITY.contractWarning
+                            : STATUS_PRIORITY.availabilityCritical,
+                    },
+                  ]
+                : []),
+            ]}
           />
           {eligibility.fifaMinorWarning && (
             <div className="rounded-lg border border-amber-500/35 bg-amber-500/10 px-3 py-2 type-meta text-amber-200 flex items-start gap-1.5">
@@ -1084,19 +1151,27 @@ const CustomShortlistEntryCard: React.FC<CustomShortlistEntryCardProps> = memo(
               tierLabel={advice.tierLabel}
               target={target}
               diffBadges={diffBadges}
-              unavailableBadge={
-                customUnavailableReason && target.transferValueState !== 'capped' ? (
-                  <StatusBadge
-                    tone={customUnavailableReason === 'dismissed' ? 'neutral' : 'critical'}
-                    wrap
-                    className="max-w-full"
-                  >
-                    {customQuoteBadge?.label ??
-                      (customUnavailableReason === 'not_interested'
-                        ? 'Not Interested'
-                        : 'Dismissed')}
-                  </StatusBadge>
-                ) : undefined
+              unavailablePill={
+                customUnavailableReason && target.transferValueState !== 'capped'
+                  ? {
+                      id: 'unavailable',
+                      label:
+                        customQuoteBadge?.label ??
+                        (customUnavailableReason === 'not_interested'
+                          ? 'Not Interested'
+                          : 'Dismissed'),
+                      ariaLabel:
+                        customQuoteBadge?.label ??
+                        (customUnavailableReason === 'not_interested'
+                          ? 'Not Interested'
+                          : 'Dismissed'),
+                      tone: customUnavailableReason === 'dismissed' ? 'neutral' : 'critical',
+                      priority:
+                        customUnavailableReason === 'dismissed'
+                          ? STATUS_PRIORITY.availabilityWarning
+                          : STATUS_PRIORITY.availabilityCritical,
+                    }
+                  : undefined
               }
             />
           </div>
@@ -3302,7 +3377,7 @@ const ShortlistViewInner: React.FC<ShortlistViewProps> = ({
               type="button"
               disabled={activeSourceItems.length === 0 || !onAskAnalyst}
               onClick={handleAskAnalystCompareShortlist}
-              className="min-h-[44px] desktop-shell:min-h-[30px] max-w-full inline-flex items-center gap-1.5 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 disabled:opacity-40 border border-emerald-500/40 px-3 desktop-shell:px-2 py-1.5 desktop-shell:py-1 text-xs font-semibold text-emerald-200 whitespace-normal text-left leading-tight transition cursor-pointer"
+              className="min-h-[44px] desktop-shell:min-h-[30px] max-w-full inline-flex items-center gap-1.5 rounded-lg bg-sky-500/15 hover:bg-sky-500/25 disabled:opacity-40 border border-sky-500/40 px-3 desktop-shell:px-2 py-1.5 desktop-shell:py-1 text-xs font-semibold text-sky-200 whitespace-normal text-left leading-tight transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400"
             >
               <MessageSquare className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
               Ask Analyst to Rank Shortlist

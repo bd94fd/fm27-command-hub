@@ -133,6 +133,7 @@ export const RelegatedClubRaidsTab: React.FC<RelegatedClubRaidsTabProps> = ({
 
               {onAskAnalystClub && (
                 <PrimaryButton
+                  variant="info"
                   size="sm"
                   onClick={() => onAskAnalystClub(club)}
                   className="whitespace-nowrap"

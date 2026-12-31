@@ -11,6 +11,7 @@ import {
   getPhysicalScoreTone,
   getPhysicalTierTone,
   getRenewalRiskTone,
+  getRoleFitTone,
   getStaffStarSuitabilityTone,
   getStatusBadgeClass,
   getStatusInteractiveBadgeClass,
@@ -216,5 +217,17 @@ describe('statusTokens (R192 semantic status registry)', () => {
     assert.equal(getPhysicalScoreTone(null), 'neutral');
     assert.equal(getPhysicalScoreTone(undefined), 'neutral');
     assert.equal(getPhysicalScoreTone(Number.NaN), 'neutral');
+  });
+
+  it('R937: maps role fit percentages to canonical semantic tones', () => {
+    assert.equal(getRoleFitTone(100), 'positive');
+    assert.equal(getRoleFitTone(80), 'positive');
+    assert.equal(getRoleFitTone(79), 'info');
+    assert.equal(getRoleFitTone(65), 'info');
+    assert.equal(getRoleFitTone(64), 'warning');
+    assert.equal(getRoleFitTone(0), 'warning');
+    assert.equal(getRoleFitTone(null), 'neutral');
+    assert.equal(getRoleFitTone(undefined), 'neutral');
+    assert.equal(getRoleFitTone(Number.NaN), 'neutral');
   });
 });
