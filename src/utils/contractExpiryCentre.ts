@@ -1,6 +1,11 @@
 import type { StaffRecord } from '../types/fm27';
 import type { PlayerTransferAdvice } from './transferAudit';
 import { readValidAge } from './ageValidity';
+import {
+  isContractDecisionAllowed,
+  sanitizeContractDecision,
+  type ContractDecision,
+} from './contractDecision';
 import { formatContractExpiry } from './displayValue';
 import { canRenewPlayerContract } from './loanSemantics';
 import { classifyStaffRoleDepartment, staffContractDaysRemaining } from './staffContractHelpers';
@@ -16,7 +21,7 @@ export const CONTRACT_CENTRE_STAFF_WINDOW_MONTHS = 12;
 /** Six months is the Bosman cut for players and the "act now" cut for staff. */
 export const CONTRACT_CENTRE_CRITICAL_MONTHS = 6;
 
-export type ContractDecision = 'renew' | 'sell' | 'release';
+export { isContractDecisionAllowed, sanitizeContractDecision, type ContractDecision };
 export type ContractUrgency = 'critical' | 'warning';
 
 export interface ContractCentreRow {
@@ -69,23 +74,6 @@ const STAFF_DEPARTMENT_LABEL: Record<string, string> = {
   medical: 'Medical',
   board: 'Board',
 };
-
-/** Staff cannot be sold for a transfer fee in Football Manager; only Renew and Release apply. */
-export function isContractDecisionAllowed(
-  kind: ContractCentreRow['kind'],
-  decision: ContractDecision,
-): boolean {
-  return !(kind === 'staff' && decision === 'sell');
-}
-
-/** Resolves a stored decision for a row kind, dropping invalid combinations such as staff `sell`. */
-export function sanitizeContractDecision(
-  kind: ContractCentreRow['kind'],
-  decision: ContractDecision | null | undefined,
-): ContractDecision | null {
-  if (!decision) return null;
-  return isContractDecisionAllowed(kind, decision) ? decision : null;
-}
 
 /** Reuses the Transfer Audit verdict instead of forming a second opinion. */
 export function suggestedDecisionForVerdict(verdict: string): ContractDecision | null {

@@ -1,11 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { SectionHeading } from '../ui/SectionHeading';
-import {
-  isContractDecisionAllowed,
-  type ContractCentreRow,
-  type ContractCentreSummary,
-  type ContractDecision,
-} from '../../utils/contractExpiryCentre';
+import { isContractDecisionAllowed, type ContractDecision } from '../../utils/contractDecision';
+import type { ContractCentreRow, ContractCentreSummary } from '../../utils/contractExpiryCentre';
 import { useCurrency } from '../../context/CurrencyContext';
 import {
   CAPPED_MARKET_VALUE_MILLIONS,

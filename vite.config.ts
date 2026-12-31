@@ -777,6 +777,47 @@ for arg in sys.argv[1:]:
                 },
               },
               {
+                debugName: 'shared-lazy-tactics-synergy',
+                includeDependenciesRecursively: false,
+                minSize: 0,
+                name(moduleId) {
+                  if (/[\\/]src[\\/]utils[\\/]tacticalSynergyEngine\.ts$/.test(moduleId)) {
+                    return 'shared-lazy-tactics-synergy';
+                  }
+                  return null;
+                },
+              },
+              {
+                debugName: 'shared-lazy-pitch-overlay',
+                includeDependenciesRecursively: false,
+                minSize: 0,
+                name(moduleId) {
+                  if (
+                    /[\\/]src[\\/]utils[\\/](?:pitchOverlayEngine|mobilePitchLayout|pitchLensHelpers)\.ts$/.test(
+                      moduleId,
+                    )
+                  ) {
+                    return 'shared-lazy-pitch-overlay';
+                  }
+                  return null;
+                },
+              },
+              {
+                debugName: 'lazy-tactics-pitch-builder',
+                includeDependenciesRecursively: false,
+                minSize: 0,
+                name(moduleId) {
+                  if (
+                    /[\\/]src[\\/]components[\\/](?:InteractivePitchBuilder|PitchInspectStrip|PitchBenchRail|pitch[\\/](?:PresetTeamInstructionsEditor|PreMatchDiagnosticsPanel))\.tsx$/.test(
+                      moduleId,
+                    )
+                  ) {
+                    return 'lazy-tactics-pitch-builder';
+                  }
+                  return null;
+                },
+              },
+              {
                 debugName: 'shared-lazy-save-cache',
                 includeDependenciesRecursively: false,
                 minSize: 0,
@@ -926,7 +967,7 @@ for arg in sys.argv[1:]:
                 minSize: 0,
                 name(moduleId) {
                   if (
-                    /[\\/]src[\\/]utils[\\/](?:agreedDealsFilter|analystContextGuards|fm27EngineMetrics|formationPresetKeys|contractExpiryHelper|staffContractHelpers|loanSemantics|positionGroup)\.ts$/.test(
+                    /[\\/]src[\\/]utils[\\/](?:agreedDealsFilter|analystContextGuards|contractDecision|fm27EngineMetrics|formationPresetKeys|contractExpiryHelper|staffContractHelpers|loanSemantics|positionGroup)\.ts$/.test(
                       moduleId,
                     )
                   ) {
@@ -941,7 +982,7 @@ for arg in sys.argv[1:]:
                 minSize: 0,
                 name(moduleId) {
                   if (
-                    /[\\/]src[\\/](?:types[\\/]fmSave\.ts|utils[\\/](?:caPaPrivacy|staffScoutingKnowledge|staffStandardRoles|squadWageSubtotal|playerShirtNumber|playerBadgeFormatters|playerDurability|hydrateAvailability|nextMatchBriefing|metricExplainers|metaScoreMetadata|fm27AttributeRegistry|saveJourneyTimeline|squadCardColumns|squadPoolSummary|activeTransferOffersSummary|valuationGuards|targetWagePrecedence|suspensionHelpers|saveImportErrorCopy|saveValidationCopy)\.ts|components[\\/]squad[\\/]squadTableConfig\.ts)$/.test(
+                    /[\\/]src[\\/](?:types[\\/]fmSave\.ts|utils[\\/](?:caPaPrivacy|chronicleScope|standingsZone|staffScoutingKnowledge|staffStandardRoles|squadWageSubtotal|playerShirtNumber|playerBadgeFormatters|playerDurability|hydrateAvailability|nextMatchBriefing|metricExplainers|metaScoreMetadata|fm27AttributeRegistry|saveJourneyTimeline|squadCardColumns|squadPoolSummary|activeTransferOffersSummary|valuationGuards|targetWagePrecedence|suspensionHelpers|saveImportErrorCopy|saveValidationCopy)\.ts|components[\\/]squad[\\/]squadTableConfig\.ts)$/.test(
                       moduleId,
                     )
                   ) {
@@ -1303,7 +1344,7 @@ for arg in sys.argv[1:]:
                 minSize: 0,
                 name(moduleId) {
                   if (
-                    /[\\/]src[\\/](?:components[\\/](?:LeagueReportPanel|LeagueTrajectoryChart)\.tsx|utils[\\/](?:divisionComparison|playerLeaderboard)\.ts)$/.test(
+                    /[\\/]src[\\/](?:components[\\/](?:LeagueReportPanel|LeagueTrajectoryChart)\.tsx|utils[\\/]divisionComparison\.ts)$/.test(
                       moduleId,
                     )
                   ) {
@@ -1355,7 +1396,7 @@ for arg in sys.argv[1:]:
                 minSize: 0,
                 name(moduleId) {
                   if (
-                    /[\\/]src[\\/](?:components[\\/]SaveChroniclePanel\.tsx|utils[\\/](?:saveChronicle|chronicleScope)\.ts|services[\\/]chronicleStorage\.ts|hooks[\\/]useChronicleStorage\.ts)$/.test(
+                    /[\\/]src[\\/](?:components[\\/]SaveChroniclePanel\.tsx|utils[\\/]saveChronicle\.ts|services[\\/]chronicleStorage\.ts|hooks[\\/]useChronicleStorage\.ts)$/.test(
                       moduleId,
                     )
                   ) {

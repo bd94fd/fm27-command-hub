@@ -28,11 +28,12 @@ import {
 } from './formatting';
 import { resolveClubWeeklyWageShare } from './loanSemantics';
 import { classifyPositionGroup, type PositionGroup } from './positionGroup';
+import { resolveStandingsZone, type StandingsZone } from './standingsZone';
 import { isFirstTeamPlayer, isLoanedOutSquadPlayer } from './squadPoolSummary';
 
 export type LeagueComparisonScope = 'firstTeam' | 'startingXI';
 
-export type StandingsZone = 'promotion' | 'playoff' | 'relegation' | 'none';
+export { resolveStandingsZone, type StandingsZone };
 
 export const POSITION_GROUP_ORDER: readonly PositionGroup[] = ['GK', 'DEF', 'MID', 'FWD'] as const;
 
@@ -312,39 +313,6 @@ export function buildDivisionComparison(
     cohortSize: cohort.length,
     groups,
   };
-}
-
-/**
- * Resolves promotion, playoff, or relegation zone for a table position when
- * `competitionRules` supplies those counts.
- */
-export function resolveStandingsZone(
-  position: number,
-  totalTeams: number,
-  rules?: CompetitionRegistrationRules | null,
-): StandingsZone {
-  if (!rules || !Number.isFinite(position) || position <= 0) return 'none';
-  const promo =
-    typeof rules.promotionPlaces === 'number' && rules.promotionPlaces > 0
-      ? rules.promotionPlaces
-      : 0;
-  const playoff =
-    typeof rules.playoffPlaces === 'number' && rules.playoffPlaces > 0 ? rules.playoffPlaces : 0;
-  const releg =
-    typeof rules.relegationPlaces === 'number' && rules.relegationPlaces > 0
-      ? rules.relegationPlaces
-      : 0;
-
-  if (promo > 0 && position <= promo) {
-    return 'promotion';
-  }
-  if (playoff > 0 && position > promo && position <= promo + playoff) {
-    return 'playoff';
-  }
-  if (releg > 0 && totalTeams > 0 && position > totalTeams - releg) {
-    return 'relegation';
-  }
-  return 'none';
 }
 
 function clubNamesMatch(a: string, b: string): boolean {
