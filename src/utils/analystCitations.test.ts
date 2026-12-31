@@ -553,3 +553,119 @@ test('stripInlineCitations preserves inline backtick code spans while still stri
     ].join('\n'),
   );
 });
+
+test('stripInlineCitations cleans spaces after opening emphasis markers without harming bullet markers or closing emphasis', () => {
+  const markdown = [
+    '**[Hub · Finances] Wage budget is tight**',
+    '**([Hub · Finances], [Knowledge Base]) Key Takeaway**: tighten rest defence.',
+    '*[Matches · Last Match Blueprint] Watch left flank* and ***[Squad · Roster] Priority***.',
+    '__[Hub · Finances] Wage budget is tight__ and _[Knowledge Base] pressing trigger_.',
+    '___[Squad · Roster] Top priority___ and ~~[Knowledge Base] legacy Mezzala~~.',
+    'See (**[Hub · Finances] bold note**) and - **[Squad · Best XI] Bullet bold**.',
+    '* [Hub · Finances] Keep compact shape.',
+    '  * [Squad · Roster] Rotate wide players.',
+    '- [Hub · Finances] Keep mid-block.',
+    '**Wolf Ackx** [Squad · Player Detail] leads the line.',
+    '4* [Squad · Roster] starter.',
+  ].join('\n');
+
+  assert.equal(
+    stripInlineCitations(markdown),
+    [
+      '**Wage budget is tight**',
+      '**Key Takeaway**: tighten rest defence.',
+      '*Watch left flank* and ***Priority***.',
+      '__Wage budget is tight__ and _pressing trigger_.',
+      '___Top priority___ and ~~legacy Mezzala~~.',
+      'See (**bold note**) and - **Bullet bold**.',
+      '* Keep compact shape.',
+      '  * Rotate wide players.',
+      '- Keep mid-block.',
+      '**Wolf Ackx** leads the line.',
+      '4* starter.',
+    ].join('\n'),
+  );
+});
+
+test('stripInlineCitations removes underscore and strikethrough citation wrappers cleanly', () => {
+  const markdown = [
+    'Wage headroom is tight __[Hub · Finances]__.',
+    'Pressing trigger verified _[Knowledge Base]_.',
+    'Priority update ___[Squad · Roster]___.',
+    'Deprecated note ~~[Knowledge Base]~~.',
+    'Grouped check __([Hub · Finances], [Knowledge Base])__ and (__[Squad · Best XI]__).',
+    'Strikethrough group ~~([Hub · Finances], [Squad · Roster])~~ and (~~[Knowledge Base]~~).',
+    'Keep ___',
+    'Keep snake_case_metric intact [Hub · Finances].',
+  ].join('\n');
+
+  assert.equal(
+    stripInlineCitations(markdown),
+    [
+      'Wage headroom is tight.',
+      'Pressing trigger verified.',
+      'Priority update.',
+      'Deprecated note.',
+      'Grouped check and.',
+      'Strikethrough group and.',
+      'Keep ___',
+      'Keep snake_case_metric intact.',
+    ].join('\n'),
+  );
+});
+
+test('stripInlineCitations drops empty markers on citation-only list items while keeping standalone markers and dividers', () => {
+  const markdown = [
+    '- Keep compact mid-block [Knowledge Base].',
+    '- [Hub · Finances]',
+    '  * ([Squad · Roster], [Hub · Finances])',
+    '1. **[Hub · Live Club Snapshot]**',
+    '2) __[Matches · Match Log]__',
+    '3. Keep pressing trigger [Knowledge Base].',
+    '-',
+    '*',
+    '***',
+    '___',
+  ].join('\n');
+
+  assert.equal(
+    stripInlineCitations(markdown),
+    [
+      '- Keep compact mid-block.',
+      '',
+      '',
+      '',
+      '',
+      '3. Keep pressing trigger.',
+      '-',
+      '*',
+      '***',
+      '___',
+    ].join('\n'),
+  );
+});
+
+test('extractInlineCitations, mergeAnalystCitations, and mergeRouteAnalystCitations ignore inline code spans while handling unclosed backticks', () => {
+  const markdown = [
+    'Use `[Hub · Finances]` and ``double ` [Squad · Roster]`` as examples [Knowledge Base].',
+    'Inline ```triple [Matches · Match Log]``` stays ignored while prose extracts [Squad · Best XI].',
+    'Unclosed `backtick should still extract [Hub · Journey].',
+  ].join('\n');
+
+  assert.deepEqual(extractInlineCitations(markdown), [
+    'Knowledge Base',
+    'Squad · Best XI',
+    'Hub · Journey',
+  ]);
+  assert.deepEqual(mergeAnalystCitations([], markdown), [
+    'Knowledge Base',
+    'Squad · Best XI',
+    'Hub · Journey',
+  ]);
+  assert.deepEqual(mergeRouteAnalystCitations([], 'Example `[Hub · Finances]` only.'), []);
+  assert.deepEqual(mergeRouteAnalystCitations([], markdown), [
+    'Knowledge Base',
+    'Squad · Best XI',
+    'Hub · Journey',
+  ]);
+});

@@ -19,18 +19,23 @@ type JsonPrimitive = string | number | boolean | null;
 type JsonValue = JsonPrimitive | JsonObject | JsonValue[];
 type JsonObject = { [key: string]: JsonValue };
 
-const MATCH_DEBRIEF_PRESERVE_KEYS = ['clubName', 'activeShape', 'activeTacticRoles'] as const;
+const MATCH_DEBRIEF_PRESERVE_KEYS = [
+  'clubName',
+  'activeShape',
+  'activeTacticRoles',
+  'match',
+] as const;
 
 const MATCH_DEBRIEF_TRIM_PRIORITY = [
   'match.timeline',
   'match.events',
+  'match.managerNote',
   'match.notes',
   'match.thingsToNote',
   'activePlaybookRules',
   'squadProfileSummary',
   'divisionLevel',
   'match',
-  'activeTacticRoles',
 ] as const;
 
 const JOURNEY_PRESERVE_KEYS = [

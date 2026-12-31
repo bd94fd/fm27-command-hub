@@ -633,3 +633,42 @@ test('parseAnalystMarkdownBlocks terminates tables before bullet lists, numbered
     ]);
   }
 });
+
+test('parseAnalystMarkdownBlocks and parseAnalystInlineTokens keep opening emphasis valid, drop underscore/strikethrough citation wrappers, and omit citation-only list items', () => {
+  const sample = [
+    '**[Hub · Finances] Wage budget is tight** and __[Knowledge Base] pressing trigger__.',
+    'Drop ~~[Knowledge Base] legacy Mezzala~~ and ignore __[Hub · Finances]__ or ~~[Squad · Roster]~~.',
+    '- [Hub · Finances]',
+    '- Keep compact shape [Knowledge Base].',
+    '1. ([Squad · Best XI])',
+    '2. Rotate wide players [Squad · Roster].',
+  ].join('\n');
+
+  const blocks = parseAnalystMarkdownBlocks(sample);
+  assert.deepEqual(blocks, [
+    { type: 'paragraph', text: '**Wage budget is tight** and __pressing trigger__.' },
+    { type: 'paragraph', text: 'Drop ~~legacy Mezzala~~ and ignore or.' },
+    { type: 'spacer' },
+    { type: 'bullet', text: 'Keep compact shape.', depth: 0 },
+    { type: 'spacer' },
+    { type: 'numbered', index: '2', text: 'Rotate wide players.' },
+  ]);
+
+  assert.equal(blocks[0].type, 'paragraph');
+  if (blocks[0].type === 'paragraph') {
+    assert.deepEqual(parseAnalystInlineTokens(blocks[0].text), [
+      { type: 'bold', text: 'Wage budget is tight' },
+      { type: 'text', text: ' and ' },
+      { type: 'bold', text: 'pressing trigger' },
+      { type: 'text', text: '.' },
+    ]);
+  }
+  assert.equal(blocks[1].type, 'paragraph');
+  if (blocks[1].type === 'paragraph') {
+    assert.deepEqual(parseAnalystInlineTokens(blocks[1].text), [
+      { type: 'text', text: 'Drop ' },
+      { type: 'strikethrough', text: 'legacy Mezzala' },
+      { type: 'text', text: ' and ignore or.' },
+    ]);
+  }
+});
