@@ -16,10 +16,16 @@ import type {
 } from '../types/fmSave';
 import type { DecodedFmSavePayload } from './fmSaveHydrator';
 import {
+  buildLeagueEloSeries,
   buildSeasonTrajectory,
+  buildStandingsRaceFrames,
   computeFixtureLambdas,
   computeNextMatchPoissonOdds,
   computePoissonOutcome,
+  ELO_BASE_RATING,
+  ELO_HOME_ADVANTAGE,
+  ELO_K_FACTOR,
+  ELO_MIN_MATCHES,
   fitGoalModel,
   formatOrdinal,
   resolveProjectionZoneConfig,
@@ -1317,5 +1323,270 @@ describe('R603 Poisson Goal Model, Monte Carlo Projections & Season Trajectory',
 
     assert.equal(partialResult.playedFixturesCount, 0);
     assert.equal(partialResult.remainingFixturesCount, 2);
+  });
+
+  test('R950: buildStandingsRaceFrames computes per-matchday ranks, official point deductions, 5-round deltas, and zone cutlines', () => {
+    const { standing, rows } = make20ClubLeague();
+    const rules: CompetitionRegistrationRules = {
+      competitionName: 'Premier Division',
+      maxSquadSize: null,
+      minHomegrownClub: null,
+      minHomegrownNation: null,
+      maxForeignPlayers: null,
+      u21Exempt: null,
+      matchdaySubsLimit: null,
+      promotionPlaces: 4,
+      playoffPlaces: 2,
+      relegationPlaces: 3,
+      fixturesPerClub: 38,
+    };
+
+    // Apply an official -6 point deduction on the 2nd club in rows
+    const deductedUid = rows[1].clubUid!;
+    const adjustedRows = rows.map((r) =>
+      r.clubUid === deductedUid ? { ...r, points: r.points - 6 } : r,
+    );
+
+    const race = buildStandingsRaceFrames({
+      leagueStanding: { ...standing, rows: adjustedRows },
+      competitionRules: rules,
+      clubUid: rows[4].clubUid,
+      clubName: rows[4].clubName,
+      nextOpponentName: rows[1].clubName,
+    });
+
+    assert.equal(race.hasFullSchedule, true);
+    assert.equal(race.totalTeams, 20);
+    assert.equal(race.totalMatchdays, 38);
+    assert.equal(race.frames.length, race.currentMatchday);
+    assert.ok(race.frames.length >= 10);
+    assert.equal(race.managedClubUid, rows[4].clubUid);
+    assert.equal(race.nextOpponentUid, rows[1].clubUid);
+
+    // Cutlines for promotion (4), playoffs (6), relegation (17 -> 18-20)
+    assert.deepEqual(
+      race.cutlines.map((c) => ({ afterRank: c.afterRank, zone: c.zone })),
+      [
+        { afterRank: 4, zone: 'promotion' },
+        { afterRank: 6, zone: 'playoff' },
+        { afterRank: 17, zone: 'relegation' },
+      ],
+    );
+
+    // Matchday 1 has zero 5-round rank delta for every club
+    const md1 = race.frames[0];
+    assert.equal(md1.matchday, 1);
+    for (const entry of md1.entries) {
+      assert.equal(entry.rankDelta5, 0);
+    }
+
+    // Final frame points match adjusted leagueStanding.rows (including -6 deduction)
+    const finalFrame = race.frames[race.frames.length - 1];
+    assert.equal(finalFrame.leaderPoints, finalFrame.entries[0].points);
+    const deductedEntry = finalFrame.entries.find((e) => e.clubUid === deductedUid);
+    const expectedRow = adjustedRows.find((r) => r.clubUid === deductedUid)!;
+    assert.ok(deductedEntry);
+    assert.equal(deductedEntry.points, expectedRow.points);
+
+    // Zone classifications match ranks on final frame
+    assert.equal(finalFrame.entries[0].zone, 'promotion');
+    assert.equal(finalFrame.entries[4].zone, 'playoff');
+    assert.equal(finalFrame.entries[10].zone, 'none');
+    assert.equal(finalFrame.entries[19].zone, 'relegation');
+
+    // 5-round rank delta on frame index >= 5 equals rank(md - 5) - rank(md)
+    const md6 = race.frames[5];
+    const md1RankByUid = new Map(md1.entries.map((e) => [e.clubUid, e.rank]));
+    for (const entry of md6.entries) {
+      assert.equal(entry.rankDelta5, (md1RankByUid.get(entry.clubUid) ?? entry.rank) - entry.rank);
+    }
+
+    // Graceful fallback when fixtures are absent
+    const emptyRace = buildStandingsRaceFrames({
+      leagueStanding: { ...standing, fixtures: [] },
+      competitionRules: rules,
+    });
+    assert.equal(emptyRace.hasFullSchedule, false);
+    assert.equal(emptyRace.frames.length, 0);
+  });
+
+  test('R950: buildLeagueEloSeries computes deterministic Elo math, home advantage, capped goal margin, and 5-match gating', () => {
+    const makeRows = (played: number): LeagueTableRow[] => [
+      {
+        position: 1,
+        clubUid: 101,
+        clubName: 'Alpha FC',
+        played,
+        won: played,
+        drawn: 0,
+        lost: 0,
+        goalsFor: played * 2,
+        goalsAgainst: 0,
+        goalDifference: played * 2,
+        points: played * 3,
+        form: [],
+      },
+      {
+        position: 2,
+        clubUid: 102,
+        clubName: 'Beta United',
+        played,
+        won: 0,
+        drawn: 0,
+        lost: played,
+        goalsFor: 0,
+        goalsAgainst: played * 2,
+        goalDifference: -played * 2,
+        points: 0,
+        form: [],
+      },
+    ];
+
+    // Single fixture: Alpha (H) beats Beta (A) 5-0 (gd=5 -> margin cap = 3 -> mult = 1.24)
+    // vs 4-0 (gd=4 -> margin cap = 3 -> mult = 1.24): both must produce identical Elo delta.
+    const expectedHome = 1 / (1 + 10 ** ((0 - ELO_HOME_ADVANTAGE) / 400));
+    const expectedDeltaCap = ELO_K_FACTOR * (1 + 0.08 * 3) * (1 - expectedHome);
+
+    const runSingle = (hg: number, ag: number) =>
+      buildLeagueEloSeries({
+        leagueStanding: {
+          competitionName: 'Test League',
+          position: 1,
+          totalTeams: 2,
+          points: 3,
+          won: hg > ag ? 1 : 0,
+          drawn: hg === ag ? 1 : 0,
+          lost: hg < ag ? 1 : 0,
+          goalsFor: hg,
+          goalsAgainst: ag,
+          goalDiff: hg - ag,
+          played: 1,
+          nextOpponentStanding: null,
+          top5: [],
+          rows: makeRows(1),
+          fixtures: [
+            {
+              homeClubUid: 101,
+              awayClubUid: 102,
+              homeGoals: hg,
+              awayGoals: ag,
+              dateIso: '2026-08-15',
+              played: true,
+            },
+          ],
+        },
+        clubUid: 101,
+        clubName: 'Alpha FC',
+        nextOpponentName: 'Beta United',
+      });
+
+    const fourNil = runSingle(4, 0);
+    const sixNil = runSingle(6, 0);
+    const oneNil = runSingle(1, 0);
+    const awayOneNil = runSingle(0, 1);
+
+    // Fewer than 5 matches -> hasEnoughMatches is false
+    assert.equal(fourNil.hasFullSchedule, true);
+    assert.equal(fourNil.hasEnoughMatches, false);
+    assert.equal(fourNil.managedPlayedCount, 1);
+    assert.equal(fourNil.minMatchesRequired, ELO_MIN_MATCHES);
+
+    // Exact capped goal margin math (|gd|=4 and |gd|=6 identical, strictly > |gd|=1)
+    const alpha4 = fourNil.series.find((s) => s.clubUid === 101)!;
+    const beta4 = fourNil.series.find((s) => s.clubUid === 102)!;
+    const alpha6 = sixNil.series.find((s) => s.clubUid === 101)!;
+    const alpha1 = oneNil.series.find((s) => s.clubUid === 101)!;
+    const betaAwayWin = awayOneNil.series.find((s) => s.clubUid === 102)!;
+
+    assert.ok(Math.abs(alpha4.points[0].rawRating - (ELO_BASE_RATING + expectedDeltaCap)) < 1e-9);
+    assert.ok(Math.abs(beta4.points[0].rawRating - (ELO_BASE_RATING - expectedDeltaCap)) < 1e-9);
+    assert.equal(alpha4.points[0].rawRating, alpha6.points[0].rawRating);
+    assert.ok(alpha4.points[0].rawRating > alpha1.points[0].rawRating);
+
+    // Home advantage weighting: an away 1-0 win yields a larger Elo gain than a home 1-0 win
+    assert.ok(
+      betaAwayWin.points[0].rawRating - ELO_BASE_RATING >
+        alpha1.points[0].rawRating - ELO_BASE_RATING,
+    );
+
+    // 5+ matches unlocks hasEnoughMatches and sorts fixtures chronologically by dateIso
+    const fiveFixtures: DivisionFixture[] = [
+      {
+        homeClubUid: 101,
+        awayClubUid: 102,
+        homeGoals: 2,
+        awayGoals: 1,
+        dateIso: '2026-09-12',
+        played: true,
+      },
+      {
+        homeClubUid: 102,
+        awayClubUid: 101,
+        homeGoals: 1,
+        awayGoals: 1,
+        dateIso: '2026-08-15',
+        played: true,
+      },
+      {
+        homeClubUid: 101,
+        awayClubUid: 102,
+        homeGoals: 3,
+        awayGoals: 0,
+        dateIso: '2026-08-22',
+        played: true,
+      },
+      {
+        homeClubUid: 102,
+        awayClubUid: 101,
+        homeGoals: 0,
+        awayGoals: 2,
+        dateIso: '2026-08-29',
+        played: true,
+      },
+      {
+        homeClubUid: 101,
+        awayClubUid: 102,
+        homeGoals: 1,
+        awayGoals: 0,
+        dateIso: '2026-09-05',
+        played: true,
+      },
+    ];
+    const unlocked = buildLeagueEloSeries({
+      leagueStanding: {
+        competitionName: 'Test League',
+        position: 1,
+        totalTeams: 2,
+        points: 13,
+        won: 4,
+        drawn: 1,
+        lost: 0,
+        goalsFor: 9,
+        goalsAgainst: 2,
+        goalDiff: 7,
+        played: 5,
+        nextOpponentStanding: null,
+        top5: [],
+        rows: makeRows(5),
+        fixtures: fiveFixtures,
+      },
+      clubUid: 101,
+      clubName: 'Alpha FC',
+      nextOpponentName: 'Beta United',
+    });
+
+    assert.equal(unlocked.hasEnoughMatches, true);
+    assert.equal(unlocked.managedPlayedCount, 5);
+    assert.equal(unlocked.series.length, 2);
+    const alphaSeries = unlocked.series.find((s) => s.isManagedClub)!;
+    assert.equal(alphaSeries.points.length, 5);
+    // Matchday 1 was the 2026-08-15 away 1-1 draw (positive delta for away team due to home advantage)
+    assert.ok(alphaSeries.points[0].rawRating > ELO_BASE_RATING);
+
+    // Missing fixtures fallback
+    const emptyElo = buildLeagueEloSeries({ leagueStanding: null });
+    assert.equal(emptyElo.hasFullSchedule, false);
+    assert.equal(emptyElo.hasEnoughMatches, false);
+    assert.equal(emptyElo.series.length, 0);
   });
 });

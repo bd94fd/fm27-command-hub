@@ -471,4 +471,105 @@ describe('R603 Poisson Match Odds, Projections & Season Charts UI', () => {
     assert.ok(screen.getByTestId('league-charts-fallback'));
     assert.ok(screen.getByText(/Full Sync required for season trajectory charts/i));
   });
+
+  test('R950: Season Charts switches cleanly between Points Race, Matchday Position, Elo Power Rating, and lazy Standings Race', async () => {
+    const payload = buildDecodedPayload();
+    const players = [
+      makeComponentPlayer({ id: 'p1', name: 'Marcus Cole', position: 'ST', number: 9 }),
+    ];
+
+    render(
+      <CurrencyProvider currencySymbol="£">
+        <LeagueReportPanel
+          leagueStanding={payload.leagueStanding}
+          divisionBenchmarks={null}
+          upcomingFixtures={payload.upcomingFixtures}
+          competitionRules={{
+            competitionName: 'EFL Championship',
+            maxSquadSize: null,
+            minHomegrownClub: null,
+            minHomegrownNation: null,
+            maxForeignPlayers: null,
+            u21Exempt: null,
+            matchdaySubsLimit: null,
+            promotionPlaces: 2,
+            playoffPlaces: 4,
+            relegationPlaces: 3,
+            fixturesPerClub: 46,
+          }}
+          clubUid={payload.clubUid}
+          players={players}
+          clubName="Albion Rovers"
+          onAskAnalyst={() => {}}
+        />
+      </CurrencyProvider>,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Season Charts' }));
+    assert.ok(screen.getByRole('button', { name: 'Points Race' }));
+    assert.ok(screen.getByRole('button', { name: 'Matchday Position' }));
+    const eloBtn = screen.getByRole('button', { name: 'Elo Power Rating' });
+    const raceBtn = screen.getByRole('button', { name: 'Standings Race' });
+
+    // Switch to Elo Power Rating (>= 5 matches played in buildDecodedPayload)
+    fireEvent.click(eloBtn);
+    assert.equal(eloBtn.getAttribute('aria-pressed'), 'true');
+    assert.ok(screen.getByTestId('elo-baseline-1500'));
+    const tooltip = screen.getByTestId('trajectory-tooltip');
+    assert.match(tooltip.textContent ?? '', /\d{4}\s*\([+-]?\d+\)/);
+
+    // Step matchdays in Elo mode via ChartPointInspector
+    const prevBtn = screen.getByRole('button', { name: 'Previous matchday' });
+    fireEvent.click(prevBtn);
+    assert.match(tooltip.textContent ?? '', /Matchday \d+/);
+
+    // Switch to lazy-loaded Standings Race
+    fireEvent.click(raceBtn);
+    const raceRoot = await screen.findByTestId('standings-race-replay');
+    assert.ok(raceRoot);
+    assert.ok(screen.getByTestId('standings-race-heading'));
+
+    // Switch back to Points Race from Standings Race
+    fireEvent.click(screen.getByRole('button', { name: 'Points Race' }));
+    assert.ok(screen.getByTestId('league-trajectory-chart'));
+    assert.equal(
+      screen.getByRole('button', { name: 'Points Race' }).getAttribute('aria-pressed'),
+      'true',
+    );
+  });
+
+  test('R950: Elo Power Rating shows plain-language empty state when fewer than 5 domestic matches are played', () => {
+    const payload = buildDecodedPayload();
+    const shortFixtures = (payload.leagueStanding?.fixtures ?? [])
+      .filter((fx) => fx.played)
+      .slice(0, 4);
+    const shortStanding = {
+      ...payload.leagueStanding!,
+      played: 1,
+      fixtures: shortFixtures,
+    };
+    const players = [
+      makeComponentPlayer({ id: 'p1', name: 'Marcus Cole', position: 'ST', number: 9 }),
+    ];
+
+    render(
+      <CurrencyProvider currencySymbol="£">
+        <LeagueReportPanel
+          leagueStanding={shortStanding}
+          divisionBenchmarks={null}
+          upcomingFixtures={payload.upcomingFixtures}
+          competitionRules={null}
+          clubUid={payload.clubUid}
+          players={players}
+          clubName="Albion Rovers"
+          onAskAnalyst={() => {}}
+        />
+      </CurrencyProvider>,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Season Charts' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Elo Power Rating' }));
+    const notice = screen.getByTestId('elo-insufficient-matches');
+    assert.ok(notice.textContent?.includes('At least 5 played domestic league matches'));
+  });
 });
