@@ -27,7 +27,7 @@ export interface ServiceWorkerRegistrationLike<
 }
 
 export type ManualUpdateCheckOutcome =
-  'update-found' | 'up-to-date' | 'offline' | 'timed-out' | 'unavailable';
+  'update-found' | 'installing' | 'up-to-date' | 'offline' | 'timed-out' | 'unavailable';
 
 export type TimedPromiseResult<T> =
   | { status: 'resolved'; value: T }
@@ -185,8 +185,12 @@ export async function checkRegistrationForUpdateNow<TWorker extends ServiceWorke
     onWaiting(reg.waiting);
     return 'update-found';
   }
-  if (reg.installing) {
-    return 'update-found';
+  if (reg.installing && getHasController()) {
+    if (reg.installing.state === 'installed') {
+      onWaiting(reg.installing);
+      return 'update-found';
+    }
+    return 'installing';
   }
   if (updateResult.status === 'timed-out') {
     return 'timed-out';
@@ -201,6 +205,8 @@ export function formatManualUpdateCheckToast(outcome: ManualUpdateCheckOutcome):
   switch (outcome) {
     case 'update-found':
       return 'New version found — tap Apply App Update to refresh.';
+    case 'installing':
+      return 'Downloading update — Apply App Update will appear when ready.';
     case 'up-to-date':
       return 'You are already on the latest version.';
     case 'offline':

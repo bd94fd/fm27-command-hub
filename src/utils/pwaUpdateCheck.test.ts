@@ -165,7 +165,7 @@ test('bindRegistrationUpdateListeners ignores first-time install when there is n
   cleanup();
 });
 
-test('checkRegistrationForUpdateNow reports offline, unavailable, update-found, and up-to-date outcomes', async () => {
+test('checkRegistrationForUpdateNow reports offline, unavailable, installing, update-found, and up-to-date outcomes', async () => {
   const reg = new FakeRegistration();
   const waitingSeen: FakeServiceWorker[] = [];
 
@@ -208,8 +208,40 @@ test('checkRegistrationForUpdateNow reports offline, unavailable, update-found, 
       (w) => waitingSeen.push(w),
       true,
     ),
+    'installing',
+  );
+  assert.equal(waitingSeen.length, 0);
+
+  const installedInstallingWorker = new FakeServiceWorker('installed');
+  reg.updateBehavior = async () => {
+    reg.installing = installedInstallingWorker;
+  };
+  assert.equal(
+    await checkRegistrationForUpdateNow(
+      reg,
+      () => true,
+      (w) => waitingSeen.push(w),
+      true,
+    ),
     'update-found',
   );
+  assert.deepEqual(waitingSeen, [installedInstallingWorker]);
+
+  // First-time install with no active controller must not report an update downloading or ready
+  waitingSeen.length = 0;
+  reg.updateBehavior = async () => {
+    reg.installing = new FakeServiceWorker('installing');
+  };
+  assert.equal(
+    await checkRegistrationForUpdateNow(
+      reg,
+      () => false,
+      (w) => waitingSeen.push(w),
+      true,
+    ),
+    'up-to-date',
+  );
+  assert.equal(waitingSeen.length, 0);
 
   const waitingWorker = new FakeServiceWorker('installed');
   reg.installing = null;
@@ -259,7 +291,7 @@ test('checkRegistrationForUpdateNow stops spinning on stalled reg.update() timeo
     'timed-out',
   );
 
-  // If a new worker started installing before the timeout fired, report update-found
+  // If a new worker started installing before the timeout fired, report installing
   reg.installing = new FakeServiceWorker('installing');
   assert.equal(
     await checkRegistrationForUpdateNow(
@@ -269,8 +301,9 @@ test('checkRegistrationForUpdateNow stops spinning on stalled reg.update() timeo
       true,
       15,
     ),
-    'update-found',
+    'installing',
   );
+  assert.equal(waitingSeen.length, 0);
 
   // If a waiting worker is already present, short-circuit immediately without calling reg.update()
   let updateCalled = false;
@@ -296,6 +329,8 @@ test('checkRegistrationForUpdateNow stops spinning on stalled reg.update() timeo
 
 test('formatManualUpdateCheckToast returns clear plain-English messages for every outcome', () => {
   assert.match(formatManualUpdateCheckToast('update-found'), /New version found/i);
+  assert.match(formatManualUpdateCheckToast('installing'), /Downloading update/i);
+  assert.match(formatManualUpdateCheckToast('installing'), /Apply App Update/i);
   assert.match(formatManualUpdateCheckToast('up-to-date'), /latest version/i);
   assert.match(formatManualUpdateCheckToast('offline'), /Offline/i);
   assert.match(formatManualUpdateCheckToast('timed-out'), /timed out/i);
