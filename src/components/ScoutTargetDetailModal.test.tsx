@@ -873,4 +873,85 @@ describe('ScoutTargetDetailModal interactive DOM tests (R415)', () => {
       resetUsageSignalStateForTests();
     }
   });
+
+  test('uses rem-based auto-fit grids with min-w-0 and wrapping tiles on per-90 and Head-to-Head radar sections', () => {
+    const squad = makeComponentSquad();
+    const target = makeTarget({
+      seasonStats: {
+        minutes: 1420,
+        starts: 16,
+        subApps: 2,
+        goals: 9,
+        assists: 4,
+        expectedGoals: 7.8,
+        expectedAssists: 3.4,
+        keyPasses: 29,
+        tacklesCompleted: 14,
+        interceptions: 8,
+        averageRating: 7.31,
+        leaguePeerMedianRating: 6.95,
+        ratingVsLeaguePeer: 0.36,
+        goalsPer90: 0.57,
+        xGPer90: 0.49,
+        assistsPer90: 0.25,
+        xAPer90: 0.22,
+        keyPassesPer90: 1.85,
+        tacklesIntPer90: 1.42,
+        goalsMinusXg: 1.2,
+        assistsMinusXa: 0.6,
+      },
+    });
+    const advice = makeShortlistAdvice(target);
+
+    render(
+      <ScoutTargetDetailModal
+        target={target}
+        shortlistAdvice={advice}
+        agentQuote={null}
+        clubDnaWeights={DEFAULT_CLUB_DNA_WEIGHTS}
+        squadPlayers={squad}
+        isTracked={false}
+        onToggleTrack={() => {}}
+        onAskAnalyst={() => {}}
+        onClose={() => {}}
+      />,
+    );
+
+    // Season per-90 metric grid uses 7.5rem auto-fit (with lg:grid-cols-6) and min-w-0 cards
+    const keyPassesLabel = screen.getByText('Key Passes/90');
+    const statCard = keyPassesLabel.parentElement;
+    assert.ok(statCard?.className.includes('min-w-0'), 'Expected per-90 stat card to have min-w-0');
+    const per90Grid = statCard?.parentElement;
+    assert.ok(
+      per90Grid?.className.includes('grid-cols-[repeat(auto-fit,minmax(min(100%,7.5rem),1fr))]') &&
+        per90Grid.className.includes('lg:grid-cols-6') &&
+        !per90Grid.className.includes('grid-cols-2'),
+      `Expected per-90 grid to use 7.5rem auto-fit instead of fixed grid-cols-2, got: ${per90Grid?.className}`,
+    );
+
+    // Switch to Head-to-Head tab and verify 9rem auto-fit radar grid and wrapping tile rows
+    fireEvent.click(screen.getByRole('tab', { name: 'Head-to-Head' }));
+    const finishingLabel = screen
+      .getAllByText('Finishing')
+      .find(
+        (el: HTMLElement) =>
+          el.tagName === 'SPAN' &&
+          Boolean(el.parentElement?.className.includes('surface-recessed')),
+      );
+    assert.ok(finishingLabel, 'Expected Finishing span in Head-to-Head radar tiles');
+    const radarTile = finishingLabel.parentElement;
+    assert.ok(
+      radarTile?.className.includes('min-w-0') &&
+        radarTile.className.includes('flex-wrap') &&
+        radarTile.className.includes('gap-x-2') &&
+        radarTile.className.includes('gap-y-1'),
+      `Expected radar tile row to include min-w-0 and flex-wrap gap spacing, got: ${radarTile?.className}`,
+    );
+    const radarGrid = radarTile?.parentElement;
+    assert.ok(
+      radarGrid?.className.includes('grid-cols-[repeat(auto-fit,minmax(min(100%,9rem),1fr))]') &&
+        !radarGrid.className.includes('grid-cols-2'),
+      `Expected Head-to-Head radar grid to use 9rem auto-fit instead of fixed grid-cols-2, got: ${radarGrid?.className}`,
+    );
+  });
 });
