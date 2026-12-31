@@ -8176,7 +8176,7 @@ test('wires live P0 injury timelines and promotable medical_fitness_readiness bl
   assert.ok(generalAsync);
   assert.match(
     generalAsync,
-    /Active Injuries \(1\): Tomas De Smet \(Pulled Hamstring, Moderate, ret 12 Nov, misses 2m\)/,
+    /Active Injuries \(1\): Tomas De Smet \(Pulled Hamstring, Moderate, ret 2027-11-12, misses 2m\)/,
   );
 
   // 2. Medical / rotation query promotes medical_fitness_readiness with return fixture, low condition, low sharpness, load risk, and excludes 0% sentinel

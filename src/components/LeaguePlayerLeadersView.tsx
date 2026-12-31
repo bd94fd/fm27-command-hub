@@ -449,8 +449,8 @@ export const LeaguePlayerLeadersView: React.FC<LeaguePlayerLeadersViewProps> = R
     const posLabel = positionGroup === 'ALL' ? 'all positions' : positionGroup;
     const statusMessage =
       visibleRows.length < result.rows.length
-        ? `Showing ${visibleRows.length} of ${result.rows.length} matching players (${result.totalCandidates} total) · ${scopeLabel} · ${posLabel} · Min ${minMinutes.toLocaleString()}' · Ranked by ${activeMetricMeta.label}`
-        : `Showing ${result.rows.length} of ${result.totalCandidates} players · ${scopeLabel} · ${posLabel} · Min ${minMinutes.toLocaleString()}' · Ranked by ${activeMetricMeta.label}`;
+        ? `Showing ${visibleRows.length} of ${result.rows.length} matching players (${result.totalCandidates} total) · ${scopeLabel} · ${posLabel} · Min ${formatPlayedMinutes(minMinutes)} · Ranked by ${activeMetricMeta.label}`
+        : `Showing ${result.rows.length} of ${result.totalCandidates} players · ${scopeLabel} · ${posLabel} · Min ${formatPlayedMinutes(minMinutes)} · Ranked by ${activeMetricMeta.label}`;
     const statusKey = `${scope}|${positionGroup}|${minMinutes}|${metric}|${visibleRows.length}|${result.rows.length}|${result.totalCandidates}`;
 
     if (result.totalCandidates === 0) {
@@ -579,7 +579,7 @@ export const LeaguePlayerLeadersView: React.FC<LeaguePlayerLeadersViewProps> = R
               >
                 {PLAYER_LEADERBOARD_MIN_MINUTES_OPTIONS.map((mins) => (
                   <option key={mins} value={mins}>
-                    {`Min ${mins.toLocaleString()}'`}
+                    {`Min ${formatPlayedMinutes(mins)}`}
                   </option>
                 ))}
               </select>

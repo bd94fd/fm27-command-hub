@@ -21,6 +21,7 @@ import {
   formatPendingContractRenewalsSummary,
   formatPromiseAuditStatus,
 } from '../utils/clubGovernanceAndTactics';
+import { formatDisplayDate } from '../utils/dateFormat';
 import { formatContractExpiry } from '../utils/displayValue';
 import { MISSING_VALUE, formatWeeklyWage } from '../utils/formatting';
 import { useCurrency } from '../context/CurrencyContext';
@@ -526,7 +527,7 @@ export const ClubGovernanceBanner: React.FC<ClubGovernanceBannerProps> = ({
                       </span>
                       {pr.dueDate && (
                         <span className="type-meta font-mono text-amber-300 shrink-0">
-                          {pr.dueDate}
+                          {formatDisplayDate(pr.dueDate)}
                         </span>
                       )}
                     </li>

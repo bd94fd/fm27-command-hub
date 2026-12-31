@@ -14,6 +14,7 @@ import { StatusBadge } from '../ui/StatusBadge';
 import type { PlayerRecord } from '../../types/fm27';
 import { buildAgeMinutesProfile, type AgeBandId } from '../../utils/mobileAnalyticsSelectors';
 import { formatAge } from '../../utils/displayValue';
+import { formatPlayedMinutes } from '../../utils/formatting';
 
 interface AgeMinutesCurveChartProps {
   players: readonly PlayerRecord[];
@@ -149,7 +150,7 @@ export const AgeMinutesCurveChart: React.FC<AgeMinutesCurveChartProps> = ({
                       >
                         <span className="truncate max-w-[130px]">{shortSurname(p.name)}</span>
                         <span className="font-mono type-meta tabular-nums">
-                          {formatAge(p.age)}y{hasMinutes ? ` · ${mins}'` : ''}
+                          {formatAge(p.age)}y{hasMinutes ? ` · ${formatPlayedMinutes(mins)}` : ''}
                         </span>
                       </button>
                     );

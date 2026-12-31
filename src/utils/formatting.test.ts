@@ -600,6 +600,51 @@ test('desktop formatting contract guard catches bare raw dates, cardIntelligence
     checkFormattingSource(cleanMinutesCases.join('\n'), 'src/components/ExampleModal.tsx'),
     [],
   );
+
+  // R935: expanded raw-minutes-unit catches MISSING_VALUE mins, camelCase apostrophes,
+  // plus-sign thresholds, adjective-qualified mins, full-word minutes, and pruned desktop files.
+  const expandedBadMinutesCases = [
+    '<span>Season: {MISSING_VALUE} mins</span>',
+    "const label = `Min ${minMinutes.toLocaleString()}'`;",
+    'const reason = `Only ${minutes} competitive mins so far`;',
+    'const guard = `Not enough teammates with ${MIN_OUTPUT_PIZZA_MINUTES}+ mins`;',
+    'const rationale = `Standout performer logging ${ypots.minutes} minutes`;',
+  ];
+  for (const snippet of expandedBadMinutesCases) {
+    const hits: string[] = checkFormattingSource(snippet, 'src/utils/loanWatch.ts');
+    assert.ok(
+      hits.some((h) => h.includes('[raw-minutes-unit]')),
+      `Expected [raw-minutes-unit] for: ${snippet}`,
+    );
+  }
+
+  for (const rel of [
+    'src/components/charts/AgeMinutesCurveChart.tsx',
+    'src/components/LeaguePlayerLeadersView.tsx',
+    'src/utils/loanWatch.ts',
+    'src/utils/managerActionRadar.ts',
+    'src/utils/managerReportCard.ts',
+    'src/utils/mentoringOptimizer.ts',
+    'src/utils/playerOutputPizza.ts',
+    'src/utils/seasonRecapAwards.ts',
+  ]) {
+    const hits: string[] = checkFormattingSource('const x = `${minutes} mins`;', rel);
+    assert.ok(
+      hits.some((h) => h.includes('[raw-minutes-unit]')),
+      `Expected [raw-minutes-unit] for pruned desktop file ${rel}`,
+    );
+  }
+
+  // Non-workload English prose and percentage shares must not false-positive.
+  const expandedCleanCases = [
+    'const reason = `Only ${formatPlayedMinutes(minutes)} so far — not the development minutes agreed.`;',
+    'const share = `${Math.round(lead.actualMinutesSharePct)}% mins vs target`;',
+    'const header = "No competitive minutes logged yet on loan";',
+  ];
+  assert.deepEqual(
+    checkFormattingSource(expandedCleanCases.join('\n'), 'src/utils/loanWatch.ts'),
+    [],
+  );
 });
 
 test('R778: formatOrdinal normalizes negative and fractional inputs and handles English teen suffixes', () => {

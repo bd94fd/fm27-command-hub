@@ -193,14 +193,14 @@ describe('buildSquadMedicalFitnessReport', () => {
 
     assert.equal(report.activeInjuries.length, 4);
 
-    // Sorted earliest return date first: Timber (11 Jan), Saka (18 Jan), then unparseable/missing sorted by name
+    // Sorted earliest return date first: Timber (2027-01-11), Saka (2027-01-18), then unparseable/missing sorted by name
     assert.equal(report.activeInjuries[0].playerName, 'Jurrien Timber');
-    assert.equal(report.activeInjuries[0].expectedReturnLabel, '11 Jan');
+    assert.equal(report.activeInjuries[0].expectedReturnLabel, '2027-01-11');
     assert.equal(report.activeInjuries[0].matchesMissed, 0);
     assert.equal(report.activeInjuries[0].returnFixture?.label, 'vs Everton (A)');
 
     assert.equal(report.activeInjuries[1].playerName, 'Bukayo Saka');
-    assert.equal(report.activeInjuries[1].expectedReturnLabel, '18 Jan');
+    assert.equal(report.activeInjuries[1].expectedReturnLabel, '2027-01-18');
     assert.equal(report.activeInjuries[1].matchesMissed, 2);
     assert.equal(report.activeInjuries[1].returnFixture?.label, 'vs Brighton (H)');
     assert.equal(report.activeInjuries[1].cause, 'Match');

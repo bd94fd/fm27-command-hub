@@ -37,7 +37,7 @@ import { useRovingTablist } from '../hooks/useRovingTablist';
 import { buildSeasonRecapInput, useSeasonRecapReport } from '../hooks/useSeasonRecapReport';
 import { feedback } from '../utils/feedbackBus';
 import { getBalancedGridLayout } from '../utils/balancedGrid';
-import { formatDisplayDate } from '../utils/formatting';
+import { formatDisplayDate, formatPlayedMinutes } from '../utils/formatting';
 import type { ManagerFinancesSnapshot } from '../utils/managerReportCard';
 import {
   buildManagerReportCardInput,
@@ -1290,7 +1290,7 @@ const SeasonRecapAwardsCardInner: React.FC<SeasonRecapAwardsCardProps> = ({
                           {player.rating !== null ? player.rating.toFixed(2) : '--'}
                         </td>
                         <td className="py-3 px-2 text-right font-mono text-xs text-slate-400 tabular-nums">
-                          {player.minutes.toLocaleString()}
+                          {formatPlayedMinutes(player.minutes)}
                         </td>
                         <td className="py-3 px-2 text-right font-mono text-xs text-slate-100 tabular-nums whitespace-nowrap">
                           {player.goals} / {player.assists}
@@ -1478,7 +1478,7 @@ const SeasonRecapAwardsCardInner: React.FC<SeasonRecapAwardsCardProps> = ({
                             {loanee.rating !== null ? loanee.rating.toFixed(2) : '--'}
                           </td>
                           <td className="py-3 px-2 text-right font-mono text-xs text-slate-400 tabular-nums whitespace-nowrap">
-                            {loanee.appearances} · {loanee.minutes.toLocaleString()}m
+                            {loanee.appearances} · {formatPlayedMinutes(loanee.minutes)}
                           </td>
                           <td className="py-3 px-2 text-right font-mono text-xs text-slate-100 tabular-nums whitespace-nowrap">
                             {loanee.goals} / {loanee.assists}

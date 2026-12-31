@@ -460,7 +460,10 @@ export function buildClubGovernanceState(
 
   // 5. Combine binary club promises, anchored binaryForensics promise candidates, and playing-time audits
   const clubPromises: ClubPromiseRecord[] = Array.isArray(rawGov?.clubPromises)
-    ? [...rawGov.clubPromises]
+    ? rawGov.clubPromises.map((pr) => ({
+        ...pr,
+        dueDate: pr.dueDate && pr.dueDate.trim() ? formatDisplayDate(pr.dueDate) : null,
+      }))
     : [];
 
   if (Array.isArray(decoded?.binaryForensics?.promiseCandidates)) {
@@ -470,6 +473,8 @@ export function buildClubGovernanceState(
       if (existingIds.has(id)) continue;
       if (!cand.playerName && !cand.dueDateDmy) continue;
       existingIds.add(id);
+      const formattedDueDate =
+        cand.dueDateDmy && cand.dueDateDmy.trim() ? formatDisplayDate(cand.dueDateDmy) : null;
       clubPromises.push({
         id,
         subject:
@@ -478,9 +483,9 @@ export function buildClubGovernanceState(
             : 'Save Promise (Binary Candidate)',
         targetName: cand.playerName || 'Club / Squad',
         summary: `Anchored in '${cand.section}' @ 0x${cand.anchorOffset.toString(16)}${
-          cand.dueDateDmy ? ` · Due ${formatDisplayDate(cand.dueDateDmy)}` : ''
+          formattedDueDate ? ` · Due ${formattedDueDate}` : ''
         }`,
-        dueDate: cand.dueDateDmy ?? null,
+        dueDate: formattedDueDate,
         status: 'active',
         source: 'save_binary',
       });

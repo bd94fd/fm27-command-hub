@@ -675,7 +675,7 @@ export const MatchPrepCard: React.FC<MatchPrepCardProps> = ({
                               <div className="text-xs text-slate-400 break-words">
                                 {absence.detail}
                                 {absence.expectedReturn
-                                  ? ` · Return ${absence.expectedReturn}`
+                                  ? ` · Return ${formatDisplayDate(absence.expectedReturn)}`
                                   : ''}
                               </div>
                             </div>

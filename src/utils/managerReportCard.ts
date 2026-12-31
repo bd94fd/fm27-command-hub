@@ -15,6 +15,7 @@ import {
   DEFAULT_CURRENCY_SYMBOL,
   formatClubMoney,
   formatOrdinal,
+  formatPlayedMinutes,
   type CurrencySymbol,
 } from './formatting';
 import { isActiveClubPlayer, resolveClubWeeklyWageShare } from './loanSemantics';
@@ -368,8 +369,8 @@ function scoreLoanees(
 
   const rationale =
     avgRating !== null
-      ? `${loanees.length} loanee${loanees.length === 1 ? '' : 's'} averaged ${avgRating.toFixed(2)} rating across ${totalMinutes.toLocaleString()} mins.`
-      : `${loanees.length} loanee${loanees.length === 1 ? '' : 's'} logged ${totalMinutes.toLocaleString()} mins with ${activeCount} getting regular football.`;
+      ? `${loanees.length} loanee${loanees.length === 1 ? '' : 's'} averaged ${avgRating.toFixed(2)} rating across ${formatPlayedMinutes(totalMinutes)}.`
+      : `${loanees.length} loanee${loanees.length === 1 ? '' : 's'} logged ${formatPlayedMinutes(totalMinutes)} with ${activeCount} getting regular football.`;
 
   return {
     id: 'loanees',

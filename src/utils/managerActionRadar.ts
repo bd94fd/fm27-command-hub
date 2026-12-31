@@ -35,6 +35,7 @@ import type { HydratedSaveState } from './fmSaveHydrator';
 import {
   DEFAULT_CURRENCY_SYMBOL,
   formatDisplayDate,
+  formatPlayedMinutes,
   formatSignedWeeklyWageDelta,
   resolveCurrencySymbol,
   type CurrencySymbol,
@@ -264,7 +265,7 @@ function evaluatePromiseAlerts(
   if (flaggedClub.length > 0) {
     const lead = flaggedClub[0]!;
     const subject = lead.targetName ? `${lead.targetName} — ${lead.subject}` : lead.subject;
-    const detail = `${subject}${lead.dueDate ? ` · due ${lead.dueDate}` : ''}${moreSuffix(flaggedClub.length)}`;
+    const detail = `${subject}${lead.dueDate ? ` · due ${formatDisplayDate(lead.dueDate)}` : ''}${moreSuffix(flaggedClub.length)}`;
     out.push(
       makeAlert(
         'promises-club',
@@ -542,7 +543,7 @@ function evaluateLoanAlerts(
   if (underusedLead) {
     const isOut = underusedLead.kind === 'out';
     const clubPart = isOut && underusedLead.club ? ` at ${underusedLead.club}` : '';
-    const detail = `${underusedLead.name}${clubPart} (${underusedLead.mins} mins · ${isOut ? 'Recall?' : 'Cut?'})${moreSuffix(underusedCount)}`;
+    const detail = `${underusedLead.name}${clubPart} (${formatPlayedMinutes(underusedLead.mins)} · ${isOut ? 'Recall?' : 'Cut?'})${moreSuffix(underusedCount)}`;
     out.push(
       makeAlert(
         'loans-underused',
@@ -552,7 +553,7 @@ function evaluateLoanAlerts(
         detail,
         target,
         'Open Loans',
-        `Review underused loanee ${underusedLead.name}${clubPart} (${underusedLead.mins} mins) and advise next step.`,
+        `Review underused loanee ${underusedLead.name}${clubPart} (${formatPlayedMinutes(underusedLead.mins)}) and advise next step.`,
         undefined,
         'decisions_loans',
       ),

@@ -294,7 +294,7 @@ test('offline injuries_and_availability and training_focus wire medical timeline
   assert.equal(availAsync.analysisMarkdown, availSync.analysisMarkdown);
   assert.match(
     availAsync.analysisMarkdown,
-    /Tomas De Smet \(Pulled Hamstring, Moderate, ret 12 Nov, misses 2m, back vs Gent \(H\)\)/,
+    /Tomas De Smet \(Pulled Hamstring, Moderate, ret 2027-11-12, misses 2m, back vs Gent \(H\)\)/,
   );
   assert.match(
     availAsync.analysisMarkdown,

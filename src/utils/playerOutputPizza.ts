@@ -11,6 +11,7 @@
 import type { PlayerRecord } from '../types/fm27';
 import type { DivisionBenchmarks } from '../types/fmSave';
 import { classifyPositionGroup } from './positionGroup';
+import { formatPlayedMinutes } from './formatting';
 import { classifyPlayerPositionGroup, computeMedian, isSameBroadCohort } from './percentileCohort';
 import { isFiniteNumber } from './valueGuards';
 
@@ -222,10 +223,10 @@ function buildVerdict(
   cohortSize: number,
 ): string {
   if (!hasEnoughMinutes) {
-    return `${playerName} has ${minutes} mins played — needs at least ${MIN_OUTPUT_PIZZA_MINUTES} mins before per-90 percentiles are reliable.`;
+    return `${playerName} has ${formatPlayedMinutes(minutes)} played — needs at least ${formatPlayedMinutes(MIN_OUTPUT_PIZZA_MINUTES)} before per-90 percentiles are reliable.`;
   }
   if (cohortSize < 2 || standouts.length === 0) {
-    return `Not enough teammates with ${MIN_OUTPUT_PIZZA_MINUTES}+ mins yet to rank per-90 output percentiles.`;
+    return `Not enough teammates with ${formatPlayedMinutes(MIN_OUTPUT_PIZZA_MINUTES)}+ yet to rank per-90 output percentiles.`;
   }
   const top = standouts[0];
   const second = standouts[1];
@@ -272,7 +273,7 @@ export function buildPlayerOutputPizzaModel(
       cohort = samePosGroupPool;
     } else {
       baselineUsed = 'squad';
-      baselineFallbackReason = `Only ${samePosGroupPool.length} ${positionGroup} teammate${samePosGroupPool.length === 1 ? '' : 's'} with ${MIN_OUTPUT_PIZZA_MINUTES}+ mins — showing full ${isGoalkeeper ? 'GK' : 'outfield'} squad instead.`;
+      baselineFallbackReason = `Only ${samePosGroupPool.length} ${positionGroup} teammate${samePosGroupPool.length === 1 ? '' : 's'} with ${formatPlayedMinutes(MIN_OUTPUT_PIZZA_MINUTES)}+ — showing full ${isGoalkeeper ? 'GK' : 'outfield'} squad instead.`;
     }
   }
 
@@ -308,8 +309,8 @@ export function buildPlayerOutputPizzaModel(
 
   const cohortLabel =
     baselineUsed === 'position_group'
-      ? `${cohort.length} ${positionGroup} teammates (${MIN_OUTPUT_PIZZA_MINUTES}+ mins)`
-      : `${cohort.length} ${isGoalkeeper ? 'goalkeepers' : 'outfield teammates'} (${MIN_OUTPUT_PIZZA_MINUTES}+ mins)`;
+      ? `${cohort.length} ${positionGroup} teammates (${formatPlayedMinutes(MIN_OUTPUT_PIZZA_MINUTES)}+)`
+      : `${cohort.length} ${isGoalkeeper ? 'goalkeepers' : 'outfield teammates'} (${formatPlayedMinutes(MIN_OUTPUT_PIZZA_MINUTES)}+)`;
 
   const divisionContextLabel = divisionBenchmarks?.competitionName
     ? `${divisionBenchmarks.competitionName} (${divisionBenchmarks.clubCount} clubs) · per-90 stats are club-scoped`

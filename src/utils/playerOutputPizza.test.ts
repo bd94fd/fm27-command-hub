@@ -148,7 +148,7 @@ describe('playerOutputPizza (R115)', () => {
     assert.equal(model.hasEnoughMinutes, false);
     assert.equal(model.minMinutesRequired, MIN_OUTPUT_PIZZA_MINUTES);
     assert.ok(model.slices.every((s) => s.percentile === null && s.formattedValue === '--'));
-    assert.match(model.verdict, /needs at least 90 mins/i);
+    assert.match(model.verdict, /needs at least 90m/i);
   });
 
   it('falls back transparently from position_group to squad when fewer than 3 teammates match', () => {

@@ -148,26 +148,7 @@ function formatWageRoomLabel(roomWeekly: number | null, sym: CurrencySymbol): st
 
 function formatMonthlyCutoffLabel(monthRaw: string | null | undefined): string | null {
   if (!monthRaw || !monthRaw.trim()) return null;
-  const trimmed = monthRaw.trim();
-  const parsed = parseFmDate(trimmed, { allowBareYear: false });
-  if (!parsed) return trimmed;
-  const months = [
-    'Jan',
-    'Feb',
-    'Mar',
-    'Apr',
-    'May',
-    'Jun',
-    'Jul',
-    'Aug',
-    'Sep',
-    'Oct',
-    'Nov',
-    'Dec',
-  ];
-  const day = String(parsed.getUTCDate()).padStart(2, '0');
-  const mon = months[parsed.getUTCMonth()];
-  return `${day} ${mon} ${parsed.getUTCFullYear()}`;
+  return formatDisplayDate(monthRaw);
 }
 
 function resolveLatestMonthlyCutoffMs(
@@ -803,10 +784,12 @@ export function buildPostDealBudgetLedger(input: PostDealBudgetLedgerInput): Pos
 
   const available = rawTransferBudget !== null || rawWageRoom !== null || commitments.length > 0;
   const hasPriorSnapshot = priorSnapshot !== null;
-  const priorSnapshotDate = priorSnapshot?.inGameDate ?? null;
+  const priorSnapshotDate = priorSnapshot?.inGameDate
+    ? formatDisplayDate(priorSnapshot.inGameDate)
+    : null;
 
   const reconciliationNote = hasPriorSnapshot
-    ? `Reconciled against ${priorSnapshotDate} snapshot`
+    ? `Reconciled against ${formatDisplayDate(priorSnapshotDate)} snapshot`
     : 'No prior snapshot yet — deducting active-save agreed deals and pending offers; post-cutoff reconciliation starts after your next save sync.';
 
   const pendingBidsExhaustBudget =
