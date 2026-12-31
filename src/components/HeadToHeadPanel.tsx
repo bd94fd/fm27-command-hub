@@ -34,11 +34,16 @@ export interface HeadToHeadPanelProps {
   analystSource?: AnalystPromptSourceValue;
   /** Optional compared player count for compare_analyst_handoff telemetry (defaults to 2). */
   handoffPlayerCount?: number;
+  /** Compact desktop density for modal comparison sheets so core bars & output fit above the fold (R952). */
+  compactDesktop?: boolean;
 }
 
-const MetricBarRow: React.FC<{ row: HeadToHeadMetricRow }> = ({ row }) => {
+const MetricBarRow: React.FC<{ row: HeadToHeadMetricRow; compactDesktop?: boolean }> = ({
+  row,
+  compactDesktop = false,
+}) => {
   return (
-    <div className="space-y-1.5">
+    <div className={compactDesktop ? 'space-y-1.5 lg:space-y-1' : 'space-y-1.5'}>
       <div className="flex items-center justify-between gap-2 text-xs">
         <span
           className={`font-mono tabular-nums font-semibold ${
@@ -85,6 +90,7 @@ export const HeadToHeadPanel: React.FC<HeadToHeadPanelProps> = ({
   onAskAnalyst,
   analystSource = 'squad_compare',
   handoffPlayerCount = 2,
+  compactDesktop = false,
 }) => {
   const [showEdgeDetails, setShowEdgeDetails] = useState(false);
   const edgeChips = useMemo(() => buildCompactEdgeChips(model.edges), [model.edges]);
@@ -94,97 +100,192 @@ export const HeadToHeadPanel: React.FC<HeadToHeadPanelProps> = ({
       : ({ level: 3, scale: 'card' } as const);
 
   return (
-    <div className="space-y-3">
+    <div className={compactDesktop ? 'space-y-3 lg:space-y-2' : 'space-y-3'}>
       {/* Optional 2-Player Snapshot Cards (omitted when parent renders sticky VS header) */}
       {!hideSnapshotCards && (
         <div className="grid grid-cols-2 gap-2 sm:gap-3">
-          <div className="rounded-xl border border-emerald-500/35 surface-recessed p-3 space-y-1 min-w-0">
-            <div className="heading-card text-emerald-300 truncate">{model.left.name}</div>
-            <div className="type-meta text-slate-300 font-mono leading-snug">
-              {model.left.position} · {model.left.age ?? '--'}y · {model.left.starsLabel}
+          <div
+            className={`rounded-xl border border-emerald-500/35 surface-recessed p-3 space-y-1 min-w-0 ${
+              compactDesktop ? 'lg:px-3 lg:py-2' : ''
+            }`}
+          >
+            <div
+              className={
+                compactDesktop
+                  ? 'space-y-1 lg:space-y-0 lg:flex lg:flex-wrap lg:items-baseline lg:justify-between lg:gap-2'
+                  : 'space-y-1'
+              }
+            >
+              <div className="heading-card text-emerald-300 truncate">{model.left.name}</div>
+              <div
+                className={
+                  compactDesktop
+                    ? 'space-y-1 lg:space-y-0 lg:flex lg:flex-wrap lg:items-baseline lg:gap-2'
+                    : 'space-y-1'
+                }
+              >
+                <div className="type-meta text-slate-300 font-mono leading-snug">
+                  {model.left.position} · {model.left.age ?? '--'}y · {model.left.starsLabel}
+                </div>
+                <div className="type-meta text-slate-200 font-mono tabular-nums break-words">
+                  {model.left.wageLabel}
+                </div>
+              </div>
             </div>
-            <div className="type-meta text-slate-200 font-mono tabular-nums break-words">
-              {model.left.wageLabel}
-            </div>
-            <div className="type-meta text-slate-400 truncate">
-              IP: {model.left.bestIpRole || '--'} ({model.left.bestIpFit ?? '--'}%)
-            </div>
-            <div className="type-meta text-slate-400 truncate">
-              OOP: {model.left.bestOopRole || '--'} ({model.left.bestOopFit ?? '--'}%)
+            <div
+              className={
+                compactDesktop
+                  ? 'space-y-1 lg:space-y-0 lg:flex lg:flex-wrap lg:items-center lg:gap-3'
+                  : 'space-y-1'
+              }
+            >
+              <div className="type-meta text-slate-400 truncate">
+                IP: {model.left.bestIpRole || '--'} ({model.left.bestIpFit ?? '--'}%)
+              </div>
+              <div className="type-meta text-slate-400 truncate">
+                OOP: {model.left.bestOopRole || '--'} ({model.left.bestOopFit ?? '--'}%)
+              </div>
             </div>
           </div>
 
-          <div className="rounded-xl border border-sky-500/35 surface-recessed p-3 space-y-1 min-w-0">
-            <div className="heading-card text-sky-300 truncate">{model.right.name}</div>
-            <div className="type-meta text-slate-300 font-mono leading-snug">
-              {model.right.position} · {model.right.age ?? '--'}y · {model.right.starsLabel}
+          <div
+            className={`rounded-xl border border-sky-500/35 surface-recessed p-3 space-y-1 min-w-0 ${
+              compactDesktop ? 'lg:px-3 lg:py-2' : ''
+            }`}
+          >
+            <div
+              className={
+                compactDesktop
+                  ? 'space-y-1 lg:space-y-0 lg:flex lg:flex-wrap lg:items-baseline lg:justify-between lg:gap-2'
+                  : 'space-y-1'
+              }
+            >
+              <div className="heading-card text-sky-300 truncate">{model.right.name}</div>
+              <div
+                className={
+                  compactDesktop
+                    ? 'space-y-1 lg:space-y-0 lg:flex lg:flex-wrap lg:items-baseline lg:gap-2'
+                    : 'space-y-1'
+                }
+              >
+                <div className="type-meta text-slate-300 font-mono leading-snug">
+                  {model.right.position} · {model.right.age ?? '--'}y · {model.right.starsLabel}
+                </div>
+                <div className="type-meta text-slate-200 font-mono tabular-nums break-words">
+                  {model.right.wageLabel}
+                </div>
+              </div>
             </div>
-            <div className="type-meta text-slate-200 font-mono tabular-nums break-words">
-              {model.right.wageLabel}
-            </div>
-            <div className="type-meta text-slate-400 truncate">
-              IP: {model.right.bestIpRole || '--'} ({model.right.bestIpFit ?? '--'}%)
-            </div>
-            <div className="type-meta text-slate-400 truncate">
-              OOP: {model.right.bestOopRole || '--'} ({model.right.bestOopFit ?? '--'}%)
+            <div
+              className={
+                compactDesktop
+                  ? 'space-y-1 lg:space-y-0 lg:flex lg:flex-wrap lg:items-center lg:gap-3'
+                  : 'space-y-1'
+              }
+            >
+              <div className="type-meta text-slate-400 truncate">
+                IP: {model.right.bestIpRole || '--'} ({model.right.bestIpFit ?? '--'}%)
+              </div>
+              <div className="type-meta text-slate-400 truncate">
+                OOP: {model.right.bestOopRole || '--'} ({model.right.bestOopFit ?? '--'}%)
+              </div>
             </div>
           </div>
         </div>
       )}
 
       {/* Scannable Verdict & Compact Edge Chips */}
-      <div className="rounded-xl border border-slate-800 bg-slate-900 p-3 space-y-3">
-        <div className="flex items-start justify-between gap-2">
-          <div className="min-w-0 space-y-0.5">
-            <SectionHeading {...headingProps} className="text-amber-300">
-              Who Has the Edge
-            </SectionHeading>
-            <p className="text-xs font-medium text-slate-100 leading-snug">{model.verdict}</p>
+      <div
+        className={`rounded-xl border border-slate-800 bg-slate-900 p-3 space-y-3 ${
+          compactDesktop ? 'lg:px-3 lg:py-2 lg:space-y-2' : ''
+        }`}
+      >
+        <div
+          className={
+            compactDesktop
+              ? 'flex flex-col lg:flex-row lg:items-center lg:justify-between gap-2'
+              : 'space-y-3'
+          }
+        >
+          <div className="flex items-start justify-between gap-2 min-w-0 flex-1">
+            <div className="min-w-0 space-y-0.5">
+              <SectionHeading {...headingProps} className="text-amber-300">
+                Who Has the Edge
+              </SectionHeading>
+              <p className="text-xs font-medium text-slate-100 leading-snug">{model.verdict}</p>
+            </div>
+            {!compactDesktop && edgeChips.length > 0 && (
+              <button
+                type="button"
+                onClick={() => setShowEdgeDetails((prev) => !prev)}
+                aria-expanded={showEdgeDetails}
+                className="min-h-[44px] desktop-shell:min-h-[36px] shrink-0 inline-flex items-center gap-1 rounded-lg border border-slate-700 bg-slate-800 px-3 type-meta font-semibold text-slate-300 hover:text-white cursor-pointer"
+              >
+                Why
+                {showEdgeDetails ? (
+                  <ChevronUp aria-hidden="true" className="h-3.5 w-3.5" />
+                ) : (
+                  <ChevronDown aria-hidden="true" className="h-3.5 w-3.5" />
+                )}
+              </button>
+            )}
           </div>
+
           {edgeChips.length > 0 && (
-            <button
-              type="button"
-              onClick={() => setShowEdgeDetails((prev) => !prev)}
-              aria-expanded={showEdgeDetails}
-              className="min-h-[44px] desktop-shell:min-h-[36px] shrink-0 inline-flex items-center gap-1 rounded-lg border border-slate-700 bg-slate-800 px-3 type-meta font-semibold text-slate-300 hover:text-white cursor-pointer"
+            <div
+              className={
+                compactDesktop
+                  ? 'flex flex-wrap items-center justify-between lg:justify-end gap-1.5 shrink-0'
+                  : 'flex flex-wrap gap-1.5'
+              }
             >
-              Why
-              {showEdgeDetails ? (
-                <ChevronUp aria-hidden="true" className="h-3.5 w-3.5" />
-              ) : (
-                <ChevronDown aria-hidden="true" className="h-3.5 w-3.5" />
+              <div className="flex flex-wrap gap-1.5">
+                {edgeChips.map((chip) => (
+                  <StatusBadge
+                    key={chip.key}
+                    title={chip.detail}
+                    size="sm"
+                    tone={
+                      chip.winner === 'left'
+                        ? 'positive'
+                        : chip.winner === 'right'
+                          ? 'info'
+                          : 'neutral'
+                    }
+                    icon={
+                      <span
+                        className={`h-1.5 w-1.5 rounded-full ${
+                          chip.winner === 'left'
+                            ? 'bg-emerald-400'
+                            : chip.winner === 'right'
+                              ? 'bg-sky-400'
+                              : 'bg-slate-400'
+                        }`}
+                      />
+                    }
+                  >
+                    {chip.shortLabel}
+                  </StatusBadge>
+                ))}
+              </div>
+              {compactDesktop && (
+                <button
+                  type="button"
+                  onClick={() => setShowEdgeDetails((prev) => !prev)}
+                  aria-expanded={showEdgeDetails}
+                  className="min-h-[44px] desktop-shell:min-h-[36px] shrink-0 inline-flex items-center gap-1 rounded-lg border border-slate-700 bg-slate-800 px-3 type-meta font-semibold text-slate-300 hover:text-white cursor-pointer"
+                >
+                  Why
+                  {showEdgeDetails ? (
+                    <ChevronUp aria-hidden="true" className="h-3.5 w-3.5" />
+                  ) : (
+                    <ChevronDown aria-hidden="true" className="h-3.5 w-3.5" />
+                  )}
+                </button>
               )}
-            </button>
+            </div>
           )}
         </div>
-
-        {edgeChips.length > 0 && (
-          <div className="flex flex-wrap gap-1.5">
-            {edgeChips.map((chip) => (
-              <StatusBadge
-                key={chip.key}
-                title={chip.detail}
-                size="sm"
-                tone={
-                  chip.winner === 'left' ? 'positive' : chip.winner === 'right' ? 'info' : 'neutral'
-                }
-                icon={
-                  <span
-                    className={`h-1.5 w-1.5 rounded-full ${
-                      chip.winner === 'left'
-                        ? 'bg-emerald-400'
-                        : chip.winner === 'right'
-                          ? 'bg-sky-400'
-                          : 'bg-slate-400'
-                    }`}
-                  />
-                }
-              >
-                {chip.shortLabel}
-              </StatusBadge>
-            ))}
-          </div>
-        )}
 
         {showEdgeDetails && model.edges.length > 0 && (
           <ul className="space-y-1.5 pt-2 border-t border-slate-800">
@@ -213,28 +314,36 @@ export const HeadToHeadPanel: React.FC<HeadToHeadPanelProps> = ({
       </div>
 
       {/* Role & Profile Bars */}
-      <div className="rounded-xl border border-slate-800 surface-recessed p-3 space-y-3">
+      <div
+        className={`rounded-xl border border-slate-800 surface-recessed p-3 space-y-3 ${
+          compactDesktop ? 'lg:px-3 lg:py-2 lg:space-y-2' : ''
+        }`}
+      >
         <SectionHeading {...headingProps} className="text-slate-300">
           Visible Role Profile &amp; Contract
         </SectionHeading>
-        <div className="space-y-3">
+        <div className={compactDesktop ? 'space-y-3 lg:space-y-2' : 'space-y-3'}>
           {model.profileRows.map((row) => (
-            <MetricBarRow key={row.key} row={row} />
+            <MetricBarRow key={row.key} row={row} compactDesktop={compactDesktop} />
           ))}
         </div>
       </div>
 
       {/* Real Per-90 Output Bars */}
-      <div className="rounded-xl border border-slate-800 surface-recessed p-3 space-y-3">
+      <div
+        className={`rounded-xl border border-slate-800 surface-recessed p-3 space-y-3 ${
+          compactDesktop ? 'lg:px-3 lg:py-2 lg:space-y-2' : ''
+        }`}
+      >
         <SectionHeading {...headingProps} className="text-slate-300">
           {model.isGoalkeeperMatchup
             ? 'Real Season Goalkeeping Output'
             : 'Real Season Per-90 Output'}
         </SectionHeading>
         {model.outputRows.length > 0 ? (
-          <div className="space-y-3">
+          <div className={compactDesktop ? 'space-y-3 lg:space-y-2' : 'space-y-3'}>
             {model.outputRows.map((row) => (
-              <MetricBarRow key={row.key} row={row} />
+              <MetricBarRow key={row.key} row={row} compactDesktop={compactDesktop} />
             ))}
           </div>
         ) : (

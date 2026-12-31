@@ -204,19 +204,24 @@ export const SelectionCompareDock: React.FC<SelectionCompareDockProps> = React.m
       keyPrefix: string,
       extraBtnClass: string,
       nameMaxWidthClass: string,
-    ) => (
-      <button
-        key={`${keyPrefix}${target.uid}`}
-        type="button"
-        onClick={() => handleToggleCompareTray(target)}
-        aria-label={`Remove ${target.name} from comparison`}
-        className={`inline-flex items-center gap-1.5 min-h-[44px] desktop-shell:min-h-[36px] rounded-full bg-slate-800 border border-slate-700 px-3 py-1 type-meta text-slate-200 hover:border-rose-500/50 cursor-pointer ${extraBtnClass}`}
-        title={`Remove ${target.name} from tray`}
-      >
-        <span className={`truncate ${nameMaxWidthClass}`}>{target.name}</span>
-        <X aria-hidden="true" className="h-3 w-3 text-slate-400 shrink-0" />
-      </button>
-    );
+      options?: { radiusClass?: string; labelText?: string },
+    ) => {
+      const radiusClass = options?.radiusClass ?? 'rounded-full';
+      const labelText = options?.labelText ?? target.name;
+      return (
+        <button
+          key={`${keyPrefix}${target.uid}`}
+          type="button"
+          onClick={() => handleToggleCompareTray(target)}
+          aria-label={`Remove ${target.name} from comparison`}
+          className={`inline-flex items-center gap-1.5 min-h-[44px] desktop-shell:min-h-[36px] ${radiusClass} bg-slate-800 border border-slate-700 px-3 py-1 type-meta text-slate-200 hover:border-rose-500/50 cursor-pointer ${extraBtnClass}`}
+          title={`Remove ${target.name} from tray`}
+        >
+          <span className={`truncate ${nameMaxWidthClass}`}>{labelText}</span>
+          <X aria-hidden="true" className="h-3 w-3 text-slate-400 shrink-0" />
+        </button>
+      );
+    };
 
     return (
       <>
@@ -300,8 +305,8 @@ export const SelectionCompareDock: React.FC<SelectionCompareDockProps> = React.m
           onClose={() => setIsMultiCompareOpen(false)}
           ariaLabel="Multi-player comparison"
           closeAriaLabel="Close multi-player comparison"
-          maxWidthClass="sm:max-w-2xl"
-          bodyClassName="p-4 sm:p-5 space-y-4"
+          maxWidthClass="sm:max-w-2xl lg:max-w-4xl"
+          bodyClassName="p-4 sm:p-4 lg:px-5 lg:py-3 space-y-3"
           footerClassName="py-2 desktop-shell:pt-3"
           header={
             <div className="min-w-0">
@@ -362,24 +367,50 @@ export const SelectionCompareDock: React.FC<SelectionCompareDockProps> = React.m
             ) : undefined
           }
         >
-          {/* Removable queued player chip strip inside sheet */}
-          <div
-            role="group"
-            aria-label="Queued comparison players"
-            className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-800 surface-recessed px-3 py-2"
-          >
-            <div className="flex flex-wrap items-center gap-1.5 min-w-0">
-              {compareTrayTargets.map((t) =>
-                renderTrayChip(t, 'sheet-', 'font-medium', 'max-w-[120px]'),
-              )}
-            </div>
-            <button
-              type="button"
-              onClick={() => clearCompareTray()}
-              className="min-h-[44px] desktop-shell:min-h-[36px] px-3 rounded-lg border border-slate-700 bg-slate-800/70 type-meta font-semibold text-slate-300 hover:text-white cursor-pointer shrink-0"
+          {/* Unified mode tabs + queued player removal toolbar */}
+          <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-2 rounded-xl border border-slate-800 surface-recessed p-1 lg:px-2 lg:py-1">
+            <div
+              {...trayTablist.getTablistProps()}
+              className="flex flex-nowrap overflow-x-auto no-scrollbar mobile-strip-fade sm:flex-wrap items-center gap-1 min-w-0"
             >
-              Clear
-            </button>
+              {visibleTrayTabs.map((tab, index) => {
+                const isActive = activeMode === tab.id;
+                return (
+                  <button
+                    key={tab.id}
+                    {...trayTablist.getTabProps(tab.id, index)}
+                    className={`min-h-[44px] desktop-shell:min-h-[36px] px-3 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${
+                      isActive
+                        ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40'
+                        : 'text-slate-400 hover:text-slate-200 border border-transparent'
+                    }`}
+                  >
+                    {tab.label}
+                  </button>
+                );
+              })}
+            </div>
+            <div
+              role="group"
+              aria-label="Queued comparison players"
+              className="flex flex-wrap items-center justify-between lg:justify-end gap-1.5 px-2 pb-1 lg:p-0 min-w-0"
+            >
+              <div className="flex flex-wrap items-center gap-1.5 min-w-0">
+                {compareTrayTargets.map((t) =>
+                  renderTrayChip(t, 'sheet-', 'font-medium', 'max-w-28', {
+                    radiusClass: 'rounded-lg',
+                    labelText: formatCompactPlayerSurname(t.name),
+                  }),
+                )}
+              </div>
+              <button
+                type="button"
+                onClick={() => clearCompareTray()}
+                className="min-h-[44px] desktop-shell:min-h-[36px] px-3 rounded-lg border border-slate-700 bg-slate-800/70 type-meta font-semibold text-slate-300 hover:text-white cursor-pointer shrink-0"
+              >
+                Clear
+              </button>
+            </div>
           </div>
 
           {singleShortlistContext && !singleShortlistContext.starter && (
@@ -398,28 +429,6 @@ export const SelectionCompareDock: React.FC<SelectionCompareDockProps> = React.m
               )}
             </div>
           )}
-
-          <div
-            {...trayTablist.getTablistProps()}
-            className="flex flex-nowrap overflow-x-auto no-scrollbar mobile-strip-fade sm:flex-wrap items-center gap-1 rounded-xl border border-slate-800 surface-recessed p-1"
-          >
-            {visibleTrayTabs.map((tab, index) => {
-              const isActive = activeMode === tab.id;
-              return (
-                <button
-                  key={tab.id}
-                  {...trayTablist.getTabProps(tab.id, index)}
-                  className={`min-h-[44px] desktop-shell:min-h-[36px] px-3 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${
-                    isActive
-                      ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40'
-                      : 'text-slate-400 hover:text-slate-200 border border-transparent'
-                  }`}
-                >
-                  {tab.label}
-                </button>
-              );
-            })}
-          </div>
 
           {activeMode === 'h2h' && h2hModel ? (
             <div {...trayTablist.getPanelProps('h2h')} className="space-y-3">
@@ -475,7 +484,7 @@ export const SelectionCompareDock: React.FC<SelectionCompareDockProps> = React.m
                   ))}
                 </div>
               )}
-              <HeadToHeadPanel model={h2hModel} />
+              <HeadToHeadPanel model={h2hModel} compactDesktop />
             </div>
           ) : (
             <div {...trayTablist.getPanelProps(activeMode)}>

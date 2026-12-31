@@ -1634,7 +1634,7 @@ describe('R605: Influence vs Personality Map & Sign a Mentor UI', () => {
     assert.ok(screen.getAllByTestId('mentor-market-card').length >= 1);
   });
 
-  test('R947: renders CaptaincyAuditPanel in right xl:col-span-5 column beneath MentoringMarketFinder beside MentoringInfluenceMap', () => {
+  test('R947/R952: pairs MentoringInfluenceMap and MentoringMarketFinder in the top row with CaptaincyAuditPanel in a full-width multi-column band below and inline header Collapse toggle', () => {
     const squad = makeTestSquad();
     const { container } = render(
       <CurrencyProvider currencySymbol="£">
@@ -1649,33 +1649,51 @@ describe('R605: Influence vs Personality Map & Sign a Mentor UI', () => {
       </CurrencyProvider>,
     );
 
+    // Collapse DisclosureButton lives inline in the card header without the standalone wrapper bar
+    assert.equal(screen.queryByText('Influence Map & Mentor Market'), null);
+    const collapseBtn = screen.getByLabelText('Collapse influence map and mentor market explorer');
+    assert.equal(collapseBtn.getAttribute('aria-controls'), 'mentoring-explorer-panel');
+    assert.equal(collapseBtn.getAttribute('aria-expanded'), 'true');
+
     const explorerPanel = container.querySelector('#mentoring-explorer-panel');
     assert.ok(explorerPanel, 'Expected #mentoring-explorer-panel to render expanded by default');
 
-    const columns = Array.from(explorerPanel.children) as HTMLElement[];
-    assert.equal(columns.length, 2, 'Expected left and right explorer columns');
+    const rows = Array.from(explorerPanel.children) as HTMLElement[];
+    assert.equal(
+      rows.length,
+      2,
+      'Expected top map+market row and bottom full-width captaincy band',
+    );
 
+    const [topRow, captaincyBand] = rows;
+    assert.match(topRow.className, /\bxl:grid-cols-12\b/);
+    assert.match(captaincyBand.className, /\bborder-t\b/);
+
+    const columns = Array.from(topRow.children) as HTMLElement[];
+    assert.equal(columns.length, 2, 'Expected left and right top-row explorer columns');
     const [leftCol, rightCol] = columns;
     assert.match(leftCol.className, /\bxl:col-span-7\b/);
     assert.match(rightCol.className, /\bxl:col-span-5\b/);
-    assert.match(rightCol.className, /\bspace-y-4\b/);
 
     const influenceMapHeading = screen.getByText('Influence vs Personality Map');
     const marketHeading = screen.getByText('Sign a Mentor');
     const captaincyPanel = screen.getByTestId('captaincy-audit-panel');
 
-    // Left column holds MentoringInfluenceMap alone; CaptaincyAuditPanel is not in left column
+    // Top row holds MentoringInfluenceMap (left) and MentoringMarketFinder (right) alone
     assert.equal(leftCol.contains(influenceMapHeading), true);
     assert.equal(leftCol.contains(captaincyPanel), false);
-
-    // Right column holds MentoringMarketFinder above CaptaincyAuditPanel
     assert.equal(rightCol.contains(marketHeading), true);
-    assert.equal(rightCol.contains(captaincyPanel), true);
+    assert.equal(rightCol.contains(captaincyPanel), false);
+
+    // Bottom band spans full width and holds CaptaincyAuditPanel with multi-column xl grid
+    assert.equal(captaincyBand.contains(captaincyPanel), true);
     assert.ok(
       Boolean(
         marketHeading.compareDocumentPosition(captaincyPanel) & Node.DOCUMENT_POSITION_FOLLOWING,
       ),
-      'CaptaincyAuditPanel should render beneath MentoringMarketFinder in the right column',
+      'CaptaincyAuditPanel should render in the full-width band beneath the map-and-market row',
     );
+    const captaincyGrid = captaincyPanel.children[1] as HTMLElement;
+    assert.match(captaincyGrid.className, /\bxl:grid-cols-12\b/);
   });
 });

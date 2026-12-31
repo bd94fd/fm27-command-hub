@@ -965,6 +965,31 @@ export const MentoringOptimizerCard: React.FC<MentoringOptimizerCardProps> = ({
               <span>{isEditing ? 'Done editing' : 'Edit groups'}</span>
             </button>
           )}
+          {players.length > 0 && (!isMobileViewport || expandedOnMobile) && (
+            <DisclosureButton
+              expanded={explorerExpanded}
+              controlsId="mentoring-explorer-panel"
+              onClick={() => setExplorerExpanded((prev) => !prev)}
+              aria-label={
+                explorerExpanded
+                  ? 'Collapse influence map and mentor market explorer'
+                  : 'Expand influence map and mentor market explorer'
+              }
+              className="min-h-[44px] desktop-shell:min-h-[36px] px-3 py-1.5 rounded-lg border border-slate-700 bg-slate-900/70 text-slate-200 hover:bg-slate-800 text-xs font-semibold inline-flex items-center gap-1 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+            >
+              {explorerExpanded ? (
+                <>
+                  <ChevronUp className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>Collapse</span>
+                </>
+              ) : (
+                <>
+                  <ChevronDown className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>Expand</span>
+                </>
+              )}
+            </DisclosureButton>
+          )}
           {hasDetails && (
             <button
               type="button"
@@ -1020,76 +1045,44 @@ export const MentoringOptimizerCard: React.FC<MentoringOptimizerCardProps> = ({
 
       {hasDetails && (!isMobileViewport || expandedOnMobile) && (
         <div className="space-y-4">
-          {/* 0. Two-Column Influence vs Personality Map + Sign a Mentor Market Finder (R605) */}
-          {players.length > 0 && (
-            <div className="rounded-xl border border-slate-800 surface-recessed overflow-hidden">
-              <div
-                className={`flex items-center justify-between gap-2 px-3 py-2 ${
-                  explorerExpanded ? 'border-b border-slate-800' : ''
-                }`}
-              >
-                <span className="type-label font-bold uppercase tracking-wider text-slate-400">
-                  Influence Map &amp; Mentor Market
-                </span>
-                <DisclosureButton
-                  expanded={explorerExpanded}
-                  controlsId="mentoring-explorer-panel"
-                  onClick={() => setExplorerExpanded((prev) => !prev)}
-                  aria-label={
-                    explorerExpanded
-                      ? 'Collapse influence map and mentor market explorer'
-                      : 'Expand influence map and mentor market explorer'
-                  }
-                  className="min-h-[44px] desktop-shell:min-h-[32px] inline-flex items-center gap-1 rounded-lg border border-slate-700 bg-slate-900/70 px-3 py-1 type-meta font-semibold text-slate-200 hover:bg-slate-800 transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
-                >
-                  {explorerExpanded ? (
-                    <>
-                      <ChevronUp className="w-3.5 h-3.5" aria-hidden="true" />
-                      <span>Collapse</span>
-                    </>
-                  ) : (
-                    <>
-                      <ChevronDown className="w-3.5 h-3.5" aria-hidden="true" />
-                      <span>Expand</span>
-                    </>
-                  )}
-                </DisclosureButton>
+          {/* 0. Two-Row Influence vs Personality Map + Sign a Mentor Market Finder + Full-Width Captaincy Audit (R605, R952) */}
+          {players.length > 0 && explorerExpanded && (
+            <div
+              id="mentoring-explorer-panel"
+              className="rounded-xl border border-slate-800 surface-recessed p-3 space-y-3"
+            >
+              <div className="grid grid-cols-1 xl:grid-cols-12 gap-4">
+                <div className="xl:col-span-7 min-w-0">
+                  <MentoringInfluenceMap data={influenceMapData} />
+                </div>
+                <div className="xl:col-span-5 min-w-0 xl:border-l xl:border-slate-800 xl:pl-4 pt-3 xl:pt-0 border-t xl:border-t-0 border-slate-800">
+                  <MentoringMarketFinder
+                    key={snapshotResetNonce}
+                    players={players}
+                    recruitmentTargets={recruitmentTargets}
+                    existingGroups={existingGroups}
+                    finances={finances}
+                    saveDate={saveDate}
+                    trackedTargets={trackedTargets}
+                    onToggleTrackTarget={onToggleTrackTarget}
+                    onAskAnalyst={onAskAnalyst}
+                  />
+                </div>
               </div>
-              {explorerExpanded && (
-                <div
-                  id="mentoring-explorer-panel"
-                  className="grid grid-cols-1 xl:grid-cols-12 gap-4 p-3"
-                >
-                  <div className="xl:col-span-7 min-w-0">
-                    <MentoringInfluenceMap data={influenceMapData} />
-                  </div>
-                  <div className="xl:col-span-5 min-w-0 space-y-4 xl:border-l xl:border-slate-800 xl:pl-4 pt-3 xl:pt-0 border-t xl:border-t-0 border-slate-800">
-                    <MentoringMarketFinder
-                      key={snapshotResetNonce}
-                      players={players}
-                      recruitmentTargets={recruitmentTargets}
-                      existingGroups={existingGroups}
-                      finances={finances}
-                      saveDate={saveDate}
-                      trackedTargets={trackedTargets}
-                      onToggleTrackTarget={onToggleTrackTarget}
-                      onAskAnalyst={onAskAnalyst}
-                    />
-                    {captaincyAudit && (
-                      <CaptaincyAuditPanel
-                        report={captaincyAudit}
-                        onAskAnalyst={onAskAnalyst}
-                        onSelectPlayer={
-                          onSelectPlayer
-                            ? (playerId) => {
-                                const match = players.find((p) => p.id === playerId);
-                                if (match) onSelectPlayer(match);
-                              }
-                            : undefined
-                        }
-                      />
-                    )}
-                  </div>
+              {captaincyAudit && (
+                <div className="pt-3 border-t border-slate-800">
+                  <CaptaincyAuditPanel
+                    report={captaincyAudit}
+                    onAskAnalyst={onAskAnalyst}
+                    onSelectPlayer={
+                      onSelectPlayer
+                        ? (playerId) => {
+                            const match = players.find((p) => p.id === playerId);
+                            if (match) onSelectPlayer(match);
+                          }
+                        : undefined
+                    }
+                  />
                 </div>
               )}
             </div>

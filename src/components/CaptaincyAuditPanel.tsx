@@ -73,201 +73,208 @@ export const CaptaincyAuditPanel: React.FC<CaptaincyAuditPanelProps> = ({
         )}
       </div>
 
-      {/* Current Armband Holders */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-        {[
-          { label: 'Club Captain', holder: report.currentCaptain },
-          { label: 'Vice-Captain', holder: report.currentViceCaptain },
-        ].map(({ label, holder }) => (
-          <div
-            key={label}
-            className="rounded-lg border border-slate-800 bg-slate-900 p-3 space-y-1"
-          >
-            <div className="type-label uppercase text-slate-400">{label}</div>
-            {holder ? (
-              <>
-                <div className="flex flex-wrap items-center justify-between gap-1.5">
-                  {onSelectPlayer ? (
-                    <button
-                      type="button"
-                      onClick={() => onSelectPlayer(holder.playerId)}
-                      className={`text-xs truncate max-w-full ${PLAYER_DRILLDOWN_BUTTON_CLASS}`}
-                    >
-                      {holder.name}
-                    </button>
-                  ) : (
-                    <span className="text-xs font-bold text-slate-100 truncate">{holder.name}</span>
-                  )}
-                  <span className="font-mono type-meta text-slate-400">
-                    Lead {holder.leadership ?? MISSING_VALUE}
-                  </span>
-                </div>
-                <div className="flex flex-wrap items-center gap-1.5">
-                  <StatusBadge tone="neutral" wrap className="max-w-full break-words">
-                    {holder.personality}
-                  </StatusBadge>
-                  {holder.onLoan && (
-                    <StatusBadge tone="critical" wrap>
-                      On Loan
-                    </StatusBadge>
-                  )}
-                  {holder.isExpiringSoon && holder.contractMonthsRemaining !== null && (
-                    <StatusBadge tone="warning" wrap>
-                      {holder.contractMonthsRemaining}m left
-                    </StatusBadge>
-                  )}
-                </div>
-              </>
-            ) : (
-              <div className="type-body text-slate-400">Not assigned in save</div>
-            )}
-          </div>
-        ))}
-      </div>
-
-      {/* Top 3 Permanent Candidates */}
-      <div className="space-y-2">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-1.5 type-label uppercase text-emerald-300 font-semibold">
-            <UserCheck className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-            <span>Top 3 Permanent Candidates</span>
-          </div>
-          <span className="font-mono type-meta text-slate-400">
-            {report.eligibleCount} eligible (23+, 12m+)
-          </span>
-        </div>
-
-        {report.topCandidates.length === 0 ? (
-          <div className="rounded-lg border border-slate-800 bg-slate-900 p-3 type-body text-slate-400">
-            No permanent senior players meet the 23+ age and 12+ contract month threshold.
-          </div>
-        ) : (
-          <div className="space-y-2">
-            {report.topCandidates.map((c) => (
-              <div
-                key={c.playerId}
-                className="rounded-lg border border-slate-800 bg-slate-900 p-3 space-y-1.5"
-              >
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex flex-wrap items-center gap-1.5 min-w-0">
-                    <span className="font-mono text-xs font-bold text-amber-300">#{c.rank}</span>
+      {/* Multi-column horizontal band on desktop (xl:), single-column stack on mobile */}
+      <div className="grid grid-cols-1 xl:grid-cols-12 gap-3 items-start">
+        {/* Current Armband Holders */}
+        <div className="xl:col-span-3 grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-1 gap-2 min-w-0">
+          {[
+            { label: 'Club Captain', holder: report.currentCaptain },
+            { label: 'Vice-Captain', holder: report.currentViceCaptain },
+          ].map(({ label, holder }) => (
+            <div
+              key={label}
+              className="rounded-lg border border-slate-800 bg-slate-900 p-3 space-y-1"
+            >
+              <div className="type-label uppercase text-slate-400">{label}</div>
+              {holder ? (
+                <>
+                  <div className="flex flex-wrap items-center justify-between gap-1.5">
                     {onSelectPlayer ? (
                       <button
                         type="button"
-                        onClick={() => onSelectPlayer(c.playerId)}
+                        onClick={() => onSelectPlayer(holder.playerId)}
                         className={`text-xs truncate max-w-full ${PLAYER_DRILLDOWN_BUTTON_CLASS}`}
                       >
-                        {c.name}
+                        {holder.name}
                       </button>
                     ) : (
-                      <span className="text-xs font-bold text-slate-100 truncate">{c.name}</span>
+                      <span className="text-xs font-bold text-slate-100 truncate">
+                        {holder.name}
+                      </span>
                     )}
                     <span className="font-mono type-meta text-slate-400">
-                      {c.position} · {c.age}y
+                      Lead {holder.leadership ?? MISSING_VALUE}
                     </span>
-                    {c.isCurrentCaptain && (
-                      <StatusBadge tone="positive" wrap>
-                        Captain
+                  </div>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <StatusBadge tone="neutral" wrap className="max-w-full break-words">
+                      {holder.personality}
+                    </StatusBadge>
+                    {holder.onLoan && (
+                      <StatusBadge tone="critical" wrap>
+                        On Loan
                       </StatusBadge>
                     )}
-                    {c.isCurrentViceCaptain && (
-                      <StatusBadge tone="info" wrap>
-                        Vice-Captain
+                    {holder.isExpiringSoon && holder.contractMonthsRemaining !== null && (
+                      <StatusBadge tone="warning" wrap>
+                        {holder.contractMonthsRemaining}m left
                       </StatusBadge>
                     )}
                   </div>
-                  <span className="font-mono text-xs font-bold text-emerald-300 tabular-nums">
-                    {c.score}/100
-                  </span>
-                </div>
+                </>
+              ) : (
+                <div className="type-body text-slate-400">Not assigned in save</div>
+              )}
+            </div>
+          ))}
+        </div>
 
-                <div className="flex flex-wrap items-center gap-2 font-mono type-meta text-slate-300">
-                  <span>Lead {c.leadership ?? MISSING_VALUE}</span>
-                  <span>Det {c.determination ?? MISSING_VALUE}</span>
-                  <span>Team {c.teamwork ?? MISSING_VALUE}</span>
-                  <span>Inf {c.influence}</span>
-                </div>
+        {/* Top 3 Permanent Candidates */}
+        <div
+          className={`${report.concerns.length > 0 ? 'xl:col-span-5' : 'xl:col-span-9'} space-y-2 min-w-0`}
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-1.5 type-label uppercase text-emerald-300 font-semibold">
+              <UserCheck className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+              <span>Top 3 Permanent Candidates</span>
+            </div>
+            <span className="font-mono type-meta text-slate-400">
+              {report.eligibleCount} eligible (23+, 12m+)
+            </span>
+          </div>
 
-                <div className="flex flex-wrap gap-1.5">
-                  {c.strengthReasons.map((reason) => (
-                    <StatusBadge
-                      key={reason}
-                      tone="neutral"
-                      wrap
-                      className="max-w-full break-words"
-                    >
-                      {reason}
-                    </StatusBadge>
-                  ))}
+          {report.topCandidates.length === 0 ? (
+            <div className="rounded-lg border border-slate-800 bg-slate-900 p-3 type-body text-slate-400">
+              No permanent senior players meet the 23+ age and 12+ contract month threshold.
+            </div>
+          ) : (
+            <div className="space-y-2">
+              {report.topCandidates.map((c) => (
+                <div
+                  key={c.playerId}
+                  className="rounded-lg border border-slate-800 bg-slate-900 p-3 space-y-1.5"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex flex-wrap items-center gap-1.5 min-w-0">
+                      <span className="font-mono text-xs font-bold text-amber-300">#{c.rank}</span>
+                      {onSelectPlayer ? (
+                        <button
+                          type="button"
+                          onClick={() => onSelectPlayer(c.playerId)}
+                          className={`text-xs truncate max-w-full ${PLAYER_DRILLDOWN_BUTTON_CLASS}`}
+                        >
+                          {c.name}
+                        </button>
+                      ) : (
+                        <span className="text-xs font-bold text-slate-100 truncate">{c.name}</span>
+                      )}
+                      <span className="font-mono type-meta text-slate-400">
+                        {c.position} · {c.age}y
+                      </span>
+                      {c.isCurrentCaptain && (
+                        <StatusBadge tone="positive" wrap>
+                          Captain
+                        </StatusBadge>
+                      )}
+                      {c.isCurrentViceCaptain && (
+                        <StatusBadge tone="info" wrap>
+                          Vice-Captain
+                        </StatusBadge>
+                      )}
+                    </div>
+                    <span className="font-mono text-xs font-bold text-emerald-300 tabular-nums">
+                      {c.score}/100
+                    </span>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2 font-mono type-meta text-slate-300">
+                    <span>Lead {c.leadership ?? MISSING_VALUE}</span>
+                    <span>Det {c.determination ?? MISSING_VALUE}</span>
+                    <span>Team {c.teamwork ?? MISSING_VALUE}</span>
+                    <span>Inf {c.influence}</span>
+                  </div>
+
+                  <div className="flex flex-wrap gap-1.5">
+                    {c.strengthReasons.map((reason) => (
+                      <StatusBadge
+                        key={reason}
+                        tone="neutral"
+                        wrap
+                        className="max-w-full break-words"
+                      >
+                        {reason}
+                      </StatusBadge>
+                    ))}
+                  </div>
                 </div>
-              </div>
-            ))}
+              ))}
+            </div>
+          )}
+        </div>
+
+        {/* Succession & Dressing-Room Concerns */}
+        {report.concerns.length > 0 && (
+          <div className="xl:col-span-4 space-y-1.5 min-w-0">
+            <div className="flex flex-wrap items-center gap-1.5 type-label uppercase text-rose-300 font-semibold">
+              <AlertTriangle className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+              <span>Dressing-Room &amp; Succession Concerns ({report.concerns.length})</span>
+            </div>
+            <div id={concernsPanelId} className="space-y-1.5">
+              {visibleConcerns.map((concern) => (
+                <div
+                  key={concern.id}
+                  className={`rounded-lg border p-3 text-xs space-y-0.5 ${
+                    concern.severity === 'high'
+                      ? 'border-rose-500/35 bg-rose-500/10'
+                      : 'border-amber-500/35 bg-amber-500/10'
+                  }`}
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-1">
+                    <span className="font-semibold text-slate-100">{concern.title}</span>
+                    {onSelectPlayer && concern.playerId ? (
+                      <button
+                        type="button"
+                        onClick={() => onSelectPlayer(concern.playerId as string)}
+                        className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center rounded-md px-2 py-1 text-xs font-semibold text-slate-100 hover:text-emerald-300 hover:underline transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+                      >
+                        {concern.playerName}
+                      </button>
+                    ) : (
+                      <StatusBadge
+                        tone={concern.severity === 'high' ? 'critical' : 'warning'}
+                        wrap
+                        className="max-w-full break-words"
+                      >
+                        {concern.playerName}
+                      </StatusBadge>
+                    )}
+                  </div>
+                  <p className="type-body text-slate-300">{concern.detail}</p>
+                </div>
+              ))}
+            </div>
+            {report.concerns.length > CAPTAINCY_CONCERNS_PREVIEW_LIMIT && (
+              <DisclosureButton
+                expanded={showAllConcerns}
+                controlsId={concernsPanelId}
+                onClick={() => setShowAllConcerns((prev) => !prev)}
+                className="min-h-[44px] desktop-shell:min-h-[36px] max-w-full inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-900 px-3 py-1.5 text-xs font-semibold text-slate-200 hover:bg-slate-800 whitespace-normal text-left cursor-pointer"
+              >
+                {showAllConcerns ? (
+                  <ChevronUp className="w-3.5 h-3.5" aria-hidden="true" />
+                ) : (
+                  <ChevronDown className="w-3.5 h-3.5" aria-hidden="true" />
+                )}
+                <span>
+                  {showAllConcerns
+                    ? 'Show fewer concerns'
+                    : `Show all concerns (${report.concerns.length})`}
+                </span>
+              </DisclosureButton>
+            )}
           </div>
         )}
       </div>
-
-      {/* Succession & Dressing-Room Concerns */}
-      {report.concerns.length > 0 && (
-        <div className="space-y-1.5">
-          <div className="flex flex-wrap items-center gap-1.5 type-label uppercase text-rose-300 font-semibold">
-            <AlertTriangle className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-            <span>Dressing-Room &amp; Succession Concerns ({report.concerns.length})</span>
-          </div>
-          <div id={concernsPanelId} className="space-y-1.5">
-            {visibleConcerns.map((concern) => (
-              <div
-                key={concern.id}
-                className={`rounded-lg border p-3 text-xs space-y-0.5 ${
-                  concern.severity === 'high'
-                    ? 'border-rose-500/35 bg-rose-500/10'
-                    : 'border-amber-500/35 bg-amber-500/10'
-                }`}
-              >
-                <div className="flex flex-wrap items-center justify-between gap-1">
-                  <span className="font-semibold text-slate-100">{concern.title}</span>
-                  {onSelectPlayer && concern.playerId ? (
-                    <button
-                      type="button"
-                      onClick={() => onSelectPlayer(concern.playerId as string)}
-                      className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center rounded-md px-2 py-1 text-xs font-semibold text-slate-100 hover:text-emerald-300 hover:underline transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
-                    >
-                      {concern.playerName}
-                    </button>
-                  ) : (
-                    <StatusBadge
-                      tone={concern.severity === 'high' ? 'critical' : 'warning'}
-                      wrap
-                      className="max-w-full break-words"
-                    >
-                      {concern.playerName}
-                    </StatusBadge>
-                  )}
-                </div>
-                <p className="type-body text-slate-300">{concern.detail}</p>
-              </div>
-            ))}
-          </div>
-          {report.concerns.length > CAPTAINCY_CONCERNS_PREVIEW_LIMIT && (
-            <DisclosureButton
-              expanded={showAllConcerns}
-              controlsId={concernsPanelId}
-              onClick={() => setShowAllConcerns((prev) => !prev)}
-              className="min-h-[44px] desktop-shell:min-h-[36px] max-w-full inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-900 px-3 py-1.5 text-xs font-semibold text-slate-200 hover:bg-slate-800 whitespace-normal text-left cursor-pointer"
-            >
-              {showAllConcerns ? (
-                <ChevronUp className="w-3.5 h-3.5" aria-hidden="true" />
-              ) : (
-                <ChevronDown className="w-3.5 h-3.5" aria-hidden="true" />
-              )}
-              <span>
-                {showAllConcerns
-                  ? 'Show fewer concerns'
-                  : `Show all concerns (${report.concerns.length})`}
-              </span>
-            </DisclosureButton>
-          )}
-        </div>
-      )}
 
       {/* Expandable Excluded Players List */}
       {report.excludedCandidates.length > 0 && (

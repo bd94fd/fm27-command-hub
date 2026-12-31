@@ -829,7 +829,7 @@ export const RoleWeightEditorDrawer: React.FC<RoleWeightEditorDrawerProps> = ({
       {/* Phase Switcher (IP / OOP) + Profile Management Bar */}
       <div
         data-testid="role-weight-controls-row"
-        className="grid grid-cols-1 lg:grid-cols-12 gap-3 items-start"
+        className="grid grid-cols-1 lg:grid-cols-12 gap-3 items-stretch"
       >
         {/* Phase Switcher (IP / OOP) */}
         <div className="lg:col-span-5 flex flex-col justify-center gap-2 rounded-xl border border-slate-700/80 bg-slate-800 p-3 min-w-0">
@@ -863,8 +863,8 @@ export const RoleWeightEditorDrawer: React.FC<RoleWeightEditorDrawerProps> = ({
         </div>
 
         {/* Profile Management Bar */}
-        <div className="lg:col-span-7 rounded-xl border border-slate-700/80 bg-slate-800 p-3 space-y-2 min-w-0">
-          <div className="flex flex-wrap lg:flex-nowrap items-center gap-2">
+        <div className="lg:col-span-7 flex flex-col justify-center gap-2 rounded-xl border border-slate-700/80 bg-slate-800 p-3 min-w-0">
+          <div className="flex flex-wrap items-center gap-2">
             <label
               htmlFor="role-weight-profile-select"
               className="type-label text-slate-300 shrink-0"
@@ -874,8 +874,13 @@ export const RoleWeightEditorDrawer: React.FC<RoleWeightEditorDrawerProps> = ({
             <select
               id="role-weight-profile-select"
               value={activeProfileId}
+              title={
+                activeProfile
+                  ? `${activeProfile.name} (${Object.keys(activeProfile.roles).length} ${Object.keys(activeProfile.roles).length === 1 ? 'role' : 'roles'})`
+                  : 'FM27 Default (3:1)'
+              }
               onChange={(e) => handleRequestProfileChange(e.target.value)}
-              className="flex-1 min-w-[110px] lg:min-w-0 rounded-lg border border-slate-700 bg-slate-900 px-3 lg:px-2 min-h-[44px] desktop-shell:min-h-[36px] text-xs font-medium text-white focus:outline-none focus:ring-2 focus:ring-emerald-400"
+              className="flex-1 min-w-40 rounded-lg border border-slate-700 bg-slate-900 px-3 lg:px-2 min-h-[44px] desktop-shell:min-h-[36px] text-xs font-medium text-white focus:outline-none focus:ring-2 focus:ring-emerald-400"
             >
               <option value={DEFAULT_ROLE_WEIGHT_PROFILE_ID}>FM27 Default (3:1)</option>
               {profiles.map((profile) => {
@@ -913,34 +918,34 @@ export const RoleWeightEditorDrawer: React.FC<RoleWeightEditorDrawerProps> = ({
                 <Trash2 aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
               </button>
             )}
+          </div>
 
-            <div className="flex flex-wrap items-center gap-2 w-full lg:w-auto shrink-0">
-              <DisclosureButton
-                expanded={showImportPanel}
-                controlsId={importPanelId}
-                onClick={() => setShowImportPanel((prev) => !prev)}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-900 hover:bg-slate-800 px-3 lg:px-2 min-h-[44px] desktop-shell:min-h-[36px] text-xs font-semibold text-slate-200 transition cursor-pointer"
-              >
-                <Upload aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
-                <span>Import JSON</span>
-              </DisclosureButton>
-              <button
-                type="button"
-                onClick={handleExportJson}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-900 hover:bg-slate-800 px-3 lg:px-2 min-h-[44px] desktop-shell:min-h-[36px] text-xs font-semibold text-slate-200 transition cursor-pointer"
-              >
-                <Download aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
-                <span>Export JSON</span>
-              </button>
-              <input
-                ref={fileInputRef}
-                type="file"
-                accept="application/json,.json"
-                onChange={handleImportFileChange}
-                className="hidden"
-                aria-label="Upload role weight profile JSON file"
-              />
-            </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <DisclosureButton
+              expanded={showImportPanel}
+              controlsId={importPanelId}
+              onClick={() => setShowImportPanel((prev) => !prev)}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-900 hover:bg-slate-800 px-3 lg:px-2 min-h-[44px] desktop-shell:min-h-[36px] text-xs font-semibold text-slate-200 transition cursor-pointer"
+            >
+              <Upload aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
+              <span>Import JSON</span>
+            </DisclosureButton>
+            <button
+              type="button"
+              onClick={handleExportJson}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-900 hover:bg-slate-800 px-3 lg:px-2 min-h-[44px] desktop-shell:min-h-[36px] text-xs font-semibold text-slate-200 transition cursor-pointer"
+            >
+              <Download aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
+              <span>Export JSON</span>
+            </button>
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept="application/json,.json"
+              onChange={handleImportFileChange}
+              className="hidden"
+              aria-label="Upload role weight profile JSON file"
+            />
           </div>
 
           {activeProfile && deleteProfileConfirm.isArmed(activeProfile.id) && (
