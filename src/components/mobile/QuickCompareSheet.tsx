@@ -57,8 +57,8 @@ export const ShortlistComparisonContextCard: React.FC<ShortlistComparisonContext
 
   return (
     <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-3 space-y-2 text-xs">
-      <div className="grid grid-cols-2 gap-2">
-        <div className="rounded-lg border border-slate-800 bg-slate-900 p-3">
+      <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,9.5rem),1fr))] gap-2">
+        <div className="min-w-0 break-words rounded-lg border border-slate-800 bg-slate-900 p-3">
           <div className="type-meta text-slate-400">Age Comparison</div>
           <div className="font-mono font-bold text-white mt-0.5">
             {formatAge(target.age)} vs {formatAge(starter.age)}
@@ -77,7 +77,7 @@ export const ShortlistComparisonContextCard: React.FC<ShortlistComparisonContext
           )}
         </div>
 
-        <div className="rounded-lg border border-slate-800 bg-slate-900 p-3">
+        <div className="min-w-0 break-words rounded-lg border border-slate-800 bg-slate-900 p-3">
           <div className="type-meta text-slate-400">Weekly Wage</div>
           <div className="font-mono font-bold text-white mt-0.5">
             {formatWeeklyWage(targetWage, currencySymbol)} vs{' '}
@@ -242,7 +242,7 @@ export const QuickCompareSheet: React.FC<QuickCompareSheetProps> = (props) => {
         }
       >
         {/* Compact Sticky VS Header */}
-        <div className="grid grid-cols-2 gap-2">
+        <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,9.5rem),1fr))] gap-2">
           <div className="rounded-xl border border-emerald-500/35 bg-slate-900 p-2.5 min-w-0">
             <div className="text-xs font-bold text-emerald-300 truncate">{h2hModel.left.name}</div>
             <div className="mt-0.5 type-meta font-mono text-slate-300">
@@ -369,7 +369,7 @@ export const QuickCompareSheet: React.FC<QuickCompareSheetProps> = (props) => {
       ) : (
         <>
           {/* Compact 2-Column VS Summary Header */}
-          <div className="grid grid-cols-2 gap-2">
+          <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,9.5rem),1fr))] gap-2">
             <div className="rounded-xl border border-emerald-500/35 bg-slate-900 p-2.5 min-w-0">
               <div className="type-label text-emerald-400">Target</div>
               <div className="text-xs font-bold text-emerald-200 truncate">
@@ -405,11 +405,11 @@ export const QuickCompareSheet: React.FC<QuickCompareSheetProps> = (props) => {
           <HeadToHeadPanel model={h2hModel} hideSnapshotCards />
 
           {/* 6-Axis Attribute Deltas */}
-          <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+          <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,9rem),1fr))] gap-2">
             {activeComparison.comparison.radarAxes.map((ax) => (
               <div
                 key={ax.label}
-                className="rounded-xl border border-slate-800 bg-slate-950/60 px-3 py-2 flex items-center justify-between text-xs font-mono"
+                className="min-w-0 rounded-xl border border-slate-800 bg-slate-950/60 px-3 py-2 flex flex-wrap items-center justify-between gap-x-2 gap-y-1 text-xs font-mono"
               >
                 <span className="text-slate-300 font-semibold">{ax.label}</span>
                 <div className="flex items-center gap-1.5">

@@ -1065,4 +1065,122 @@ describe('PlayerDetailModal interactive component tests', () => {
       resetUsageSignalStateForTests();
     }
   });
+
+  test('enables wrapping on KpiTile, EngineTab, RolesTab, and OverviewTab header rows and StatusBadges', async () => {
+    harness.cleanup();
+    harness = createComponentTestHarness({ width: 320, height: 568 });
+
+    const squad = makeComponentSquad();
+    const gk =
+      squad.find((p) => p.position === 'GK') ??
+      makeComponentPlayer({ id: 'gk-1', uid: 199, name: 'David Raya', position: 'GK' });
+    const analysis = analyzePlayerCard(gk, squad);
+
+    renderWithProviders(
+      <PlayerDetailModal
+        player={gk}
+        squadPlayers={squad}
+        shortlists={[]}
+        isManagedClubPlayer
+        onClose={() => {}}
+        onAddRecruitment={() => {}}
+        onAddToShortlist={() => {}}
+      />,
+    );
+
+    // OverviewTab: five card header rows use flex-wrap, labels have min-w-0, and StatusBadges wrap
+    const overviewHeaders = [
+      'Best In-Possession (IP) Role',
+      'Best Out-of-Possession (OOP) Role',
+      'Durability & Workload',
+      'Development & Training',
+      'Club DNA Fit',
+    ];
+    for (const labelText of overviewHeaders) {
+      const labelEl = screen.getAllByText(labelText).find((el: HTMLElement) => {
+        const guard = el.className.includes('min-w-0') ? el : el.closest('.type-label');
+        return Boolean(guard?.parentElement?.querySelector('span.inline-flex.rounded-md.border'));
+      });
+      assert.ok(labelEl, `Expected card header label "${labelText}"`);
+      const labelGuard = labelEl.className.includes('min-w-0')
+        ? labelEl
+        : labelEl.closest('.type-label');
+      assert.ok(
+        labelGuard?.className.includes('min-w-0'),
+        `Expected "${labelText}" label container to include min-w-0`,
+      );
+      const headerRow = labelGuard?.parentElement;
+      assert.ok(
+        headerRow?.className.includes('flex-wrap'),
+        `Expected "${labelText}" card header row to include flex-wrap`,
+      );
+      const badgeEl = headerRow?.querySelector('span.inline-flex.rounded-md.border');
+      assert.ok(badgeEl, `Expected "${labelText}" header row to render a StatusBadge`);
+      assert.ok(
+        badgeEl.className.includes('whitespace-normal') &&
+          badgeEl.className.includes('max-w-full') &&
+          !badgeEl.className.includes('whitespace-nowrap'),
+        `Expected "${labelText}" StatusBadge to allow wrapping, got: ${badgeEl.className}`,
+      );
+    }
+
+    // EngineTab: KpiTile header wraps with max-w-full badge wrapper and wrappable Physical/Durability StatusBadges
+    fireEvent.click(screen.getByRole('tab', { name: /Engine/i }));
+    await waitFor(() => {
+      assert.ok(screen.getByText('Speed Index'));
+    });
+
+    for (const kpiLabel of ['Physical', 'Durability']) {
+      const labelSpan = screen.getByTitle(kpiLabel);
+      const kpiHeaderRow = labelSpan.parentElement?.parentElement;
+      assert.ok(
+        kpiHeaderRow?.className.includes('flex-wrap') && kpiHeaderRow.className.includes('gap-y-1'),
+        `Expected KpiTile "${kpiLabel}" header row to include flex-wrap and gap-y-1`,
+      );
+      const badgeWrapper = kpiHeaderRow?.lastElementChild;
+      assert.ok(
+        badgeWrapper?.className.includes('max-w-full'),
+        `Expected KpiTile "${kpiLabel}" badge wrapper to include max-w-full`,
+      );
+      const badgeEl = badgeWrapper?.querySelector('span.inline-flex.rounded-md.border');
+      assert.ok(badgeEl, `Expected KpiTile "${kpiLabel}" to render a StatusBadge`);
+      assert.ok(
+        badgeEl.className.includes('whitespace-normal') &&
+          !badgeEl.className.includes('whitespace-nowrap'),
+        `Expected KpiTile "${kpiLabel}" StatusBadge to allow wrapping, got: ${badgeEl.className}`,
+      );
+    }
+
+    // RolesTab: role fit rows wrap, role names do not truncate, and StatusBadges wrap without shrink-0
+    fireEvent.click(screen.getByRole('tab', { name: /Roles/i }));
+    await waitFor(() => {
+      assert.ok(screen.getByText('Top In-Possession (IP) Roles'));
+    });
+
+    const firstRoleName = analysis.topIpRoles[0]?.role.name;
+    assert.ok(firstRoleName, 'Expected at least one top IP role');
+    const roleNameEls = screen.getAllByText(firstRoleName);
+    const roleNameSpan = roleNameEls.find((el: HTMLElement) => el.tagName === 'SPAN');
+    assert.ok(roleNameSpan, `Expected role name span for ${firstRoleName}`);
+    assert.ok(
+      !roleNameSpan.className.includes('truncate') &&
+        roleNameSpan.className.includes('whitespace-normal') &&
+        roleNameSpan.className.includes('break-words'),
+      `Expected RolesTab role name span to wrap instead of truncate, got: ${roleNameSpan.className}`,
+    );
+    const roleRow = roleNameSpan.parentElement;
+    assert.ok(
+      roleRow?.className.includes('flex-wrap'),
+      `Expected RolesTab role row to include flex-wrap, got: ${roleRow?.className}`,
+    );
+    const roleBadge = roleRow?.querySelector('span.inline-flex.rounded-md.border');
+    assert.ok(roleBadge, 'Expected RolesTab role row to render a StatusBadge');
+    assert.ok(
+      roleBadge.className.includes('whitespace-normal') &&
+        roleBadge.className.includes('max-w-full') &&
+        !roleBadge.className.includes('whitespace-nowrap') &&
+        !roleBadge.className.includes('shrink-0'),
+      `Expected RolesTab StatusBadge to allow wrapping without shrink-0, got: ${roleBadge.className}`,
+    );
+  });
 });

@@ -772,7 +772,7 @@ export const ScoutTargetDetailModal: React.FC<ScoutTargetDetailModalProps> = ({
                       );
                     })()}
 
-                  <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2 font-mono tabular-nums">
+                  <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,7.5rem),1fr))] lg:grid-cols-6 gap-2 font-mono tabular-nums">
                     {[
                       { label: 'G/90', value: target.seasonStats.goalsPer90 },
                       { label: 'xG/90', value: target.seasonStats.xGPer90 },
@@ -783,9 +783,11 @@ export const ScoutTargetDetailModal: React.FC<ScoutTargetDetailModalProps> = ({
                     ].map((stat) => (
                       <div
                         key={stat.label}
-                        className="rounded-lg border border-slate-700/80 bg-slate-900/70 p-2 text-center"
+                        className="min-w-0 rounded-lg border border-slate-700/80 bg-slate-900/70 p-2 text-center"
                       >
-                        <div className="type-meta font-sans text-slate-400">{stat.label}</div>
+                        <div className="type-meta font-sans text-slate-400 break-words">
+                          {stat.label}
+                        </div>
                         <div className="mt-0.5 text-sm font-bold text-white">
                           {stat.value !== null ? stat.value.toFixed(2) : MISSING_VALUE}
                         </div>
@@ -981,11 +983,11 @@ export const ScoutTargetDetailModal: React.FC<ScoutTargetDetailModalProps> = ({
             </div>
 
             {shortlistAdvice?.comparison && incumbent && (
-              <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+              <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,9rem),1fr))] gap-2">
                 {shortlistAdvice.comparison.radarAxes.map((ax) => (
                   <div
                     key={ax.label}
-                    className="rounded-xl border surface-recessed px-3 py-2 flex items-center justify-between text-xs font-mono"
+                    className="min-w-0 rounded-xl border surface-recessed px-3 py-2 flex flex-wrap items-center justify-between gap-x-2 gap-y-1 text-xs font-mono"
                   >
                     <span className="text-slate-300 font-semibold">{ax.label}</span>
                     <div className="flex items-center gap-1.5">

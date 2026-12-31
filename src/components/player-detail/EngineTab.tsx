@@ -129,7 +129,6 @@ export function EngineTab({
           badge={
             <StatusBadge
               tone={getPhysicalTierTone(analysis.physical.tier)}
-              wrap={false}
               className="font-semibold"
             >
               {analysis.physical.tier}
@@ -181,7 +180,6 @@ export function EngineTab({
                 }
                 return 'critical';
               })()}
-              wrap={false}
               className="font-semibold"
             >
               {analysis.physical.durability.tier}

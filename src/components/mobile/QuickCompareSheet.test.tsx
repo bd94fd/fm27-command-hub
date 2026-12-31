@@ -455,4 +455,90 @@ describe('QuickCompareSheet squad and shortlist modes', () => {
       resetUsageSignalStateForTests();
     }
   });
+
+  test('uses rem-based auto-fit grids instead of fixed grid-cols-2 across squad and shortlist compare layouts', () => {
+    const starter = makePlayer({ id: 'p1', uid: 101, name: 'Sam Peeters' });
+    const teammate = makePlayer({ id: 'p2', uid: 102, name: 'Ben Janssens' });
+    const target = makeTarget({ uid: 901, name: 'Luca Vermeulen' });
+    const comparison = buildTargetVsStarterComparison(target, starter);
+
+    // 1. Squad mode sticky VS header uses 9.5rem auto-fit
+    const { rerender } = render(
+      <QuickCompareSheet
+        mode="squad"
+        isOpen
+        onClose={() => {}}
+        leftPlayer={starter}
+        rightPlayer={teammate}
+      />,
+    );
+    const squadDialog = screen.getByRole('dialog', {
+      name: 'Compare Sam Peeters versus Ben Janssens',
+    });
+    const squadHeaderCard = within(squadDialog).getAllByText('Sam Peeters')[1]?.parentElement;
+    const squadHeaderGrid = squadHeaderCard?.parentElement;
+    assert.ok(
+      squadHeaderGrid?.className.includes(
+        'grid-cols-[repeat(auto-fit,minmax(min(100%,9.5rem),1fr))]',
+      ) && !squadHeaderGrid.className.includes('grid-cols-2'),
+      `Expected squad VS header grid to use 9.5rem auto-fit, got: ${squadHeaderGrid?.className}`,
+    );
+
+    // 2. Shortlist mode VS header, context cards, and 6-axis delta tiles use rem auto-fit
+    rerender(
+      <QuickCompareSheet
+        mode="shortlist"
+        isOpen
+        onClose={() => {}}
+        activeComparison={{ target, starter, comparison }}
+      />,
+    );
+    const shortlistDialog = screen.getByRole('dialog', {
+      name: 'Compare Luca Vermeulen against current senior starter',
+    });
+
+    const targetLabel = within(shortlistDialog).getByText('Target');
+    const shortlistHeaderGrid = targetLabel.parentElement?.parentElement;
+    assert.ok(
+      shortlistHeaderGrid?.className.includes(
+        'grid-cols-[repeat(auto-fit,minmax(min(100%,9.5rem),1fr))]',
+      ) && !shortlistHeaderGrid.className.includes('grid-cols-2'),
+      `Expected shortlist VS header grid to use 9.5rem auto-fit, got: ${shortlistHeaderGrid?.className}`,
+    );
+
+    const ageCard = within(shortlistDialog).getByText('Age Comparison').parentElement;
+    const wageCard = within(shortlistDialog).getByText('Weekly Wage').parentElement;
+    assert.ok(
+      ageCard?.className.includes('min-w-0') && ageCard.className.includes('break-words'),
+      `Expected Age Comparison card to include min-w-0 break-words, got: ${ageCard?.className}`,
+    );
+    assert.ok(
+      wageCard?.className.includes('min-w-0') && wageCard.className.includes('break-words'),
+      `Expected Weekly Wage card to include min-w-0 break-words, got: ${wageCard?.className}`,
+    );
+    const contextGrid = ageCard?.parentElement;
+    assert.ok(
+      contextGrid?.className.includes(
+        'grid-cols-[repeat(auto-fit,minmax(min(100%,9.5rem),1fr))]',
+      ) && !contextGrid.className.includes('grid-cols-2'),
+      `Expected ShortlistComparisonContextCard grid to use 9.5rem auto-fit, got: ${contextGrid?.className}`,
+    );
+
+    const firstAxisLabel = comparison.radarAxes[0]?.label;
+    assert.ok(firstAxisLabel, 'Expected at least one radar axis');
+    const axisTile = within(shortlistDialog).getByText(firstAxisLabel).parentElement;
+    assert.ok(
+      axisTile?.className.includes('min-w-0') &&
+        axisTile.className.includes('flex-wrap') &&
+        axisTile.className.includes('gap-x-2') &&
+        axisTile.className.includes('gap-y-1'),
+      `Expected 6-axis delta tile to include min-w-0 and flex-wrap gap spacing, got: ${axisTile?.className}`,
+    );
+    const axisGrid = axisTile?.parentElement;
+    assert.ok(
+      axisGrid?.className.includes('grid-cols-[repeat(auto-fit,minmax(min(100%,9rem),1fr))]') &&
+        !axisGrid.className.includes('grid-cols-2'),
+      `Expected 6-axis delta grid to use 9rem auto-fit, got: ${axisGrid?.className}`,
+    );
+  });
 });

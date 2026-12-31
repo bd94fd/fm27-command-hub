@@ -342,8 +342,10 @@ export function OverviewTab({
       <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
         {analysis.bestIpRole && (
           <div className="rounded-xl surface-recessed p-4 space-y-2">
-            <div className="flex items-center justify-between gap-2">
-              <span className="type-label text-emerald-400">Best In-Possession (IP) Role</span>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="type-label text-emerald-400 min-w-0">
+                Best In-Possession (IP) Role
+              </span>
               <StatusBadge
                 tone={
                   analysis.bestIpRole.tier === 'Natural Fit'
@@ -353,7 +355,6 @@ export function OverviewTab({
                       : 'warning'
                 }
                 size="sm"
-                wrap={false}
               >
                 {analysis.bestIpRole.fitPct}% · {analysis.bestIpRole.tier}
               </StatusBadge>
@@ -375,8 +376,10 @@ export function OverviewTab({
 
         {analysis.bestOopRole && (
           <div className="rounded-xl surface-recessed p-4 space-y-2">
-            <div className="flex items-center justify-between gap-2">
-              <span className="type-label text-sky-400">Best Out-of-Possession (OOP) Role</span>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="type-label text-sky-400 min-w-0">
+                Best Out-of-Possession (OOP) Role
+              </span>
               <StatusBadge
                 tone={
                   analysis.bestOopRole.tier === 'Natural Fit'
@@ -386,7 +389,6 @@ export function OverviewTab({
                       : 'warning'
                 }
                 size="sm"
-                wrap={false}
               >
                 {analysis.bestOopRole.fitPct}% · {analysis.bestOopRole.tier}
               </StatusBadge>
@@ -410,8 +412,8 @@ export function OverviewTab({
       {/* Actionable Manager Advice: Durability, Development & Club DNA */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
         <div className="rounded-xl surface-recessed p-4 space-y-2">
-          <div className="flex items-center justify-between gap-2">
-            <span className="inline-flex items-center gap-1 type-label text-slate-400">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="inline-flex items-center gap-1 type-label text-slate-400 min-w-0">
               <span>Durability &amp; Workload</span>
               <MetricInfoPopover metricId="durability" />
             </span>
@@ -430,7 +432,6 @@ export function OverviewTab({
                 return 'critical';
               })()}
               size="sm"
-              wrap={false}
             >
               {analysis.physical.durability.tier}
             </StatusBadge>
@@ -442,8 +443,8 @@ export function OverviewTab({
         </div>
 
         <div className="rounded-xl surface-recessed p-4 space-y-2">
-          <div className="flex items-center justify-between gap-2">
-            <span className="type-label text-slate-400">Development &amp; Training</span>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="type-label text-slate-400 min-w-0">Development &amp; Training</span>
             <StatusBadge tone="info" icon={<TrendingUp className="h-3 w-3" />}>
               {analysis.development.stage}
             </StatusBadge>
@@ -530,8 +531,8 @@ export function OverviewTab({
         </div>
 
         <div className="surface-recessed rounded-xl p-4 space-y-2">
-          <div className="flex items-center justify-between gap-2">
-            <span className="inline-flex items-center gap-1 type-label text-slate-400">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="inline-flex items-center gap-1 type-label text-slate-400 min-w-0">
               <span>Club DNA Fit</span>
               <MetricInfoPopover metricId="club_dna_fit" />
             </span>
