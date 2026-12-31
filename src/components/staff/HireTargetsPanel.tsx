@@ -204,8 +204,8 @@ export const HireTargetsPanel: React.FC<HireTargetsPanelProps> = ({
         id: 'affinity',
         header: 'Preferred Job Affinity (0–20)',
         align: 'left',
-        cellClassName: 'font-mono type-meta text-slate-300 max-w-[260px] truncate',
-        render: (row) => <span title={PREFERRED_JOB_AFFINITY_CAPTION}>{row.affinitySummary}</span>,
+        cellClassName: 'font-mono type-meta text-slate-300 whitespace-normal leading-snug',
+        render: (row) => <span title={row.affinitySummary}>{row.compactAffinitySummary}</span>,
       },
       {
         id: 'clubWage',
@@ -558,7 +558,7 @@ export const HireTargetsPanel: React.FC<HireTargetsPanelProps> = ({
                       <span className="text-slate-300 truncate">· {row.displayLabel}</span>
                     </div>
                     <div className="type-meta font-mono text-slate-400 truncate">
-                      Affinity: {row.affinitySummary}
+                      Affinity: {row.compactAffinitySummary}
                     </div>
                     <div className="flex items-center justify-between gap-2 type-meta font-mono tabular-nums text-slate-300">
                       <span>

@@ -1775,11 +1775,18 @@ async function runProfile(client, browserSend, profile, args, savePath, results)
   // 9. OpponentConquestDexPanel disclosure drawer on Matches
   await clickTab(client.evaluate, sleep, 'Matches');
   await sleep(800);
+  const hasDesktopConquestToggle = await client.evaluate(
+    `(() => { const b = document.querySelector('main [data-purpose="desktop-drawer-toggle-conquest-dex"]'); return Boolean(b && b.getClientRects().length > 0); })()`,
+  );
   await checkDisclosureDrawer(
     client,
     'OpponentConquestDexPanel',
-    `[...document.querySelectorAll('main section[data-purpose="opponent-conquest-dex"] button[aria-expanded]')].find((b) => b.getClientRects().length > 0 && /Conquest Dex/i.test(b.textContent || ''))`,
-    'section[data-purpose="opponent-conquest-dex"] > div[id]',
+    hasDesktopConquestToggle
+      ? `document.querySelector('main [data-purpose="desktop-drawer-toggle-conquest-dex"]')`
+      : `[...document.querySelectorAll('main section[data-purpose="opponent-conquest-dex"] button[aria-expanded]')].find((b) => b.getClientRects().length > 0 && /Conquest Dex/i.test(b.textContent || ''))`,
+    hasDesktopConquestToggle
+      ? '#match-conquest-dex-desktop-panel'
+      : 'section[data-purpose="opponent-conquest-dex"] > div[id]',
     check,
   );
 
@@ -1990,7 +1997,13 @@ async function runProfile(client, browserSend, profile, args, savePath, results)
 
   // 15. SavedMatchTablesBar keyboard + inline focus handoff (Matches)
   await client.navigate(new URL('?tab=matches&panel=matches', args.url).toString(), 1500);
-  const savedTablesOpened = await client.evaluate(`(() => {
+  const savedTablesOpened = await client.evaluate(`(async () => {
+    const desktopToggle = document.querySelector('main [data-purpose="desktop-drawer-toggle-saved-tables"]');
+    if (desktopToggle && desktopToggle.getClientRects().length > 0 && desktopToggle.getAttribute('aria-expanded') !== 'true') {
+      desktopToggle.scrollIntoView({ block: 'center' });
+      desktopToggle.click();
+      await new Promise((r) => setTimeout(r, 250));
+    }
     const bar = document.querySelector('main [data-purpose="saved-record-tables-bar"]');
     if (!bar) return false;
     const btn = [...bar.querySelectorAll('button')].find(

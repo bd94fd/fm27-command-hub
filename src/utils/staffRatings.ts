@@ -726,3 +726,29 @@ export function formatStaffJobRatings(jobRatings: StaffJobRatings | null | undef
   }
   return parts.join('/');
 }
+
+/**
+ * Compact Preferred Job Affinity summary showing only populated numeric roles,
+ * sorted highest score first and joined with ` · `. Returns `--` when none exist.
+ */
+export function formatCompactStaffJobRatings(
+  jobRatings: StaffJobRatings | null | undefined,
+): string {
+  if (!jobRatings) return '--';
+  const populated: Array<{ label: string; value: number }> = [];
+  for (const [key, label] of PREFERRED_JOB_ABBREVIATIONS) {
+    const value = jobRatings[key];
+    if (typeof value === 'number' && Number.isFinite(value)) {
+      populated.push({ label, value });
+    }
+  }
+  for (const [key, label] of EXTENDED_PREFERRED_JOB_ABBREVIATIONS) {
+    const value = jobRatings[key];
+    if (typeof value === 'number' && Number.isFinite(value)) {
+      populated.push({ label, value });
+    }
+  }
+  if (populated.length === 0) return '--';
+  populated.sort((a, b) => b.value - a.value);
+  return populated.map(({ label, value }) => `${label} ${value}`).join(' · ');
+}

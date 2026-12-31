@@ -109,13 +109,18 @@ export async function runRecapConquestRadarProgressionScenario({
     await client.navigate(matchesUrl, 0);
     await client
       .waitFor(
-        `Boolean(document.querySelector('section[aria-label="Opponent Conquest Dex and Nemesis"]'))`,
-        { timeout: 15000, interval: 200, label: 'R800 Opponent Conquest Dex panel' },
+        `Boolean(document.querySelector('[data-purpose="desktop-drawer-toggle-conquest-dex"]') || document.querySelector('section[aria-label="Opponent Conquest Dex and Nemesis"]'))`,
+        { timeout: 15000, interval: 200, label: 'R800 Opponent Conquest Dex trigger or panel' },
       )
       .catch(() => false);
 
-    // Expand Conquest Dex if collapsed
+    // Expand Conquest Dex if collapsed (desktop command bar or mobile stacked panel)
     await client.evaluate(`(() => {
+      const desktopToggle = document.querySelector('[data-purpose="desktop-drawer-toggle-conquest-dex"]');
+      if (desktopToggle && desktopToggle.getClientRects().length > 0) {
+        if (desktopToggle.getAttribute('aria-expanded') !== 'true') desktopToggle.click();
+        return true;
+      }
       const sec = document.querySelector('section[aria-label="Opponent Conquest Dex and Nemesis"]');
       if (!sec) return false;
       const btn = [...sec.querySelectorAll('button')].find((b) =>
@@ -189,6 +194,13 @@ export async function runRecapConquestRadarProgressionScenario({
     await client.evaluate(
       `localStorage.removeItem(${JSON.stringify(SAVED_MATCH_TABLES_KEY)}); true;`,
     );
+    await client.evaluate(`(() => {
+      const desktopToggle = document.querySelector('[data-purpose="desktop-drawer-toggle-saved-tables"]');
+      if (desktopToggle && desktopToggle.getClientRects().length > 0 && desktopToggle.getAttribute('aria-expanded') !== 'true') {
+        desktopToggle.click();
+      }
+      return true;
+    })()`);
     const savedBarReady = Boolean(
       await client
         .waitFor(`Boolean(document.querySelector('[data-purpose="saved-record-tables-bar"]'))`, {
@@ -373,6 +385,13 @@ export async function runRecapConquestRadarProgressionScenario({
 
       // Reload and confirm both saved table and managerNote persist across full page reload
       await reloadAndWaitHydrated(client, 'R882 reload persistence on Matches');
+      await client.evaluate(`(() => {
+        const desktopToggle = document.querySelector('[data-purpose="desktop-drawer-toggle-saved-tables"]');
+        if (desktopToggle && desktopToggle.getClientRects().length > 0 && desktopToggle.getAttribute('aria-expanded') !== 'true') {
+          desktopToggle.click();
+        }
+        return true;
+      })()`);
       await client
         .waitFor(`Boolean(document.querySelector('[data-purpose="saved-record-tables-bar"]'))`, {
           timeout: 12000,

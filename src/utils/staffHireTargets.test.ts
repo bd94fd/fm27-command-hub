@@ -546,3 +546,29 @@ test('preScoreStaffCandidates + filterPreScoredStaffCandidates avoids rescoring'
   assert.equal(blankRow.bestRole, null);
   assert.equal(blankRow.displayStars, 0);
 });
+
+test('R948: preScoreStaffCandidates and filterPreScoredStaffCandidates propagate compactAffinitySummary alongside full affinitySummary', () => {
+  const preScored = preScoreStaffCandidates(sampleCandidates);
+  const marcoPre = preScored.find((entry) => entry.candidate.id === 'mkt-1');
+  assert.ok(marcoPre);
+  assert.equal(
+    marcoPre.compactAffinitySummary,
+    'Set 19 · Coach 16 · Loan 5 · Fit 4 · Sci 2 · GK 1 · Phy 1',
+  );
+  assert.equal(marcoPre.affinitySummary, 'Fit 4/GK 1/Set 19/Loan 5/Phy 1/Sci 2/Coach 16');
+
+  const filtered = filterPreScoredStaffCandidates(preScored, DEFAULT_HIRE_FILTER_STATE);
+  const elenaRow = filtered.find((row) => row.candidate.id === 'mkt-2');
+  assert.ok(elenaRow);
+  assert.equal(
+    elenaRow.compactAffinitySummary,
+    'Scout 20 · CDA 14 · Loan 6 · Set 2 · Fit 1 · GK 1 · Phy 1 · Sci 1',
+  );
+  assert.equal(elenaRow.affinitySummary, 'Fit 1/GK 1/Set 2/Loan 6/Phy 1/Sci 1/Scout 20/CDA 14');
+
+  const emptyJobRatings = preScoreStaffCandidates([
+    { ...sampleCandidates[0]!, id: 'mkt-empty', jobRatings: null },
+  ]);
+  assert.equal(emptyJobRatings[0]!.compactAffinitySummary, '--');
+  assert.equal(emptyJobRatings[0]!.affinitySummary, '--');
+});

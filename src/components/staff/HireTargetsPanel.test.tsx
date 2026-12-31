@@ -690,4 +690,30 @@ describe('HireTargetsPanel and StaffDirectory deep-links', () => {
     assert.equal(mobileMore.queryByTestId('hire-targets-pagination') === null, true);
     mobileMore.unmount();
   });
+
+  test('R948: renders non-truncated compactAffinitySummary with whitespace-normal and full affinitySummary tooltip on desktop and compact summary on mobile', () => {
+    const view = render(<HireTargetsPanel candidates={candidates} onSelectStaff={() => {}} />);
+
+    const marcoCompact = 'Set 19 · Coach 16 · Loan 5 · Fit 4 · Sci 2 · GK 1 · Phy 1';
+    const marcoFull = 'Fit 4/GK 1/Set 19/Loan 5/Phy 1/Sci 2/Coach 16';
+    const affinitySpan = view.getByText(marcoCompact);
+    assert.equal(affinitySpan.getAttribute('title'), marcoFull);
+
+    const td = affinitySpan.closest('td');
+    assert.ok(td, 'Expected affinity span inside a table cell');
+    const tdTokens = td.className.split(/\s+/);
+    assert.ok(tdTokens.includes('whitespace-normal'));
+    assert.ok(tdTokens.includes('leading-snug'));
+    assert.equal(tdTokens.includes('truncate'), false);
+    assert.equal(tdTokens.includes('max-w-[260px]'), false);
+    view.unmount();
+
+    // Mobile card renders compactAffinitySummary
+    harness.matchMedia.setMatches(() => true);
+    const mobileView = render(
+      <HireTargetsPanel candidates={candidates} onSelectStaff={() => {}} />,
+    );
+    assert.ok(mobileView.getByText(`Affinity: ${marcoCompact}`));
+    mobileView.unmount();
+  });
 });

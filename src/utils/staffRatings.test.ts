@@ -9,6 +9,7 @@ import {
   computeStaffKpiSummary,
   computeWeeklyStaffPayroll,
   evaluateBackroomDepartmentEfficiency,
+  formatCompactStaffJobRatings,
   formatStaffJobRatings,
   formatStars,
   formatWeeklyStaffPayroll,
@@ -640,4 +641,46 @@ test('R260: staff with missing attributes return unrated ratings and never leak 
   assert.equal(mixedKpi.averageHeadlineStars, coachOnlyKpi.averageHeadlineStars);
   assert.equal(mixedKpi.averageHeadlineLabel, coachOnlyKpi.averageHeadlineLabel);
   assert.ok(!mixedKpi.averageHeadlineLabel.includes('NaN'));
+});
+
+test('R948: formatCompactStaffJobRatings outputs populated numeric roles highest-first joined with middot', () => {
+  assert.equal(formatCompactStaffJobRatings(null), '--');
+  assert.equal(formatCompactStaffJobRatings(undefined), '--');
+  assert.equal(
+    formatCompactStaffJobRatings({
+      fitness_coach: null,
+      goalkeeping_coach: null,
+      set_piece_coach: null,
+      loan_manager: null,
+      physio: null,
+      sports_scientist: null,
+    }),
+    '--',
+  );
+  assert.equal(
+    formatCompactStaffJobRatings({
+      fitness_coach: 20,
+      goalkeeping_coach: null,
+      set_piece_coach: null,
+      loan_manager: null,
+      physio: null,
+      sports_scientist: null,
+      coach: 14,
+    }),
+    'Fit 20 · Coach 14',
+  );
+  // Ties preserve canonical slot order (base slots then extended slots)
+  assert.equal(
+    formatCompactStaffJobRatings({
+      fitness_coach: 12,
+      goalkeeping_coach: 19,
+      set_piece_coach: null,
+      loan_manager: null,
+      physio: 12,
+      sports_scientist: null,
+      coach: 12,
+      scout: 19,
+    }),
+    'GK 19 · Scout 19 · Fit 12 · Phy 12 · Coach 12',
+  );
 });

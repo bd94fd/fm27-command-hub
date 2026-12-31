@@ -12,6 +12,7 @@ import type { StaffJobRatings } from '../types/fm27';
 import type { StaffMarketAvailability, StaffMarketCandidate } from '../types/fmSave';
 import {
   calculateAllStaffRoleRatings,
+  formatCompactStaffJobRatings,
   formatStaffJobRatings,
   type StaffRoleRating,
   type StaffRoleRatingKey,
@@ -35,6 +36,7 @@ export interface ScoredStaffCandidate {
   displayStars: number;
   displayLabel: string;
   affinitySummary: string;
+  compactAffinitySummary: string;
   focusedAffinity: number | null;
 }
 
@@ -44,6 +46,7 @@ export interface PreScoredStaffCandidate {
   readonly ratingsByKey: ReadonlyMap<StaffRoleRatingKey, StaffRoleRating>;
   readonly bestRole: StaffRoleRating | null;
   readonly affinitySummary: string;
+  readonly compactAffinitySummary: string;
   readonly roleLower: string;
   readonly searchText: string;
 }
@@ -241,6 +244,7 @@ export function preScoreStaffCandidates(
       ratingsByKey,
       bestRole,
       affinitySummary: formatStaffJobRatings(candidate.jobRatings),
+      compactAffinitySummary: formatCompactStaffJobRatings(candidate.jobRatings),
       roleLower,
       searchText,
     };
@@ -299,6 +303,7 @@ export function filterPreScoredStaffCandidates(
       displayStars,
       displayLabel: focusedRating?.label ?? candidate.role,
       affinitySummary: entry.affinitySummary,
+      compactAffinitySummary: entry.compactAffinitySummary,
       focusedAffinity,
     });
   }

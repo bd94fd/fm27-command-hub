@@ -1346,7 +1346,7 @@ const RecruitmentWorkspaceInner: React.FC<RecruitmentWorkspaceProps> = ({
         header={<RecruitmentHeader {...headerSharedProps} layoutMode="header" />}
         rail={view !== 'shortlist' ? clubStrategyPanel : undefined}
         railLabel="Club Strategy and Finances"
-        railClassName="hidden lg:block"
+        railClassName="hidden lg:block lg:sticky lg:top-[calc(var(--app-header-offset,61px)+1rem)] lg:max-h-[calc(100vh-var(--app-header-offset,61px)-2rem)] lg:overflow-y-auto"
         contentClassName={
           players.length === 0
             ? 'p-4'
