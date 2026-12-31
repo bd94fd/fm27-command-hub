@@ -717,7 +717,7 @@ export const KnowledgeBasePanel: React.FC<KnowledgeBasePanelProps> = ({
                 open={shouldAutoOpenRatingsGuide(query)}
                 className="group rounded-xl border border-emerald-500/30 surface-recessed"
               >
-                <summary className="flex min-h-[44px] desktop-shell:min-h-[34px] list-none cursor-pointer items-center justify-between gap-2 px-4 py-2 text-xs font-bold text-emerald-300 [&::-webkit-details-marker]:hidden">
+                <summary className="flex min-h-[44px] desktop-shell:min-h-[34px] list-none cursor-pointer items-center justify-between gap-2 px-4 py-2 heading-card text-emerald-300 [&::-webkit-details-marker]:hidden">
                   <span className="flex items-center gap-2">
                     <BookOpen className="h-4 w-4 shrink-0" />
                     How Ratings &amp; Scores Work

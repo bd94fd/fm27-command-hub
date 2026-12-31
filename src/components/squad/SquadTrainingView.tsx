@@ -627,7 +627,7 @@ export const SquadTrainingView: React.FC<SquadTrainingViewProps> = ({
                                 <span>{slotTitle}</span>
                                 <span>{style.label}</span>
                               </div>
-                              <div className="mt-1 text-xs font-semibold">{slot.label}</div>
+                              <div className="mt-1 text-sm font-semibold">{slot.label}</div>
                             </div>
                           );
                         })}

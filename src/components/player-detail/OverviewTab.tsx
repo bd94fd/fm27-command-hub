@@ -267,7 +267,9 @@ export function OverviewTab({
               <p className="text-slate-300 mt-1 leading-relaxed">{cardIntel.inlineRationale}</p>
             </div>
             <div className="border-t border-slate-800/80 pt-3 space-y-1">
-              <div className="type-label text-sky-400">Active Tactic &amp; Promise Alignment</div>
+              <SectionHeading level={4} scale="card" className="text-sky-400">
+                Active Tactic &amp; Promise Alignment
+              </SectionHeading>
               <p className="type-body text-slate-200">{cardIntel.tacticalFitNote}</p>
               {promiseAlignmentDisplay && (
                 <p className={`type-body ${promiseAlignmentDisplay.className}`}>

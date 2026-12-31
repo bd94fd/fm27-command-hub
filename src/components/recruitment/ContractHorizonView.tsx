@@ -55,7 +55,7 @@ export const ContractHorizonView: React.FC<ContractHorizonViewProps> = ({
 
   return (
     <details className="rounded-xl surface-recessed overflow-hidden">
-      <summary className="list-none cursor-pointer surface-strip px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-xs font-semibold text-slate-200 select-none">
+      <summary className="list-none cursor-pointer surface-strip px-4 py-3 flex flex-wrap items-center justify-between gap-2 heading-card text-slate-200 select-none">
         <span>
           Longer-term contracts (12m+) · {contractHorizonSummary.watch18m.length} watch (12–18m) ·{' '}
           {contractHorizonSummary.secure18mPlus.length} secure (18m+)
