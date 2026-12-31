@@ -53,13 +53,12 @@ export function partitionAnalystSquad<T extends AnalystEligibilityPlayer>(
   const loanedOut: T[] = [];
   const trialists: T[] = [];
   for (const player of players) {
-    if (!isActiveClubPlayer(player)) {
-      trialists.push(player);
-    } else if (isLoanedOutSquadPlayer(player)) {
-      loanedOut.push(player);
-    } else {
-      activeSquad.push(player);
-    }
+    (!isActiveClubPlayer(player)
+      ? trialists
+      : isLoanedOutSquadPlayer(player)
+        ? loanedOut
+        : activeSquad
+    ).push(player);
   }
   return { activeSquad, loanedOut, trialists };
 }
@@ -73,7 +72,7 @@ export function partitionAnalystSquad<T extends AnalystEligibilityPlayer>(
 export function selectActiveFirstTeamSolverPool<
   T extends AnalystEligibilityPlayer & { teamSlot?: number },
 >(players: readonly T[], minFirstTeamCount = 11): T[] {
-  const activePlayers = players.filter((p) => isMatchdayEligibleSquadPlayer(p));
+  const activePlayers = players.filter(isMatchdayEligibleSquadPlayer);
   const activeFirstTeam = activePlayers.filter((p) => p.teamSlot === undefined || p.teamSlot === 0);
   return activeFirstTeam.length >= minFirstTeamCount ? activeFirstTeam : activePlayers;
 }
@@ -88,8 +87,7 @@ export function formatOptionalShortlistWage(
   options?: { locale?: boolean; prefix?: string; fallback?: string },
 ): string {
   if (typeof wagePw === 'number' && Number.isFinite(wagePw) && wagePw > 0) {
-    const formattedAmount = options?.locale ? wagePw.toLocaleString() : String(wagePw);
-    return `${options?.prefix ?? ''}${currencySymbol}${formattedAmount}/wk`;
+    return `${options?.prefix ?? ''}${currencySymbol}${options?.locale ? wagePw.toLocaleString() : wagePw}/wk`;
   }
   return options?.fallback ?? 'Wage:?';
 }
