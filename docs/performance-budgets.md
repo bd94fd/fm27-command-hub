@@ -12,9 +12,9 @@ table after verified build changes with `npm run budget:check -- --sync-docs`.
 
 | Measurement                         |    Budget | Verified build (31 Dec 2026) |
 | ----------------------------------- | --------: | ---------------------------: |
-| Total `dist/` size | 5.53 MB | 5.20 MB |
-| App JavaScript, all chunks, gzip | 1.32 MB | 1.24 MB |
-| Initial JavaScript, gzip | 138.7 KiB | 73.5 KiB |
+| Total `dist/` size | 5.53 MB | 5.23 MB |
+| App JavaScript, all chunks, gzip | 1.32 MB | 1.25 MB |
+| Initial JavaScript, gzip | 138.7 KiB | 73.6 KiB |
 | Initial CSS, gzip | 26.9 KiB | 24.0 KiB |
 | Initial shell transfer, gzip | 175.8 KiB | 98.2 KiB |
 | Largest lazy JavaScript chunk, gzip | 43.9 KiB | 39.4 KiB |

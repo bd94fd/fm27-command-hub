@@ -195,13 +195,13 @@ test('getOfflineShellWarmupLoaders returns the 10 pre-save landing, overlay, bac
   assert.ok(settled.every((result) => result.status === 'fulfilled'));
 });
 
-test('getCoreOfflineWorkspaceLoaders returns the 18 post-save workspace, default-tab child, briefing dependency, and nested panel loaders', async () => {
+test('getCoreOfflineWorkspaceLoaders returns the 19 post-save workspace, default-tab child, briefing dependency, and nested panel loaders', async () => {
   const { getOfflineBriefingDependencyLoaders } = await import('./offlineBriefingAsync.ts');
   const briefingDepLoaders = getOfflineBriefingDependencyLoaders();
-  assert.equal(briefingDepLoaders.length, 4);
+  assert.equal(briefingDepLoaders.length, 5);
 
   const loaders = getCoreOfflineWorkspaceLoaders();
-  assert.equal(loaders.length, 18);
+  assert.equal(loaders.length, 19);
   const sources = loaders.map((load) => load.toString()).join('\n');
   for (const loader of loaders) {
     assert.equal(typeof loader, 'function');
@@ -220,7 +220,7 @@ test('getCoreOfflineWorkspaceLoaders returns the 18 post-save workspace, default
   );
   assert.equal(briefingDepSlots.length, briefingDepLoaders.length);
   const settled = await Promise.allSettled(loaders.map((load) => load()));
-  assert.equal(settled.length, 18);
+  assert.equal(settled.length, 19);
   assert.ok(settled.every((result) => result.status === 'fulfilled'));
 });
 
@@ -815,7 +815,7 @@ test('scheduleOfflineWorkspaceWarmup runs default two-tier warmup on direct load
       cancelPreSave();
       assert.equal(getOfflineWorkspaceWarmupState('shell'), 'idle');
 
-      // Direct loaded-save schedule finishes remaining 9 shell loaders + 18 workspace loaders = 27 turns.
+      // Direct loaded-save schedule finishes remaining 9 shell loaders + 19 workspace loaders = 28 turns.
       scheduledCbs.length = 0;
       const cancelLoaded = scheduleOfflineWorkspaceWarmup({
         hasLoadedSave: true,
@@ -830,7 +830,7 @@ test('scheduleOfflineWorkspaceWarmup runs default two-tier warmup on direct load
         scheduledCbs.shift()!();
         await new Promise((resolve) => setTimeout(resolve, 25));
       }
-      assert.equal(turns, 27);
+      assert.equal(turns, 28);
       assert.equal(getOfflineWorkspaceWarmupState('shell'), 'completed');
       assert.equal(getOfflineWorkspaceWarmupState('workspace'), 'completed');
       cancelLoaded();

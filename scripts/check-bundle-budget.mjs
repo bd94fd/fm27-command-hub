@@ -811,7 +811,8 @@ if (fs.existsSync(assetsDir)) {
       // R830: +~0.2 KiB from expanded FM27 accuracy guardrail clause/phase/hidden-attribute checks and paired CA/PA privacy patterns (shared-lazy-accuracy-check / shared-lazy-leaf-helpers).
       // R913: Split lean async entry point (offlineBriefingAsync) with dynamic domain loaders for fmSyncEngine, shared-lazy-staff, shared-lazy-knowledge-base, and fm27SaveCompatibility (-25.7 KiB inc).
       // Dynamic squadMedicalFitness loader + medical availability/training sharpness sentinel wiring (+~0.3 KiB inc).
-      maxIncrementalGzipBytes: 166 * 1024,
+      // R943: Extended dynamic domain loaders to recruitment engines, analyst grounding, tactics binary/governance, transfer audit, Best XI solver, and guidance registry (-88.6 KiB inc, 18 -> 9 static chunks).
+      maxIncrementalGzipBytes: 86 * 1024,
       forbidden: [
         /^lazy-analyst-panels-/,
         /^AutoSyncWorkspace-/,
@@ -833,6 +834,14 @@ if (fs.existsSync(assetsDir)) {
         /^shared-lazy-staff-/,
         /^shared-lazy-knowledge-base-/,
         /^fm27SaveCompatibility-/,
+        /^shared-lazy-recruitment-engines-/,
+        /^shared-lazy-analyst-grounding-/,
+        /^shared-lazy-tactics-binary-/,
+        /^transferAudit-/,
+        /^shared-lazy-finances-/,
+        /^postDealBudgetLedger-/,
+        /^shared-lazy-tactics-solver-/,
+        /^shared-lazy-guidance-/,
         ...OVERLAY_CHUNK_PATTERNS,
       ],
     },
@@ -1088,7 +1097,8 @@ if (fs.existsSync(assetsDir)) {
       label: 'util: shared-lazy-analyst-context',
       prefix: 'shared-lazy-analyst-context-',
       // R913: Split lean async entry point (tacticalAnalystContextAsync + analystPayloadCore) with dynamic loaders for 12 domain modules (-75.3 KiB inc, 29 -> 17 static chunks).
-      maxIncrementalGzipBytes: 190 * 1024,
+      // R943: Extended dynamic domain loaders to recruitment engines, analyst grounding, tactics binary/governance, transfer audit, Best XI solver, and guidance registry (-93.0 KiB inc, 19 -> 9 static chunks).
+      maxIncrementalGzipBytes: 98 * 1024,
       forbidden: [
         /^shared-lazy-save-runtime-/,
         /^shared-lazy-save-cache-/,
@@ -1103,6 +1113,14 @@ if (fs.existsSync(assetsDir)) {
         /^fm27SaveCompatibility-/,
         /^playerCardAnalysis-/,
         /^squadViewHelpers-/,
+        /^shared-lazy-recruitment-engines-/,
+        /^shared-lazy-analyst-grounding-/,
+        /^shared-lazy-tactics-binary-/,
+        /^transferAudit-/,
+        /^shared-lazy-finances-/,
+        /^postDealBudgetLedger-/,
+        /^shared-lazy-tactics-solver-/,
+        /^shared-lazy-guidance-/,
         ...OVERLAY_CHUNK_PATTERNS,
       ],
     },

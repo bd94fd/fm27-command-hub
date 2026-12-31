@@ -25,7 +25,11 @@ import {
 import { formatAge } from './displayValue';
 import { readStrictTargetAttribute } from './attributeValidity';
 import { evaluateTargetEligibility, type FifaEligibilityContext } from './fifaEligibility';
-import { formatOptionalShortlistWage } from './analystContextGuards';
+import {
+  formatOptionalShortlistWage,
+  SHORTLIST_FAST_PATH_TARGET_LIMIT,
+  SHORTLIST_INTENT_PATTERN,
+} from './analystContextGuards';
 import { isShortlistLoanCandidate } from './shortlistBidRealism';
 import type { WindowTransferPlan } from './windowTransferPlanner';
 
@@ -182,9 +186,6 @@ const ATTRIBUTE_PATTERNS: Array<{
     spec: { key: 'commandOfArea', shortLabel: 'Cmd', displayName: 'Command Of Area' },
   },
 ];
-
-const SHORTLIST_INTENT_PATTERN =
-  /\b(shortlist(?:ed|s)?|transfer\s*targets?|recruitment|scouted|free\s*agents?|loan\s*(?:targets?|realism|strategy|options?)|realistic\s*loans?|window\s*(?:transfer\s*)?plan|transfer\s*plan|bid\s*realism|opening\s*bid|walk-?away(?:\s*cap)?|signing\s*willingness|willingness|signings?|who\s+(?:should|can|could)\s+(?:i|we)\s+(?:sign|loan)|bring\s+in|targets?\s+(?:on|in|for))\b/i;
 
 /**
  * Detects whether the current turn or recent conversation is about the shortlist / recruitment
@@ -434,7 +435,7 @@ function formatShortlistItemCompactLine(
   return `${item.target.name}|${item.target.primaryPosition}|${formatAge(item.target.age)}y|${club}|${item.tierLabel}|${item.budget.feeLabel}|${wage}|${item.bestIpRole}/${item.bestOopRole} ${item.ipRoleFitPct}%|${item.character.personalityLabel}|${attrStr}${realismNote}${upgradeNote}${budgetNote}${eligibilityNote}`;
 }
 
-export const SHORTLIST_FAST_PATH_TARGET_LIMIT = 40;
+export { SHORTLIST_FAST_PATH_TARGET_LIMIT };
 
 export function isRawTargetExcludedByAgentQuote(
   target: RecruitmentTarget,
