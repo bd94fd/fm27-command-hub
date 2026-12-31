@@ -17,7 +17,7 @@ import { ArmedConfirmButton } from '../components/ui/ArmedConfirmButton';
 import { DEFAULT_ARMED_CONFIRM_TIMEOUT_MS, useArmedConfirm } from './useArmedConfirm';
 
 function HookFixture({
-  timeoutMs = 120,
+  timeoutMs,
   onConfirm,
 }: {
   timeoutMs?: number | null;
@@ -41,7 +41,7 @@ function HookFixture({
           >
             Confirm Action
           </button>
-          <button type="button" onClick={() => guardrail.cancel()}>
+          <button ref={guardrail.cancelRef} type="button" onClick={() => guardrail.cancel()}>
             Cancel
           </button>
         </>
@@ -68,15 +68,47 @@ describe('useArmedConfirm & ArmedConfirmButton (R580)', () => {
     harness.cleanup();
   });
 
-  test('defaults auto-disarm timeout to 5000ms', () => {
-    assert.equal(DEFAULT_ARMED_CONFIRM_TIMEOUT_MS, 5000);
+  test('defaults auto-disarm timeout to null (untimed WCAG 2.2 SC 2.2.1)', (t) => {
+    assert.equal(DEFAULT_ARMED_CONFIRM_TIMEOUT_MS, null);
+    t.mock.timers.enable({ apis: ['setTimeout'] });
+    try {
+      render(
+        <div>
+          <HookFixture onConfirm={() => {}} />
+          <ArmedConfirmButton
+            triggerLabel="Clear plan"
+            confirmLabel="Confirm clear"
+            onConfirm={() => {}}
+          />
+        </div>,
+      );
+
+      fireEvent.click(screen.getByRole('button', { name: 'Delete Item' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Clear plan' }));
+      assert.ok(screen.getByRole('button', { name: 'Confirm Action' }));
+      assert.ok(screen.getByRole('button', { name: 'Confirm clear' }));
+
+      act(() => {
+        t.mock.timers.tick(30_000);
+      });
+
+      assert.ok(
+        screen.getByRole('button', { name: 'Confirm Action' }),
+        'useArmedConfirm must stay armed past 5000ms by default',
+      );
+      assert.ok(
+        screen.getByRole('button', { name: 'Confirm clear' }),
+        'ArmedConfirmButton must stay armed past 5000ms by default',
+      );
+    } finally {
+      t.mock.timers.reset();
+    }
   });
 
-  test('arms on first click, transfers focus to confirm, and executes on confirm click', () => {
+  test('arms on first click, transfers focus to confirm, executes on confirm click, and restores focus to mounted enabled trigger', () => {
     let confirmed = 0;
     render(
       <HookFixture
-        timeoutMs={5000}
         onConfirm={() => {
           confirmed += 1;
         }}
@@ -94,7 +126,8 @@ describe('useArmedConfirm & ArmedConfirmButton (R580)', () => {
     fireEvent.click(confirmBtn);
     assert.equal(confirmed, 1);
     assert.equal(screen.getByTestId('armed-status').textContent, 'Destructive action completed.');
-    assert.ok(screen.getByRole('button', { name: 'Delete Item' }));
+    const remountedTrigger = screen.getByRole('button', { name: 'Delete Item' });
+    assert.equal(document.activeElement, remountedTrigger);
   });
 
   test('disarms cleanly on explicit Cancel button and restores focus to trigger', () => {
@@ -150,29 +183,50 @@ describe('useArmedConfirm & ArmedConfirmButton (R580)', () => {
     }
   });
 
-  test('auto-disarms after timeoutMs elapses', (t) => {
+  test('auto-disarms after opt-in timeoutMs elapses and restores focus only when focus is inside armed controls', (t) => {
     t.mock.timers.enable({ apis: ['setTimeout'] });
     try {
       let confirmed = 0;
       render(
-        <HookFixture
-          timeoutMs={60}
-          onConfirm={() => {
-            confirmed += 1;
-          }}
-        />,
+        <div>
+          <HookFixture
+            timeoutMs={60}
+            onConfirm={() => {
+              confirmed += 1;
+            }}
+          />
+          <button type="button">Outside Control</button>
+        </div>,
       );
 
+      // 1. Focus inside armed controls (Confirm button) -> restores focus to trigger on expiry
       fireEvent.click(screen.getByRole('button', { name: 'Delete Item' }));
-      assert.ok(screen.getByRole('button', { name: 'Confirm Action' }));
+      const confirmBtn = screen.getByRole('button', { name: 'Confirm Action' });
+      assert.equal(document.activeElement, confirmBtn);
 
       act(() => {
         t.mock.timers.tick(60);
       });
 
       assert.equal(confirmed, 0);
-      assert.ok(screen.getByRole('button', { name: 'Delete Item' }));
+      const triggerAfterFirstExpiry = screen.getByRole('button', { name: 'Delete Item' });
+      assert.equal(document.activeElement, triggerAfterFirstExpiry);
       assert.equal(screen.getByTestId('armed-status').textContent, 'Destructive action cancelled.');
+
+      // 2. Focus moved outside armed controls -> expiry does not steal focus back
+      fireEvent.click(triggerAfterFirstExpiry);
+      const outsideBtn = screen.getByRole('button', { name: 'Outside Control' });
+      act(() => {
+        outsideBtn.focus();
+      });
+      assert.equal(document.activeElement, outsideBtn);
+
+      act(() => {
+        t.mock.timers.tick(60);
+      });
+
+      assert.ok(screen.getByRole('button', { name: 'Delete Item' }));
+      assert.equal(document.activeElement, outsideBtn);
     } finally {
       t.mock.timers.reset();
     }

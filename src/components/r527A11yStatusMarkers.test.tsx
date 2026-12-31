@@ -347,11 +347,31 @@ describe('R527: Accessible non-color status indicators (WCAG 2.2 SC 1.4.1)', () 
       <MatchXgMomentumChart matches={manyMatches} controlledScope="all" />,
     );
 
-    // Step Previous then Next in the inspector card
+    // Step Previous then Next in the inspector card and verify polite live region & boundary-safe aria-disabled
+    const liveStatus = container.querySelector(
+      '[role="status"][aria-live="polite"][aria-atomic="true"]',
+    );
+    assert.ok(
+      liveStatus,
+      'Expected polite atomic status live region on MatchXgMomentumChart summary',
+    );
+    const stepperGroup = getByRole('group', { name: 'Step through match xG momentum entries' });
+    assert.equal(
+      liveStatus.contains(stepperGroup),
+      false,
+      'ChartPointInspector controls must remain outside the polite status live region',
+    );
+
     const prevBtn = getByRole('button', { name: 'Previous match' });
     const nextBtn = getByRole('button', { name: 'Next match' });
+    assert.equal(nextBtn.hasAttribute('disabled'), false);
+    assert.equal(nextBtn.getAttribute('aria-disabled'), 'true');
     fireEvent.click(prevBtn);
+    assert.equal(nextBtn.getAttribute('aria-disabled'), 'false');
+    nextBtn.focus();
     fireEvent.click(nextBtn);
+    assert.equal(nextBtn.getAttribute('aria-disabled'), 'true');
+    assert.equal(document.activeElement, nextBtn);
 
     // Switch to Match List mode and exercise pagination buttons
     const listTab = getByRole('tab', { name: /Match List/i });

@@ -48,8 +48,8 @@ const DEFAULT_CANCEL_CLASSES = `${BTN_BASE} border-slate-700 bg-slate-800 hover:
  * Inline armed-confirm guardrail control (R580).
  *
  * Keeps 44px minimum touch targets on mobile (`min-h-[44px]`), renders an
- * explicit Confirm + Cancel pair when armed, and disarms via Cancel, Escape,
- * or the configured timeout (~5 seconds).
+ * explicit Confirm + Cancel pair when armed, stays untimed by default
+ * (WCAG 2.2 SC 2.2.1), and disarms via Cancel, Escape, or optional `timeoutMs`.
  */
 export function ArmedConfirmButton({
   triggerLabel,
@@ -81,8 +81,17 @@ export function ArmedConfirmButton({
     escapeEnabled,
   });
 
-  const { armed, arm, cancel, confirm, triggerRef, confirmRef, statusMessage, statusRegionProps } =
-    armedConfirm;
+  const {
+    armed,
+    arm,
+    cancel,
+    confirm,
+    triggerRef,
+    confirmRef,
+    cancelRef,
+    statusMessage,
+    statusRegionProps,
+  } = armedConfirm;
 
   const lastResetKeyRef = useRef(resetKey);
 
@@ -117,6 +126,7 @@ export function ArmedConfirmButton({
             {confirmLabel}
           </ActionButton>
           <button
+            ref={cancelRef}
             type="button"
             onClick={() => cancel()}
             className={`${heightClasses} ${DEFAULT_CANCEL_CLASSES}`.trim()}

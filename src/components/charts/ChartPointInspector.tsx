@@ -251,11 +251,15 @@ const StepperInspector: React.FC<StepperChartPointInspectorProps> = ({
       <button
         type="button"
         aria-label={previousLabel}
-        disabled={!canStepBack}
-        onClick={() => {
-          if (canStepBack) onSelectIndex(clampedIndex - 1);
+        aria-disabled={!canStepBack}
+        onClick={(event) => {
+          if (!canStepBack) {
+            event.preventDefault();
+            return;
+          }
+          onSelectIndex(clampedIndex - 1);
         }}
-        className="min-h-[44px] min-w-[44px] desktop-shell:min-h-[30px] desktop-shell:min-w-[30px] inline-flex items-center justify-center rounded-lg border border-slate-700 bg-slate-900 text-slate-200 hover:border-emerald-500/60 hover:text-white disabled:opacity-35 disabled:cursor-not-allowed cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400 focus-visible:ring-offset-1 focus-visible:ring-offset-slate-950"
+        className="min-h-[44px] min-w-[44px] desktop-shell:min-h-[30px] desktop-shell:min-w-[30px] inline-flex items-center justify-center rounded-lg border border-slate-700 bg-slate-900 text-slate-200 hover:border-emerald-500/60 hover:text-white aria-disabled:opacity-35 aria-disabled:cursor-not-allowed cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400 focus-visible:ring-offset-1 focus-visible:ring-offset-slate-950"
       >
         <svg
           aria-hidden="true"
@@ -273,11 +277,15 @@ const StepperInspector: React.FC<StepperChartPointInspectorProps> = ({
       <button
         type="button"
         aria-label={nextLabel}
-        disabled={!canStepForward}
-        onClick={() => {
-          if (canStepForward) onSelectIndex(nextTargetIndex);
+        aria-disabled={!canStepForward}
+        onClick={(event) => {
+          if (!canStepForward) {
+            event.preventDefault();
+            return;
+          }
+          onSelectIndex(nextTargetIndex);
         }}
-        className="min-h-[44px] min-w-[44px] desktop-shell:min-h-[30px] desktop-shell:min-w-[30px] inline-flex items-center justify-center rounded-lg border border-slate-700 bg-slate-900 text-slate-200 hover:border-emerald-500/60 hover:text-white disabled:opacity-35 disabled:cursor-not-allowed cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400 focus-visible:ring-offset-1 focus-visible:ring-offset-slate-950"
+        className="min-h-[44px] min-w-[44px] desktop-shell:min-h-[30px] desktop-shell:min-w-[30px] inline-flex items-center justify-center rounded-lg border border-slate-700 bg-slate-900 text-slate-200 hover:border-emerald-500/60 hover:text-white aria-disabled:opacity-35 aria-disabled:cursor-not-allowed cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400 focus-visible:ring-offset-1 focus-visible:ring-offset-slate-950"
       >
         <svg
           aria-hidden="true"

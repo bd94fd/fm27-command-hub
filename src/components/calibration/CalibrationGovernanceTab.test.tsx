@@ -16,6 +16,7 @@ import {
 } from '../../test/domTestHarness';
 import {
   FM27_DICTIONARY_SCHEMA_VERSION,
+  countDictionaryMappings,
   loadFm27BinaryDictionary,
   saveFm27BinaryDictionary,
   type DictionaryMergePreview,
@@ -386,7 +387,8 @@ describe('CalibrationGovernanceTab interactive DOM tests (R415)', () => {
         })}
       />,
     );
-    assert.ok(screen.getByText(/Invalid dictionary JSON: Missing schemaVersion/));
+    const invalidAlert = screen.getByRole('alert');
+    assert.match(invalidAlert.textContent ?? '', /Invalid dictionary JSON: Missing schemaVersion/);
   });
 
   test('guards dictionary reset with inline confirm, Cancel/Escape disarm, resetKey disarm, and emits undo toasts for reset and per-rule deletes', () => {
@@ -681,5 +683,60 @@ describe('CalibrationGovernanceTab interactive DOM tests (R415)', () => {
       assert.doesNotMatch(badge.className, /\bwhitespace-nowrap\b/);
       assert.match(badge.parentElement?.className || '', /\bflex-wrap\b/);
     }
+  });
+
+  test('hands off keyboard focus to neighbor delete buttons on rule deletion and to Import JSON File on empty list or Reset', () => {
+    const storage = createMemoryStorage();
+    const initialDict = saveFm27BinaryDictionary(makePopulatedDict(), storage);
+
+    function StatefulGovernanceHarness({ startDict }: { startDict: Fm27BinaryDictionary }) {
+      const [dict, setDict] = React.useState(startDict);
+      return (
+        <WorkspaceSessionProvider
+          isDemoMode={false}
+          clubKey="club:focus-handoff"
+          sessionResetNonce={0}
+          storage={storage}
+        >
+          <CalibrationGovernanceTab
+            {...makeBaseProps({
+              dict,
+              mappingCounts: countDictionaryMappings(dict),
+              onNotifySaved: (nextDict) => setDict(nextDict),
+            })}
+          />
+        </WorkspaceSessionProvider>
+      );
+    }
+
+    const view = render(<StatefulGovernanceHarness startDict={initialDict} />);
+    const importBtn = screen.getByRole('button', { name: /Import JSON File/i });
+
+    // 1. Delete first rule (role) -> focus moves to next rule (team instruction)
+    const roleDeleteBtn = screen.getByRole('button', { name: 'Delete rule ST::ip::core-01' });
+    roleDeleteBtn.focus();
+    fireEvent.click(roleDeleteBtn);
+    const tiDeleteBtn = screen.getByRole('button', { name: 'Delete rule ti_4_2' });
+    assert.equal(document.activeElement, tiDeleteBtn);
+
+    // 2. Delete last rule (governance) -> focus moves to previous rule (team instruction)
+    const govDeleteBtn = screen.getByRole('button', { name: 'Delete rule gov-rule-1' });
+    govDeleteBtn.focus();
+    fireEvent.click(govDeleteBtn);
+    assert.equal(document.activeElement, tiDeleteBtn);
+
+    // 3. Delete final remaining rule -> focus moves to Import JSON File fallback (not document.body)
+    fireEvent.click(tiDeleteBtn);
+    assert.equal(document.activeElement, importBtn);
+
+    view.unmount();
+
+    // 4. Confirming Reset (which disables Reset when total becomes 0) moves focus to Import JSON File
+    const resetDict = saveFm27BinaryDictionary(makePopulatedDict(), storage);
+    render(<StatefulGovernanceHarness startDict={resetDict} />);
+    const importBtnAfterReset = screen.getByRole('button', { name: /Import JSON File/i });
+    fireEvent.click(screen.getByRole('button', { name: /^Reset$/i }));
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm reset' }));
+    assert.equal(document.activeElement, importBtnAfterReset);
   });
 });

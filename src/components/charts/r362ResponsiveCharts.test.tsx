@@ -267,7 +267,7 @@ test('RollingXgTrendChart wraps rolling average readout and right-aligns Previou
   // Previous/Next button group is right-aligned with ml-auto and preserves 44x44px mobile touch targets
   assert.match(
     html,
-    /<div class="flex items-center gap-1 ml-auto shrink-0"><button type="button" aria-label="Previous match"[^>]*min-h-\[44px\] min-w-\[44px\][^>]*>[\s\S]*?<button type="button" aria-label="Next match"[^>]*min-h-\[44px\] min-w-\[44px\]/,
+    /<div role="group" aria-label="Step through rolling xG trend matches" class="flex items-center gap-1 shrink-0 ml-auto"><button type="button" aria-label="Previous match"[^>]*min-h-\[44px\] min-w-\[44px\][^>]*>[\s\S]*?<button type="button" aria-label="Next match"[^>]*min-h-\[44px\] min-w-\[44px\]/,
   );
 });
 

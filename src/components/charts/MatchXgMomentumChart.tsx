@@ -3,7 +3,6 @@ import { SectionHeading } from '../ui/SectionHeading';
 import { StatusBadge } from '../ui/StatusBadge';
 import { CHART_COLORS } from '../../design/chartTokens';
 import type { SemanticTone } from '../../design/statusTokens';
-import { ChevronLeft, ChevronRight } from 'lucide-react';
 import type { MatchLogEntry } from '../../types/fm27';
 import { getTabPanelProps } from '../../hooks/useRovingTablist';
 import { nextWindowLimit, takeLeadingWindow, takeTrailingWindow } from '../../utils/listWindow';
@@ -27,6 +26,7 @@ import {
 } from '../../utils/mobileChartHelpers';
 import { ChartRankedListToggle, useCompactChartViewport } from '../ChartRankedListToggle';
 import { ToggleButton } from '../ToggleButton';
+import { ChartPointInspector } from './ChartPointInspector';
 import { doesDateRangeSpanYears, formatShortChartDate } from './chartScaleHelpers';
 import { formatDisplayDate } from '../../utils/dateFormat';
 import { ResponsiveChartFrame } from './ResponsiveChartFrame';
@@ -845,8 +845,13 @@ export const MatchXgMomentumChart: React.FC<MatchXgMomentumChartProps> = ({
               const verdict = describeMatchXgVerdict(xgF - xgA, gf - xgF);
 
               return (
-                <div className="rounded-xl border border-slate-800 surface-recessed px-3 py-2 space-y-2 text-xs">
-                  <div className="flex items-start justify-between gap-2">
+                <div className="rounded-xl border border-slate-800 surface-recessed px-3 py-2 flex items-start justify-between gap-2 text-xs">
+                  <div
+                    role="status"
+                    aria-live="polite"
+                    aria-atomic="true"
+                    className="min-w-0 flex-1 space-y-2"
+                  >
                     <div className="flex flex-wrap items-center gap-1.5 text-slate-200 min-w-0">
                       <StatusBadge tone={bucketTone} className="font-mono shrink-0">
                         {formatCompetitionBucketTag(selBucket)}
@@ -858,61 +863,47 @@ export const MatchXgMomentumChart: React.FC<MatchXgMomentumChartProps> = ({
                         vs {selectedMatch.opponent} ({selectedMatch.venue})
                       </span>
                     </div>
-                    <div className="flex items-center gap-1 shrink-0">
-                      <button
-                        type="button"
-                        aria-label="Previous match"
-                        disabled={selectedIndex <= 0}
-                        onClick={() => {
-                          if (selectedIndex > 0) setSelectedId(plotMatches[selectedIndex - 1].id);
-                        }}
-                        className="min-h-[44px] min-w-[44px] desktop-shell:min-h-[30px] desktop-shell:min-w-[30px] inline-flex items-center justify-center rounded-lg border border-slate-700 bg-slate-900 text-slate-300 disabled:opacity-35 cursor-pointer"
-                      >
-                        <ChevronLeft className="h-4 w-4" />
-                      </button>
-                      <button
-                        type="button"
-                        aria-label="Next match"
-                        disabled={selectedIndex >= plotMatches.length - 1}
-                        onClick={() => {
-                          if (selectedIndex < plotMatches.length - 1) {
-                            setSelectedId(plotMatches[selectedIndex + 1].id);
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex flex-wrap items-center gap-3 font-mono tabular-nums type-meta">
+                        <span
+                          className={
+                            selectedMatch.result === 'W'
+                              ? 'text-emerald-400 font-semibold'
+                              : selectedMatch.result === 'D'
+                                ? 'text-amber-300 font-semibold'
+                                : 'text-rose-400 font-semibold'
                           }
-                        }}
-                        className="min-h-[44px] min-w-[44px] desktop-shell:min-h-[30px] desktop-shell:min-w-[30px] inline-flex items-center justify-center rounded-lg border border-slate-700 bg-slate-900 text-slate-300 disabled:opacity-35 cursor-pointer"
+                        >
+                          {selectedMatch.result} {selectedMatch.score}
+                        </span>
+                        <span className="text-emerald-300">
+                          xG {xgF.toFixed(2)}–{xgA.toFixed(2)}
+                        </span>
+                        {selectedMatch.possession != null && (
+                          <span className="text-slate-400">{selectedMatch.possession}% poss</span>
+                        )}
+                      </div>
+                      <StatusBadge
+                        tone={verdictSemanticTone(verdict.tone)}
+                        size="sm"
+                        className="font-semibold"
                       >
-                        <ChevronRight className="h-4 w-4" />
-                      </button>
+                        {verdict.verdict}
+                      </StatusBadge>
                     </div>
                   </div>
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div className="flex flex-wrap items-center gap-3 font-mono tabular-nums type-meta">
-                      <span
-                        className={
-                          selectedMatch.result === 'W'
-                            ? 'text-emerald-400 font-semibold'
-                            : selectedMatch.result === 'D'
-                              ? 'text-amber-300 font-semibold'
-                              : 'text-rose-400 font-semibold'
-                        }
-                      >
-                        {selectedMatch.result} {selectedMatch.score}
-                      </span>
-                      <span className="text-emerald-300">
-                        xG {xgF.toFixed(2)}–{xgA.toFixed(2)}
-                      </span>
-                      {selectedMatch.possession != null && (
-                        <span className="text-slate-400">{selectedMatch.possession}% poss</span>
-                      )}
-                    </div>
-                    <StatusBadge
-                      tone={verdictSemanticTone(verdict.tone)}
-                      size="sm"
-                      className="font-semibold"
-                    >
-                      {verdict.verdict}
-                    </StatusBadge>
-                  </div>
+                  <ChartPointInspector
+                    mode="stepper"
+                    count={plotMatches.length}
+                    activeIndex={selectedIndex}
+                    onSelectIndex={(nextIndex) => {
+                      const target = plotMatches[nextIndex];
+                      if (target) setSelectedId(target.id);
+                    }}
+                    previousLabel="Previous match"
+                    nextLabel="Next match"
+                    groupLabel="Step through match xG momentum entries"
+                  />
                 </div>
               );
             })()}

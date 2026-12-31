@@ -373,18 +373,29 @@ describe('ChartPointInspector & accessible SVG charts (R317)', () => {
 
     const prevBtn = screen.getByRole('button', { name: 'Previous snapshot' });
     const nextBtn = screen.getByRole('button', { name: 'Next snapshot' });
-    assert.equal(nextBtn.hasAttribute('disabled'), true);
+    assert.equal(nextBtn.hasAttribute('disabled'), false);
+    assert.equal(nextBtn.getAttribute('aria-disabled'), 'true');
     assert.equal(prevBtn.hasAttribute('disabled'), false);
+    assert.equal(prevBtn.getAttribute('aria-disabled'), 'false');
 
     // Step backward to middle snapshot
+    act(() => {
+      prevBtn.focus();
+    });
     fireEvent.click(prevBtn);
     assert.match(liveRegion.textContent ?? '', /2026-10-15.*\+4 net attr.*3\.5★.*Avg Core 12\.8/);
-    assert.equal(nextBtn.hasAttribute('disabled'), false);
+    assert.equal(nextBtn.getAttribute('aria-disabled'), 'false');
 
-    // Step backward to earliest snapshot
+    // Step backward to earliest snapshot: focus remains on Previous button with aria-disabled="true"
     fireEvent.click(prevBtn);
     assert.match(liveRegion.textContent ?? '', /2026-08-01.*0 net attr.*3\.0★.*Avg Core 12\.1/);
-    assert.equal(prevBtn.hasAttribute('disabled'), true);
+    assert.equal(prevBtn.hasAttribute('disabled'), false);
+    assert.equal(prevBtn.getAttribute('aria-disabled'), 'true');
+    assert.equal(document.activeElement, prevBtn);
+
+    // Clicking boundary-disabled Previous button is a no-op
+    fireEvent.click(prevBtn);
+    assert.match(liveRegion.textContent ?? '', /2026-08-01.*0 net attr.*3\.0★.*Avg Core 12\.1/);
 
     // Step forward via Next button
     fireEvent.click(nextBtn);
@@ -409,7 +420,7 @@ describe('ChartPointInspector & accessible SVG charts (R317)', () => {
     const pointGroups = svg.querySelectorAll('g');
     fireEvent.click(pointGroups[0]);
     assert.match(liveRegion.textContent ?? '', /2026-08-01/);
-    assert.equal(prevBtn.hasAttribute('disabled'), true);
+    assert.equal(prevBtn.getAttribute('aria-disabled'), 'true');
 
     await assertAxeClean(container);
   });
@@ -597,8 +608,10 @@ describe('ChartPointInspector & accessible SVG charts (R317)', () => {
     );
     const prevBtn = screen.getByRole('button', { name: 'Previous scatter entry' });
     const nextBtn = screen.getByRole('button', { name: 'Next scatter entry' });
-    assert.equal(prevBtn.hasAttribute('disabled'), true);
+    assert.equal(prevBtn.hasAttribute('disabled'), false);
+    assert.equal(prevBtn.getAttribute('aria-disabled'), 'true');
     assert.equal(nextBtn.hasAttribute('disabled'), false);
+    assert.equal(nextBtn.getAttribute('aria-disabled'), 'false');
 
     // Step to first ranked entry via Next
     fireEvent.click(nextBtn);
@@ -614,7 +627,7 @@ describe('ChartPointInspector & accessible SVG charts (R317)', () => {
     seenTexts.push(liveRegion.textContent ?? '');
     fireEvent.keyDown(group, { key: 'ArrowRight' });
     seenTexts.push(liveRegion.textContent ?? '');
-    assert.equal(nextBtn.hasAttribute('disabled'), true);
+    assert.equal(nextBtn.getAttribute('aria-disabled'), 'true');
 
     const combined = seenTexts.join('\n');
     assert.match(combined, /Joran Triest/);
@@ -624,12 +637,12 @@ describe('ChartPointInspector & accessible SVG charts (R317)', () => {
     // Home jumps to #1, End jumps to #3, ArrowLeft steps back to #2
     fireEvent.keyDown(group, { key: 'Home' });
     const firstText = liveRegion.textContent ?? '';
-    assert.equal(prevBtn.hasAttribute('disabled'), true);
+    assert.equal(prevBtn.getAttribute('aria-disabled'), 'true');
     fireEvent.keyDown(group, { key: 'End' });
-    assert.equal(nextBtn.hasAttribute('disabled'), true);
+    assert.equal(nextBtn.getAttribute('aria-disabled'), 'true');
     fireEvent.keyDown(group, { key: 'ArrowLeft' });
-    assert.equal(prevBtn.hasAttribute('disabled'), false);
-    assert.equal(nextBtn.hasAttribute('disabled'), false);
+    assert.equal(prevBtn.getAttribute('aria-disabled'), 'false');
+    assert.equal(nextBtn.getAttribute('aria-disabled'), 'false');
 
     // Navigate until a squad player is pinned and activate Open Profile
     fireEvent.keyDown(group, { key: 'Home' });
@@ -654,8 +667,8 @@ describe('ChartPointInspector & accessible SVG charts (R317)', () => {
       liveRegion.textContent ?? '',
       /Select any marker to inspect player or target details/i,
     );
-    assert.equal(prevBtn.hasAttribute('disabled'), true);
-    assert.equal(nextBtn.hasAttribute('disabled'), false);
+    assert.equal(prevBtn.getAttribute('aria-disabled'), 'true');
+    assert.equal(nextBtn.getAttribute('aria-disabled'), 'false');
 
     // Home selects first ranked entry again cleanly after Escape
     fireEvent.keyDown(group, { key: 'Home' });
