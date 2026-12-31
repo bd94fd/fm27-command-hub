@@ -1040,6 +1040,7 @@ const TacticalWarRoomInner: React.FC<TacticalWarRoomProps> = ({
             >
               <MatchPrepCard
                 players={scopedPlayers}
+                matches={matches}
                 activeSlots={effectiveSolvedSlots}
                 hydratedFmSave={hydratedFmSave}
                 importCoverage={importCoverage}

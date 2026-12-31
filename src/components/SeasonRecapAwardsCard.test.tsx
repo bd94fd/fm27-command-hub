@@ -3697,4 +3697,65 @@ describe('SeasonRecapAwardsCard (R767)', () => {
       resetUsageSignalStateForTests();
     }
   });
+
+  test('R949: Overview tab renders Match of the Season spotlight card when pinned and omits it cleanly when unpinned', () => {
+    const baseMatches = makeMatches();
+    const pinnedMatches = baseMatches.map((m, idx) =>
+      idx === 0
+        ? {
+            ...m,
+            opponent: 'Arsenal',
+            score: '3 - 2',
+            venue: 'A' as const,
+            competition: 'FA Cup Final',
+            date: '16/05/2027',
+            xGFor: 2.41,
+            xGAgainst: 1.88,
+            isMatchOfTheSeason: true,
+            managerNote: 'Switched to 4-2-3-1 at 65 minutes and stole the winner in stoppage time.',
+          }
+        : m,
+    );
+
+    const { rerender } = render(
+      <SeasonRecapAwardsCard
+        clubName="Brighton & Hove Albion"
+        saveDate="2027-05-24"
+        players={makeFullSquad()}
+        matches={pinnedMatches}
+      />,
+    );
+
+    const spotlight = harness.document.querySelector(
+      '[data-purpose="season-recap-match-of-the-season"]',
+    ) as HTMLElement | null;
+    assert.ok(spotlight, 'Expected Match of the Season spotlight section when pinned');
+    assert.ok(within(spotlight).getByText('Match of the Season'));
+    assert.ok(within(spotlight).getByText('Pinned from Match Log'));
+    assert.ok(within(spotlight).getByText(/3 - 2 vs Arsenal \(A\)/));
+    assert.ok(within(spotlight).getByText(/FA Cup Final/));
+    assert.ok(within(spotlight).getByText(/2\.41 xG vs 1\.88 xGA/));
+    assert.ok(
+      within(spotlight).getByText(
+        /Switched to 4-2-3-1 at 65 minutes and stole the winner in stoppage time\./,
+      ),
+    );
+    // Statement Result card still renders in the awards grid
+    assert.ok(screen.getByText('Statement Result'));
+
+    // Re-render without any pinned match -> spotlight omitted, Statement Result preserved
+    rerender(
+      <SeasonRecapAwardsCard
+        clubName="Brighton & Hove Albion"
+        saveDate="2027-05-24"
+        players={makeFullSquad()}
+        matches={baseMatches}
+      />,
+    );
+    assert.equal(
+      harness.document.querySelector('[data-purpose="season-recap-match-of-the-season"]'),
+      null,
+    );
+    assert.ok(screen.getByText('Statement Result'));
+  });
 });

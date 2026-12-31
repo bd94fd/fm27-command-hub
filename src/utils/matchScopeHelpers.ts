@@ -696,6 +696,47 @@ export function normalizeManagerNote(note?: string | null): string | undefined {
     : collapsed;
 }
 
+export function normalizeOpponentName(name?: string | null): string {
+  return (name || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9\s]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+/**
+ * Returns prior logged matches against `opponent` that carry a non-empty `managerNote`,
+ * excluding fixtures on or after `upcomingDate` (when parseable), ordered newest first.
+ */
+export function findRematchMemoryMatches(
+  matches: readonly MatchLogEntry[],
+  opponent?: string | null,
+  upcomingDate?: string | null,
+): MatchLogEntry[] {
+  const targetOpponent = normalizeOpponentName(opponent);
+  if (!targetOpponent || matches.length === 0) return [];
+  const upcomingTimestamp = upcomingDate
+    ? (parseFmDate(upcomingDate, { allowBareYear: false })?.getTime() ?? null)
+    : null;
+
+  const matching = matches.filter((m) => {
+    if (normalizeOpponentName(m.opponent) !== targetOpponent) return false;
+    if (!normalizeManagerNote(m.managerNote)) return false;
+    if (upcomingTimestamp !== null) {
+      const matchTimestamp = parseFmDate(m.date, { allowBareYear: false })?.getTime() ?? null;
+      if (matchTimestamp !== null && matchTimestamp >= upcomingTimestamp) {
+        return false;
+      }
+    }
+    return true;
+  });
+
+  if (matching.length <= 1) return matching;
+  return sortMatchesChronologically(matching).reverse();
+}
+
 export function normalizeMatchFormation(formation?: string | null): string | undefined {
   const trimmed = (formation ?? '').trim();
   if (!trimmed || trimmed.toLowerCase() === UNTAGGED_FORMATION.toLowerCase()) {
@@ -815,7 +856,20 @@ export function updateMatchInList(
   matches: MatchLogEntry[],
   updated: MatchLogEntry,
 ): MatchLogEntry[] {
-  return matches.map((m) => (m.id === updated.id ? updated : m));
+  const isPinningMatchOfTheSeason = updated.isMatchOfTheSeason === true;
+  const updatedSeason = isPinningMatchOfTheSeason ? deriveFootballSeasonLabel(updated.date) : null;
+  return matches.map((m) => {
+    if (m.id === updated.id) return updated;
+    if (
+      isPinningMatchOfTheSeason &&
+      m.isMatchOfTheSeason &&
+      deriveFootballSeasonLabel(m.date) === updatedSeason
+    ) {
+      const { isMatchOfTheSeason: _cleared, ...rest } = m;
+      return rest;
+    }
+    return m;
+  });
 }
 
 export function removeMatchFromList(

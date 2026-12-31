@@ -1339,4 +1339,97 @@ describe('MatchLogCard interactive handlers', () => {
       resetTelemetryStateForTests();
     }
   });
+
+  test('R949: Match of the Season star toggle pins, unpins, highlights pinned cards, and respects read-only mode', () => {
+    const updates: MatchLogEntry[] = [];
+    const baseMatch = makeComponentMatch({
+      id: 'match-mots-ui',
+      opponent: 'Arsenal',
+      score: '3 - 2',
+      isMatchOfTheSeason: undefined,
+    });
+
+    const view = render(
+      <WorkspaceSessionProvider isDemoMode={false} clubKey="club:brighton" sessionResetNonce={1}>
+        <MatchLogCard
+          match={baseMatch}
+          seasonLabel="2026/27"
+          compBucket="cup"
+          isDebriefOpen={false}
+          onToggleDebrief={() => {}}
+          debrief={null}
+          hasAiDebrief={false}
+          isLoadingAi={false}
+          onRequestAiDebrief={() => {}}
+          onUpdateMatch={(next) => updates.push(next)}
+        />
+      </WorkspaceSessionProvider>,
+    );
+
+    const pinButtons = screen.getAllByRole('button', {
+      name: 'Match of Season — Arsenal',
+    });
+    assert.ok(pinButtons.length >= 2, 'Expected both desktop and mobile pin toggles');
+    assert.equal(pinButtons[0].getAttribute('aria-pressed'), 'false');
+    assert.equal(screen.queryByTestId('match-of-the-season-badge'), null);
+
+    // Click to pin
+    fireEvent.click(pinButtons[0]);
+    assert.equal(updates.length, 1);
+    assert.equal(updates[0].isMatchOfTheSeason, true);
+
+    // Re-render in pinned state -> shows badge, highlight attribute, and aria-pressed="true"
+    view.rerender(
+      <WorkspaceSessionProvider isDemoMode={false} clubKey="club:brighton" sessionResetNonce={1}>
+        <MatchLogCard
+          match={updates[0]}
+          seasonLabel="2026/27"
+          compBucket="cup"
+          isDebriefOpen={false}
+          onToggleDebrief={() => {}}
+          debrief={null}
+          hasAiDebrief={false}
+          isLoadingAi={false}
+          onRequestAiDebrief={() => {}}
+          onUpdateMatch={(next) => updates.push(next)}
+        />
+      </WorkspaceSessionProvider>,
+    );
+
+    assert.ok(harness.document.querySelector('[data-pinned-match-of-season="true"]'));
+    assert.ok(screen.getByTestId('match-of-the-season-badge'));
+    const unpinButtons = screen.getAllByRole('button', {
+      name: 'Match of Season — Arsenal',
+    });
+    assert.equal(unpinButtons[0].getAttribute('aria-pressed'), 'true');
+
+    // Click again to unpin
+    fireEvent.click(unpinButtons[0]);
+    assert.equal(updates.length, 2);
+    assert.equal(updates[1].isMatchOfTheSeason, undefined);
+    assert.equal(Object.hasOwn(updates[1], 'isMatchOfTheSeason'), false);
+
+    // Read-only mode without onUpdateMatch omits toggle buttons
+    view.rerender(
+      <WorkspaceSessionProvider isDemoMode={false} clubKey="club:brighton" sessionResetNonce={1}>
+        <MatchLogCard
+          match={baseMatch}
+          seasonLabel="2026/27"
+          compBucket="cup"
+          isDebriefOpen={false}
+          onToggleDebrief={() => {}}
+          debrief={null}
+          hasAiDebrief={false}
+          isLoadingAi={false}
+          onRequestAiDebrief={() => {}}
+        />
+      </WorkspaceSessionProvider>,
+    );
+    assert.equal(
+      harness.document.querySelector('[data-purpose="match-of-the-season-toggle"]'),
+      null,
+    );
+
+    view.unmount();
+  });
 });

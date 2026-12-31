@@ -635,3 +635,54 @@ test('R882: user-authored managerNote survives .fm save re-hydration alongside f
   assert.equal(liverpool?.managerNote, undefined);
   assert.equal(chelsea?.managerNote, undefined);
 });
+
+test('R949: isMatchOfTheSeason pin survives .fm save re-hydration alongside managerNote and omits false/unset flags', () => {
+  const pinnedExisting = logEntry({
+    id: 'match-mots-1',
+    date: '16/05/2027',
+    opponent: 'Arsenal',
+    venue: 'A',
+    result: 'W',
+    score: '3 - 2',
+    managerNote: 'Switched to 4-2-3-1 at 65m and stole the winner.',
+    isMatchOfTheSeason: true,
+  });
+  const unpinnedExisting = logEntry({
+    id: 'match-mots-2',
+    date: '23/05/2027',
+    opponent: 'Chelsea',
+    venue: 'H',
+    result: 'D',
+    score: '1 - 1',
+    isMatchOfTheSeason: false,
+  });
+
+  const { matches } = buildMatchLog({
+    decoded: decodedWith([
+      played({
+        dateIso: '2027-05-16',
+        dateDmy: '16/05/2027',
+        opponent: 'Arsenal',
+        venue: 'A',
+        result: 'W',
+        score: '3 - 2',
+      }),
+      played({
+        dateIso: '2027-05-23',
+        dateDmy: '23/05/2027',
+        opponent: 'Chelsea',
+        venue: 'H',
+        result: 'D',
+        score: '1 - 1',
+      }),
+    ]),
+    currentMatches: [pinnedExisting, unpinnedExisting],
+  });
+
+  const arsenal = matches.find((m) => m.opponent === 'Arsenal');
+  const chelsea = matches.find((m) => m.opponent === 'Chelsea');
+  assert.equal(arsenal?.isMatchOfTheSeason, true);
+  assert.equal(arsenal?.managerNote, 'Switched to 4-2-3-1 at 65m and stole the winner.');
+  assert.equal(chelsea?.isMatchOfTheSeason, undefined);
+  assert.equal(Object.hasOwn(chelsea ?? {}, 'isMatchOfTheSeason'), false);
+});

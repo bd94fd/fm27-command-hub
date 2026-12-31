@@ -31,6 +31,8 @@ import {
   aggregateCompetitiveMatchRecord,
   classifyMatchEntryBucket,
   filterMatchesForActiveSeason,
+  normalizeManagerNote,
+  sortMatchesChronologically,
 } from './matchScopeHelpers';
 import { isAgeAtMost, readValidAge } from './ageValidity';
 import {
@@ -171,6 +173,20 @@ export interface SeasonRecapRecord {
   ppg: number | null;
 }
 
+export interface SeasonMatchOfTheSeasonSpotlight {
+  matchId: string;
+  opponent: string;
+  score: string;
+  result: 'W' | 'D' | 'L';
+  venue: 'H' | 'A';
+  competition: string;
+  date: string;
+  xGFor: number | null;
+  xGAgainst: number | null;
+  wentToExtraTime?: boolean;
+  managerNote: string | null;
+}
+
 export interface SeasonRecapReport {
   clubName: string;
   saveDate: string;
@@ -181,6 +197,7 @@ export interface SeasonRecapReport {
   financeLine: string | null;
   headline: string;
   awards: SeasonAwardCard[];
+  matchOfTheSeason?: SeasonMatchOfTheSeasonSpotlight | null;
   bestXi?: BestXiLineup | null;
   formationComparison?: BestXiFormationComparison | null;
   squadGrades?: GradedSquadPlayer[];
@@ -742,9 +759,40 @@ export function buildSeasonRecapReport(input: SeasonRecapInput): SeasonRecapRepo
       );
   }
 
+  const pinnedCandidates = activeSeasonMatches.filter((m) => m.isMatchOfTheSeason === true);
+  const pinnedMatch =
+    pinnedCandidates.length > 1
+      ? sortMatchesChronologically(pinnedCandidates)[pinnedCandidates.length - 1]
+      : (pinnedCandidates[0] ?? null);
+  const matchOfTheSeason: SeasonMatchOfTheSeasonSpotlight | null = pinnedMatch
+    ? {
+        matchId: pinnedMatch.id,
+        opponent: pinnedMatch.opponent,
+        score: pinnedMatch.score,
+        result: pinnedMatch.result,
+        venue: pinnedMatch.venue,
+        competition: pinnedMatch.competition,
+        date: pinnedMatch.date,
+        xGFor:
+          typeof pinnedMatch.xGFor === 'number' && Number.isFinite(pinnedMatch.xGFor)
+            ? pinnedMatch.xGFor
+            : null,
+        xGAgainst:
+          typeof pinnedMatch.xGAgainst === 'number' && Number.isFinite(pinnedMatch.xGAgainst)
+            ? pinnedMatch.xGAgainst
+            : null,
+        ...(pinnedMatch.wentToExtraTime ? { wentToExtraTime: true } : {}),
+        managerNote: normalizeManagerNote(pinnedMatch.managerNote) ?? null,
+      }
+    : null;
+
   const statsPending = isFastSync;
   const hasData =
-    played > 0 || awards.length > 0 || activePlayers.length > 0 || rawLoansOut.length > 0;
+    played > 0 ||
+    awards.length > 0 ||
+    activePlayers.length > 0 ||
+    rawLoansOut.length > 0 ||
+    Boolean(matchOfTheSeason);
   const headline = !hasData
     ? 'Import a .fm save with competitive matches played to generate your Season Recap & Awards.'
     : statsPending && played === 0
@@ -774,6 +822,7 @@ export function buildSeasonRecapReport(input: SeasonRecapInput): SeasonRecapRepo
     financeLine,
     headline,
     awards,
+    matchOfTheSeason,
     bestXi,
     formationComparison,
     squadGrades,

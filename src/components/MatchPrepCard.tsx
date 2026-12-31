@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useMemo } from 'react';
+import React, { useEffect, useId, useMemo, useState } from 'react';
 import { EmptyStatePanel } from './EmptyStatePanel';
 import { PartialSaveNotice } from './ui/PartialSaveNotice';
 import { SectionHeading } from './ui/SectionHeading';
@@ -15,8 +15,19 @@ import {
   resolveImportCoverage,
   type ImportCoverage,
 } from '../utils/emptyStateCopy';
-import { AlertTriangle, BarChart3, Calendar, Compass, Flag, Shield, Timer } from 'lucide-react';
-import { PlayerRecord } from '../types/fm27';
+import {
+  AlertTriangle,
+  BarChart3,
+  Calendar,
+  ChevronDown,
+  ChevronUp,
+  Compass,
+  Flag,
+  History,
+  Shield,
+  Timer,
+} from 'lucide-react';
+import type { MatchLogEntry, PlayerRecord } from '../types/fm27';
 import { ActiveSuspensionRecord, LeagueTableRow, NextOpponentScout } from '../types/fmSave';
 import { HydratedSaveState } from '../utils/fmSaveHydrator';
 import { FixtureRunInStrip } from './FixtureRunInStrip';
@@ -25,6 +36,7 @@ import { buildFixtureRunInSummary, computeManagedXiOutfieldProfile } from '../ut
 import { computeNextMatchPoissonOdds } from '../utils/leagueProjections';
 import { formatDisplayDate } from '../utils/dateFormat';
 import { MISSING_VALUE } from '../utils/formatting';
+import { findRematchMemoryMatches, normalizeManagerNote } from '../utils/matchScopeHelpers';
 import { captureEvent } from '../utils/telemetry';
 import {
   buildSuspensionLookup,
@@ -35,6 +47,7 @@ import {
 
 export interface MatchPrepCardProps {
   players: PlayerRecord[];
+  matches?: MatchLogEntry[];
   activeSlots?: SolvedSlot[];
   hydratedFmSave: HydratedSaveState | null;
   importCoverage?: ImportCoverage;
@@ -76,8 +89,11 @@ function pickSetPieceTakers(pool: PlayerRecord[]): SetPieceTakers {
   };
 }
 
+const EMPTY_MATCHES: MatchLogEntry[] = [];
+
 export const MatchPrepCard: React.FC<MatchPrepCardProps> = ({
   players,
+  matches = EMPTY_MATCHES,
   activeSlots = [],
   hydratedFmSave,
   importCoverage,
@@ -102,6 +118,28 @@ export const MatchPrepCard: React.FC<MatchPrepCardProps> = ({
   const isSquadViewImport = effectiveCoverage === 'squad_view' && players.length > 0;
 
   const nextFixtureObj = decoded?.upcomingFixtures?.[0] ?? null;
+  const rematchNotes = useMemo(
+    () =>
+      nextFixtureObj
+        ? findRematchMemoryMatches(
+            matches,
+            nextFixtureObj.opponent,
+            nextFixtureObj.dateIso || nextFixtureObj.dateDmy,
+          )
+        : [],
+    [matches, nextFixtureObj],
+  );
+  const [showEarlierRematchNotes, setShowEarlierRematchNotes] = useState(false);
+  const earlierRematchPanelId = useId();
+  const nextFixtureResetKey = `${nextFixtureObj?.opponent ?? ''}::${nextFixtureObj?.dateIso ?? nextFixtureObj?.dateDmy ?? ''}`;
+
+  useEffect(() => {
+    setShowEarlierRematchNotes(false);
+  }, [nextFixtureResetKey]);
+
+  const latestRematchNote = rematchNotes[0] ?? null;
+  const earlierRematchNotes = rematchNotes.length > 1 ? rematchNotes.slice(1) : [];
+
   const leagueStanding = decoded?.leagueStanding ?? null;
   const isFastSync = Boolean(
     hydratedFmSave?.fastSync ?? decoded?.fastSync ?? decoded?.meta?.fastSync,
@@ -482,6 +520,98 @@ export const MatchPrepCard: React.FC<MatchPrepCardProps> = ({
           )}
         </div>
       </div>
+
+      {/* Rematch Memory Banner (prior manager notes vs upcoming opponent) */}
+      {nextFixtureObj && latestRematchNote && (
+        <section
+          aria-label="Rematch Memory"
+          data-testid="match-prep-rematch-memory"
+          className="rounded-xl border border-amber-500/35 bg-amber-950/20 px-4 py-3 space-y-2"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center gap-2 min-w-0">
+              <span className="inline-flex items-center gap-1 type-label font-bold uppercase tracking-wider text-amber-400 shrink-0">
+                <History className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                <span>Rematch Memory</span>
+              </span>
+              <StatusBadge
+                tone={
+                  latestRematchNote.result === 'W'
+                    ? 'positive'
+                    : latestRematchNote.result === 'D'
+                      ? 'warning'
+                      : 'critical'
+                }
+                size="sm"
+                className="font-mono tabular-nums"
+              >
+                {latestRematchNote.result} {latestRematchNote.score}
+              </StatusBadge>
+              <span className="type-meta font-mono tabular-nums text-slate-300">
+                {formatDisplayDate(latestRematchNote.date)} · {latestRematchNote.competition} ·{' '}
+                {latestRematchNote.venue === 'H' ? 'Home' : 'Away'}
+              </span>
+            </div>
+            {earlierRematchNotes.length > 0 && (
+              <button
+                type="button"
+                aria-expanded={showEarlierRematchNotes}
+                aria-controls={earlierRematchPanelId}
+                onClick={() => setShowEarlierRematchNotes((prev) => !prev)}
+                className="min-h-[44px] desktop-shell:min-h-[32px] inline-flex items-center gap-1 rounded-lg border border-amber-500/35 bg-slate-900/70 px-3 py-1 text-xs font-semibold text-amber-300 hover:bg-amber-500/15 transition cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400"
+              >
+                <span>
+                  {showEarlierRematchNotes
+                    ? 'Hide earlier'
+                    : `+${earlierRematchNotes.length} earlier ${earlierRematchNotes.length === 1 ? 'note' : 'notes'}`}
+                </span>
+                {showEarlierRematchNotes ? (
+                  <ChevronUp className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                ) : (
+                  <ChevronDown className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                )}
+              </button>
+            )}
+          </div>
+          <blockquote className="border-l-2 border-amber-500/60 pl-3 text-xs text-slate-200 italic break-words">
+            &ldquo;{normalizeManagerNote(latestRematchNote.managerNote)}&rdquo;
+          </blockquote>
+          {showEarlierRematchNotes && earlierRematchNotes.length > 0 && (
+            <div
+              id={earlierRematchPanelId}
+              data-testid="match-prep-rematch-earlier-notes"
+              className="pt-2 border-t border-amber-500/20 space-y-2"
+            >
+              {earlierRematchNotes.map((entry) => (
+                <div key={entry.id} className="space-y-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <StatusBadge
+                      tone={
+                        entry.result === 'W'
+                          ? 'positive'
+                          : entry.result === 'D'
+                            ? 'warning'
+                            : 'critical'
+                      }
+                      size="sm"
+                      className="font-mono tabular-nums"
+                    >
+                      {entry.result} {entry.score}
+                    </StatusBadge>
+                    <span className="type-meta font-mono tabular-nums text-slate-400">
+                      {formatDisplayDate(entry.date)} · {entry.competition} ·{' '}
+                      {entry.venue === 'H' ? 'Home' : 'Away'}
+                    </span>
+                  </div>
+                  <blockquote className="border-l-2 border-slate-700 pl-3 text-xs text-slate-300 italic break-words">
+                    &ldquo;{normalizeManagerNote(entry.managerNote)}&rdquo;
+                  </blockquote>
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
+      )}
 
       {isSquadViewImport && (
         <PartialSaveNotice
