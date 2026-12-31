@@ -110,7 +110,7 @@ export const LoanWatchSection: React.FC<LoanWatchSectionProps> = ({
                 'Review every active loan in Loan Watch. For each one, should I keep it, recall the player, or cut the loan short — and why?',
               )
             }
-            className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center gap-1.5 rounded-lg border border-emerald-500/40 bg-emerald-500/15 hover:bg-emerald-500/25 px-3 py-1.5 text-xs font-semibold text-emerald-200 transition cursor-pointer"
+            className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center gap-1.5 rounded-lg border border-sky-500/40 bg-sky-500/15 hover:bg-sky-500/25 px-3 py-1.5 text-xs font-semibold text-sky-200 transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400"
           >
             <Sparkles aria-hidden="true" className="h-3.5 w-3.5" />
             Ask Analyst about Loans

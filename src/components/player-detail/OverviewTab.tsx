@@ -13,7 +13,12 @@ import { formatDisplayDate } from '../../utils/dateFormat';
 import { MISSING_VALUE, formatStarRating } from '../../utils/formatting';
 import { formatPlayerTrainingPlanBadge } from '../../utils/playerBadgeFormatters';
 import { StatusBadge } from '../ui/StatusBadge';
-import { getClubDnaFitTone, getDurabilityTone, type SemanticTone } from '../../design/statusTokens';
+import {
+  getClubDnaFitTone,
+  getDurabilityTone,
+  getShortlistTierTone,
+  type SemanticTone,
+} from '../../design/statusTokens';
 import { SectionHeading } from '../ui/SectionHeading';
 import type { PlayerCardAnalysis, RankedRoleFit } from '../../utils/playerCardAnalysis';
 import type {
@@ -227,7 +232,9 @@ export function OverviewTab({
                     <span className="font-mono type-meta text-emerald-300">
                       ({up.target.primaryPosition}, Age {formatAge(up.target.age)})
                     </span>{' '}
-                    <StatusBadge tone="positive">{up.tierLabel}</StatusBadge>
+                    <StatusBadge tone={getShortlistTierTone(up.badgeTone)}>
+                      {up.tierLabel}
+                    </StatusBadge>
                   </div>
                   <p className="type-body text-slate-300 leading-snug">{up.whyUpgradeOrHold}</p>
                 </div>

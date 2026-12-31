@@ -21,7 +21,11 @@ import { SectionHeading } from '../ui/SectionHeading';
 import { StatusBadge } from '../ui/StatusBadge';
 import { useCurrency } from '../../context/CurrencyContext';
 import { useInlineFocusHandoff } from '../../hooks/useInlineFocusHandoff';
-import { getClubDnaFitTone, STATUS_TONE_CLASSES } from '../../design/statusTokens';
+import {
+  getClubDnaFitTone,
+  getPhysicalScoreTone,
+  STATUS_TONE_CLASSES,
+} from '../../design/statusTokens';
 import type { PlayerRecord } from '../../types/fm27';
 import type { RecruitmentTarget } from '../../types/fmSave';
 import { parseFmDate } from '../../utils/fmDate';
@@ -496,7 +500,11 @@ export const SquadProgressionView: React.FC<SquadProgressionViewProps> = ({
         DNA Fit {entry.clubDnaFitPct !== null ? `${entry.clubDnaFitPct}%` : '--'} (
         {entry.bestArchetypeShortLabel})
       </StatusBadge>
-      <StatusBadge tone="info" wrap className="font-mono">
+      <StatusBadge
+        tone={getPhysicalScoreTone(entry.physicalEngineScore)}
+        wrap
+        className="font-mono"
+      >
         Phys {entry.physicalEngineScore}/100
       </StatusBadge>
       <span className="text-slate-400">

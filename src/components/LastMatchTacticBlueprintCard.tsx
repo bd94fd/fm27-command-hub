@@ -360,7 +360,7 @@ const LastMatchTacticBlueprintCardInner: React.FC<LastMatchTacticBlueprintCardPr
             <button
               type="button"
               onClick={handleAuditTactic}
-              className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center gap-1.5 rounded-lg border border-emerald-500/40 bg-emerald-500/10 px-3 type-meta font-semibold text-emerald-300 hover:bg-emerald-500/20 transition-colors"
+              className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center gap-1.5 rounded-lg border border-sky-500/40 bg-sky-500/15 px-3 type-meta font-semibold text-sky-200 hover:bg-sky-500/25 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400"
             >
               <MessageSquare className="h-3.5 w-3.5" /> Audit Tactic in Analyst
             </button>

@@ -263,7 +263,7 @@ export const HeadToHeadPanel: React.FC<HeadToHeadPanelProps> = ({
               });
               onAskAnalyst(buildHeadToHeadAnalystPrompt(model), analystSource);
             }}
-            className="min-h-[44px] desktop-shell:min-h-[38px] inline-flex items-center gap-1.5 rounded-xl bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-500/40 px-4 text-xs font-semibold text-emerald-200 transition cursor-pointer"
+            className="min-h-[44px] desktop-shell:min-h-[38px] inline-flex items-center gap-1.5 rounded-xl bg-sky-500/15 hover:bg-sky-500/25 border border-sky-500/40 px-4 text-xs font-semibold text-sky-200 transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400"
           >
             <Sparkles aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
             Ask Analyst Who Should Start

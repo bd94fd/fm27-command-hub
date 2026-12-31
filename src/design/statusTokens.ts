@@ -239,6 +239,15 @@ export function getClubDnaFitTone(score: number | null | undefined): SemanticTon
   return 'critical';
 }
 
+export function getRoleFitTone(score: number | null | undefined): SemanticTone {
+  if (typeof score !== 'number' || !Number.isFinite(score)) {
+    return 'neutral';
+  }
+  if (score >= 80) return 'positive';
+  if (score >= 65) return 'info';
+  return 'warning';
+}
+
 export function getStaffStarSuitabilityTone(stars: number | null | undefined): SemanticTone {
   if (typeof stars !== 'number' || !Number.isFinite(stars)) {
     return 'neutral';
@@ -275,6 +284,7 @@ export function getShortlistTierTone(badgeTone: ShortlistTierBadgeKind): Semanti
     case 'rose':
       return 'critical';
     case 'slate':
+    default:
       return 'neutral';
   }
 }

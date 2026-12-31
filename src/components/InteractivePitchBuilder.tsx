@@ -27,6 +27,7 @@ import { ToggleButton } from './ToggleButton';
 import { VERIFIED_FM27_PATCH_LABEL } from '../data/fm27GuidanceRegistry';
 import { SectionHeading } from './ui/SectionHeading';
 import { StatusBadge } from './ui/StatusBadge';
+import { getRoleFitTone } from '../design/statusTokens';
 import { ActionButton, PrimaryButton } from './ui/PrimaryButton';
 import { ArmedConfirmButton } from './ui/ArmedConfirmButton';
 import {
@@ -4181,7 +4182,11 @@ const InteractivePitchBuilderInner: React.FC<InteractivePitchBuilderProps> = ({
                       </span>
                     </button>
                     {selectedSlot.player && (
-                      <StatusBadge tone="positive" wrap className="font-mono">
+                      <StatusBadge
+                        tone={getRoleFitTone(selectedSlot.combinedFitPct)}
+                        wrap
+                        className="font-mono"
+                      >
                         Fit {selectedSlot.combinedFitPct}% (IP {selectedSlot.ipFitPct}% / OOP{' '}
                         {selectedSlot.oopFitPct}%)
                       </StatusBadge>

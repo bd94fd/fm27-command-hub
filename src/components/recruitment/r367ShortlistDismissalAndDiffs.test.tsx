@@ -517,6 +517,9 @@ describe('R367: shortlist dismissal schema, default exclusion, quick actions, an
       await harness.flushMicrotasks(4);
     });
     assert.ok(screen.getByText(/Price -£200K/));
+    // R937: Secondary save-diff pills beyond STATUS_PILL_CAPS.card (2) collapse into the "+N more" popover
+    const overflowBtn = screen.getByRole('button', { name: /Show 2 more status tags/i });
+    fireEvent.click(overflowBtn);
     assert.ok(screen.getByText('Expiring ≤12m'));
     assert.ok(screen.getByText('Moved → KV Mechelen'));
   });

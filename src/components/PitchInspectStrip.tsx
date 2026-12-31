@@ -20,7 +20,7 @@ import {
   type RestDefenseSlotNode,
 } from '../utils/restDefenseEngine';
 import { StatusBadge } from './ui/StatusBadge';
-import type { SemanticTone } from '../design/statusTokens';
+import { getRoleFitTone, type SemanticTone } from '../design/statusTokens';
 
 interface PitchInspectStripProps {
   slot: SolvedSlot | undefined;
@@ -64,8 +64,7 @@ export const PitchInspectStrip: React.NamedExoticComponent<PitchInspectStripProp
     const dur = player ? computeDurabilityProfile(player) : null;
     const hasWarning = slot.warnings.length > 0 || !slot.isNaturalPosition;
 
-    const fitTone: SemanticTone =
-      slot.combinedFitPct >= 80 ? 'positive' : slot.combinedFitPct >= 65 ? 'info' : 'warning';
+    const fitTone: SemanticTone = getRoleFitTone(slot.combinedFitPct);
 
     const restToneClass =
       restNode?.category === 'BASE_ANCHOR'

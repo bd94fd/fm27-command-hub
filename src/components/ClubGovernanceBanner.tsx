@@ -195,7 +195,7 @@ export const ClubGovernanceBanner: React.FC<ClubGovernanceBannerProps> = ({
                   'Audit my manager contract, board/supporter expectations, and every At-Risk squad playing-time promise in the current save. Give me an exact rotation and contract plan so I satisfy board targets and prevent dressing-room unrest.',
                 )
               }
-              className="min-h-[44px] desktop-shell:min-h-[36px] rounded-lg border border-slate-700 bg-slate-900/95 px-3 type-meta font-semibold text-emerald-300 hover:border-emerald-500/40 transition-colors"
+              className="min-h-[44px] desktop-shell:min-h-[36px] rounded-lg border border-sky-500/40 bg-sky-500/15 hover:bg-sky-500/25 px-3 type-meta font-semibold text-sky-200 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400"
             >
               Audit Governance in Analyst
             </button>

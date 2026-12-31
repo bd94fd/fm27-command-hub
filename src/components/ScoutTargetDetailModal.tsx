@@ -275,7 +275,7 @@ export const ScoutTargetDetailModal: React.FC<ScoutTargetDetailModalProps> = ({
           >
             {target.name}
           </SectionHeading>
-          <StatusBadge tone="positive" size="xs" className="font-mono">
+          <StatusBadge tone="info" size="xs" className="font-mono">
             {target.primaryPosition}
           </StatusBadge>
         </div>
