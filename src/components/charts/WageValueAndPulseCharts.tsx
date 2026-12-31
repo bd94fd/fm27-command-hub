@@ -97,188 +97,293 @@ export function formatPeerRatio(peerRatio: number, isOverpaid: boolean): string 
   return `${peerRatio.toFixed(1)}x`;
 }
 
-export const WageValueChart: React.FC<WageValueChartProps> = ({
-  players,
-  lastMatchTactic = null,
-  squadPlanner = null,
-  squadTransferAudit = null,
-  onSelectPlayer,
-}) => {
-  const { currencySymbol } = useCurrency();
-  const [view, setView] = useState<WageValueTabId>('overpaid');
-  const handleTabChange = (nextTab: WageValueTabId) => {
-    if (nextTab === view) return;
-    setView(nextTab);
-    captureEvent('wage_audit_tab_changed', { tab: nextTab });
-  };
-  const wageTablist = useRovingTablist<WageValueTabId>({
-    items: WAGE_VALUE_TABS,
-    activeId: view,
-    onChange: handleTabChange,
-    ariaLabel: 'Wage audit and value view',
-  });
+export const WageValueChart: React.FC<WageValueChartProps> = React.memo(
+  ({
+    players,
+    lastMatchTactic = null,
+    squadPlanner = null,
+    squadTransferAudit = null,
+    onSelectPlayer,
+  }) => {
+    const { currencySymbol } = useCurrency();
+    const [view, setView] = useState<WageValueTabId>('overpaid');
+    const handleTabChange = (nextTab: WageValueTabId) => {
+      if (nextTab === view) return;
+      setView(nextTab);
+      captureEvent('wage_audit_tab_changed', { tab: nextTab });
+    };
+    const wageTablist = useRovingTablist<WageValueTabId>({
+      items: WAGE_VALUE_TABS,
+      activeId: view,
+      onChange: handleTabChange,
+      ariaLabel: 'Wage audit and value view',
+    });
 
-  const wageReview = useMemo(
-    () =>
-      buildSquadWageReview(players, {
-        lastMatchTactic,
-        squadPlanner,
-        squadTransferAudit,
-      }),
-    [players, lastMatchTactic, squadPlanner, squadTransferAudit],
-  );
-  const allRows = useMemo(() => buildWageValueRows(players), [players]);
+    const wageReview = useMemo(
+      () =>
+        buildSquadWageReview(players, {
+          lastMatchTactic,
+          squadPlanner,
+          squadTransferAudit,
+        }),
+      [players, lastMatchTactic, squadPlanner, squadTransferAudit],
+    );
+    const allRows = useMemo(() => buildWageValueRows(players), [players]);
 
-  const displayValueRows = useMemo(() => {
-    if (view === 'best') return allRows.slice(0, 8);
-    if (view === 'heavy') return [...allRows].reverse().slice(0, 8);
-    return [];
-  }, [allRows, view]);
+    const displayValueRows = useMemo(() => {
+      if (view === 'best') return allRows.slice(0, 8);
+      if (view === 'heavy') return [...allRows].reverse().slice(0, 8);
+      return [];
+    }, [allRows, view]);
 
-  const auditRows: readonly SquadWageReviewRow[] =
-    view === 'overpaid'
-      ? wageReview.overpaidRows
-      : view === 'surplus'
-        ? wageReview.surplusRows
-        : [];
+    const auditRows: readonly SquadWageReviewRow[] =
+      view === 'overpaid'
+        ? wageReview.overpaidRows
+        : view === 'surplus'
+          ? wageReview.surplusRows
+          : [];
 
-  const maxScore = useMemo(() => {
-    let maxVal = 0;
-    for (const r of allRows) maxVal = Math.max(maxVal, r.valueScore);
-    return Math.max(0.1, maxVal);
-  }, [allRows]);
+    const maxScore = useMemo(() => {
+      let maxVal = 0;
+      for (const r of allRows) maxVal = Math.max(maxVal, r.valueScore);
+      return Math.max(0.1, maxVal);
+    }, [allRows]);
 
-  const maxPeerRatio = useMemo(() => {
-    let maxVal = 2.2;
-    for (const r of auditRows) maxVal = Math.max(maxVal, r.peerRatio);
-    return maxVal;
-  }, [auditRows]);
+    const maxPeerRatio = useMemo(() => {
+      let maxVal = 2.2;
+      for (const r of auditRows) maxVal = Math.max(maxVal, r.peerRatio);
+      return maxVal;
+    }, [auditRows]);
 
-  const thresholdPct = Math.min(95, (OVERPAID_PEER_RATIO_THRESHOLD / maxPeerRatio) * 100);
-  const isAuditTab = view === 'overpaid' || view === 'surplus';
+    const thresholdPct = Math.min(95, (OVERPAID_PEER_RATIO_THRESHOLD / maxPeerRatio) * 100);
+    const isAuditTab = view === 'overpaid' || view === 'surplus';
 
-  const tabButtonClass = (tabId: WageValueTabId): string => {
-    if (view !== tabId) {
-      return 'min-h-[44px] desktop-shell:min-h-[38px] px-3 rounded-lg text-xs font-semibold transition cursor-pointer text-slate-400 border border-transparent hover:text-white';
-    }
-    const activeTone =
-      tabId === 'best'
-        ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40'
-        : 'bg-amber-500/20 text-amber-300 border border-amber-500/40';
-    return `min-h-[44px] desktop-shell:min-h-[38px] px-3 rounded-lg text-xs font-semibold transition cursor-pointer ${activeTone}`;
-  };
+    const tabButtonClass = (tabId: WageValueTabId): string => {
+      if (view !== tabId) {
+        return 'min-h-[44px] desktop-shell:min-h-[38px] px-3 rounded-lg text-xs font-semibold transition cursor-pointer text-slate-400 border border-transparent hover:text-white';
+      }
+      const activeTone =
+        tabId === 'best'
+          ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40'
+          : 'bg-amber-500/20 text-amber-300 border border-amber-500/40';
+      return `min-h-[44px] desktop-shell:min-h-[38px] px-3 rounded-lg text-xs font-semibold transition cursor-pointer ${activeTone}`;
+    };
 
-  return (
-    <div className="rounded-xl border border-slate-800 bg-slate-900 p-4 space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div>
-          <SectionHeading level={2} scale="section" className="text-white">
-            Wage Value-for-Money
-          </SectionHeading>
-          <p className="type-body text-slate-400">
-            Peer-median wage ratios and formation surplus audit — select to inspect
-          </p>
-        </div>
+    return (
+      <div className="rounded-xl border border-slate-800 bg-slate-900 p-4 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <SectionHeading level={2} scale="section" className="text-white">
+              Wage Value-for-Money
+            </SectionHeading>
+            <p className="type-body text-slate-400">
+              Peer-median wage ratios and formation surplus audit — select to inspect
+            </p>
+          </div>
 
-        <div
-          {...wageTablist.getTablistProps()}
-          className="inline-flex flex-wrap rounded-xl border surface-recessed p-1 gap-1"
-        >
-          <button
-            {...wageTablist.getTabProps('overpaid', 0)}
-            className={tabButtonClass('overpaid')}
+          <div
+            {...wageTablist.getTablistProps()}
+            className="inline-flex flex-wrap rounded-xl border surface-recessed p-1 gap-1"
           >
-            Overpaid ({wageReview.overpaidCount})
-          </button>
-          <button {...wageTablist.getTabProps('surplus', 1)} className={tabButtonClass('surplus')}>
-            Surplus Audit ({wageReview.surplusRows.length})
-          </button>
-          <button {...wageTablist.getTabProps('best', 2)} className={tabButtonClass('best')}>
-            Best Value
-          </button>
-          <button {...wageTablist.getTabProps('heavy', 3)} className={tabButtonClass('heavy')}>
-            Heaviest Wages
-          </button>
+            <button
+              {...wageTablist.getTabProps('overpaid', 0)}
+              className={tabButtonClass('overpaid')}
+            >
+              Overpaid ({wageReview.overpaidCount})
+            </button>
+            <button
+              {...wageTablist.getTabProps('surplus', 1)}
+              className={tabButtonClass('surplus')}
+            >
+              Surplus Audit ({wageReview.surplusRows.length})
+            </button>
+            <button {...wageTablist.getTabProps('best', 2)} className={tabButtonClass('best')}>
+              Best Value
+            </button>
+            <button {...wageTablist.getTabProps('heavy', 3)} className={tabButtonClass('heavy')}>
+              Heaviest Wages
+            </button>
+          </div>
         </div>
-      </div>
 
-      {/* Payroll summary strip */}
-      <div className="rounded-xl border surface-recessed px-3 py-2">
-        <InlineMetricStrip
-          ariaLabel="Payroll summary"
-          size="summary"
-          gridClassName="grid-cols-1 sm:grid-cols-3"
-          className="border-y-0 py-0"
-          items={
-            [
-              {
-                id: 'weekly-wage-bill',
-                label: 'Weekly Wage Bill',
-                value: formatCompactWeeklyWageOrZero(wageReview.weeklyWageBill, currencySymbol),
-                sublabel:
-                  wageReview.paidPlayerCount > 0
-                    ? CLASSIFICATION_SOURCE_LABEL[wageReview.classificationSource]
-                    : undefined,
-                valueClassName: 'text-white',
-              },
-              {
-                id: 'surplus-savings',
-                label: 'Surplus Savings',
-                value: `${formatCompactWeeklyWageOrZero(wageReview.surplusWeeklyTotal, currencySymbol)} (${wageReview.surplusSharePct.toFixed(1)}%)`,
-                valueClassName: 'text-amber-300',
-              },
-              {
-                id: 'overpaid-players',
-                label: 'Overpaid >=1.5x',
-                value: `${wageReview.overpaidCount} player${wageReview.overpaidCount === 1 ? '' : 's'}`,
-                valueClassName:
-                  wageReview.overpaidCount > 0 ? 'text-amber-300' : 'text-emerald-400',
-              },
-            ] satisfies InlineMetricItem[]
-          }
-        />
-      </div>
-
-      {wageReview.paidPlayerCount === 0 ? (
-        <div
-          {...wageTablist.getPanelProps(view)}
-          className="rounded-xl border border-dashed border-slate-700 surface-recessed px-4 py-6 text-center space-y-1"
-        >
-          <p className="heading-card text-slate-300">No paid squad wages decoded yet</p>
-          <p className="type-body text-slate-400">
-            Players with missing or {formatExactMoney(0, currencySymbol)} wages are excluded so wage
-            ratios and value scores stay honest.
-          </p>
+        {/* Payroll summary strip */}
+        <div className="rounded-xl border surface-recessed px-3 py-2">
+          <InlineMetricStrip
+            ariaLabel="Payroll summary"
+            size="summary"
+            gridClassName="grid-cols-1 sm:grid-cols-3"
+            className="border-y-0 py-0"
+            items={
+              [
+                {
+                  id: 'weekly-wage-bill',
+                  label: 'Weekly Wage Bill',
+                  value: formatCompactWeeklyWageOrZero(wageReview.weeklyWageBill, currencySymbol),
+                  sublabel:
+                    wageReview.paidPlayerCount > 0
+                      ? CLASSIFICATION_SOURCE_LABEL[wageReview.classificationSource]
+                      : undefined,
+                  valueClassName: 'text-white',
+                },
+                {
+                  id: 'surplus-savings',
+                  label: 'Surplus Savings',
+                  value: `${formatCompactWeeklyWageOrZero(wageReview.surplusWeeklyTotal, currencySymbol)} (${wageReview.surplusSharePct.toFixed(1)}%)`,
+                  valueClassName: 'text-amber-300',
+                },
+                {
+                  id: 'overpaid-players',
+                  label: 'Overpaid >=1.5x',
+                  value: `${wageReview.overpaidCount} player${wageReview.overpaidCount === 1 ? '' : 's'}`,
+                  valueClassName:
+                    wageReview.overpaidCount > 0 ? 'text-amber-300' : 'text-emerald-400',
+                },
+              ] satisfies InlineMetricItem[]
+            }
+          />
         </div>
-      ) : isAuditTab ? (
-        auditRows.length === 0 ? (
+
+        {wageReview.paidPlayerCount === 0 ? (
           <div
             {...wageTablist.getPanelProps(view)}
             className="rounded-xl border border-dashed border-slate-700 surface-recessed px-4 py-6 text-center space-y-1"
           >
-            <p className="heading-card text-slate-300">
-              {view === 'overpaid'
-                ? 'No players exceed 1.5x peer wages'
-                : 'No surplus earners identified'}
-            </p>
+            <p className="heading-card text-slate-300">No paid squad wages decoded yet</p>
             <p className="type-body text-slate-400">
-              {view === 'overpaid'
-                ? 'Every paid squad contract sits below 1.5x the comparable peer median weekly wage.'
-                : 'All paid players currently map to Starter, Depth, Prospect, or Out on Loan roles.'}
+              Players with missing or {formatExactMoney(0, currencySymbol)} wages are excluded so
+              wage ratios and value scores stay honest.
+            </p>
+          </div>
+        ) : isAuditTab ? (
+          auditRows.length === 0 ? (
+            <div
+              {...wageTablist.getPanelProps(view)}
+              className="rounded-xl border border-dashed border-slate-700 surface-recessed px-4 py-6 text-center space-y-1"
+            >
+              <p className="heading-card text-slate-300">
+                {view === 'overpaid'
+                  ? 'No players exceed 1.5x peer wages'
+                  : 'No surplus earners identified'}
+              </p>
+              <p className="type-body text-slate-400">
+                {view === 'overpaid'
+                  ? 'Every paid squad contract sits below 1.5x the comparable peer median weekly wage.'
+                  : 'All paid players currently map to Starter, Depth, Prospect, or Out on Loan roles.'}
+              </p>
+            </div>
+          ) : (
+            <div {...wageTablist.getPanelProps(view)} className="space-y-2">
+              {auditRows.map((row) => {
+                const fillPct = Math.min(100, Math.max(8, (row.peerRatio / maxPeerRatio) * 100));
+                const hasRating =
+                  typeof row.player.rating === 'number' &&
+                  Number.isFinite(row.player.rating) &&
+                  row.player.rating > 0;
+                const hasStars =
+                  typeof row.player.ability === 'number' &&
+                  Number.isFinite(row.player.ability) &&
+                  row.player.ability > 0;
+                return (
+                  <button
+                    key={row.player.id}
+                    type="button"
+                    onClick={() => {
+                      captureEvent('wage_audit_player_selected', {
+                        tab: view,
+                        role_bucket: row.roleBucket,
+                        is_overpaid: row.isOverpaid,
+                      });
+                      onSelectPlayer?.(row.player);
+                    }}
+                    className="w-full min-h-[56px] rounded-xl border surface-recessed hover:border-emerald-500/40 px-3 py-2 text-left space-y-2 transition cursor-pointer"
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="min-w-0 flex flex-wrap items-center gap-2">
+                        <span className="text-xs font-bold text-white truncate">
+                          {row.player.name}
+                        </span>
+                        <span className="type-meta font-mono text-slate-400 shrink-0">
+                          {row.player.position}
+                        </span>
+                        {hasStars && (
+                          <span className="type-meta font-mono tabular-nums text-slate-200 shrink-0">
+                            {row.player.ability.toFixed(1)}★
+                          </span>
+                        )}
+                        {hasRating && (
+                          <span className="type-meta font-mono tabular-nums text-slate-400 shrink-0">
+                            {(row.player.rating as number).toFixed(2)} avg
+                          </span>
+                        )}
+                        <StatusBadge tone={ROLE_BUCKET_TONE[row.roleBucket]} className="shrink-0">
+                          {row.roleBucket}
+                        </StatusBadge>
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-2 min-w-0 max-w-full font-mono tabular-nums">
+                        <span className="text-xs font-bold text-white">
+                          {formatWeeklyWage(row.wagePw, currencySymbol)}
+                        </span>
+                        <StatusBadge
+                          tone={row.isOverpaid ? 'warning' : 'info'}
+                          className="font-mono"
+                        >
+                          {formatPeerRatio(row.peerRatio, row.isOverpaid)} peer
+                        </StatusBadge>
+                      </div>
+                    </div>
+
+                    <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 type-meta font-mono tabular-nums text-slate-400">
+                      <span>
+                        Peer median: {formatWeeklyWage(row.peerMedianWagePw, currencySymbol)}
+                      </span>
+                      <span className={row.peerScope === 'squad' ? 'text-amber-300' : undefined}>
+                        {row.peerScope === 'squad'
+                          ? `${PEER_SCOPE_LABEL[row.peerScope]} (n=${row.peerSampleSize})`
+                          : `${row.peerSampleSize} ${PEER_SCOPE_LABEL[row.peerScope]}`}
+                      </span>
+                    </div>
+
+                    <div className="relative h-1.5 w-full rounded-full bg-slate-800 overflow-hidden">
+                      <div
+                        className={`h-full rounded-full ${row.isOverpaid ? 'bg-amber-500' : 'bg-sky-500'}`}
+                        style={{ width: `${fillPct}%` }}
+                      />
+                      <div
+                        aria-hidden="true"
+                        className="absolute top-0 bottom-0 w-px bg-slate-400"
+                        style={{ left: `${thresholdPct}%` }}
+                        title="1.5x peer threshold"
+                      />
+                    </div>
+                  </button>
+                );
+              })}
+
+              <div className="flex flex-wrap items-center justify-between gap-2 pt-1 type-meta font-mono text-slate-400">
+                <span>
+                  Showing {auditRows.length} of {wageReview.paidPlayerCount} paid contracts
+                </span>
+                <span>1.5x peer threshold</span>
+              </div>
+            </div>
+          )
+        ) : displayValueRows.length === 0 ? (
+          <div
+            {...wageTablist.getPanelProps(view)}
+            className="rounded-xl border border-dashed border-slate-700 surface-recessed px-4 py-6 text-center space-y-1"
+          >
+            <p className="heading-card text-slate-300">No senior wage-value scores available</p>
+            <p className="type-body text-slate-400">
+              Unplayed youth-allowance contracts are excluded from impact-per-
+              {formatExactMoney(100, currencySymbol)} rankings.
             </p>
           </div>
         ) : (
           <div {...wageTablist.getPanelProps(view)} className="space-y-2">
-            {auditRows.map((row) => {
-              const fillPct = Math.min(100, Math.max(8, (row.peerRatio / maxPeerRatio) * 100));
-              const hasRating =
-                typeof row.player.rating === 'number' &&
-                Number.isFinite(row.player.rating) &&
-                row.player.rating > 0;
-              const hasStars =
-                typeof row.player.ability === 'number' &&
-                Number.isFinite(row.player.ability) &&
-                row.player.ability > 0;
+            {displayValueRows.map((row) => {
+              const style = TIER_STYLE[row.tier];
+              const fillPct = Math.min(100, Math.max(8, (row.valueScore / maxScore) * 100));
               return (
                 <button
                   key={row.player.id}
@@ -286,8 +391,7 @@ export const WageValueChart: React.FC<WageValueChartProps> = ({
                   onClick={() => {
                     captureEvent('wage_audit_player_selected', {
                       tab: view,
-                      role_bucket: row.roleBucket,
-                      is_overpaid: row.isOverpaid,
+                      value_tier: row.tier,
                     });
                     onSelectPlayer?.(row.player);
                   }}
@@ -295,138 +399,43 @@ export const WageValueChart: React.FC<WageValueChartProps> = ({
                 >
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="min-w-0 flex flex-wrap items-center gap-2">
-                      <span className="text-xs font-bold text-white truncate">
+                      <span className="text-xs font-bold text-white truncate max-w-full">
                         {row.player.name}
                       </span>
                       <span className="type-meta font-mono text-slate-400 shrink-0">
                         {row.player.position}
                       </span>
-                      {hasStars && (
-                        <span className="type-meta font-mono tabular-nums text-slate-200 shrink-0">
-                          {row.player.ability.toFixed(1)}★
-                        </span>
-                      )}
-                      {hasRating && (
-                        <span className="type-meta font-mono tabular-nums text-slate-400 shrink-0">
-                          {(row.player.rating as number).toFixed(2)} avg
-                        </span>
-                      )}
-                      <StatusBadge tone={ROLE_BUCKET_TONE[row.roleBucket]} className="shrink-0">
-                        {row.roleBucket}
-                      </StatusBadge>
                     </div>
-
-                    <div className="flex flex-wrap items-center gap-2 min-w-0 max-w-full font-mono tabular-nums">
-                      <span className="text-xs font-bold text-white">
-                        {formatWeeklyWage(row.wagePw, currencySymbol)}
-                      </span>
-                      <StatusBadge tone={row.isOverpaid ? 'warning' : 'info'} className="font-mono">
-                        {formatPeerRatio(row.peerRatio, row.isOverpaid)} peer
-                      </StatusBadge>
-                    </div>
+                    <StatusBadge tone={style.tone} className="shrink-0">
+                      {style.label}
+                    </StatusBadge>
                   </div>
 
-                  <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 type-meta font-mono tabular-nums text-slate-400">
+                  <div className="flex flex-wrap items-center justify-between gap-2 type-meta font-mono text-slate-300 tabular-nums">
                     <span>
-                      Peer median: {formatWeeklyWage(row.peerMedianWagePw, currencySymbol)}
+                      {row.impactLabel} · {formatWeeklyWage(row.wagePw, currencySymbol)}
                     </span>
-                    <span className={row.peerScope === 'squad' ? 'text-amber-300' : undefined}>
-                      {row.peerScope === 'squad'
-                        ? `${PEER_SCOPE_LABEL[row.peerScope]} (n=${row.peerSampleSize})`
-                        : `${row.peerSampleSize} ${PEER_SCOPE_LABEL[row.peerScope]}`}
+                    <span className="font-bold">
+                      {row.valueScore.toFixed(2)} / {formatExactMoney(100, currencySymbol)}
                     </span>
                   </div>
 
-                  <div className="relative h-1.5 w-full rounded-full bg-slate-800 overflow-hidden">
+                  <div className="h-1.5 w-full rounded-full bg-slate-800 overflow-hidden">
                     <div
-                      className={`h-full rounded-full ${row.isOverpaid ? 'bg-amber-500' : 'bg-sky-500'}`}
+                      className={`h-full rounded-full ${style.bar}`}
                       style={{ width: `${fillPct}%` }}
-                    />
-                    <div
-                      aria-hidden="true"
-                      className="absolute top-0 bottom-0 w-px bg-slate-400"
-                      style={{ left: `${thresholdPct}%` }}
-                      title="1.5x peer threshold"
                     />
                   </div>
                 </button>
               );
             })}
-
-            <div className="flex flex-wrap items-center justify-between gap-2 pt-1 type-meta font-mono text-slate-400">
-              <span>
-                Showing {auditRows.length} of {wageReview.paidPlayerCount} paid contracts
-              </span>
-              <span>1.5x peer threshold</span>
-            </div>
           </div>
-        )
-      ) : displayValueRows.length === 0 ? (
-        <div
-          {...wageTablist.getPanelProps(view)}
-          className="rounded-xl border border-dashed border-slate-700 surface-recessed px-4 py-6 text-center space-y-1"
-        >
-          <p className="heading-card text-slate-300">No senior wage-value scores available</p>
-          <p className="type-body text-slate-400">
-            Unplayed youth-allowance contracts are excluded from impact-per-
-            {formatExactMoney(100, currencySymbol)} rankings.
-          </p>
-        </div>
-      ) : (
-        <div {...wageTablist.getPanelProps(view)} className="space-y-2">
-          {displayValueRows.map((row) => {
-            const style = TIER_STYLE[row.tier];
-            const fillPct = Math.min(100, Math.max(8, (row.valueScore / maxScore) * 100));
-            return (
-              <button
-                key={row.player.id}
-                type="button"
-                onClick={() => {
-                  captureEvent('wage_audit_player_selected', {
-                    tab: view,
-                    value_tier: row.tier,
-                  });
-                  onSelectPlayer?.(row.player);
-                }}
-                className="w-full min-h-[56px] rounded-xl border surface-recessed hover:border-emerald-500/40 px-3 py-2 text-left space-y-2 transition cursor-pointer"
-              >
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="min-w-0 flex flex-wrap items-center gap-2">
-                    <span className="text-xs font-bold text-white truncate max-w-full">
-                      {row.player.name}
-                    </span>
-                    <span className="type-meta font-mono text-slate-400 shrink-0">
-                      {row.player.position}
-                    </span>
-                  </div>
-                  <StatusBadge tone={style.tone} className="shrink-0">
-                    {style.label}
-                  </StatusBadge>
-                </div>
-
-                <div className="flex flex-wrap items-center justify-between gap-2 type-meta font-mono text-slate-300 tabular-nums">
-                  <span>
-                    {row.impactLabel} · {formatWeeklyWage(row.wagePw, currencySymbol)}
-                  </span>
-                  <span className="font-bold">
-                    {row.valueScore.toFixed(2)} / {formatExactMoney(100, currencySymbol)}
-                  </span>
-                </div>
-
-                <div className="h-1.5 w-full rounded-full bg-slate-800 overflow-hidden">
-                  <div
-                    className={`h-full rounded-full ${style.bar}`}
-                    style={{ width: `${fillPct}%` }}
-                  />
-                </div>
-              </button>
-            );
-          })}
-        </div>
-      )}
-    </div>
-  );
-};
+        )}
+      </div>
+    );
+  },
+);
+WageValueChart.displayName = 'WageValueChart';
 
 export interface MatchdayXgPulseRibbonProps {
   matches: readonly MatchLogEntry[];

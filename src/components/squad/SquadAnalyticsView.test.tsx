@@ -5,6 +5,7 @@
 
 import assert from 'node:assert/strict';
 import { afterEach, beforeEach, describe, test } from 'node:test';
+import React from 'react';
 import {
   createComponentTestHarness,
   fireEvent,
@@ -15,6 +16,17 @@ import {
 import { makeComponentSquad } from '../../test/componentFixtures';
 import type { PlayerRecord } from '../../types/fm27';
 import { buildSquadTransferAudit } from '../../utils/transferAudit';
+import { PitchZoneHeatmap } from '../charts/PitchZoneHeatmap';
+import { FinishingDumbbellChart } from '../charts/FinishingDumbbellChart';
+import {
+  InteractiveScatterExplorer,
+  SquadDepthAndPlannerChart,
+} from '../charts/SquadScatterAndPlannerCharts';
+import { PressingLeadersCard } from '../charts/PressingLeadersCard';
+import { AgeMinutesCurveChart } from '../charts/AgeMinutesCurveChart';
+import { WageValueChart } from '../charts/WageValueAndPulseCharts';
+import { SquadDepthVerdictCard } from './SquadDepthVerdictCard';
+import { DEFAULT_SCATTER_EXPLORER_STATE, type ScatterExplorerState } from './squadTableConfig';
 import { SquadAnalyticsView } from './SquadAnalyticsView';
 
 describe('R723 SquadAnalyticsView interactions', () => {
@@ -207,5 +219,138 @@ describe('R723 SquadAnalyticsView interactions', () => {
     assert.ok(screen.getByRole('tab', { name: /Surplus Audit \(/i }));
     assert.ok(screen.getByRole('tab', { name: 'Best Value' }));
     assert.ok(screen.getByRole('tab', { name: 'Heaviest Wages' }));
+  });
+
+  test('R944: scatterState and radarPlayerId updates on desktop only reconcile InteractiveScatterExplorer', () => {
+    harness.matchMedia.setMatches(() => false);
+    const players = makeComponentSquad();
+    const audit = buildSquadTransferAudit(players, '15/08/2026', undefined, undefined);
+    const noopSelectPlayer = () => {};
+    const noopSetRadarPlayerId = () => {};
+    const noopChangeScatterState = () => {};
+
+    type MemoComponentLike = {
+      $$typeof?: symbol;
+      type?: (props: Record<string, unknown>) => React.ReactNode;
+    };
+
+    const REACT_MEMO_TYPE = Symbol.for('react.memo');
+    assert.equal(
+      (SquadAnalyticsView as unknown as MemoComponentLike).$$typeof,
+      REACT_MEMO_TYPE,
+      'SquadAnalyticsView should be wrapped in React.memo',
+    );
+
+    const chartEntries: ReadonlyArray<readonly [string, MemoComponentLike]> = [
+      ['PitchZoneHeatmap', PitchZoneHeatmap as unknown as MemoComponentLike],
+      ['FinishingDumbbellChart', FinishingDumbbellChart as unknown as MemoComponentLike],
+      ['InteractiveScatterExplorer', InteractiveScatterExplorer as unknown as MemoComponentLike],
+      ['PressingLeadersCard', PressingLeadersCard as unknown as MemoComponentLike],
+      ['AgeMinutesCurveChart', AgeMinutesCurveChart as unknown as MemoComponentLike],
+      ['WageValueChart', WageValueChart as unknown as MemoComponentLike],
+      ['SquadDepthVerdictCard', SquadDepthVerdictCard as unknown as MemoComponentLike],
+      ['SquadDepthAndPlannerChart', SquadDepthAndPlannerChart as unknown as MemoComponentLike],
+    ];
+
+    const renderCounts: Record<string, number> = {};
+    const originals = new Map<
+      MemoComponentLike,
+      (props: Record<string, unknown>) => React.ReactNode
+    >();
+
+    for (const [name, comp] of chartEntries) {
+      assert.equal(comp.$$typeof, REACT_MEMO_TYPE, `${name} should be wrapped in React.memo`);
+      assert.equal(typeof comp.type, 'function', `${name} should expose memoized render function`);
+      const originalFn = comp.type!;
+      originals.set(comp, originalFn);
+      renderCounts[name] = 0;
+      comp.type = (props: Record<string, unknown>) => {
+        renderCounts[name] += 1;
+        return originalFn(props);
+      };
+    }
+
+    try {
+      const initialScatter: ScatterExplorerState = { ...DEFAULT_SCATTER_EXPLORER_STATE };
+      const { rerender } = render(
+        <SquadAnalyticsView
+          players={players}
+          lastMatchTactic={null}
+          squadPlanner={null}
+          onSelectPlayer={noopSelectPlayer}
+          activeRadarPlayer={players[0] ?? null}
+          setRadarPlayerId={noopSetRadarPlayerId}
+          squadTransferAudit={audit}
+          scatterState={initialScatter}
+          onChangeScatterState={noopChangeScatterState}
+        />,
+      );
+
+      for (const [name] of chartEntries) {
+        assert.equal(renderCounts[name], 1, `${name} should mount once initially`);
+      }
+
+      // Update scatterState
+      const updatedScatter: ScatterExplorerState = {
+        ...initialScatter,
+        posGroup: 'FWD',
+        benchmarkMode: 'starters',
+      };
+      rerender(
+        <SquadAnalyticsView
+          players={players}
+          lastMatchTactic={null}
+          squadPlanner={null}
+          onSelectPlayer={noopSelectPlayer}
+          activeRadarPlayer={players[0] ?? null}
+          setRadarPlayerId={noopSetRadarPlayerId}
+          squadTransferAudit={audit}
+          scatterState={updatedScatter}
+          onChangeScatterState={noopChangeScatterState}
+        />,
+      );
+
+      // Update activeRadarPlayer (radarPlayerId)
+      rerender(
+        <SquadAnalyticsView
+          players={players}
+          lastMatchTactic={null}
+          squadPlanner={null}
+          onSelectPlayer={noopSelectPlayer}
+          activeRadarPlayer={players[1] ?? null}
+          setRadarPlayerId={noopSetRadarPlayerId}
+          squadTransferAudit={audit}
+          scatterState={updatedScatter}
+          onChangeScatterState={noopChangeScatterState}
+        />,
+      );
+
+      assert.equal(
+        renderCounts.InteractiveScatterExplorer,
+        3,
+        'InteractiveScatterExplorer should re-render on scatterState and radarPlayerId updates',
+      );
+
+      const nonScatterCharts = [
+        'PitchZoneHeatmap',
+        'FinishingDumbbellChart',
+        'PressingLeadersCard',
+        'AgeMinutesCurveChart',
+        'WageValueChart',
+        'SquadDepthVerdictCard',
+        'SquadDepthAndPlannerChart',
+      ];
+      for (const name of nonScatterCharts) {
+        assert.equal(
+          renderCounts[name],
+          1,
+          `${name} should not re-render when only scatterState or radarPlayerId changes`,
+        );
+      }
+    } finally {
+      for (const [comp, originalFn] of originals) {
+        comp.type = originalFn;
+      }
+    }
   });
 });

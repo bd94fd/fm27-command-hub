@@ -95,7 +95,16 @@ export const HubJourneySubTab: React.FC<HubJourneySubTabProps> = ({
   const runwayStatus = hydratedFmSave?.financialRunway?.status;
   const runwayLabel = runwayStatus ? `Runway: ${runwayStatus}` : null;
   const refreshToken = `${hydratedFmSave?.saveDateLabel || ''}-${players.length}-${snapshotResetNonce}-${snapshotHistoryRevision}`;
-  const openRecruitment = onNavigate ? () => onNavigate('recruitment') : undefined;
+  const handleOpenRecruitment = useCallback(() => {
+    onNavigate?.('recruitment');
+  }, [onNavigate]);
+  const openRecruitment = onNavigate ? handleOpenRecruitment : undefined;
+  const handleAskAnalystForDiff = useCallback(
+    (prompt: string) => {
+      onAskAnalyst(prompt, true);
+    },
+    [onAskAnalyst],
+  );
   const openConquestDex = useMemo(
     () =>
       onNavigate
@@ -163,7 +172,7 @@ export const HubJourneySubTab: React.FC<HubJourneySubTabProps> = ({
           activeClubName={meta?.clubName ?? clubName ?? null}
           onJourneyReportChange={onJourneyReportChange}
           onSnapshotHistoryMutated={onSnapshotHistoryMutated}
-          onAskAnalyst={(prompt) => onAskAnalyst(prompt, true)}
+          onAskAnalyst={handleAskAnalystForDiff}
           onOpenShortlist={onOpenShortlist ?? openRecruitment}
           onRequestImport={onRequestImport}
           onTrySampleClub={onTrySampleClub}

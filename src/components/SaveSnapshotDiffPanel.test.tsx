@@ -2079,4 +2079,178 @@ describe('SaveSnapshotDiffPanel interactive component tests', () => {
       'Late IndexedDB cache miss must not overwrite a freshly generated AI Journey Briefing',
     );
   });
+
+  test('R944: virtualizes all six detail tabs, computes departed filter counts accurately, and resets scroll on tab/filter changes', async () => {
+    const [olderBase, newerBase] = makeComponentSaveHistoryPoints();
+    const olderPlayers: SaveHistoryPoint['players'] = [];
+    const newerPlayers: SaveHistoryPoint['players'] = [];
+
+    // 150 active squad players with stat deltas, risers/fallers, and contract changes
+    for (let i = 0; i < 150; i += 1) {
+      const uid = 10_000 + i;
+      const isRiser = i < 75;
+      olderPlayers.push({
+        uid,
+        name: `Squad Player ${i + 1}`,
+        position: i % 2 === 0 ? 'M (C)' : 'D (C)',
+        age: 22 + (i % 10),
+        ability: isRiser ? 3.0 : 3.5,
+        potential: 4.0,
+        marketValue: 1_000_000 + i * 10_000,
+        marketValueState: 'ok',
+        wagePw: 5_000 + i * 50,
+        expires: '30/06/2027',
+        minutes: 300,
+        goals: 1,
+        assists: 1,
+        rating: 6.8,
+      });
+      newerPlayers.push({
+        uid,
+        name: `Squad Player ${i + 1}`,
+        position: i % 2 === 0 ? 'M (C)' : 'D (C)',
+        age: 22 + (i % 10),
+        ability: isRiser ? 3.5 : 3.0,
+        potential: isRiser ? 4.5 : 4.0,
+        marketValue: 1_200_000 + i * 10_000,
+        marketValueState: 'ok',
+        wagePw: 6_000 + i * 50,
+        expires: '30/06/2029',
+        minutes: 900 + i,
+        goals: 3,
+        assists: 2,
+        rating: 7.2,
+      });
+    }
+
+    // 40 new arrivals in newer snapshot only
+    for (let i = 0; i < 40; i += 1) {
+      newerPlayers.push({
+        uid: 20_000 + i,
+        name: `New Arrival ${i + 1}`,
+        position: 'ST (C)',
+        age: 19,
+        ability: 3.0,
+        potential: 4.5,
+        marketValue: 800_000,
+        marketValueState: 'ok',
+        wagePw: 3_000,
+        expires: '30/06/2030',
+      });
+    }
+
+    // 120 departed players in older snapshot only (40 at_new_club, 30 on_loan, 25 free_agent, 25 retired_or_removed)
+    const formerPlayers: NonNullable<SaveHistoryPoint['formerPlayers']> = [];
+    for (let i = 0; i < 120; i += 1) {
+      const uid = 30_000 + i;
+      olderPlayers.push({
+        uid,
+        name: `Departed Player ${i + 1}`,
+        position: 'AM (C)',
+        age: 25,
+        ability: 3.0,
+        potential: 3.5,
+        marketValue: 750_000,
+        marketValueState: 'ok',
+        wagePw: 4_000,
+        expires: '30/06/2027',
+      });
+      const status =
+        i < 40 ? 'at_new_club' : i < 70 ? 'on_loan' : i < 95 ? 'free_agent' : 'retired_or_removed';
+      formerPlayers.push({
+        uid,
+        status,
+        name: `Departed Player ${i + 1}`,
+        position: 'AM (C)',
+        age: 25,
+        currentClub:
+          status === 'at_new_club' ? 'Rival FC' : status === 'on_loan' ? 'Loan FC' : null,
+        onLoan: status === 'on_loan',
+        isFreeAgent: status === 'free_agent',
+        ability: 3.0,
+        marketValue: 800_000,
+        marketValueState: 'ok',
+        wagePw: 4_500,
+      });
+    }
+
+    const older: SaveHistoryPoint = {
+      ...olderBase,
+      cacheKey: 'r944-older',
+      inGameDate: '01/08/2026',
+      players: olderPlayers,
+    };
+    const newer: SaveHistoryPoint = {
+      ...newerBase,
+      cacheKey: 'r944-newer',
+      inGameDate: '01/03/2027',
+      players: newerPlayers,
+      formerPlayers,
+    };
+
+    assert.equal(
+      (SaveSnapshotDiffPanel as unknown as { $$typeof?: symbol }).$$typeof,
+      Symbol.for('react.memo'),
+      'SaveSnapshotDiffPanel should be wrapped in React.memo',
+    );
+
+    restoreIdb = installInMemoryIndexedDb([newer, older]);
+
+    render(
+      <CurrencyProvider currencySymbol="€">
+        <SaveSnapshotDiffPanel
+          refreshToken="r944-virtual-tabs"
+          initialSnapshots={[newer, older]}
+          initialTab="stats"
+        />
+      </CurrencyProvider>,
+    );
+
+    const getMountedRowCount = (): number => {
+      const listEl = screen.getByTestId('snapshot-diff-virtual-list');
+      // virtua VList wraps rendered items inside an inner positioned container
+      const inner = listEl.firstElementChild;
+      return inner ? inner.children.length : listEl.children.length;
+    };
+
+    // 1. Stats tab (150 items) mounts bounded rows
+    const statsList = await screen.findByTestId('snapshot-diff-virtual-list');
+    assert.ok(getMountedRowCount() > 0 && getMountedRowCount() <= 20);
+
+    // Simulate scroll offset, then switch tabs and verify scrollTop resets to 0
+    statsList.scrollTop = 180;
+
+    // 2. Risers (75 items)
+    fireEvent.click(screen.getByRole('button', { name: /Star Risers \(75\)/i }));
+    assert.ok(getMountedRowCount() > 0 && getMountedRowCount() <= 20);
+    assert.equal(screen.getByTestId('snapshot-diff-virtual-list').scrollTop, 0);
+
+    // 3. Fallers (75 items)
+    fireEvent.click(screen.getByRole('button', { name: /Star Fallers \(75\)/i }));
+    assert.ok(getMountedRowCount() > 0 && getMountedRowCount() <= 20);
+
+    // 4. Contracts (150 items)
+    fireEvent.click(screen.getByRole('button', { name: /Contracts \(150\)/i }));
+    assert.ok(getMountedRowCount() > 0 && getMountedRowCount() <= 20);
+
+    // 5. Arrivals (40 items)
+    fireEvent.click(screen.getByRole('button', { name: /Arrivals \(40\)/i }));
+    assert.ok(getMountedRowCount() > 0 && getMountedRowCount() <= 20);
+
+    // 6. Departed (120 items) with accurate single-pass filter chip counts
+    fireEvent.click(screen.getByRole('button', { name: /Former Players \(120\)/i }));
+    assert.ok(screen.getByRole('button', { name: 'All (120)' }));
+    assert.ok(screen.getByRole('button', { name: 'At New Club (40)' }));
+    assert.ok(screen.getByRole('button', { name: 'On Loan (30)' }));
+    assert.ok(screen.getByRole('button', { name: 'Free Agent (25)' }));
+    assert.ok(screen.getByRole('button', { name: 'Departed / Retired (25)' }));
+    assert.ok(getMountedRowCount() > 0 && getMountedRowCount() <= 20);
+
+    // Scroll departed list, then switch filter chip and confirm scroll resets to 0
+    const departedList = screen.getByTestId('snapshot-diff-virtual-list');
+    departedList.scrollTop = 140;
+    fireEvent.click(screen.getByRole('button', { name: 'On Loan (30)' }));
+    assert.ok(getMountedRowCount() > 0 && getMountedRowCount() <= 20);
+    assert.equal(screen.getByTestId('snapshot-diff-virtual-list').scrollTop, 0);
+  });
 });

@@ -677,7 +677,7 @@ describe('KnowledgeBasePanel Roles tab memoized rankings (R355)', () => {
     );
     assert.equal(trialist.getRatingReads(), 0, 'Trial players must be excluded before indexing');
     assert.equal(trialist.getAttrReads(), 0, 'Trial players must not be scored');
-    assert.ok(screen.getAllByText('Ada Striker').length > 0);
+    assert.ok(screen.getAllByText('Ben Keeper').length > 0);
     assert.equal(screen.queryByText('Trial Striker'), null);
 
     const strikerAttrsAfterOpen = striker.getAttrReads();
@@ -687,6 +687,7 @@ describe('KnowledgeBasePanel Roles tab memoized rankings (R355)', () => {
 
     // Type in roleSearch
     fireEvent.change(roleSearchInput, { target: { value: 'Poacher' } });
+    assert.ok(screen.getAllByText('Ada Striker').length > 0);
     fireEvent.change(roleSearchInput, { target: { value: 'Pace' } });
     fireEvent.change(roleSearchInput, { target: { value: '' } });
 
@@ -724,6 +725,7 @@ describe('KnowledgeBasePanel Roles tab memoized rankings (R355)', () => {
 
     assert.equal(striker.getRatingReads(), 2);
     assert.equal(newStriker.getRatingReads(), 1);
+    fireEvent.click(screen.getByRole('button', { name: 'Striker' }));
     assert.ok(screen.getAllByText('Clara Finisher').length > 0);
   });
 
@@ -1033,6 +1035,88 @@ describe('KnowledgeBasePanel Roles tab memoized rankings (R355)', () => {
 
       // Zero search query text in emitted telemetry
       assert.doesNotMatch(JSON.stringify(captured), /gegenpress/i);
+    } finally {
+      resetTelemetryStateForTests();
+      resetUsageSignalStateForTests();
+    }
+  });
+
+  test('R944: KnowledgeBaseRolesTab windows initial role cards, expands via Show More / Show All, resets on filter change, and preserves telemetry', async () => {
+    const { KnowledgeBaseRolesTab } = await import('./knowledge-base/KnowledgeBaseRolesTab');
+    const { FM27_ROLE_CATALOG } = await import('../data/fm27KnowledgeBase');
+    assert.equal(
+      (KnowledgeBaseRolesTab as unknown as { $$typeof?: symbol }).$$typeof,
+      Symbol.for('react.memo'),
+      'KnowledgeBaseRolesTab should be wrapped in React.memo',
+    );
+
+    const { initTelemetry, resetTelemetryStateForTests } = await import('../utils/telemetry');
+    const { resetUsageSignalStateForTests } = await import('../utils/usageSignals');
+    resetTelemetryStateForTests();
+    resetUsageSignalStateForTests();
+
+    const captured: Array<{ event: string; properties?: Record<string, unknown> }> = [];
+
+    try {
+      await initTelemetry(
+        { posthogKey: 'phc_kb_r944' },
+        {
+          loadPostHog: async () => ({
+            init: () => {},
+            capture: (event, properties) => {
+              captured.push({ event, properties });
+            },
+          }),
+        },
+      );
+
+      renderKnowledgeBase();
+
+      fireEvent.click(screen.getByRole('tab', { name: /Roles/i }));
+      const initialCards = await screen.findAllByTestId('kb-role-card');
+      assert.equal(initialCards.length, 20, 'Initial roles window should mount 20 cards');
+      assert.ok(screen.getByText(`${FM27_ROLE_CATALOG.length} roles shown`));
+      assert.ok(screen.getByTestId('kb-roles-pagination'));
+      assert.ok(screen.getByText(`Showing 20 of ${FM27_ROLE_CATALOG.length} roles`));
+
+      // Show 20 More -> 40 cards
+      const showMoreBtn = screen.getByRole('button', { name: 'Show 20 More' });
+      assert.ok(showMoreBtn.className.includes('min-h-[44px]'));
+      fireEvent.click(showMoreBtn);
+      assert.equal(screen.getAllByTestId('kb-role-card').length, 40);
+
+      // Show All -> full catalog mounted and pagination footer hidden
+      const showAllBtn = screen.getByRole('button', {
+        name: `Show All (${FM27_ROLE_CATALOG.length})`,
+      });
+      assert.ok(showAllBtn.className.includes('min-h-[44px]'));
+      fireEvent.click(showAllBtn);
+      assert.equal(screen.getAllByTestId('kb-role-card').length, FM27_ROLE_CATALOG.length);
+      assert.equal(screen.queryByTestId('kb-roles-pagination'), null);
+
+      // Switching phase filter resets window to 20 and emits knowledge_base_filtered with exact result_count
+      const ipExpectedCount = FM27_ROLE_CATALOG.filter((r) => r.phase === 'IP').length;
+      const ipBtn = screen.getByRole('button', { name: /^In-Possession/i });
+      fireEvent.click(ipBtn);
+      assert.equal(screen.getAllByTestId('kb-role-card').length, Math.min(20, ipExpectedCount));
+      assert.ok(screen.getByText(`${ipExpectedCount} roles shown`));
+
+      const phaseEvents = captured.filter(
+        (e) =>
+          e.event === 'knowledge_base_filtered' &&
+          e.properties?.tab === 'roles' &&
+          e.properties?.control === 'phase',
+      );
+      assert.equal(phaseEvents.length, 1);
+      assert.equal(phaseEvents[0]?.properties?.phase, 'IP');
+      assert.equal(phaseEvents[0]?.properties?.result_count, ipExpectedCount);
+      assert.equal(phaseEvents[0]?.properties?.has_search, false);
+
+      // Zero-match search hides pagination footer cleanly
+      const searchInput = screen.getByLabelText('Search FM27 IP/OOP roles or key attributes');
+      fireEvent.change(searchInput, { target: { value: 'zzzz-no-such-role' } });
+      assert.equal(screen.queryAllByTestId('kb-role-card').length, 0);
+      assert.equal(screen.queryByTestId('kb-roles-pagination'), null);
     } finally {
       resetTelemetryStateForTests();
       resetUsageSignalStateForTests();

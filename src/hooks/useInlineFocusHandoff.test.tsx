@@ -208,3 +208,28 @@ test('R841: assignRef handles callback/object/undefined refs and ArmedConfirmBut
     harness.cleanup();
   }
 });
+
+test('R944: useInlineFocusHandoff returns the same object identity across repeated renders', () => {
+  const harness = createComponentTestHarness();
+  try {
+    const seen = new Set<ReturnType<typeof useInlineFocusHandoff>>();
+    function IdentityProbe({ tick }: { tick: number }) {
+      const handoff = useInlineFocusHandoff();
+      seen.add(handoff);
+      return <span>{tick}</span>;
+    }
+
+    const { rerender } = render(<IdentityProbe tick={0} />);
+    for (let i = 1; i <= 10; i += 1) {
+      rerender(<IdentityProbe tick={i} />);
+    }
+
+    assert.equal(
+      seen.size,
+      1,
+      `Expected 1 stable object identity across 11 renders, got ${seen.size}`,
+    );
+  } finally {
+    harness.cleanup();
+  }
+});

@@ -22,6 +22,7 @@ import type {
   CrossLeagueValueEntry,
   CrossLeagueValueIndex,
   DivisionBenchmarks,
+  LeagueTableRow,
   RecruitmentTarget,
 } from '../types/fmSave';
 import type { DecodedFmSavePayload } from '../utils/fmSaveHydrator';
@@ -55,6 +56,8 @@ import {
 } from '../utils/leagueProjections';
 import { useCurrency } from '../context/CurrencyContext';
 import { useInlineFocusHandoff } from '../hooks/useInlineFocusHandoff';
+import { useIsMobileViewport } from '../hooks/useIsMobileViewport';
+import { MOBILE_LIST_PAGE_SIZE, nextWindowLimit, takeLeadingWindow } from '../utils/listWindow';
 import { DataTable, type DataTableColumn } from './DataTable';
 import { LeagueTrajectoryChart } from './LeagueTrajectoryChart';
 import {
@@ -86,6 +89,9 @@ const PlayerLeadersSummaryCard = createRetryableLazy(
   () => import('./LeaguePlayerLeadersView').then((m) => ({ default: m.PlayerLeadersSummaryCard })),
   'LeagueReportPanel:PlayerLeadersSummaryCard',
 );
+
+const BARGAIN_MARKETS_DESKTOP_PAGE_SIZE = 25;
+const EMPTY_STANDING_ROWS: readonly LeagueTableRow[] = [];
 
 const LeagueMatchEvidenceTray = createRetryableLazy(
   () => import('./LeagueMatchEvidenceTray').then((m) => ({ default: m.LeagueMatchEvidenceTray })),
@@ -1246,6 +1252,15 @@ export const LeagueReportPanel: React.FC<LeagueReportPanelProps> = React.memo(
     }, [crossLeagueValueIndex, bargainPosFilter]);
 
     const deferredBargainQuery = useDeferredValue(bargainQuery);
+    const isMobileViewport = useIsMobileViewport('compact');
+    const bargainPageSize = isMobileViewport
+      ? MOBILE_LIST_PAGE_SIZE
+      : BARGAIN_MARKETS_DESKTOP_PAGE_SIZE;
+    const [bargainVisibleLimit, setBargainVisibleLimit] = useState<number>(bargainPageSize);
+
+    useEffect(() => {
+      setBargainVisibleLimit(bargainPageSize);
+    }, [deferredBargainQuery, bargainPosFilter, bargainPageSize]);
 
     const bargainRows = useMemo<BargainMarketRow[]>(() => {
       if (!crossLeagueValueIndex?.leagues?.length) return [];
@@ -1301,6 +1316,11 @@ export const LeagueReportPanel: React.FC<LeagueReportPanelProps> = React.memo(
       managedBargainBaseline,
     ]);
 
+    const visibleBargainRows = useMemo(
+      () => takeLeadingWindow(bargainRows, bargainVisibleLimit),
+      [bargainRows, bargainVisibleLimit],
+    );
+
     const bargainFilterStatusMessage =
       bargainRows.length === 0
         ? 'No qualifying leagues match the current filters.'
@@ -1319,14 +1339,17 @@ export const LeagueReportPanel: React.FC<LeagueReportPanelProps> = React.memo(
       return bargainRows.find((r) => !r.entry.isManagedLeague) ?? bargainRows[0] ?? null;
     }, [bargainRows, selectedBargainCompId]);
 
-    const handleBargainSort = (key: BargainSortKey) => {
-      if (bargainSortKey === key) {
-        setBargainSortAsc((prev) => !prev);
-      } else {
-        setBargainSortKey(key);
-        setBargainSortAsc(key === 'medianValueRatio' || key === 'competitionName');
-      }
-    };
+    const handleBargainSort = useCallback(
+      (key: BargainSortKey) => {
+        if (bargainSortKey === key) {
+          setBargainSortAsc((prev) => !prev);
+        } else {
+          setBargainSortKey(key);
+          setBargainSortAsc(key === 'medianValueRatio' || key === 'competitionName');
+        }
+      },
+      [bargainSortKey],
+    );
 
     const bargainColumns = useMemo<readonly DataTableColumn<BargainMarketRow>[]>(() => {
       const renderBargainSortHeader = (
@@ -1458,7 +1481,7 @@ export const LeagueReportPanel: React.FC<LeagueReportPanelProps> = React.memo(
           render: (row) => row.pricedPlayers,
         },
       ];
-    }, [bargainSortKey, bargainSortAsc, currencySymbol, selectedBargainRow]);
+    }, [bargainSortKey, bargainSortAsc, currencySymbol, selectedBargainRow, handleBargainSort]);
 
     const handleAskAnalystBargainMarket = () => {
       if (!onAskAnalyst || !selectedBargainRow) return;
@@ -1926,7 +1949,7 @@ export const LeagueReportPanel: React.FC<LeagueReportPanelProps> = React.memo(
                         label="Cross-league bargain markets index"
                         caption="Qualifying leagues ranked by median transfer value per visible attribute tier"
                         columns={bargainColumns}
-                        rows={bargainRows}
+                        rows={visibleBargainRows}
                         dense
                         getRowKey={(row) => `bargain-${row.entry.competitionId}`}
                         containerClassName="overflow-x-auto"
@@ -1940,6 +1963,44 @@ export const LeagueReportPanel: React.FC<LeagueReportPanelProps> = React.memo(
                           return 'border-l-2 border-l-transparent hover:bg-slate-800/70 transition-colors';
                         }}
                       />
+                      {bargainRows.length > visibleBargainRows.length &&
+                        (() => {
+                          const remaining = bargainRows.length - visibleBargainRows.length;
+                          const nextStep = Math.min(bargainPageSize, remaining);
+                          return (
+                            <div
+                              data-testid="bargain-markets-pagination"
+                              className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-800 px-3 py-2 surface-recessed"
+                            >
+                              <span className="type-meta text-slate-400">
+                                Showing {visibleBargainRows.length} of {bargainRows.length}{' '}
+                                qualifying leagues
+                              </span>
+                              <div className="flex flex-wrap items-center gap-2">
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setBargainVisibleLimit((prev) =>
+                                      nextWindowLimit(prev, bargainPageSize, bargainRows.length),
+                                    )
+                                  }
+                                  className="min-h-[44px] desktop-shell:min-h-[36px] rounded-lg border border-slate-700 bg-slate-800/70 px-3 py-1 text-xs font-semibold text-slate-200 hover:bg-slate-800 cursor-pointer transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+                                >
+                                  Show {nextStep} more
+                                </button>
+                                {remaining > bargainPageSize && (
+                                  <button
+                                    type="button"
+                                    onClick={() => setBargainVisibleLimit(bargainRows.length)}
+                                    className="min-h-[44px] desktop-shell:min-h-[36px] rounded-lg border border-emerald-500/40 bg-emerald-500/15 px-3 py-1 text-xs font-semibold text-emerald-300 hover:bg-emerald-500/25 cursor-pointer transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+                                  >
+                                    Show all ({bargainRows.length})
+                                  </button>
+                                )}
+                              </div>
+                            </div>
+                          );
+                        })()}
                     </div>
                   ) : (
                     <div
@@ -2061,7 +2122,7 @@ export const LeagueReportPanel: React.FC<LeagueReportPanelProps> = React.memo(
                           clubName={matchEvidence.clubName}
                           activeFilter={matchEvidence.filter}
                           fixtures={leagueStanding.fixtures}
-                          rows={leagueStanding.rows ?? []}
+                          rows={leagueStanding.rows ?? EMPTY_STANDING_ROWS}
                           onFilterChange={handleMatchEvidenceFilterChange}
                           onClose={handleCloseMatchEvidence}
                         />
