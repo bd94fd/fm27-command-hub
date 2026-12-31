@@ -5910,15 +5910,30 @@ test('R689: live context uses loanSemantics (club wage share, [LOAN], loan expir
     assert.ok(partialLoaneeLine.includes('[LOAN]'));
     assert.ok(partialLoaneeLine.includes('Loan 05/28(7m)'));
 
-    // 3. Trialist wage suppressed (--) across P0 squad profiles and Transfer Action Plan
+    // 3. Trialist excluded from default P0 squad profiles and wage suppressed (--) on direct lookup
     assert.equal(
       overriddenCtx.includes('£12.0K/wk'),
       false,
       'Trialist wage must never appear anywhere in live context',
     );
-    const trialistLine = overriddenCtx.split('\n').find((line) => line.startsWith('Trialist Mid|'));
-    assert.ok(trialistLine, 'Expected Trialist Mid line in P0 squad profiles');
+    assert.equal(
+      overriddenCtx.split('\n').some((line) => line.startsWith('Trialist Mid|')),
+      false,
+      'Trialist Mid must be excluded from default P0 squad profiles',
+    );
+    const directTrialistCtx = buildLiveTacticalAnalystContext({
+      ...baseState,
+      userQuery: 'Should we sign Trialist Mid?',
+    });
+    const trialistLine = directTrialistCtx
+      .split('\n')
+      .find((line) => line.startsWith('Trialist Mid|'));
+    assert.ok(trialistLine, 'Expected Trialist Mid line when directly queried by name');
     assert.ok(trialistLine.includes('|--|'), `Expected -- wage for trialist: ${trialistLine}`);
+    assert.ok(
+      trialistLine.includes('[ON TRIAL]'),
+      `Expected [ON TRIAL] tag for trialist: ${trialistLine}`,
+    );
 
     // 4. Manual overrides: rejected injured/suspended/trialist, unique starters, refilled GK, updated AvgFit
     const xiBlockMatch = overriddenCtx.match(
@@ -8182,14 +8197,428 @@ test('wires live P0 injury timelines and promotable medical_fitness_readiness bl
     'R470 guard: must not read Club DNA storage when shortlist is empty',
   );
 
-  // 3. Healthy squad + unrelated query does NOT emit medical_fitness_readiness
-  const healthySquad = medicalSquad.slice(1);
+  // 3. Injury-free fatigued squad with leftover P3 budget emits medical_fitness_readiness matching sync
+  const fatiguedNoInjurySquad = medicalSquad.slice(1);
+  const fatiguedSync = buildLiveTacticalAnalystContext({
+    ...baseMedState,
+    players: fatiguedNoInjurySquad,
+    hydratedFmSave: null,
+    userQuery: 'What is our transfer budget?',
+  });
+  const fatiguedAsync = await buildLiveTacticalAnalystContextAsync({
+    ...baseMedState,
+    players: fatiguedNoInjurySquad,
+    hydratedFmSave: null,
+    userQuery: 'What is our transfer budget?',
+  });
+  assert.ok(fatiguedAsync);
+  assert.equal(
+    fatiguedAsync.includes('=== SQUAD MEDICAL & FITNESS READINESS ==='),
+    true,
+    'Async context must emit medical readiness for injury-free fatigued squad with leftover P3 budget',
+  );
+  assert.equal(fatiguedAsync, fatiguedSync);
+
+  // 4. Fully fit, sharp, injury-free squad + unrelated query does NOT emit medical_fitness_readiness
+  const trulyHealthySquad: PlayerRecord[] = medicalSquad.slice(1).map((p) => ({
+    ...p,
+    condition: 98,
+    sharpness: 95,
+    attributes: { ...p.attributes, stamina: 15, naturalFitness: 15 },
+  }));
   const healthyUnrelated = await buildLiveTacticalAnalystContextAsync({
     ...baseMedState,
-    players: healthySquad,
+    players: trulyHealthySquad,
     hydratedFmSave: null,
     userQuery: 'What is our transfer budget?',
   });
   assert.ok(healthyUnrelated);
   assert.equal(healthyUnrelated.includes('=== SQUAD MEDICAL & FITNESS READINESS ==='), false);
+});
+
+test('analystContextGuards partitions activeSquad, loanedOut, and trialists and guards incoming loans and solver pool', async () => {
+  const {
+    isMatchdayEligibleSquadPlayer,
+    isVerifiedIncomingLoanPlayer,
+    partitionAnalystSquad,
+    selectActiveFirstTeamSolverPool,
+  } = await import('./analystContextGuards.ts');
+
+  const permanentFirstTeam = Array.from({ length: 10 }, (_, idx) => ({
+    ...samplePlayers[0],
+    id: `ft-${idx}`,
+    name: `First Team ${idx}`,
+    teamSlot: 0,
+    onTrial: false,
+    onLoan: false,
+  }));
+  const u21Cover = {
+    ...samplePlayers[0],
+    id: 'u21-cover',
+    name: 'U21 Cover',
+    teamSlot: 1,
+    squadUnit: 'U21' as const,
+  };
+  const incomingLoan = {
+    ...samplePlayers[0],
+    id: 'in-loan',
+    name: 'Verified Incoming Loan',
+    teamSlot: 0,
+    onLoan: true,
+    loanDetails: {
+      parentClub: 'Parent FC',
+      parentClubUid: 901,
+      loanStart: '01/07/2027',
+      loanEnd: '30/06/2028',
+      loanMonthsLeft: 8,
+      parentWagePw: 20_000,
+      borrowerWagePw: 10_000,
+      wageSharePct: 50,
+    },
+  };
+  const explicitLoanedOut = {
+    ...samplePlayers[0],
+    id: 'out-explicit',
+    name: 'Explicit Loaned Out',
+    teamSlot: 0,
+    onLoan: true,
+    isLoanedOut: true,
+  };
+  const inferredAwayLoan = {
+    ...samplePlayers[0],
+    id: 'out-inferred',
+    name: 'Inferred Away Loan',
+    teamSlot: 0,
+    onLoan: true,
+    ownerTeamType: 0,
+    teamType: 2,
+  };
+  const trialist = {
+    ...samplePlayers[0],
+    id: 'tri-1',
+    name: 'Club Trialist',
+    teamSlot: 0,
+    onTrial: true,
+  };
+
+  const all = [...permanentFirstTeam, u21Cover, explicitLoanedOut, inferredAwayLoan, trialist];
+  const partitioned = partitionAnalystSquad(all);
+  assert.equal(partitioned.activeSquad.length, 11);
+  assert.deepEqual(
+    partitioned.loanedOut.map((p) => p.id),
+    ['out-explicit', 'out-inferred'],
+  );
+  assert.deepEqual(
+    partitioned.trialists.map((p) => p.id),
+    ['tri-1'],
+  );
+
+  // Only 10 eligible first-team players exist -> solver must fall back to include U21 cover and exclude loaned-out & trialists
+  const solverPool = selectActiveFirstTeamSolverPool(all);
+  assert.equal(
+    solverPool.some((p) => p.id === 'u21-cover'),
+    true,
+  );
+  assert.equal(
+    solverPool.some((p) => p.id === 'out-explicit'),
+    false,
+  );
+  assert.equal(
+    solverPool.some((p) => p.id === 'out-inferred'),
+    false,
+  );
+  assert.equal(
+    solverPool.some((p) => p.id === 'tri-1'),
+    false,
+  );
+
+  assert.equal(isMatchdayEligibleSquadPlayer(incomingLoan), true);
+  assert.equal(isMatchdayEligibleSquadPlayer(explicitLoanedOut), false);
+  assert.equal(isMatchdayEligibleSquadPlayer(inferredAwayLoan), false);
+  assert.equal(isMatchdayEligibleSquadPlayer(trialist), false);
+
+  assert.equal(isVerifiedIncomingLoanPlayer(incomingLoan), true);
+  assert.equal(isVerifiedIncomingLoanPlayer(explicitLoanedOut), false);
+  assert.equal(isVerifiedIncomingLoanPlayer(inferredAwayLoan), false);
+  assert.equal(isVerifiedIncomingLoanPlayer(trialist), false);
+});
+
+test('live context and payload diagnostics exclude loaned-out players and trialists while preserving Loan Watch, direct lookups, and R470', async () => {
+  const { diagnoseTacticalAnalystPayload, validateStructuralPreFlightAnalystState } =
+    await import('./analystPayload.ts');
+  const readKeys: string[] = [];
+  const spyStorage = {
+    getItem: (k: string) => {
+      readKeys.push(k);
+      return null;
+    },
+    setItem: () => {},
+    removeItem: () => {},
+  };
+
+  const baseAttrs = {
+    ...samplePlayers[0].attributes,
+    pace: 14,
+    stamina: 14,
+    workRate: 14,
+    aggression: 14,
+    jumpingReach: 13,
+    corners: 13,
+    freeKicks: 13,
+    leadership: 12,
+  };
+  const activePositions = [
+    'GK',
+    'D (R)',
+    'D (C)',
+    'D (C)',
+    'D (L)',
+    'DM',
+    'M (C)',
+    'M (C)',
+    'AM (R)',
+    'AM (L)',
+    'ST (C)',
+  ];
+  const activePlayers: PlayerRecord[] = activePositions.map((pos, idx) => ({
+    ...samplePlayers[0],
+    id: `act-${idx}`,
+    uid: 40000 + idx,
+    name: `Active Starter ${idx + 1}`,
+    position: pos,
+    ability: 3.5,
+    potential: 4.0,
+    status: 'Starter',
+    condition: 96,
+    sharpness: 94,
+    attributes: baseAttrs,
+  }));
+
+  const explicitLoanedOut: PlayerRecord & { isLoanedOut?: boolean } = {
+    ...samplePlayers[0],
+    id: 'loan-out-exp',
+    uid: 49001,
+    name: 'Explicit Away Star',
+    position: 'ST (C)',
+    ability: 5.0,
+    potential: 5.0,
+    status: 'Starter',
+    isCaptain: true,
+    onLoan: true,
+    isLoanedOut: true,
+    attributes: {
+      ...baseAttrs,
+      pace: 20,
+      stamina: 20,
+      workRate: 20,
+      aggression: 20,
+      jumpingReach: 20,
+      corners: 20,
+      freeKicks: 20,
+      leadership: 20,
+    },
+  };
+  const inferredAwayLoan: PlayerRecord = {
+    ...samplePlayers[0],
+    id: 'loan-out-inf',
+    uid: 49002,
+    name: 'Inferred Away Mid',
+    position: 'M (C)',
+    ability: 5.0,
+    potential: 5.0,
+    status: 'Starter',
+    onLoan: true,
+    ownerTeamType: 0,
+    teamType: 2,
+    expires: '30/06/2029',
+    attributes: {
+      ...baseAttrs,
+      pace: 19,
+      stamina: 19,
+      workRate: 19,
+      aggression: 19,
+      corners: 19,
+      freeKicks: 19,
+    },
+  };
+  const injuredTrialist: PlayerRecord = {
+    ...samplePlayers[0],
+    id: 'trial-inj',
+    uid: 49003,
+    name: 'Injured Trialist Guy',
+    position: 'D (C)',
+    ability: 4.5,
+    status: 'Injured',
+    onTrial: true,
+    attributes: { ...baseAttrs, jumpingReach: 20 },
+  };
+
+  const state: Parameters<typeof buildLiveTacticalAnalystContext>[0] = {
+    clubName: 'KVV Zelzate',
+    managerName: 'Bobby Dean',
+    saveDate: '15/10/2027',
+    nextFixture: 'Lokeren (H) · League',
+    leagueStandingSub: '1st · 24 pts',
+    wageSpend: '£40K/wk',
+    balance: '£2.0M',
+    players: [...activePlayers, explicitLoanedOut, inferredAwayLoan, injuredTrialist],
+    matches: [],
+    hydratedFmSave: {
+      decodedPayload: {
+        meta: { clubName: 'KVV Zelzate', managerName: 'Bobby Dean', gameDateDmy: '15/10/2027' },
+        leagueStanding: {
+          competitionName: 'League',
+          position: 1,
+          points: 24,
+          played: 10,
+          totalTeams: 16,
+          rows: [],
+        },
+        upcomingFixtures: [
+          { dateIso: '2027-10-20', opponent: 'Lokeren', venue: 'H', competition: 'League' },
+        ],
+      },
+      loansOut: [
+        {
+          name: 'Explicit Away Star',
+          club: 'Borrow FC',
+          position: 'ST (C)',
+          age: 22,
+          ability: 5.0,
+          potential: 5.0,
+        },
+      ],
+    } as never,
+    storage: spyStorage,
+  };
+
+  const defaultCtx = buildLiveTacticalAnalystContext(state);
+  assert.equal(
+    readKeys.some((k) => k.toLowerCase().includes('club_dna')),
+    false,
+    'R470: zero Club DNA storage reads when profiling without shortlist targets',
+  );
+
+  // Active Injuries must exclude injured trialist
+  assert.ok(defaultCtx.includes('Active Injuries: 0'), 'Expected Active Injuries: 0');
+  assert.equal(defaultCtx.includes('Injured Trialist Guy'), false);
+
+  // War Room XI, Full-Strength XI, Set Pieces, and Default Squad Profiles must exclude loaned-out & trialists
+  const squadProfilesIdx = defaultCtx.indexOf('=== SQUAD PROFILES & SEASON STATS');
+  assert.ok(squadProfilesIdx >= 0);
+  const squadProfilesSection = defaultCtx.slice(squadProfilesIdx);
+  assert.equal(squadProfilesSection.includes('Explicit Away Star|'), false);
+  assert.equal(squadProfilesSection.includes('Inferred Away Mid|'), false);
+  assert.equal(squadProfilesSection.includes('Injured Trialist Guy|'), false);
+
+  const warRoomSection = defaultCtx.slice(
+    defaultCtx.indexOf('=== WAR ROOM COMPUTED'),
+    defaultCtx.indexOf('=== FULL-STRENGTH') > 0
+      ? defaultCtx.indexOf('=== FULL-STRENGTH') + 400
+      : defaultCtx.indexOf('=== WAR ROOM COMPUTED') + 600,
+  );
+  assert.equal(warRoomSection.includes('Explicit Away Star'), false);
+  assert.equal(warRoomSection.includes('Inferred Away Mid'), false);
+  assert.equal(warRoomSection.includes('Injured Trialist Guy'), false);
+
+  // Loan Watch must still report loaned-out players
+  assert.ok(defaultCtx.includes('Loan Watch:'));
+
+  // Direct player lookup for inferred away loan must work and NEVER tag [LOAN] or incoming loan expiry
+  const directAwayCtx = buildLiveTacticalAnalystContext({
+    ...state,
+    userQuery: 'How is Inferred Away Mid doing?',
+  });
+  const awayLine = directAwayCtx.split('\n').find((l) => l.startsWith('Inferred Away Mid|'));
+  assert.ok(awayLine, 'Direct lookup should still surface Inferred Away Mid');
+  assert.equal(awayLine.includes('[LOAN]'), false, `Must not tag away loan as [LOAN]: ${awayLine}`);
+  assert.equal(
+    awayLine.includes('|Loan '),
+    false,
+    `Must not label away loan with incoming Loan expiry: ${awayLine}`,
+  );
+
+  // Payload diagnostics & pre-flight validation must count only matchday-eligible players (3 active + 3 ineligible = 3 active, not 6)
+  const smallIneligibleState = {
+    ...state,
+    players: [...activePlayers.slice(0, 3), explicitLoanedOut, inferredAwayLoan, injuredTrialist],
+  };
+  const diag = diagnoseTacticalAnalystPayload(smallIneligibleState);
+  assert.equal(diag.requiredData.squadRoleFits.ok, true);
+  assert.equal(diag.requiredData.squadRoleFits.warRoomFilledSlots, 3);
+  const preFlight = validateStructuralPreFlightAnalystState(smallIneligibleState);
+  assert.equal(preFlight.fields.squadRoleFits.present, true);
+  const ineligibleOnlyPreFlight = validateStructuralPreFlightAnalystState({
+    ...state,
+    players: [explicitLoanedOut, inferredAwayLoan, injuredTrialist],
+  });
+  assert.equal(ineligibleOnlyPreFlight.fields.squadRoleFits.present, false);
+});
+
+test('async context preserves club reputation on zero-vacancy saves without poisoning shared snapshot cache', async () => {
+  const spyStorage = {
+    getItem: () => null,
+    setItem: () => {},
+    removeItem: () => {},
+  };
+
+  const shortlistTarget = {
+    uid: 88001,
+    name: 'Elite Galactico',
+    position: 'ST (C)',
+    age: 23,
+    club: 'Real Madrid',
+    nation: 'ESP',
+    ability: 4.5,
+    potential: 5.0,
+    playerReputation: 9200,
+    wagePw: 250_000,
+    marketValue: 85_000_000,
+    askingPrice: 95_000_000,
+    expires: '30/06/2031',
+    attributes: { ...samplePlayers[0].attributes, finishing: 18, pace: 18, composure: 18 },
+  };
+
+  const state: Parameters<typeof buildLiveTacticalAnalystContext>[0] = {
+    clubName: 'KVV Zelzate',
+    managerName: 'Bobby Dean',
+    saveDate: '15/10/2027',
+    nextFixture: 'Lokeren (H) · League',
+    leagueStandingSub: '1st · 24 pts',
+    wageSpend: '£40K/wk',
+    balance: '£2.0M',
+    players: samplePlayers.slice(0, 3),
+    matches: [],
+    hydratedFmSave: {
+      decodedPayload: {
+        meta: {
+          clubName: 'KVV Zelzate',
+          managerName: 'Bobby Dean',
+          gameDateDmy: '15/10/2027',
+          clubReputation: 2500,
+        },
+        jobVacancies: [],
+        recruitmentTargets: [shortlistTarget],
+      },
+      recruitmentTargets: [shortlistTarget],
+    } as never,
+    userQuery: 'Review our shortlist targets and whether Elite Galactico would sign',
+    storage: spyStorage,
+  };
+
+  // Call async FIRST on a cold cache (zero jobVacancies -> ./jobVacancies is NOT loaded)
+  const asyncCtx = await buildLiveTacticalAnalystContextAsync(state);
+  assert.ok(asyncCtx);
+  assert.ok(
+    asyncCtx.includes('Will:Unlikely'),
+    'Async context with jobVacancies: [] and positive clubReputation must emit Will:Unlikely',
+  );
+
+  // Subsequent sync call hitting the same cached snapshot must ALSO emit Will:Unlikely (no cache poisoning)
+  const syncCtx = buildLiveTacticalAnalystContext(state);
+  assert.ok(
+    syncCtx.includes('Will:Unlikely'),
+    'Subsequent sync call on shared snapshot cache must also emit Will:Unlikely',
+  );
+  assert.equal(asyncCtx, syncCtx);
 });

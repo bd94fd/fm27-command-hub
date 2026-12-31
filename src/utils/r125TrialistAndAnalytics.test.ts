@@ -261,8 +261,8 @@ test('R125: Trialists are excluded from Youth Intake Radar, Save Journey Arrival
   );
   assert.ok(!kbHtml.includes('Romain Jean-Baptiste'));
 
-  // 7. AI Analyst squad_profiles includes explicit [ON TRIAL] non-signed guardrail
-  const ctx = buildLiveTacticalAnalystContext({
+  // 7. AI Analyst excludes trialist from default squad_profiles and emits [ON TRIAL] guardrail on direct lookup
+  const baseAnalystState = {
     clubName: 'KVV Zelzate',
     managerName: 'Bobby Dean',
     saveDate: '03/10/2027',
@@ -274,8 +274,14 @@ test('R125: Trialists are excluded from Youth Intake Radar, Save Journey Arrival
     matches: [],
     staff: [],
     hydratedFmSave: null,
+  };
+  const defaultCtx = buildLiveTacticalAnalystContext(baseAnalystState);
+  assert.equal(defaultCtx.includes('Romain Jean-Baptiste|'), false);
+  const queriedCtx = buildLiveTacticalAnalystContext({
+    ...baseAnalystState,
+    userQuery: 'Should we sign Romain Jean-Baptiste?',
   });
-  assert.match(ctx, /\[ON TRIAL\] players are NOT signed club players/);
+  assert.match(queriedCtx, /\[ON TRIAL\] players are NOT signed club players/);
 });
 
 test('R125: Position sort ranks by primary position first so AML, WBL does not sort ahead of defenders', () => {

@@ -7,19 +7,73 @@
  */
 
 import { DEFAULT_CURRENCY_SYMBOL, type CurrencySymbol } from './formatting';
-import { isActiveClubPlayer, type LoanSemanticsPlayer } from './loanSemantics';
+import {
+  isActiveClubPlayer,
+  isIncomingLoanPlayer,
+  isLoanedOutSquadPlayer,
+  type LoanedOutPlayerLike,
+  type LoanSemanticsPlayer,
+} from './loanSemantics';
 
 export const POSITIVE_CASHFLOW_RUNWAY_SENTINEL = 999;
 
+export type AnalystEligibilityPlayer = LoanSemanticsPlayer & LoanedOutPlayerLike;
+
+export interface AnalystSquadPartition<T> {
+  activeSquad: T[];
+  loanedOut: T[];
+  trialists: T[];
+}
+
 /**
- * Selects the Best XI solver pool by excluding trialists (`isActiveClubPlayer`)
- * BEFORE checking the 11-player first-team threshold, so trialists never block
- * eligible U21/U18 cover when active first-team count falls below 11.
+ * True when a squad entry is eligible to represent the managed club on matchday
+ * (neither a trialist nor a club-owned player loaned out away from the club).
+ */
+export function isMatchdayEligibleSquadPlayer(player: AnalystEligibilityPlayer): boolean {
+  return isActiveClubPlayer(player) && !isLoanedOutSquadPlayer(player);
+}
+
+/**
+ * True when a squad entry is a verified incoming loan (borrowed to play for the
+ * managed club, excluding trialists and explicit/inferred loaned-out players).
+ */
+export function isVerifiedIncomingLoanPlayer(player: AnalystEligibilityPlayer): boolean {
+  return isIncomingLoanPlayer(player) && !isLoanedOutSquadPlayer(player);
+}
+
+/**
+ * Partitions a squad array in a single pass into matchday-eligible `activeSquad`,
+ * `loanedOut`, and `trialists` using canonical `isActiveClubPlayer` and
+ * `isLoanedOutSquadPlayer` rules.
+ */
+export function partitionAnalystSquad<T extends AnalystEligibilityPlayer>(
+  players: readonly T[],
+): AnalystSquadPartition<T> {
+  const activeSquad: T[] = [];
+  const loanedOut: T[] = [];
+  const trialists: T[] = [];
+  for (const player of players) {
+    if (!isActiveClubPlayer(player)) {
+      trialists.push(player);
+    } else if (isLoanedOutSquadPlayer(player)) {
+      loanedOut.push(player);
+    } else {
+      activeSquad.push(player);
+    }
+  }
+  return { activeSquad, loanedOut, trialists };
+}
+
+/**
+ * Selects the Best XI solver pool by excluding trialists and loaned-out players
+ * (`isMatchdayEligibleSquadPlayer`) BEFORE checking the 11-player first-team
+ * threshold, so ineligible players never block eligible U21/U18 cover when
+ * active first-team count falls below 11.
  */
 export function selectActiveFirstTeamSolverPool<
-  T extends LoanSemanticsPlayer & { teamSlot?: number },
+  T extends AnalystEligibilityPlayer & { teamSlot?: number },
 >(players: readonly T[], minFirstTeamCount = 11): T[] {
-  const activePlayers = players.filter((p) => isActiveClubPlayer(p));
+  const activePlayers = players.filter((p) => isMatchdayEligibleSquadPlayer(p));
   const activeFirstTeam = activePlayers.filter((p) => p.teamSlot === undefined || p.teamSlot === 0);
   return activeFirstTeam.length >= minFirstTeamCount ? activeFirstTeam : activePlayers;
 }

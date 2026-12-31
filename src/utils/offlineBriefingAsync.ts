@@ -95,16 +95,14 @@ import {
 } from './shortlistAgentQuotes';
 import {
   formatFinancialRunwayMonthsLabel,
+  isVerifiedIncomingLoanPlayer,
+  partitionAnalystSquad,
   selectActiveFirstTeamSolverPool,
 } from './analystContextGuards';
 import { scrubRawCaPaTokens } from './caPaPrivacy';
 import { loadPersistedClubDnaWeights } from './clubDnaEngine';
 import { resolvePlayerContractMonthsLeft } from './contractExpiryHelper';
-import {
-  canRenewPlayerContract,
-  isIncomingLoanPlayer,
-  resolveClubWeeklyWageShare,
-} from './loanSemantics';
+import { canRenewPlayerContract, resolveClubWeeklyWageShare } from './loanSemantics';
 import { buildLoanWatchSummary, formatLoanWatchForAnalyst } from './loanWatch';
 
 export type OfflineBriefingIntent =
@@ -884,13 +882,14 @@ export async function buildOfflineTacticalBriefingAsync(
       : null;
   const hasLoadedSave = Boolean(input.players && input.players.length > 0);
 
-  let [intent, effectiveQuery, , inheritedQuery = ''] = resolveEffectiveOfflineIntent(
-    input.userQuery,
-    input.priorTurnsForHistory,
-    activeBuild,
-    input.players,
-    EMPTY_KNOWLEDGE_SEARCH,
-  );
+  let [intent, effectiveQuery, resolvedMatchedPlayers, inheritedQuery = ''] =
+    resolveEffectiveOfflineIntent(
+      input.userQuery,
+      input.priorTurnsForHistory,
+      activeBuild,
+      input.players,
+      EMPTY_KNOWLEDGE_SEARCH,
+    );
 
   const needsKbForClassification =
     intent === 'full_briefing' &&
@@ -936,14 +935,22 @@ export async function buildOfflineTacticalBriefingAsync(
   if (needsKbForClassification) {
     await loadKnowledgeBase();
     if (asyncOptions.signal?.aborted) return null;
-    [intent, effectiveQuery, , inheritedQuery = ''] = resolveEffectiveOfflineIntent(
-      input.userQuery,
-      input.priorTurnsForHistory,
-      activeBuild,
-      input.players,
-      deps.searchGroundedKnowledge,
-    );
+    [intent, effectiveQuery, resolvedMatchedPlayers, inheritedQuery = ''] =
+      resolveEffectiveOfflineIntent(
+        input.userQuery,
+        input.priorTurnsForHistory,
+        activeBuild,
+        input.players,
+        deps.searchGroundedKnowledge,
+      );
   }
+
+  const playerEvaluationFallsThrough =
+    hasLoadedSave &&
+    intent === 'player_evaluation' &&
+    !resolvedMatchedPlayers?.length &&
+    !matchNamedSquadPlayers(effectiveQuery, input.players).length &&
+    (!inheritedQuery || !matchNamedSquadPlayers(inheritedQuery, input.players).length);
 
   const loaders: Array<Promise<void>> = [];
   const tryLoad = <T>(load: () => Promise<T>, onOk: (m: T) => void) => {
@@ -956,7 +963,7 @@ export async function buildOfflineTacticalBriefingAsync(
     loaders.push(loadKnowledgeBase());
   }
   if (hasLoadedSave) {
-    if (intent === 'set_pieces' || intent === 'full_briefing') {
+    if (intent === 'set_pieces' || intent === 'full_briefing' || playerEvaluationFallsThrough) {
       tryLoad(
         moduleLoaders?.loadSyncEngine ??
           (depLoaders[2] as () => Promise<typeof import('./fmSyncEngine')>),
@@ -976,7 +983,8 @@ export async function buildOfflineTacticalBriefingAsync(
     if (
       intent === 'injuries_and_availability' ||
       intent === 'training_focus' ||
-      intent === 'full_briefing'
+      intent === 'full_briefing' ||
+      playerEvaluationFallsThrough
     ) {
       tryLoad(
         moduleLoaders?.loadSquadMedicalFitness ??
@@ -1328,16 +1336,18 @@ export function buildOfflineTacticalBriefingCore(
   const getFixtureRunIn = (): FixtureRunInSummary =>
     buildFixtureRunInSummary(decoded?.upcomingFixtures, decoded?.leagueStanding);
 
+  const { activeSquad, loanedOut } = partitionAnalystSquad(input.players);
+
   const getActiveSuspensions = createLazy(() =>
     hydrated?.activeSuspensions && hydrated.activeSuspensions.length > 0
       ? hydrated.activeSuspensions
-      : input.players.flatMap((p) => p.activeSuspensions || []),
+      : activeSquad.flatMap((p) => p.activeSuspensions || []),
   );
 
   const getXi = createLazy(() => {
-    // Match War Room & live Analyst: active First-Team pool with trialists excluded before
-    // checking the 11-player threshold, and injured & next-match-banned excluded by solver.
-    const solverPool = selectActiveFirstTeamSolverPool(input.players);
+    // Match War Room & live Analyst: active First-Team pool with trialists and loaned-out
+    // players excluded before checking the 11-player threshold, and injured & next-match-banned excluded by solver.
+    const solverPool = selectActiveFirstTeamSolverPool(activeSquad);
     const activeSuspensions = getActiveSuspensions();
     const solvedXi = solveBestXi(solverPool, {
       shape,
@@ -1347,7 +1357,7 @@ export function buildOfflineTacticalBriefingCore(
       activeSuspensions,
       nextCompetitionName,
     });
-    const bestXi = applyCustomSlotOverrides(solvedXi, input.players, {
+    const bestXi = applyCustomSlotOverrides(solvedXi, activeSquad, {
       customSlots: input.customSlots,
       excludeInjured: true,
       excludeSuspended: true,
@@ -1371,7 +1381,7 @@ export function buildOfflineTacticalBriefingCore(
     ReturnType<typeof import('./fmSyncEngine').buildDynamicSetPieceRoutines>
   >(() =>
     deps.buildDynamicSetPieceRoutines
-      ? deps.buildDynamicSetPieceRoutines(input.players)
+      ? deps.buildDynamicSetPieceRoutines(activeSquad)
       : {
           aerialThreats: [],
           leftFootTakers: [],
@@ -1422,7 +1432,7 @@ export function buildOfflineTacticalBriefingCore(
 
   const getMedicalSummary = createLazy(() =>
     deps.buildOfflineMedicalSummary?.({
-      players: input.players,
+      players: [...activeSquad, ...loanedOut],
       activeInjuries: decoded?.activeInjuries,
       activeSuspensions: getActiveSuspensions(),
       upcomingFixtures: decoded?.upcomingFixtures,
@@ -1432,17 +1442,18 @@ export function buildOfflineTacticalBriefingCore(
   const getAvailability = createLazy(() => {
     const medical = getMedicalSummary();
     const activeInjuries = decoded?.activeInjuries;
-    const [injuredLabels, injuredCount] = medical?.injuredCount
-      ? [medical.injuries, medical.injuredCount]
-      : activeInjuries?.length
-        ? [
-            activeInjuries.slice(0, 5).map((i) => `${i.playerName || 'Player'} (${i.typeName})`),
-            activeInjuries.length,
-          ]
-        : (() => {
-            const injured = input.players.filter((p) => p.status === 'Injured');
-            return [injured.slice(0, 5).map((p) => `${p.name} (${p.position})`), injured.length];
-          })();
+    const [injuredLabels, injuredCount] =
+      medical != null
+        ? [medical.injuries, medical.injuredCount]
+        : activeInjuries?.length
+          ? [
+              activeInjuries.slice(0, 5).map((i) => `${i.playerName || 'Player'} (${i.typeName})`),
+              activeInjuries.length,
+            ]
+          : (() => {
+              const injured = activeSquad.filter((p) => p.status === 'Injured');
+              return [injured.slice(0, 5).map((p) => `${p.name} (${p.position})`), injured.length];
+            })();
 
     const banState = new Map<string | number, boolean>();
     for (const ban of getActiveSuspensions()) {
@@ -1454,7 +1465,7 @@ export function buildOfflineTacticalBriefingCore(
 
     const nextMatchBanned: PlayerRecord[] = [];
     const otherCompBanned: PlayerRecord[] = [];
-    for (const p of input.players) {
+    for (const p of activeSquad) {
       const u = typeof p.uid === 'number' ? banState.get(p.uid) : undefined;
       const n =
         typeof p.name === 'string' && p.name ? banState.get(p.name.toLowerCase()) : undefined;
@@ -1736,7 +1747,9 @@ export function buildOfflineTacticalBriefingCore(
       if (
         finances &&
         isFiniteNum(finances.wageBudgetWeekly) &&
-        isFiniteNum(finances.wagePayrollWeekly)
+        finances.wageBudgetWeekly >= 0 &&
+        isFiniteNum(finances.wagePayrollWeekly) &&
+        finances.wagePayrollWeekly >= 0
       ) {
         const headroom = finances.wageBudgetWeekly - finances.wagePayrollWeekly;
         budgetParts.push(
@@ -1804,8 +1817,12 @@ export function buildOfflineTacticalBriefingCore(
         for (const player of matchedPlayers) {
           const advice = audit.playerAdvice.find((a) => a.player.id === player.id);
           if (player === primary) primaryAdvice = advice;
-          const fmtN = (v: unknown, d?: number) =>
-            isFiniteNum(v) ? (d !== undefined ? v.toFixed(d) : String(v)) : MISSING_VALUE;
+          const fmtN = (v: unknown, d?: number, pos?: boolean) =>
+            isFiniteNum(v) && (!pos || v > 0)
+              ? d !== undefined
+                ? v.toFixed(d)
+                : String(v)
+              : MISSING_VALUE;
           const finishingDelta =
             isFiniteNum(player.goals) && isFiniteNum(player.xG) ? player.goals - player.xG : null;
           const finishingDeltaLabel =
@@ -1820,13 +1837,15 @@ export function buildOfflineTacticalBriefingCore(
                 .slice(0, 4)
             : [];
           if (matchedPlayers.length > 1) {
-            lines.push(`#### ${player.name} (${player.position}, Age ${fmtN(player.age)})`);
+            lines.push(
+              `#### ${player.name} (${player.position}, Age ${fmtN(player.age, undefined, true)})`,
+            );
           }
           const clubWageShare = resolveClubWeeklyWageShare(player);
           const contractStatusLine =
             player.onTrial === true
               ? '- **Contract Status:** On Trial (no permanent club contract or wage)'
-              : isIncomingLoanPlayer(player)
+              : isVerifiedIncomingLoanPlayer(player)
                 ? (() => {
                     const loanWageLabel =
                       clubWageShare !== null
@@ -1850,7 +1869,7 @@ export function buildOfflineTacticalBriefingCore(
                 ? sortedRatings.map(([pos, score]) => `${pos} (${Math.round(score)}/20)`).join(', ')
                 : `${player.position}${player.secondaryPositions?.length ? ` (secondary: ${player.secondaryPositions.join(', ')})` : ''}`
             }`,
-            `- **Season Production:** Apps ${player.apps || '0'} (${fmtN(player.minutes)} mins) · Goals ${fmtN(player.goals)} vs ${fmtN(player.xG, 2)} xG (${finishingDeltaLabel}) · Assists ${fmtN(player.assists)} vs ${fmtN(player.xA, 2)} xA · Avg Rating ${fmtN(player.rating, 2)}`,
+            `- **Season Production:** Apps ${player.apps || '0'} (${fmtN(player.minutes)} mins) · Goals ${fmtN(player.goals)} vs ${fmtN(player.xG, 2)} xG (${finishingDeltaLabel}) · Assists ${fmtN(player.assists)} vs ${fmtN(player.xA, 2)} xA · Avg Rating ${fmtN(player.rating, 2, true)}`,
             contractStatusLine,
           );
           if (advice) {
@@ -2505,7 +2524,7 @@ export function buildOfflineTacticalBriefingCore(
       let moraleCount = 0;
       let highMoraleCount = 0;
       const lowMorale: Array<readonly [number, string]> = [];
-      for (const player of input.players) {
+      for (const player of activeSquad) {
         const label = formatPlayerMoraleLabel(player.rawMorale, player.morale);
         if (!label) continue;
         moraleCount += 1;
@@ -2570,7 +2589,7 @@ export function buildOfflineTacticalBriefingCore(
         );
       }
 
-      const captains = input.players.filter((p) => p.isCaptain || p.isViceCaptain);
+      const captains = activeSquad.filter((p) => p.isCaptain || p.isViceCaptain);
       if (captains.length > 0) {
         lines.push(
           `- **Dressing-Room Leadership:** ${captains

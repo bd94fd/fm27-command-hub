@@ -237,8 +237,8 @@ test('BUG-011: trialists are classified as on_trial across Transfers, Expiry Cen
   assert.equal(standing.renewalRisk, 'Secure');
   assert.equal(standing.promiseMismatch, null);
 
-  // 6. Live AI Analyst context explicitly marks trialist as TRIAL + [ON TRIAL]
-  const ctx = buildLiveTacticalAnalystContext({
+  // 6. Live AI Analyst excludes trialist from default squad_profiles and marks TRIAL + [ON TRIAL] on direct lookup
+  const baseAnalystState = {
     players: [permanentLb, trialistLb],
     matches: [],
     staff: [],
@@ -250,6 +250,12 @@ test('BUG-011: trialists are classified as on_trial across Transfers, Expiry Cen
     leagueStandingSub: '--',
     wageSpend: '£300/wk',
     balance: '£50K',
+  };
+  const defaultCtx = buildLiveTacticalAnalystContext(baseAnalystState);
+  assert.equal(defaultCtx.includes('Myles Kenlock|'), false);
+  const ctx = buildLiveTacticalAnalystContext({
+    ...baseAnalystState,
+    userQuery: 'Evaluate Myles Kenlock',
   });
   assert.match(ctx, /Myles Kenlock\|DL\|30y\|4\.0★\/4\.0★\|TRIAL\|.*\[ON TRIAL\]/);
 });

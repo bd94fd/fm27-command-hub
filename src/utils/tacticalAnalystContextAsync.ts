@@ -63,11 +63,7 @@ import {
   isSuspensionActiveForCompetition,
   solveBestXiWarRoomAndFullFit,
 } from './bestXiSolver';
-import {
-  isIncomingLoanPlayer,
-  resolveClubWeeklyWageShare,
-  resolveIncomingLoanMonthsLeft,
-} from './loanSemantics';
+import { resolveClubWeeklyWageShare, resolveIncomingLoanMonthsLeft } from './loanSemantics';
 import { buildAiResearchContextBlock } from './fmfShortlistExporter';
 import type { DeepJourneyReport, SaveHistoryPoint } from '../services/saveCache';
 import type { CustomTacticPreset } from '../services/fmStorage';
@@ -171,6 +167,9 @@ import type { getBestIpRoleFitForPlayer as GetBestIpRoleFitForPlayerFn } from '.
 import { readValidAttribute } from './attributeValidity';
 import {
   formatFinancialRunwayMonthsLabel,
+  isMatchdayEligibleSquadPlayer,
+  isVerifiedIncomingLoanPlayer,
+  partitionAnalystSquad,
   selectActiveFirstTeamSolverPool,
 } from './analystContextGuards';
 import type { hydrateStaff as HydrateStaffFn } from './hydrateStaff';
@@ -658,7 +657,7 @@ function formatPlayerClubWeeklyWage(player: PlayerRecord, currencySymbol: Curren
 }
 
 function formatPlayerSquadProfileExpiry(player: PlayerRecord): string {
-  if (isIncomingLoanPlayer(player)) {
+  if (isVerifiedIncomingLoanPlayer(player)) {
     const loanEnd = player.loanDetails?.loanEnd?.trim();
     const monthsLeft = resolveIncomingLoanMonthsLeft(player);
     if (loanEnd) {
@@ -932,10 +931,11 @@ function createCachedAnalystAssembler(
 
   const blocks: PriorityContextBlock[] = [...initialBlocks];
   const decoded = hydratedFmSave?.decodedPayload;
+  const { activeSquad, loanedOut, trialists } = partitionAnalystSquad(players);
   const summary = computeCompetitiveSummary(matches, saveDate);
   const setPiecePlan =
-    players.length > 0 && deps.buildDynamicSetPieceRoutines
-      ? deps.buildDynamicSetPieceRoutines(players)
+    activeSquad.length > 0 && deps.buildDynamicSetPieceRoutines
+      ? deps.buildDynamicSetPieceRoutines(activeSquad)
       : { aerialThreats: [], leftFootTakers: [], rightFootTakers: [] };
   const sponsorshipRows =
     decoded?.sponsorships?.length &&
@@ -959,9 +959,14 @@ function createCachedAnalystAssembler(
           )
           .join(', ')}`
       : '';
+  const rawClubReputation = decoded?.meta?.clubReputation;
   const normalizedClubReputation = deps.normalizePositiveClubReputation
-    ? deps.normalizePositiveClubReputation(decoded?.meta?.clubReputation)
-    : null;
+    ? deps.normalizePositiveClubReputation(rawClubReputation)
+    : typeof rawClubReputation === 'number' &&
+        Number.isFinite(rawClubReputation) &&
+        rawClubReputation > 0
+      ? rawClubReputation
+      : null;
   const normalizedVacancies =
     decoded?.jobVacancies?.length && deps.normalizeJobVacancy
       ? decoded.jobVacancies.map((vacancy, index) =>
@@ -1002,13 +1007,13 @@ function createCachedAnalystAssembler(
   const nextCompetitionName = nextFixtureObj?.competition || null;
 
   // Use the exact same First-Team pool as InteractivePitchBuilder / TacticalWarRoom,
-  // excluding trialists before evaluating the 11-player first-team threshold.
-  const solverPool = selectActiveFirstTeamSolverPool(players);
+  // excluding trialists and loaned-out players before evaluating the 11-player threshold.
+  const solverPool = selectActiveFirstTeamSolverPool(activeSquad);
 
   const activeSuspensions =
     hydratedFmSave?.activeSuspensions && hydratedFmSave.activeSuspensions.length > 0
       ? hydratedFmSave.activeSuspensions
-      : players.flatMap((p) => p.activeSuspensions || []);
+      : activeSquad.flatMap((p) => p.activeSuspensions || []);
 
   const squadPool = countSquadPool(players);
   const resolvedCompatibility =
@@ -1184,7 +1189,7 @@ function createCachedAnalystAssembler(
     if (!deps.buildSquadMedicalFitnessReport) return null;
     if (cachedMedicalFitnessReport === undefined) {
       cachedMedicalFitnessReport = deps.buildSquadMedicalFitnessReport({
-        players,
+        players: [...activeSquad, ...loanedOut],
         activeInjuries: decoded?.activeInjuries ?? null,
         activeSuspensions: decoded?.activeSuspensions ?? null,
         upcomingFixtures: decoded?.upcomingFixtures ?? null,
@@ -1194,7 +1199,7 @@ function createCachedAnalystAssembler(
     return cachedMedicalFitnessReport;
   };
   const hasActiveInjuries =
-    (decoded?.activeInjuries?.length ?? 0) > 0 || players.some((p) => p.status === 'Injured');
+    (decoded?.activeInjuries?.length ?? 0) > 0 || activeSquad.some((p) => p.status === 'Injured');
 
   const p0MedicalReport = hasActiveInjuries ? getMedicalFitnessReport() : null;
   if (
@@ -1217,7 +1222,7 @@ function createCachedAnalystAssembler(
         .join(' | ')}`,
     );
   } else {
-    const injuredInSquad = players.filter((p) => p.status === 'Injured');
+    const injuredInSquad = activeSquad.filter((p) => p.status === 'Injured');
     clubLines.push(
       `Active Injuries: ${
         injuredInSquad.length > 0
@@ -1505,7 +1510,7 @@ function createCachedAnalystAssembler(
   });
 
   // Apply manual Pitch Builder playerId swaps on top of warRoomSolved using the canonical override solver
-  const effectiveWarRoomSolved = applyCustomSlotOverrides(warRoomSolved, players, {
+  const effectiveWarRoomSolved = applyCustomSlotOverrides(warRoomSolved, activeSquad, {
     customSlots,
     excludeInjured: true,
     excludeSuspended: true,
@@ -2258,79 +2263,81 @@ function createCachedAnalystAssembler(
   );
 
   if (players.length > 0) {
-    blocks.push(
-      memoizeLazyP3Block(
-        'pressing_leaders',
-        () => {
-          const pressingBoard = deps.buildSquadPressingLeaderboard!(players, 5);
-          const pressingLine = deps.formatSquadPressingForAnalyst!(pressingBoard);
-          if (!pressingLine) return null;
-          return {
-            fullText: `=== ${pressingLine}`,
-            compactText: `Pressing: ${pressingBoard.headline}`,
-          };
-        },
-        () => Boolean(deps.buildSquadPressingLeaderboard && deps.formatSquadPressingForAnalyst),
-      ),
-    );
-
-    blocks.push(
-      memoizeLazyP3Block(
-        'three_tier_depth',
-        () => {
-          const threeTierDepth = deps.buildThreeTierSquadDepth!(players);
-          return {
-            fullText: `=== ${deps.formatThreeTierDepthForAnalyst!(threeTierDepth)}`,
-            compactText: `3-Tier Depth: ${threeTierDepth.headline}`,
-          };
-        },
-        () => Boolean(deps.buildThreeTierSquadDepth && deps.formatThreeTierDepthForAnalyst),
-      ),
-    );
-
-    blocks.push(
-      memoizeLazyP3Block(
-        'mentoring_optimizer',
-        () => {
-          const mentoringPlan = deps.buildMentoringOptimizationPlan!(
-            players,
-            decoded?.mentoring || [],
-          );
-          if (
-            mentoringPlan.badInfluences.length === 0 &&
-            mentoringPlan.recommendedGroups.length === 0 &&
-            mentoringPlan.worthPromoting.length === 0
-          ) {
-            return null;
-          }
-          return {
-            fullText: `=== ${deps.formatMentoringPlanForAnalyst!(mentoringPlan)}`,
-            compactText: `Mentoring: ${mentoringPlan.headline}`,
-          };
-        },
-        () => Boolean(deps.buildMentoringOptimizationPlan && deps.formatMentoringPlanForAnalyst),
-      ),
-    );
-
-    if (!gov && players.length > 0) {
+    if (activeSquad.length > 0) {
       blocks.push(
         memoizeLazyP3Block(
-          'captaincy_audit',
+          'pressing_leaders',
           () => {
-            const captaincyAudit = deps.buildCaptaincyAudit!(
-              players,
-              hydratedFmSave?.saveDateLabel || saveDate,
-            );
-            const captaincyAuditText = deps.formatCaptaincyAuditForAnalyst!(captaincyAudit);
-            if (!captaincyAuditText) return null;
+            const pressingBoard = deps.buildSquadPressingLeaderboard!(activeSquad, 5);
+            const pressingLine = deps.formatSquadPressingForAnalyst!(pressingBoard);
+            if (!pressingLine) return null;
             return {
-              fullText: `=== CAPTAINCY & SUCCESSION AUDIT ===\n${captaincyAuditText}`,
-              compactText: `Captaincy: ${captaincyAudit.headline}`,
+              fullText: `=== ${pressingLine}`,
+              compactText: `Pressing: ${pressingBoard.headline}`,
             };
           },
-          () => Boolean(deps.buildCaptaincyAudit && deps.formatCaptaincyAuditForAnalyst),
+          () => Boolean(deps.buildSquadPressingLeaderboard && deps.formatSquadPressingForAnalyst),
         ),
       );
+
+      blocks.push(
+        memoizeLazyP3Block(
+          'three_tier_depth',
+          () => {
+            const threeTierDepth = deps.buildThreeTierSquadDepth!(activeSquad);
+            return {
+              fullText: `=== ${deps.formatThreeTierDepthForAnalyst!(threeTierDepth)}`,
+              compactText: `3-Tier Depth: ${threeTierDepth.headline}`,
+            };
+          },
+          () => Boolean(deps.buildThreeTierSquadDepth && deps.formatThreeTierDepthForAnalyst),
+        ),
+      );
+
+      blocks.push(
+        memoizeLazyP3Block(
+          'mentoring_optimizer',
+          () => {
+            const mentoringPlan = deps.buildMentoringOptimizationPlan!(
+              activeSquad,
+              decoded?.mentoring || [],
+            );
+            if (
+              mentoringPlan.badInfluences.length === 0 &&
+              mentoringPlan.recommendedGroups.length === 0 &&
+              mentoringPlan.worthPromoting.length === 0
+            ) {
+              return null;
+            }
+            return {
+              fullText: `=== ${deps.formatMentoringPlanForAnalyst!(mentoringPlan)}`,
+              compactText: `Mentoring: ${mentoringPlan.headline}`,
+            };
+          },
+          () => Boolean(deps.buildMentoringOptimizationPlan && deps.formatMentoringPlanForAnalyst),
+        ),
+      );
+
+      if (!gov) {
+        blocks.push(
+          memoizeLazyP3Block(
+            'captaincy_audit',
+            () => {
+              const captaincyAudit = deps.buildCaptaincyAudit!(
+                activeSquad,
+                hydratedFmSave?.saveDateLabel || saveDate,
+              );
+              const captaincyAuditText = deps.formatCaptaincyAuditForAnalyst!(captaincyAudit);
+              if (!captaincyAuditText) return null;
+              return {
+                fullText: `=== CAPTAINCY & SUCCESSION AUDIT ===\n${captaincyAuditText}`,
+                compactText: `Captaincy: ${captaincyAudit.headline}`,
+              };
+            },
+            () => Boolean(deps.buildCaptaincyAudit && deps.formatCaptaincyAuditForAnalyst),
+          ),
+        );
+      }
     }
 
     blocks.push(
@@ -2446,7 +2453,7 @@ function createCachedAnalystAssembler(
   const blocksBetweenMatchPrepAndSquad = blocks.splice(0, blocks.length);
 
   // 8. First-Team & Key Squad Profiles with FULL Season Stats, Wages, Standing, PosFam & Transfer Verdict (zero raw CA/PA)
-  const sortedSquad = [...players].sort((a, b) => {
+  const sortedSquad = [...activeSquad].sort((a, b) => {
     const unitA = a.teamSlot === undefined || a.teamSlot === 0 ? 0 : 1;
     const unitB = b.teamSlot === undefined || b.teamSlot === 0 ? 0 : 1;
     const hasAction = (p: PlayerRecord) => {
@@ -2467,7 +2474,7 @@ function createCachedAnalystAssembler(
     );
   });
 
-  const indexedSortedSquad = sortedSquad.map((player) => {
+  const indexedSortedSquad = [...sortedSquad, ...loanedOut, ...trialists].map((player) => {
     const foldedFull = foldLatinText(player.name);
     const parts = foldedFull.split(/\s+/).filter(Boolean);
     const foldedSurname = parts[parts.length - 1] || '';
@@ -2541,7 +2548,7 @@ function createCachedAnalystAssembler(
     const blocksNext = pBans.some((b) => isSuspensionActiveForCompetition(b, nextCompetitionName));
     const banTag = blocksNext ? ' [BANNED]' : pBans.length > 0 ? ' [CUP-BAN]' : '';
     const injTag = p.status === 'Injured' ? ' [INJ]' : '';
-    const loanTag = isIncomingLoanPlayer(p) ? ' [LOAN]' : '';
+    const loanTag = isVerifiedIncomingLoanPlayer(p) ? ' [LOAN]' : '';
     const trialTag = p.onTrial ? ' [ON TRIAL]' : '';
     const unitTag =
       p.teamSlot && p.teamSlot > 0
@@ -2639,7 +2646,7 @@ function createCachedAnalystAssembler(
         ),
       ),
       hasMentoringBadInfluences: deps.hasMentoringBadInfluences
-        ? deps.hasMentoringBadInfluences(players)
+        ? deps.hasMentoringBadInfluences(activeSquad)
         : false,
       hasContractOrWagePressure:
         (hydratedFmSave?.governance?.pendingContractRenewals?.length ?? 0) > 0 ||
@@ -2710,7 +2717,7 @@ function createCachedAnalystAssembler(
     memoizeLazyP3Block('ai_research', () => {
       const researchBlock = buildAiResearchContextBlock({
         clubName: clubName || 'Club',
-        players,
+        players: activeSquad,
         includeMeta: true,
         includeDualPhase: true,
       });
@@ -2987,7 +2994,8 @@ function createCachedAnalystAssembler(
     const wantCaptaincy =
       !gov && players.length > 0 && (isCaptaincyQuery(query) || hasLeftoverP3Budget);
     const wantMedicalFitness =
-      players.length > 0 && (hasActiveInjuries || isMedicalFitnessQuery(query));
+      players.length > 0 &&
+      (hasActiveInjuries || isMedicalFitnessQuery(query) || hasLeftoverP3Budget);
     const wantKnowledge =
       Boolean(query?.trim()) ||
       hasFixtureCongestion ||
@@ -3353,7 +3361,8 @@ async function loadSnapshotDomainDeps(
       );
     }
     const hasActiveInjuries =
-      (decoded?.activeInjuries?.length ?? 0) > 0 || players.some((p) => p.status === 'Injured');
+      (decoded?.activeInjuries?.length ?? 0) > 0 ||
+      players.some((p) => isMatchdayEligibleSquadPlayer(p) && p.status === 'Injured');
     if (hasActiveInjuries || (players.length > 0 && isMedicalFitnessQuery(state.userQuery))) {
       loaders.push(
         import('./squadMedicalFitness').then((mod) => {

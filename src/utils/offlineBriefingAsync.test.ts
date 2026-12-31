@@ -336,3 +336,290 @@ test('offline injuries_and_availability and training_focus wire medical timeline
   assert.ok(fallbackTrain);
   assert.equal(fallbackTrain.analysisMarkdown.includes('Bram Peeters (0%)'), false);
 });
+
+test('offline briefings exclude loaned-out players and trialists and trust medical.injuredCount === 0', async () => {
+  const activePositions = [
+    'GK',
+    'D (R)',
+    'D (C)',
+    'D (C)',
+    'D (L)',
+    'DM',
+    'M (C)',
+    'M (C)',
+    'AM (R)',
+    'AM (L)',
+    'ST (C)',
+  ];
+  const activePlayers: PlayerRecord[] = activePositions.map((pos, idx) =>
+    makePlayer({
+      id: `act-${idx}`,
+      uid: 3000 + idx,
+      name: `Active Player ${idx + 1}`,
+      position: pos,
+      ability: 3.5,
+      status: 'Starter',
+      morale: 'Good',
+      rawMorale: 14,
+      isCaptain: idx === 2,
+    }),
+  );
+  const explicitLoanedOut = {
+    ...makePlayer({
+      id: 'out-exp',
+      uid: 3901,
+      name: 'Loaned Out Captain',
+      position: 'ST (C)',
+      ability: 5.0,
+      status: 'Injured',
+      onLoan: true,
+      isCaptain: true,
+      morale: 'Abysmal',
+      rawMorale: 3,
+      activeSuspensions: [
+        {
+          playerUid: 3901,
+          playerName: 'Loaned Out Captain',
+          competitionName: 'League',
+          matchesRemaining: 1,
+          scope: 'league',
+          reason: 'Red card',
+        },
+      ],
+      attributes: {
+        ...makePlayer().attributes,
+        jumpingReach: 20,
+        corners: 20,
+        freeKicks: 20,
+        penalties: 20,
+      },
+    }),
+    isLoanedOut: true,
+  } as PlayerRecord & { isLoanedOut?: boolean };
+  const inferredAwayLoan = makePlayer({
+    id: 'out-inf',
+    uid: 3902,
+    name: 'Inferred Away Loanee',
+    position: 'M (C)',
+    ability: 5.0,
+    onLoan: true,
+    ownerTeamType: 0,
+    teamType: 2,
+    morale: 'Poor',
+    rawMorale: 5,
+    isViceCaptain: true,
+  });
+  const injuredTrialist = makePlayer({
+    id: 'tri-inj',
+    uid: 3903,
+    name: 'Injured Trialist',
+    position: 'D (C)',
+    ability: 4.5,
+    status: 'Injured',
+    onTrial: true,
+    morale: 'Poor',
+    rawMorale: 4,
+    isViceCaptain: true,
+  });
+
+  const hydratedFmSave = {
+    decodedPayload: {
+      meta: { gameVersion: '27.2.1', buildNumber: 2536568, gameDateIso: '2027-11-01' },
+      // Only loaned-out player is in decoded activeInjuries -> medical.injuredCount === 0!
+      activeInjuries: [
+        {
+          playerUid: 3901,
+          playerName: 'Loaned Out Captain',
+          typeName: 'Twisted Ankle',
+          severity: 'Minor',
+          cause: 'Match',
+          expectedReturn: '2027-11-10',
+        },
+      ],
+      upcomingFixtures: [
+        { dateIso: '2027-11-05', opponent: 'Rival FC', venue: 'H', competition: 'League' },
+      ],
+    },
+    loansOut: [
+      {
+        name: 'Loaned Out Captain',
+        club: 'Borrow FC',
+        position: 'ST (C)',
+        age: 23,
+        ability: 5.0,
+        potential: 5.0,
+      },
+    ],
+  } as unknown as HydratedSaveState;
+
+  const base = makeBaseInput({
+    players: [...activePlayers, explicitLoanedOut, inferredAwayLoan, injuredTrialist],
+    hydratedFmSave,
+  });
+
+  // 1. Availability: medical.injuredCount === 0 must be trusted (no fallback to loaned-out or injured trialist)
+  const availRes = await buildOfflineTacticalBriefingAsync({
+    ...base,
+    userQuery: 'Who is injured or suspended for the next match?',
+  });
+  assert.ok(availRes);
+  assert.match(availRes.analysisMarkdown, /Injuries \(0\):\*\* None reported/);
+  assert.equal(availRes.analysisMarkdown.includes('Loaned Out Captain'), false);
+  assert.equal(availRes.analysisMarkdown.includes('Inferred Away Loanee'), false);
+  assert.equal(availRes.analysisMarkdown.includes('Injured Trialist'), false);
+
+  // 2. Fallback availability when medical chunk fails must still exclude loaned-out & trialists
+  const fallbackAvail = await buildOfflineTacticalBriefingAsync(
+    {
+      ...base,
+      hydratedFmSave: {
+        decodedPayload: {
+          meta: { gameVersion: '27.2.1', buildNumber: 2536568, gameDateIso: '2027-11-01' },
+          activeInjuries: [],
+          upcomingFixtures: [
+            { dateIso: '2027-11-05', opponent: 'Rival FC', venue: 'H', competition: 'League' },
+          ],
+        },
+      } as unknown as HydratedSaveState,
+      userQuery: 'Who is injured or suspended for the next match?',
+    },
+    { moduleLoaders: ALL_REJECTING_LOADERS },
+  );
+  assert.ok(fallbackAvail);
+  assert.match(fallbackAvail.analysisMarkdown, /Injuries \(0\):\*\* None reported/);
+  assert.equal(fallbackAvail.analysisMarkdown.includes('Loaned Out Captain'), false);
+  assert.equal(fallbackAvail.analysisMarkdown.includes('Injured Trialist'), false);
+
+  // 3. Morale & captaincy must exclude loaned-out & trialists
+  const moraleRes = await buildOfflineTacticalBriefingAsync({
+    ...base,
+    userQuery: 'Check squad morale and dressing room leadership',
+  });
+  assert.ok(moraleRes);
+  assert.equal(moraleRes.analysisMarkdown.includes('Loaned Out Captain'), false);
+  assert.equal(moraleRes.analysisMarkdown.includes('Inferred Away Loanee'), false);
+  assert.equal(moraleRes.analysisMarkdown.includes('Injured Trialist'), false);
+  assert.ok(moraleRes.analysisMarkdown.includes('Active Player 3 (Captain)'));
+
+  // 4. Best XI & Set Pieces must exclude loaned-out & trialists
+  const xiRes = await buildOfflineTacticalBriefingAsync({
+    ...base,
+    userQuery: 'Pick our best XI and set piece takers',
+  });
+  assert.ok(xiRes);
+  assert.equal(xiRes.analysisMarkdown.includes('Loaned Out Captain'), false);
+  assert.equal(xiRes.analysisMarkdown.includes('Inferred Away Loanee'), false);
+  assert.equal(xiRes.analysisMarkdown.includes('Injured Trialist'), false);
+
+  // 5. Loan Watch still reports loaned-out players
+  const loanWatchRes = await buildOfflineTacticalBriefingAsync({
+    ...base,
+    userQuery: 'Give me a loan watch update on our loaned out players',
+  });
+  assert.ok(loanWatchRes);
+  assert.ok(loanWatchRes.analysisMarkdown.includes('Loaned Out Captain'));
+});
+
+test('async offline unmatched player_evaluation falls through with full_briefing deps and guards age, rating, away-loan, and wage headroom sentinels', async () => {
+  const players: PlayerRecord[] = [
+    makePlayer({
+      id: 'gk-1',
+      uid: 4001,
+      name: 'Jordan Keeper',
+      position: 'GK',
+      condition: 82,
+      sharpness: 60,
+    }),
+    makePlayer({
+      id: 'st-zero',
+      uid: 4002,
+      name: 'Zero Sentinel',
+      position: 'ST (C)',
+      age: 0,
+      rating: 0,
+      onLoan: true,
+      ownerTeamType: 0,
+      teamType: 2,
+    }),
+    makePlayer({
+      id: 'mc-1',
+      uid: 4003,
+      name: 'Sam Midfielder',
+      position: 'M (C)',
+      age: 22,
+      rating: 7.4,
+    }),
+  ];
+
+  const hydratedFmSave = {
+    decodedPayload: {
+      meta: { gameVersion: '27.2.1', buildNumber: 2536568, gameDateIso: '2027-11-01' },
+      finances: {
+        balance: 5_000_000,
+        transferBudgetRemaining: 1_000_000,
+        wageBudgetWeekly: -1,
+        wagePayrollWeekly: 8_000,
+      },
+    },
+  } as unknown as HydratedSaveState;
+
+  // 1. Unmatched player_evaluation falls through to full_briefing with set-piece and medical readiness deps matching sync
+  const unmatchedInput = makeBaseInput({
+    players,
+    hydratedFmSave,
+    userQuery: 'Evaluate player Nonexistent Ghostname',
+  });
+  const unmatchedSync = buildOfflineTacticalBriefing(unmatchedInput);
+  const unmatchedAsync = await buildOfflineTacticalBriefingAsync(unmatchedInput);
+  assert.ok(unmatchedAsync);
+  assert.equal(unmatchedAsync.analysisMarkdown, unmatchedSync.analysisMarkdown);
+  assert.ok(
+    unmatchedAsync.analysisMarkdown.includes('Set-Piece Specialists'),
+    'Unmatched player_evaluation fallthrough must emit Set-Piece Specialists',
+  );
+  assert.ok(
+    unmatchedAsync.analysisMarkdown.includes('Low Condition') ||
+      unmatchedAsync.analysisMarkdown.includes('Low Sharpness'),
+    'Unmatched player_evaluation fallthrough must emit medical readiness',
+  );
+
+  // 2. player_evaluation guards age <= 0 and rating <= 0 as -- and never mislabels inferred away loan as Incoming Loan
+  const evalRes = await buildOfflineTacticalBriefingAsync(
+    makeBaseInput({
+      players,
+      hydratedFmSave,
+      userQuery: 'Compare Zero Sentinel and Sam Midfielder',
+    }),
+  );
+  assert.ok(evalRes);
+  assert.ok(
+    evalRes.analysisMarkdown.includes('Age --'),
+    `Expected Age -- for age 0 sentinel: ${evalRes.analysisMarkdown}`,
+  );
+  assert.equal(evalRes.analysisMarkdown.includes('Age 0'), false);
+  assert.ok(
+    evalRes.analysisMarkdown.includes('Avg Rating --'),
+    `Expected Avg Rating -- for rating 0 sentinel: ${evalRes.analysisMarkdown}`,
+  );
+  assert.equal(evalRes.analysisMarkdown.includes('Avg Rating 0.00'), false);
+  assert.equal(
+    evalRes.analysisMarkdown.includes('Incoming Loan'),
+    false,
+    'Inferred away-loan player must not be labeled as Incoming Loan',
+  );
+
+  // 3. finances omits Weekly Wage Headroom when wageBudgetWeekly or wagePayrollWeekly is -1
+  const finRes = await buildOfflineTacticalBriefingAsync(
+    makeBaseInput({
+      players,
+      hydratedFmSave,
+      userQuery: 'Review our club finances and wage budget',
+    }),
+  );
+  assert.ok(finRes);
+  assert.equal(
+    finRes.analysisMarkdown.includes('Weekly Wage Headroom'),
+    false,
+    `Must omit Weekly Wage Headroom when wageBudgetWeekly is -1: ${finRes.analysisMarkdown}`,
+  );
+});
