@@ -3611,6 +3611,23 @@ describe('MatchLogArchive lazy chart chunk fault boundaries', () => {
       assert.equal(analyticsBtn.getAttribute('aria-controls'), 'match-analytics-desktop-panel');
       assert.ok(harness.document.getElementById('match-analytics-desktop-panel'));
 
+      // Clicking venue and formation rows in MatchSplitsBreakdown toggles their filters
+      const venueRowBtn = harness.document.querySelector(
+        '[data-purpose="home-away-split"] button',
+      ) as HTMLButtonElement | null;
+      const formationRowBtn = harness.document.querySelector(
+        '[data-purpose="formation-performance"] button',
+      ) as HTMLButtonElement | null;
+      assert.ok(venueRowBtn && formationRowBtn, 'Expected MatchSplitsBreakdown split rows');
+      fireEvent.click(venueRowBtn);
+      assert.equal(venueRowBtn.getAttribute('aria-pressed'), 'true');
+      fireEvent.click(venueRowBtn);
+      assert.equal(venueRowBtn.getAttribute('aria-pressed'), 'false');
+      fireEvent.click(formationRowBtn);
+      assert.equal(formationRowBtn.getAttribute('aria-pressed'), 'true');
+      fireEvent.click(formationRowBtn);
+      assert.equal(formationRowBtn.getAttribute('aria-pressed'), 'false');
+
       // Clicking active toggle again closes it back to null
       fireEvent.click(analyticsBtn);
       assert.equal(analyticsBtn.getAttribute('aria-expanded'), 'false');

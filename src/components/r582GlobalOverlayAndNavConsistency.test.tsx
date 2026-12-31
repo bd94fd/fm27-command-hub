@@ -1063,4 +1063,45 @@ describe('R582: Command Palette scout targets & typed sub-tab routing', () => {
     );
     assert.equal(screen.getAllByRole('status').length, 1);
   });
+
+  test('R901 & R948: CommandPaletteModal forwards conquest-dex focus when selecting Match Log Archive via conquest or nemesis query', () => {
+    const selectedCalls: unknown[] = [];
+    let closedCount = 0;
+
+    render(
+      <CommandPaletteModal
+        isOpen={true}
+        onClose={() => {
+          closedCount += 1;
+        }}
+        players={[]}
+        staff={[]}
+        scoutTargets={[]}
+        activeShape="4-3-3 DM Wide"
+        onSelectTab={(...args) => {
+          selectedCalls.push(args);
+        }}
+        onSelectPlayer={() => {}}
+        onSelectStaff={() => {}}
+        onChangeShape={() => {}}
+        onOpenKnowledgeBase={() => {}}
+        usageSignalsEnabled={false}
+        onToggleUsageSignals={() => {}}
+      />,
+    );
+
+    const searchInput = screen.getByLabelText('Search players, staff, tabs, or status');
+
+    fireEvent.change(searchInput, { target: { value: 'conquest dex' } });
+    fireEvent.click(screen.getByRole('option', { name: /Match Log Archive/i }));
+    assert.deepEqual(selectedCalls[0], [
+      { tab: 'matches', panel: 'matches', focus: 'conquest-dex' },
+    ]);
+    assert.equal(closedCount, 1);
+
+    fireEvent.change(searchInput, { target: { value: 'Match Log Archive' } });
+    fireEvent.click(screen.getByRole('option', { name: /Match Log Archive/i }));
+    assert.deepEqual(selectedCalls[1], ['matches', 'matches']);
+    assert.equal(closedCount, 2);
+  });
 });

@@ -1291,7 +1291,7 @@ const MatchLogArchiveInner: React.FC<MatchLogArchiveProps> = ({
         </div>
         {liveLeagueRecord && (
           <span className="rounded-lg bg-slate-800 border border-slate-700 px-3 py-1 text-xs font-mono text-slate-200 font-semibold">
-            {liveLeagueRecord}
+            League Table Only: {liveLeagueRecord}
           </span>
         )}
       </div>
@@ -1300,7 +1300,7 @@ const MatchLogArchiveInner: React.FC<MatchLogArchiveProps> = ({
       <div
         role="group"
         aria-label="Competition scope filter"
-        className="grid grid-cols-1 sm:grid-cols-3 gap-2 text-xs"
+        className="grid grid-cols-1 sm:grid-cols-3 gap-1.5 sm:gap-2 text-xs"
       >
         {(
           [
