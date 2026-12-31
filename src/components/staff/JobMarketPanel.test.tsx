@@ -628,4 +628,68 @@ describe('JobMarketPanel', () => {
       resetTelemetryStateForTests();
     }
   });
+
+  test('R940: emits analyst_handoff_clicked with job_market_overview and job_market_vacancy before onAskAnalyst without club PII', async () => {
+    const callOrder: string[] = [];
+    const captured: Array<{ event: string; properties?: Record<string, unknown> }> = [];
+    resetTelemetryStateForTests();
+
+    await initTelemetry(
+      { posthogKey: 'phc_r940_job_market_handoff_test' },
+      {
+        loadPostHog: async () => ({
+          init: () => {},
+          capture: (event, properties) => {
+            callOrder.push(`telemetry:${event}:${String(properties?.surface ?? '')}`);
+            captured.push({ event, properties });
+          },
+        }),
+      },
+    );
+
+    try {
+      const view = render(
+        <JobMarketPanel
+          jobVacancies={sampleJobs}
+          currentClub={currentClub}
+          onAskAnalyst={() => {
+            callOrder.push('onAskAnalyst');
+          }}
+        />,
+      );
+
+      // Overview Ask Analyst button
+      fireEvent.click(view.getByRole('button', { name: /^Ask Analyst$/i }));
+      // Per-vacancy Ask Analyst button in detail drawer
+      fireEvent.click(view.getByRole('button', { name: /^Ask Analyst About /i }));
+
+      assert.deepEqual(callOrder, [
+        'telemetry:analyst_handoff_clicked:job_market_overview',
+        'onAskAnalyst',
+        'telemetry:analyst_handoff_clicked:job_market_vacancy',
+        'onAskAnalyst',
+      ]);
+      assert.deepEqual(captured, [
+        {
+          event: 'analyst_handoff_clicked',
+          properties: {
+            app_version: '1.0.0',
+            surface: 'job_market_overview',
+          },
+        },
+        {
+          event: 'analyst_handoff_clicked',
+          properties: {
+            app_version: '1.0.0',
+            surface: 'job_market_vacancy',
+          },
+        },
+      ]);
+      const serialized = JSON.stringify(captured);
+      assert.equal(serialized.includes('Aston Villa'), false);
+      assert.equal(serialized.includes('Real Sociedad'), false);
+    } finally {
+      resetTelemetryStateForTests();
+    }
+  });
 });

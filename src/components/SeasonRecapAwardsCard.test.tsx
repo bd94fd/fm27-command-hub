@@ -486,16 +486,21 @@ describe('SeasonRecapAwardsCard (R767)', () => {
       assert.equal(sentryCalls[0].context?.tags?.scope, 'season_recap.export');
       assert.equal(sentryCalls[0].context?.tags?.stage, 'download');
 
-      // 3. AI Season Story button does NOT emit duplicate handoff events
+      // 3. AI Season Story button emits exactly one analyst_handoff_clicked event (R940)
       const beforeStoryCount = posthogEvents.length;
       fireEvent.click(screen.getByRole('button', { name: /AI Season Story/i }));
-      assert.equal(posthogEvents.length, beforeStoryCount);
+      assert.equal(posthogEvents.length, beforeStoryCount + 1);
+      assert.deepEqual(posthogEvents[posthogEvents.length - 1], {
+        event: 'analyst_handoff_clicked',
+        properties: { app_version: '1.0.0', surface: 'season_recap' },
+      });
 
       // 4. Tablist switch & no-op guard
+      const afterStoryCount = posthogEvents.length;
       const tablist = screen.getByRole('tablist', { name: 'Season recap sections' });
       const tabs = within(tablist).getAllByRole('tab');
       fireEvent.click(tabs[0]); // already active Overview -> no-op
-      assert.equal(posthogEvents.length, beforeStoryCount);
+      assert.equal(posthogEvents.length, afterStoryCount);
 
       fireEvent.click(tabs[4]); // Best XI Lab via tablist
       assert.deepEqual(posthogEvents[posthogEvents.length - 1], {
@@ -3406,5 +3411,55 @@ describe('SeasonRecapAwardsCard (R767)', () => {
       });
       assert.ok(spotlightHeading !== null);
     });
+  });
+
+  test('R940: emits analyst_handoff_clicked with surface season_recap before onAskAnalyst without club or prompt PII', async () => {
+    resetTelemetryStateForTests();
+    resetUsageSignalStateForTests();
+    const callOrder: string[] = [];
+    const captured: Array<{ event: string; properties?: Record<string, unknown> }> = [];
+
+    try {
+      await initTelemetry(
+        { posthogKey: 'phc_r940_season_recap_handoff_test' },
+        {
+          loadPostHog: async () => ({
+            init: () => {},
+            capture: (event, properties) => {
+              callOrder.push(`telemetry:${event}`);
+              captured.push({ event, properties });
+            },
+          }),
+        },
+      );
+
+      render(
+        <SeasonRecapAwardsCard
+          clubName="AFC Richmond"
+          saveDate="2027-05-24"
+          players={makeFullSquad()}
+          matches={makeMatches()}
+          onAskAnalyst={() => {
+            callOrder.push('onAskAnalyst');
+          }}
+        />,
+      );
+
+      fireEvent.click(screen.getByRole('button', { name: /AI Season Story/i }));
+      assert.deepEqual(callOrder, ['telemetry:analyst_handoff_clicked', 'onAskAnalyst']);
+      assert.deepEqual(captured, [
+        {
+          event: 'analyst_handoff_clicked',
+          properties: {
+            app_version: '1.0.0',
+            surface: 'season_recap',
+          },
+        },
+      ]);
+      assert.equal(JSON.stringify(captured).includes('Richmond'), false);
+    } finally {
+      resetTelemetryStateForTests();
+      resetUsageSignalStateForTests();
+    }
   });
 });

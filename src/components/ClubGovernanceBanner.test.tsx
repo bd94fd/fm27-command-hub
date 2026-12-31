@@ -889,4 +889,54 @@ describe('ClubGovernanceBanner interactive disclosures and variants', () => {
     }
     await harness.flushMicrotasks(5);
   });
+
+  test('R940: emits analyst_handoff_clicked with surface club_governance before onAskAnalyst', async () => {
+    const { initTelemetry, resetTelemetryStateForTests } = await import('../utils/telemetry');
+    const { resetUsageSignalStateForTests } = await import('../utils/usageSignals');
+
+    const callOrder: string[] = [];
+    const captured: Array<{ event: string; properties?: Record<string, unknown> }> = [];
+    resetTelemetryStateForTests();
+    resetUsageSignalStateForTests();
+
+    try {
+      await initTelemetry(
+        { posthogKey: 'phc_r940_club_governance_handoff_test' },
+        {
+          loadPostHog: async () => ({
+            init: () => {},
+            capture: (event, properties) => {
+              callOrder.push(`telemetry:${event}`);
+              captured.push({ event, properties });
+            },
+          }),
+        },
+      );
+
+      render(
+        <ClubGovernanceBanner
+          governance={makeGovernance()}
+          onAskAnalyst={() => {
+            callOrder.push('onAskAnalyst');
+          }}
+        />,
+      );
+
+      fireEvent.click(screen.getByRole('button', { name: 'Audit Governance in Analyst' }));
+      assert.deepEqual(callOrder, ['telemetry:analyst_handoff_clicked', 'onAskAnalyst']);
+      assert.deepEqual(captured, [
+        {
+          event: 'analyst_handoff_clicked',
+          properties: {
+            app_version: '1.0.0',
+            surface: 'club_governance',
+          },
+        },
+      ]);
+      await harness.flushMicrotasks(5);
+    } finally {
+      resetTelemetryStateForTests();
+      resetUsageSignalStateForTests();
+    }
+  });
 });

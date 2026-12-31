@@ -30,6 +30,7 @@ import { InlineMetricStrip } from './shell/InlineMetricStrip';
 import { PartialSaveNotice } from './ui/PartialSaveNotice';
 import { SectionHeading } from './ui/SectionHeading';
 import type { FinancesFocusSection, SectionFocusRequest } from '../utils/managerActionRadar';
+import { captureEvent } from '../utils/telemetry';
 
 const prefersReducedMotion = (): boolean =>
   typeof window !== 'undefined' &&
@@ -190,11 +191,12 @@ export const ClubGovernanceBanner: React.FC<ClubGovernanceBannerProps> = ({
           {onAskAnalyst && (
             <button
               type="button"
-              onClick={() =>
+              onClick={() => {
+                captureEvent('analyst_handoff_clicked', { surface: 'club_governance' });
                 onAskAnalyst(
                   'Audit my manager contract, board/supporter expectations, and every At-Risk squad playing-time promise in the current save. Give me an exact rotation and contract plan so I satisfy board targets and prevent dressing-room unrest.',
-                )
-              }
+                );
+              }}
               className="min-h-[44px] desktop-shell:min-h-[36px] rounded-lg border border-sky-500/40 bg-sky-500/15 hover:bg-sky-500/25 px-3 type-meta font-semibold text-sky-200 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400"
             >
               Audit Governance in Analyst

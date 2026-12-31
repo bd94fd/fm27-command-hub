@@ -672,7 +672,10 @@ const SeasonRecapAwardsCardInner: React.FC<SeasonRecapAwardsCardProps> = ({
           {onAskAnalyst && (
             <button
               type="button"
-              onClick={() => onAskAnalyst(buildSeasonRecapPrompt(report))}
+              onClick={() => {
+                captureEvent('analyst_handoff_clicked', { surface: 'season_recap' });
+                onAskAnalyst(buildSeasonRecapPrompt(report));
+              }}
               className="min-h-[44px] desktop-shell:min-h-[36px] px-3 py-2 rounded-lg border border-sky-500/40 bg-sky-500/15 text-sky-200 hover:bg-sky-500/25 text-xs font-semibold inline-flex items-center gap-2 shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400"
             >
               <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />

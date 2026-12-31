@@ -290,4 +290,58 @@ describe('LoanWatchSection', () => {
       resetUsageSignalStateForTests();
     }
   });
+
+  test('R940: emits analyst_handoff_clicked with surface loan_watch before onAskAnalyst', async () => {
+    const { initTelemetry, resetTelemetryStateForTests } = await import('../../utils/telemetry');
+    const { resetUsageSignalStateForTests } = await import('../../utils/usageSignals');
+
+    const callOrder: string[] = [];
+    const captured: Array<{ event: string; properties?: Record<string, unknown> }> = [];
+    resetTelemetryStateForTests();
+    resetUsageSignalStateForTests();
+
+    try {
+      await initTelemetry(
+        { posthogKey: 'phc_r940_loan_watch_handoff_test' },
+        {
+          loadPostHog: async () => ({
+            init: () => {},
+            capture: (event, properties) => {
+              callOrder.push(`telemetry:${event}`);
+              captured.push({ event, properties });
+            },
+          }),
+        },
+      );
+
+      render(
+        <LoanWatchSection
+          summary={makeLoanWatchSummary({
+            loansOut: [makeLoanWatchItem()],
+            totalActive: 1,
+            headline: '1 out',
+          })}
+          onAskAnalyst={() => {
+            callOrder.push('onAskAnalyst');
+          }}
+        />,
+      );
+
+      fireEvent.click(screen.getByRole('button', { name: /Ask Analyst about Loans/i }));
+      assert.deepEqual(callOrder, ['telemetry:analyst_handoff_clicked', 'onAskAnalyst']);
+      assert.deepEqual(captured, [
+        {
+          event: 'analyst_handoff_clicked',
+          properties: {
+            app_version: '1.0.0',
+            surface: 'loan_watch',
+          },
+        },
+      ]);
+      assert.equal(JSON.stringify(captured).includes('Lucas Vermeulen'), false);
+    } finally {
+      resetTelemetryStateForTests();
+      resetUsageSignalStateForTests();
+    }
+  });
 });

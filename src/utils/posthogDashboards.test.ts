@@ -1631,4 +1631,59 @@ describe('PostHog dashboard sync CLI & idempotency (R494)', () => {
     assert.ok(reportExportsTile?.description?.includes('calibration_dictionary'));
     assert.ok(reportExportsTile?.description?.includes('calibration_probe'));
   });
+
+  test('R940: covers fm27-analyst-handoffs-by-surface, fm27-squad-medical-engagement, and squad_medical in fm27-full-sync-cta-by-source', () => {
+    const spec = loadDashboardSpec(DEFAULT_POSTHOG_SPEC_PATH, REPO_ROOT) as DashboardSpec;
+    const result = validateDashboardSpecAgainstCatalog(spec, ANALYTICS_EVENT_CATALOG);
+    assert.equal(result.valid, true, `Spec validation errors:\n${result.errors.join('\n')}`);
+
+    const primary = spec.dashboards.find((d) => d.slug === 'fm27-activation-retention');
+    assert.ok(primary);
+
+    const handoffTile = primary.tiles.find((t) => t.slug === 'fm27-analyst-handoffs-by-surface');
+    assert.ok(handoffTile, 'Expected fm27-analyst-handoffs-by-surface tile');
+    assert.deepEqual(handoffTile.tags, [
+      'fm27-managed',
+      'fm27-tile:fm27-analyst-handoffs-by-surface',
+    ]);
+    assert.deepEqual(extractTileQueryReferences(handoffTile.query).events, [
+      'analyst_handoff_clicked',
+    ]);
+    const handoffBreakdown = handoffTile.query.source.breakdownFilter as {
+      breakdown_type?: string;
+      breakdowns?: Array<{ property?: string; type?: string }>;
+    };
+    assert.equal(handoffBreakdown?.breakdown_type, 'event');
+    assert.deepEqual(handoffBreakdown?.breakdowns, [{ property: 'surface', type: 'event' }]);
+
+    const squadMedicalTile = primary.tiles.find((t) => t.slug === 'fm27-squad-medical-engagement');
+    assert.ok(squadMedicalTile, 'Expected fm27-squad-medical-engagement tile');
+    assert.deepEqual(squadMedicalTile.tags, [
+      'fm27-managed',
+      'fm27-tile:fm27-squad-medical-engagement',
+    ]);
+    assert.deepEqual(extractTileQueryReferences(squadMedicalTile.query).events, [
+      'squad_medical_scope_changed',
+      'squad_medical_player_selected',
+    ]);
+
+    for (const tile of [handoffTile, squadMedicalTile]) {
+      const props = tile.query.source.properties as Array<Record<string, unknown>>;
+      assert.ok(
+        props.some(
+          (p) =>
+            p.key === 'distinct_id' &&
+            p.value === 'fm27-command-hub-server' &&
+            p.operator === 'is_not',
+        ),
+        `Tile "${tile.slug}" must exclude fm27-command-hub-server`,
+      );
+    }
+
+    const fullSyncTile = primary.tiles.find((t) => t.slug === 'fm27-full-sync-cta-by-source');
+    assert.ok(
+      fullSyncTile?.description?.includes('squad_medical'),
+      'Expected fm27-full-sync-cta-by-source description to include squad_medical',
+    );
+  });
 });

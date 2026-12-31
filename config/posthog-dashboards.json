@@ -2247,7 +2247,7 @@
         {
           "slug": "fm27-full-sync-cta-by-source",
           "name": "Full Sync recovery: Upgrade CTA clicks by surface",
-          "description": "Breaks down full_sync_cta_clicked by source (finances_panel, mobile_club_home, baseline_strip, match_prep, market_scan, staff_hire_targets, career_job_market, squad_stats_notice, player_contract_tab, club_governance, league_report, loan_watch, match_log_archive, season_recap, play_vs_instructions).",
+          "description": "Breaks down full_sync_cta_clicked by source (finances_panel, mobile_club_home, baseline_strip, match_prep, market_scan, staff_hire_targets, career_job_market, squad_stats_notice, player_contract_tab, club_governance, league_report, loan_watch, match_log_archive, season_recap, play_vs_instructions, squad_medical).",
           "tags": [
             "fm27-managed",
             "fm27-tile:fm27-full-sync-cta-by-source"
@@ -5092,6 +5092,101 @@
                   "kind": "EventsNode",
                   "event": "calibration_dictionary_mutated",
                   "name": "Calibration dictionary mutated",
+                  "math": "total"
+                }
+              ],
+              "trendsFilter": {
+                "display": "ActionsBar",
+                "showLegend": true
+              }
+            }
+          }
+        },
+        {
+          "slug": "fm27-analyst-handoffs-by-surface",
+          "name": "AI Analyst handoffs by domain surface",
+          "description": "Daily totals of analyst_handoff_clicked broken down by surface (next_match_briefing, club_governance, season_recap, loan_strategy, loan_watch, job_market_overview, job_market_vacancy).",
+          "tags": [
+            "fm27-managed",
+            "fm27-tile:fm27-analyst-handoffs-by-surface"
+          ],
+          "query": {
+            "kind": "InsightVizNode",
+            "source": {
+              "kind": "TrendsQuery",
+              "dateRange": {
+                "date_from": "-30d"
+              },
+              "interval": "day",
+              "filterTestAccounts": false,
+              "properties": [
+                {
+                  "key": "distinct_id",
+                  "value": "fm27-command-hub-server",
+                  "operator": "is_not",
+                  "type": "event"
+                }
+              ],
+              "series": [
+                {
+                  "kind": "EventsNode",
+                  "event": "analyst_handoff_clicked",
+                  "name": "Analyst handoff clicked",
+                  "math": "total"
+                }
+              ],
+              "breakdownFilter": {
+                "breakdown_type": "event",
+                "breakdowns": [
+                  {
+                    "property": "surface",
+                    "type": "event"
+                  }
+                ]
+              },
+              "trendsFilter": {
+                "display": "ActionsBar",
+                "showLegend": true
+              }
+            }
+          }
+        },
+        {
+          "slug": "fm27-squad-medical-engagement",
+          "name": "Squad Medical scope switches & card drilldowns",
+          "description": "Daily totals of squad_medical_scope_changed and squad_medical_player_selected across the Squad Medical & Fitness sub-tab.",
+          "tags": [
+            "fm27-managed",
+            "fm27-tile:fm27-squad-medical-engagement"
+          ],
+          "query": {
+            "kind": "InsightVizNode",
+            "source": {
+              "kind": "TrendsQuery",
+              "dateRange": {
+                "date_from": "-30d"
+              },
+              "interval": "day",
+              "filterTestAccounts": false,
+              "properties": [
+                {
+                  "key": "distinct_id",
+                  "value": "fm27-command-hub-server",
+                  "operator": "is_not",
+                  "type": "event"
+                }
+              ],
+              "series": [
+                {
+                  "kind": "EventsNode",
+                  "event": "squad_medical_scope_changed",
+                  "name": "Squad medical scope changed",
+                  "math": "total"
+                },
+                {
+                  "kind": "EventsNode",
+                  "event": "squad_medical_player_selected",
+                  "name": "Squad medical player selected",
                   "math": "total"
                 }
               ],

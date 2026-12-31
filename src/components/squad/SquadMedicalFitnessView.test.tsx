@@ -850,4 +850,222 @@ describe('SquadMedicalFitnessView', () => {
 
     assert.equal(window.localStorage.length, beforeStorageCount);
   });
+
+  test('R940: emits full_sync_cta_clicked on Squad View notice, squad_medical_scope_changed on scope switches (skipping no-ops), and squad_medical_player_selected across all 5 cards without PII', async () => {
+    const { resetUsageSignalStateForTests } = await import('../../utils/usageSignals');
+    const callOrder: string[] = [];
+    const captured: Array<{ event: string; properties?: Record<string, unknown> }> = [];
+    resetTelemetryStateForTests();
+    resetUsageSignalStateForTests();
+
+    try {
+      await initTelemetry(
+        { posthogKey: 'phc_r940_squad_medical_test' },
+        {
+          loadPostHog: async () => ({
+            init: () => {},
+            capture: (event, properties) => {
+              callOrder.push(`telemetry:${event}`);
+              captured.push({ event, properties });
+            },
+          }),
+        },
+      );
+
+      // 1. Squad View PartialSaveNotice CTA + partial-save scope toggle
+      let importClicks = 0;
+      const squadViewRender = render(
+        <SquadMedicalFitnessView
+          players={[makePlayer({ id: 'p-sv', uid: 501, name: 'Ben White', position: 'RB' })]}
+          importCoverage="squad_view"
+          onRequestImport={() => {
+            importClicks += 1;
+          }}
+        />,
+      );
+
+      fireEvent.click(screen.getByRole('button', { name: 'Import Full Save' }));
+      assert.equal(importClicks, 1);
+
+      // No-op click on already-active First Team emits nothing
+      fireEvent.click(screen.getByRole('button', { name: 'First Team' }));
+      // Switching to Full Pool emits is_partial_save: true
+      fireEvent.click(screen.getByRole('button', { name: 'Full Pool' }));
+      // No-op click on already-active Full Pool emits nothing
+      fireEvent.click(screen.getByRole('button', { name: 'Full Pool' }));
+
+      assert.deepEqual(captured, [
+        {
+          event: 'full_sync_cta_clicked',
+          properties: {
+            app_version: '1.0.0',
+            source: 'squad_medical',
+          },
+        },
+        {
+          event: 'squad_medical_scope_changed',
+          properties: {
+            app_version: '1.0.0',
+            scope: 'full_pool',
+            is_partial_save: true,
+          },
+        },
+      ]);
+      squadViewRender.unmount();
+
+      // 2. Full-save scope switches & all 5 player drilldown cards
+      captured.length = 0;
+      callOrder.length = 0;
+
+      const saka = makePlayer({
+        id: 'p-saka',
+        uid: 601,
+        name: 'Bukayo Saka',
+        position: 'RW',
+        status: 'Injured',
+      });
+      const rice = makePlayer({
+        id: 'p-rice',
+        uid: 602,
+        name: 'Declan Rice',
+        position: 'DM',
+        status: 'Starter',
+      });
+      const tomiyasu = makePlayer({
+        id: 'p-tomiyasu',
+        uid: 603,
+        name: 'Takehiro Tomiyasu',
+        position: 'RB',
+        status: 'Starter',
+        scoutBadges: ['Injury-Prone'],
+        attributes: { stamina: 9, naturalFitness: 8 },
+      });
+      const odegaard = makePlayer({
+        id: 'p-odegaard',
+        uid: 604,
+        name: 'Martin Odegaard',
+        position: 'CM',
+        status: 'Starter',
+        condition: 82,
+        sharpness: 90,
+      });
+      const trossard = makePlayer({
+        id: 'p-trossard',
+        uid: 605,
+        name: 'Leandro Trossard',
+        position: 'LW',
+        status: 'Rotation',
+        condition: 94,
+        sharpness: 54,
+      });
+
+      const activeInjuries: DecodedActiveInjury[] = [
+        {
+          playerUid: 601,
+          playerName: 'Bukayo Saka',
+          typeName: 'Hamstring Strain',
+          date: '05/01/2027',
+          expectedReturn: '2027-01-18',
+          severity: 'Moderate',
+          cause: 'Match',
+          kind: 'injury',
+        },
+      ];
+      const activeSuspensions: ActiveSuspensionRecord[] = [
+        {
+          playerUid: 602,
+          playerName: 'Declan Rice',
+          matchesRemaining: 1,
+          competitionName: 'Premier League',
+          scope: 'league',
+          reason: 'Yellow Card Accumulation',
+        },
+      ];
+
+      render(
+        <SquadMedicalFitnessView
+          players={[saka, rice, tomiyasu, odegaard, trossard]}
+          activeInjuries={activeInjuries}
+          activeSuspensions={activeSuspensions}
+          upcomingFixtures={FIXTURES}
+          onSelectPlayer={(player) => {
+            callOrder.push(`select:${player.id}`);
+          }}
+        />,
+      );
+
+      // Click all 5 cards in first_team scope
+      fireEvent.click(screen.getByText('Bukayo Saka').closest('button')!);
+      fireEvent.click(screen.getByText('Declan Rice').closest('button')!);
+      fireEvent.click(screen.getByText('Takehiro Tomiyasu').closest('button')!);
+      fireEvent.click(screen.getByText('Martin Odegaard').closest('button')!);
+      fireEvent.click(screen.getByText('Leandro Trossard').closest('button')!);
+
+      // Switch to full_pool (is_partial_save: false) then click one card to verify updated scope
+      fireEvent.click(screen.getByRole('button', { name: 'Full Pool' }));
+      fireEvent.click(screen.getByText('Bukayo Saka').closest('button')!);
+      // Switch back to first_team
+      fireEvent.click(screen.getByRole('button', { name: 'First Team' }));
+
+      assert.deepEqual(callOrder, [
+        'telemetry:squad_medical_player_selected',
+        'select:p-saka',
+        'telemetry:squad_medical_player_selected',
+        'select:p-rice',
+        'telemetry:squad_medical_player_selected',
+        'select:p-tomiyasu',
+        'telemetry:squad_medical_player_selected',
+        'select:p-odegaard',
+        'telemetry:squad_medical_player_selected',
+        'select:p-trossard',
+        'telemetry:squad_medical_scope_changed',
+        'telemetry:squad_medical_player_selected',
+        'select:p-saka',
+        'telemetry:squad_medical_scope_changed',
+      ]);
+
+      assert.deepEqual(captured, [
+        {
+          event: 'squad_medical_player_selected',
+          properties: { app_version: '1.0.0', card: 'active_injuries', scope: 'first_team' },
+        },
+        {
+          event: 'squad_medical_player_selected',
+          properties: { app_version: '1.0.0', card: 'active_suspensions', scope: 'first_team' },
+        },
+        {
+          event: 'squad_medical_player_selected',
+          properties: { app_version: '1.0.0', card: 'injury_prone_starters', scope: 'first_team' },
+        },
+        {
+          event: 'squad_medical_player_selected',
+          properties: { app_version: '1.0.0', card: 'low_condition', scope: 'first_team' },
+        },
+        {
+          event: 'squad_medical_player_selected',
+          properties: { app_version: '1.0.0', card: 'low_sharpness', scope: 'first_team' },
+        },
+        {
+          event: 'squad_medical_scope_changed',
+          properties: { app_version: '1.0.0', scope: 'full_pool', is_partial_save: false },
+        },
+        {
+          event: 'squad_medical_player_selected',
+          properties: { app_version: '1.0.0', card: 'active_injuries', scope: 'full_pool' },
+        },
+        {
+          event: 'squad_medical_scope_changed',
+          properties: { app_version: '1.0.0', scope: 'first_team', is_partial_save: false },
+        },
+      ]);
+
+      const serialized = JSON.stringify(captured);
+      assert.equal(serialized.includes('Bukayo'), false);
+      assert.equal(serialized.includes('Hamstring'), false);
+      assert.equal(serialized.includes('Premier League'), false);
+    } finally {
+      resetTelemetryStateForTests();
+      resetUsageSignalStateForTests();
+    }
+  });
 });

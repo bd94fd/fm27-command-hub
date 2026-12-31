@@ -436,4 +436,55 @@ describe('R591 LoanStrategyView behavioral DOM suite', () => {
     assert.ok(headerContainer !== null);
     assert.ok(headerContainer.className.split(/\s+/).includes('min-w-0'));
   });
+
+  test('R940: emits analyst_handoff_clicked with surface loan_strategy before onAskAnalyst', async () => {
+    const callOrder: string[] = [];
+    const captured: Array<{ event: string; properties?: Record<string, unknown> }> = [];
+    resetUsageSignalStateForTests();
+    resetTelemetryStateForTests();
+
+    try {
+      await initTelemetry(
+        { posthogKey: 'phc_r940_loan_strategy_handoff_test' },
+        {
+          loadPostHog: async () => ({
+            init: () => {},
+            capture: (event, properties) => {
+              callOrder.push(`telemetry:${event}`);
+              captured.push({ event, properties });
+            },
+          }),
+        },
+      );
+
+      render(
+        <CurrencyProvider currencySymbol="£">
+          <LoanStrategyView
+            audit={makeBaseAudit()}
+            scoutedTargets={[]}
+            onJumpToLoanTargets={() => {}}
+            onSelectPlayer={() => {}}
+            onAskAnalyst={() => {
+              callOrder.push('onAskAnalyst');
+            }}
+          />
+        </CurrencyProvider>,
+      );
+
+      fireEvent.click(screen.getByRole('button', { name: /Ask Analyst for Loan Plan/i }));
+      assert.deepEqual(callOrder, ['telemetry:analyst_handoff_clicked', 'onAskAnalyst']);
+      assert.deepEqual(captured, [
+        {
+          event: 'analyst_handoff_clicked',
+          properties: {
+            app_version: '1.0.0',
+            surface: 'loan_strategy',
+          },
+        },
+      ]);
+    } finally {
+      resetTelemetryStateForTests();
+      resetUsageSignalStateForTests();
+    }
+  });
 });
