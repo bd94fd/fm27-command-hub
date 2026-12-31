@@ -11,6 +11,7 @@ import {
   fireEvent,
   render,
   screen,
+  waitFor,
   type ComponentTestHarness,
 } from '../test/domTestHarness';
 import { CurrencyProvider } from '../context/CurrencyContext';
@@ -1578,5 +1579,58 @@ describe('R605: Influence vs Personality Map & Sign a Mentor UI', () => {
     assert.ok(wageHelper.className.includes('font-mono'));
     assert.equal(wageHelper.getAttribute('title'), wageHelper.textContent);
     assert.ok(wageHelper.textContent?.includes('£37.0K/wk'));
+  });
+
+  test('R945: MentoringMarketFinder runs >4 uncached candidates via cancellable async path and serves warmed filters synchronously', async () => {
+    const squad = makeTestSquad();
+    const targets: RecruitmentTarget[] = Array.from({ length: 8 }, (_, idx) =>
+      makeTarget({
+        uid: 9900 + idx,
+        name: `Sliced Mentor ${idx + 1}`,
+        age: 28 + (idx % 5),
+        isFreeAgent: idx % 2 === 0,
+        transferValue: idx % 2 === 0 ? 0 : 200_000 + idx * 100_000,
+        demandedWageEur: 4_000 + idx * 1_000,
+        personality: 'Model Citizen',
+        attributes: { determination: 18, leadership: 17 },
+      }),
+    );
+
+    render(
+      <CurrencyProvider currencySymbol="£">
+        <WorkspaceSessionProvider clubKey="club:test-fc" isDemoMode={false} sessionResetNonce={0}>
+          <MentoringOptimizerCard
+            players={squad}
+            recruitmentTargets={targets}
+            finances={SAMPLE_FINANCES}
+            trackedTargets={[]}
+          />
+        </WorkspaceSessionProvider>
+      </CurrencyProvider>,
+    );
+
+    // Filter controls remain immediately interactive while async ranking runs
+    const maxAgeInput = screen.getByLabelText(/^Max Age/i) as HTMLInputElement;
+    assert.equal(maxAgeInput.value, '34');
+
+    // Async query settles and renders ranked cards + Best Value badge
+    await waitFor(() => {
+      assert.ok(screen.getAllByTestId('mentor-market-card').length >= 1);
+    });
+    assert.ok(screen.getByText('Best Value'));
+
+    // Rapid filter change to empty then back to warmed ceiling serves cached results immediately
+    act(() => {
+      fireEvent.change(maxAgeInput, { target: { value: '24' } });
+      fireEvent.blur(maxAgeInput);
+    });
+    assert.equal(screen.queryAllByTestId('mentor-market-card').length, 0);
+
+    act(() => {
+      fireEvent.change(maxAgeInput, { target: { value: '34' } });
+      fireEvent.blur(maxAgeInput);
+    });
+    assert.equal(screen.queryByTestId('mentor-market-loading'), null);
+    assert.ok(screen.getAllByTestId('mentor-market-card').length >= 1);
   });
 });

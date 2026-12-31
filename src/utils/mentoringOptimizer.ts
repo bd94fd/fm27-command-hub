@@ -1285,6 +1285,147 @@ function unitRank(label: string): number {
   return 4;
 }
 
+interface SolverMember {
+  readonly player: PlayerRecord;
+  readonly id: string;
+  readonly meta: PlayerSolverMeta;
+}
+
+interface SolverTrioSlots {
+  mentors: SolverMember[];
+  mentees: SolverMember[];
+}
+
+function trioSignatureFromIds(id0: string, id1: string, id2: string): string {
+  let a = id0;
+  let b = id1;
+  let c = id2;
+  if (a > b) {
+    const tmp = a;
+    a = b;
+    b = tmp;
+  }
+  if (b > c) {
+    const tmp = b;
+    b = c;
+    c = tmp;
+    if (a > b) {
+      const tmp2 = a;
+      a = b;
+      b = tmp2;
+    }
+  }
+  return `${a}|${b}|${c}`;
+}
+
+function scoreSolverTrioSlots(
+  t: SolverTrioSlots,
+  hasCleanExisting: boolean,
+  cleanExistingSignatures: ReadonlySet<string>,
+): number {
+  const mentors = t.mentors;
+  const mentees = t.mentees;
+  const mLen = mentors.length;
+  const yLen = mentees.length;
+  if (mLen + yLen !== 3 || mLen === 0 || yLen === 0) return Number.NEGATIVE_INFINITY;
+
+  const m0 = mentors[0]!;
+  const m0Meta = m0.meta;
+  const y0 = mentees[0]!;
+  const y0Meta = y0.meta;
+
+  if (mLen === 1) {
+    const y1 = mentees[1]!;
+    const y1Meta = y1.meta;
+    const u0 = m0Meta.unit;
+    const u1 = y0Meta.unit;
+    const u2 = y1Meta.unit;
+    const hasGk = u0 === 'Goalkeepers' || u1 === 'Goalkeepers' || u2 === 'Goalkeepers';
+    if (hasGk && (u0 !== 'Goalkeepers' || u1 !== 'Goalkeepers' || u2 !== 'Goalkeepers')) {
+      return Number.NEGATIVE_INFINITY;
+    }
+
+    const mentorDet = m0Meta.det !== null ? Math.round(m0Meta.det * 10) / 10 : null;
+    if (mentorDet !== null) {
+      if (y0Meta.det !== null && Math.round((y0Meta.det - mentorDet) * 10) / 10 >= 2) {
+        return Number.NEGATIVE_INFINITY;
+      }
+      if (y1Meta.det !== null && Math.round((y1Meta.det - mentorDet) * 10) / 10 >= 2) {
+        return Number.NEGATIVE_INFINITY;
+      }
+    }
+
+    const mentorQuality = m0Meta.personalityScore + m0Meta.leadership * 1.5;
+    const menteePriority =
+      (y0Meta.headroom * 12 +
+        y0Meta.potential * 4 +
+        (y1Meta.headroom * 12 + y1Meta.potential * 4)) /
+      2;
+    const unitCohesion = u0 === u1 && u1 === u2 ? 24 : u0 === u1 || u1 === u2 || u0 === u2 ? 8 : 0;
+    let detBonus = 0;
+    if (mentorDet !== null) {
+      if (y0Meta.det !== null) {
+        if (mentorDet >= y0Meta.det) detBonus += 6;
+        else if (y0Meta.det - mentorDet <= 1) detBonus += 2;
+      }
+      if (y1Meta.det !== null) {
+        if (mentorDet >= y1Meta.det) detBonus += 6;
+        else if (y1Meta.det - mentorDet <= 1) detBonus += 2;
+      }
+    }
+    const stabilityBonus =
+      hasCleanExisting && cleanExistingSignatures.has(trioSignatureFromIds(m0.id, y0.id, y1.id))
+        ? KEEP_EXISTING_TRIO_BONUS
+        : 0;
+    return mentorQuality + menteePriority + unitCohesion + detBonus + 4 + stabilityBonus;
+  }
+
+  const m1 = mentors[1]!;
+  const m1Meta = m1.meta;
+  const u0 = m0Meta.unit;
+  const u1 = m1Meta.unit;
+  const u2 = y0Meta.unit;
+  const hasGk = u0 === 'Goalkeepers' || u1 === 'Goalkeepers' || u2 === 'Goalkeepers';
+  if (hasGk && (u0 !== 'Goalkeepers' || u1 !== 'Goalkeepers' || u2 !== 'Goalkeepers')) {
+    return Number.NEGATIVE_INFINITY;
+  }
+
+  let detSum = 0;
+  let weightTotal = 0;
+  if (m0Meta.det !== null) {
+    detSum += m0Meta.det * m0Meta.leadershipWeight;
+    weightTotal += m0Meta.leadershipWeight;
+  }
+  if (m1Meta.det !== null) {
+    detSum += m1Meta.det * m1Meta.leadershipWeight;
+    weightTotal += m1Meta.leadershipWeight;
+  }
+  const mentorDet = weightTotal > 0 ? Math.round((detSum / weightTotal) * 10) / 10 : null;
+  if (mentorDet !== null && y0Meta.det !== null) {
+    if (Math.round((y0Meta.det - mentorDet) * 10) / 10 >= 2) {
+      return Number.NEGATIVE_INFINITY;
+    }
+  }
+
+  const mentorQuality =
+    (m0Meta.personalityScore +
+      m0Meta.leadership * 1.5 +
+      (m1Meta.personalityScore + m1Meta.leadership * 1.5)) /
+    2;
+  const menteePriority = y0Meta.headroom * 12 + y0Meta.potential * 4;
+  const unitCohesion = u0 === u1 && u1 === u2 ? 24 : u0 === u1 || u1 === u2 || u0 === u2 ? 8 : 0;
+  let detBonus = 0;
+  if (mentorDet !== null && y0Meta.det !== null) {
+    if (mentorDet >= y0Meta.det) detBonus = 6;
+    else if (y0Meta.det - mentorDet <= 1) detBonus = 2;
+  }
+  const stabilityBonus =
+    hasCleanExisting && cleanExistingSignatures.has(trioSignatureFromIds(m0.id, m1.id, y0.id))
+      ? KEEP_EXISTING_TRIO_BONUS
+      : 0;
+  return mentorQuality + menteePriority + unitCohesion + detBonus + stabilityBonus;
+}
+
 function solveMentoringTrios(
   context: MentoringSolverContext,
   mentorCandidates: readonly PlayerRecord[] = context.mentorCandidates,
@@ -1365,21 +1506,215 @@ function solveMentoringTrios(
     for (const y of chosen.mentees) usedPlayerIds.add(y.id);
   }
 
-  // Bounded deterministic local-search swaps (cached per-trio scores, zero-allocation inner loop)
-  const unassigned = {
-    mentors: mentorCandidates.filter((m) => !usedPlayerIds.has(m.id)),
-    mentees: menteeCandidates.filter((y) => !usedPlayerIds.has(y.id)),
+  // Bounded deterministic local-search swaps (pre-resolved metadata, zero-allocation inner loop, dirty-trio tracking)
+  const toSolverMember = (player: PlayerRecord): SolverMember => ({
+    player,
+    id: player.id,
+    meta: metaById.get(player.id) ?? buildPlayerSolverMetaEntry(player),
+  });
+  const slotTrios: SolverTrioSlots[] = trios.map((t) => ({
+    mentors: t.mentors.map(toSolverMember),
+    mentees: t.mentees.map(toSolverMember),
+  }));
+  const unassignedSlots: [SolverMember[], SolverMember[]] = [
+    menteeCandidates.filter((y) => !usedPlayerIds.has(y.id)).map(toSolverMember),
+    mentorCandidates.filter((m) => !usedPlayerIds.has(m.id)).map(toSolverMember),
+  ];
+  const hasCleanExisting = cleanExistingSignatures.size > 0;
+  const trioCount = slotTrios.length;
+  const trioScores: number[] = new Array<number>(trioCount);
+  for (let i = 0; i < trioCount; i += 1) {
+    trioScores[i] = scoreSolverTrioSlots(slotTrios[i]!, hasCleanExisting, cleanExistingSignatures);
+  }
+
+  const pairTableSize = 2 * trioCount * trioCount;
+  const pairDelta = new Float64Array(pairTableSize);
+  const pairAi = new Int8Array(pairTableSize);
+  const pairBj = new Int8Array(pairTableSize);
+  const pairScoreI = new Float64Array(pairTableSize);
+  const pairScoreJ = new Float64Array(pairTableSize);
+
+  const unassignedTableSize = 2 * trioCount;
+  const unassignedDelta = new Float64Array(unassignedTableSize);
+  const unassignedAi = new Int8Array(unassignedTableSize);
+  const unassignedU = new Int32Array(unassignedTableSize);
+  const unassignedScoreI = new Float64Array(unassignedTableSize);
+
+  const recomputePairBest = (i: number, j: number, keyIdx: number): void => {
+    const ti = slotTrios[i]!;
+    const tj = slotTrios[j]!;
+    const listI = keyIdx === 0 ? ti.mentees : ti.mentors;
+    const listJ = keyIdx === 0 ? tj.mentees : tj.mentors;
+    const lenI = listI.length;
+    const lenJ = listJ.length;
+    const basePair = trioScores[i]! + trioScores[j]!;
+    let bestD = 1e-6;
+    let bAi = -1;
+    let bBj = -1;
+    let bSi = 0;
+    let bSj = 0;
+    for (let ai = 0; ai < lenI; ai += 1) {
+      const origI = listI[ai]!;
+      for (let bj = 0; bj < lenJ; bj += 1) {
+        const origJ = listJ[bj]!;
+        listI[ai] = origJ;
+        listJ[bj] = origI;
+        const nextScoreI = scoreSolverTrioSlots(ti, hasCleanExisting, cleanExistingSignatures);
+        const nextScoreJ = Number.isFinite(nextScoreI)
+          ? scoreSolverTrioSlots(tj, hasCleanExisting, cleanExistingSignatures)
+          : Number.NEGATIVE_INFINITY;
+        listI[ai] = origI;
+        listJ[bj] = origJ;
+        const delta = nextScoreI + nextScoreJ - basePair;
+        if (delta > bestD) {
+          bestD = delta;
+          bAi = ai;
+          bBj = bj;
+          bSi = nextScoreI;
+          bSj = nextScoreJ;
+        }
+      }
+    }
+    const idx = (keyIdx * trioCount + i) * trioCount + j;
+    if (bAi >= 0) {
+      pairDelta[idx] = bestD;
+      pairAi[idx] = bAi;
+      pairBj[idx] = bBj;
+      pairScoreI[idx] = bSi;
+      pairScoreJ[idx] = bSj;
+    } else {
+      pairDelta[idx] = 0;
+    }
   };
-  const scoreTrio = (t: SolverTrio) =>
-    scoreSolverTrio(t.mentors, t.mentees, cleanExistingSignatures, metaById);
-  const trioScores: number[] = trios.map((t) => scoreTrio(t));
+
+  const recomputeUnassignedBest = (i: number, keyIdx: number): void => {
+    const ti = slotTrios[i]!;
+    const listI = keyIdx === 0 ? ti.mentees : ti.mentors;
+    const lenI = listI.length;
+    const pool = unassignedSlots[keyIdx]!;
+    const poolLen = pool.length;
+    const scoreI = trioScores[i]!;
+    let bestD = 1e-6;
+    let bAi = -1;
+    let bU = -1;
+    let bSi = 0;
+    for (let ai = 0; ai < lenI; ai += 1) {
+      const origI = listI[ai]!;
+      for (let u = 0; u < poolLen; u += 1) {
+        listI[ai] = pool[u]!;
+        const nextScoreI = scoreSolverTrioSlots(ti, hasCleanExisting, cleanExistingSignatures);
+        listI[ai] = origI;
+        const delta = nextScoreI - scoreI;
+        if (delta > bestD) {
+          bestD = delta;
+          bAi = ai;
+          bU = u;
+          bSi = nextScoreI;
+        }
+      }
+    }
+    const idx = keyIdx * trioCount + i;
+    if (bAi >= 0) {
+      unassignedDelta[idx] = bestD;
+      unassignedAi[idx] = bAi;
+      unassignedU[idx] = bU;
+      unassignedScoreI[idx] = bSi;
+    } else {
+      unassignedDelta[idx] = 0;
+      unassignedU[idx] = -1;
+    }
+  };
+
+  const probeSingleUnassignedSlot = (i: number, keyIdx: number, u: number): void => {
+    const ti = slotTrios[i]!;
+    const listI = keyIdx === 0 ? ti.mentees : ti.mentors;
+    const lenI = listI.length;
+    const poolMember = unassignedSlots[keyIdx]![u]!;
+    const scoreI = trioScores[i]!;
+    const idx = keyIdx * trioCount + i;
+    let curD = unassignedDelta[idx]!;
+    let curAi = unassignedAi[idx]!;
+    let curU = unassignedU[idx]!;
+    let curSi = unassignedScoreI[idx]!;
+    for (let ai = 0; ai < lenI; ai += 1) {
+      const origI = listI[ai]!;
+      listI[ai] = poolMember;
+      const nextScoreI = scoreSolverTrioSlots(ti, hasCleanExisting, cleanExistingSignatures);
+      listI[ai] = origI;
+      const delta = nextScoreI - scoreI;
+      if (delta <= 1e-6) continue;
+      if (
+        curU < 0 ||
+        delta > curD ||
+        (delta === curD && (ai < curAi || (ai === curAi && u < curU)))
+      ) {
+        curD = delta;
+        curAi = ai;
+        curU = u;
+        curSi = nextScoreI;
+      }
+    }
+    if (curU >= 0) {
+      unassignedDelta[idx] = curD;
+      unassignedAi[idx] = curAi;
+      unassignedU[idx] = curU;
+      unassignedScoreI[idx] = curSi;
+    }
+  };
 
   let localSearchIterations = 0;
+  let lastKind: 0 | 1 | 2 = 0;
+  let lastKeyIdx = 0;
+  let lastI = -1;
+  let lastJ = -1;
+  let lastU = -1;
+
   for (let iter = 0; iter < MAX_LOCAL_SEARCH_ITERATIONS; iter += 1) {
     localSearchIterations += 1;
+
+    if (iter === 0) {
+      for (let i = 0; i < trioCount; i += 1) {
+        for (let keyIdx = 0; keyIdx < 2; keyIdx += 1) {
+          for (let j = i + 1; j < trioCount; j += 1) {
+            recomputePairBest(i, j, keyIdx);
+          }
+          recomputeUnassignedBest(i, keyIdx);
+        }
+      }
+    } else if (lastKind === 1) {
+      for (let keyIdx = 0; keyIdx < 2; keyIdx += 1) {
+        for (let k = 0; k < trioCount; k += 1) {
+          if (k < lastI) recomputePairBest(k, lastI, keyIdx);
+          else if (k > lastI) recomputePairBest(lastI, k, keyIdx);
+          if (k !== lastI) {
+            if (k < lastJ) recomputePairBest(k, lastJ, keyIdx);
+            else if (k > lastJ) recomputePairBest(lastJ, k, keyIdx);
+          }
+        }
+        recomputeUnassignedBest(lastI, keyIdx);
+        recomputeUnassignedBest(lastJ, keyIdx);
+      }
+    } else if (lastKind === 2) {
+      for (let keyIdx = 0; keyIdx < 2; keyIdx += 1) {
+        for (let k = 0; k < trioCount; k += 1) {
+          if (k < lastI) recomputePairBest(k, lastI, keyIdx);
+          else if (k > lastI) recomputePairBest(lastI, k, keyIdx);
+        }
+        recomputeUnassignedBest(lastI, keyIdx);
+      }
+      for (let i = 0; i < trioCount; i += 1) {
+        if (i === lastI) continue;
+        if (unassignedU[lastKeyIdx * trioCount + i] === lastU) {
+          recomputeUnassignedBest(i, lastKeyIdx);
+        } else {
+          probeSingleUnassignedSlot(i, lastKeyIdx, lastU);
+        }
+      }
+    }
+
     let bestDelta = 1e-6;
     let bestKind: 0 | 1 | 2 = 0;
-    let bestKey: 'mentees' | 'mentors' = 'mentees';
+    let bestKeyIdx = 0;
     let bestI = -1;
     let bestJ = -1;
     let bestAi = -1;
@@ -1387,84 +1722,69 @@ function solveMentoringTrios(
     let bestScoreI = 0;
     let bestScoreJ = 0;
 
-    for (let i = 0; i < trios.length; i += 1) {
-      const ti = trios[i]!;
-      const scoreI = trioScores[i]!;
-      for (const key of ['mentees', 'mentors'] as const) {
-        const listI = ti[key];
-        const lenI = listI.length;
-        for (let j = i + 1; j < trios.length; j += 1) {
-          const tj = trios[j]!;
-          const listJ = tj[key];
-          const lenJ = listJ.length;
-          const basePair = scoreI + trioScores[j]!;
-          for (let ai = 0; ai < lenI; ai += 1) {
-            const origI = listI[ai]!;
-            for (let bj = 0; bj < lenJ; bj += 1) {
-              const origJ = listJ[bj]!;
-              listI[ai] = origJ;
-              listJ[bj] = origI;
-              const nextScoreI = scoreTrio(ti);
-              const nextScoreJ = Number.isFinite(nextScoreI)
-                ? scoreTrio(tj)
-                : Number.NEGATIVE_INFINITY;
-              listI[ai] = origI;
-              listJ[bj] = origJ;
-              const delta = nextScoreI + nextScoreJ - basePair;
-              if (delta > bestDelta) {
-                bestDelta = delta;
-                bestKind = 1;
-                bestKey = key;
-                bestI = i;
-                bestJ = j;
-                bestAi = ai;
-                bestBj = bj;
-                bestScoreI = nextScoreI;
-                bestScoreJ = nextScoreJ;
-              }
-            }
+    for (let i = 0; i < trioCount; i += 1) {
+      for (let keyIdx = 0; keyIdx < 2; keyIdx += 1) {
+        const rowBase = (keyIdx * trioCount + i) * trioCount;
+        for (let j = i + 1; j < trioCount; j += 1) {
+          const d = pairDelta[rowBase + j]!;
+          if (d > bestDelta) {
+            bestDelta = d;
+            bestKind = 1;
+            bestKeyIdx = keyIdx;
+            bestI = i;
+            bestJ = j;
+            bestAi = pairAi[rowBase + j]!;
+            bestBj = pairBj[rowBase + j]!;
+            bestScoreI = pairScoreI[rowBase + j]!;
+            bestScoreJ = pairScoreJ[rowBase + j]!;
           }
         }
-        const pool = unassigned[key];
-        const poolLen = pool.length;
-        for (let ai = 0; ai < lenI; ai += 1) {
-          const origI = listI[ai]!;
-          for (let u = 0; u < poolLen; u += 1) {
-            listI[ai] = pool[u]!;
-            const nextScoreI = scoreTrio(ti);
-            listI[ai] = origI;
-            const delta = nextScoreI - scoreI;
-            if (delta > bestDelta) {
-              bestDelta = delta;
-              bestKind = 2;
-              bestKey = key;
-              bestI = i;
-              bestAi = ai;
-              bestBj = u;
-              bestScoreI = nextScoreI;
-            }
-          }
+        const uIdx = keyIdx * trioCount + i;
+        const ud = unassignedDelta[uIdx]!;
+        if (ud > bestDelta) {
+          bestDelta = ud;
+          bestKind = 2;
+          bestKeyIdx = keyIdx;
+          bestI = i;
+          bestAi = unassignedAi[uIdx]!;
+          bestBj = unassignedU[uIdx]!;
+          bestScoreI = unassignedScoreI[uIdx]!;
         }
       }
     }
 
     if (bestKind === 0) break;
     if (bestKind === 1) {
-      const listI = trios[bestI]![bestKey];
-      const listJ = trios[bestJ]![bestKey];
+      const listI = bestKeyIdx === 0 ? slotTrios[bestI]!.mentees : slotTrios[bestI]!.mentors;
+      const listJ = bestKeyIdx === 0 ? slotTrios[bestJ]!.mentees : slotTrios[bestJ]!.mentors;
       const tmp = listI[bestAi]!;
       listI[bestAi] = listJ[bestBj]!;
       listJ[bestBj] = tmp;
       trioScores[bestI] = bestScoreI;
       trioScores[bestJ] = bestScoreJ;
+      lastKind = 1;
+      lastI = bestI;
+      lastJ = bestJ;
     } else {
-      const listI = trios[bestI]![bestKey];
-      const pool = unassigned[bestKey];
+      const listI = bestKeyIdx === 0 ? slotTrios[bestI]!.mentees : slotTrios[bestI]!.mentors;
+      const pool = unassignedSlots[bestKeyIdx]!;
       const tmp = listI[bestAi]!;
       listI[bestAi] = pool[bestBj]!;
       pool[bestBj] = tmp;
       trioScores[bestI] = bestScoreI;
+      lastKind = 2;
+      lastKeyIdx = bestKeyIdx;
+      lastI = bestI;
+      lastU = bestBj;
     }
+  }
+
+  for (let i = 0; i < trioCount; i += 1) {
+    const s = slotTrios[i]!;
+    trios[i] = {
+      mentors: s.mentors.map((m) => m.player),
+      mentees: s.mentees.map((y) => y.player),
+    };
   }
 
   // Precompute sort keys once per trio

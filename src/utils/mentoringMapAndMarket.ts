@@ -678,25 +678,41 @@ export function prepareMentorMarketIndex(
  * Queries a prepared mentor market index using dynamic fee, wage, age, and reputation
  * filters without re-sorting candidates or re-simulating previously evaluated targets.
  */
-export function queryMentorMarketIndex(
+export const MENTOR_MARKET_ASYNC_SLICE_BUDGET_MS = 14;
+export const MENTOR_MARKET_SYNC_SIMULATION_THRESHOLD = 4;
+
+export interface QueryMentorMarketAsyncOptions {
+  signal?: AbortSignal;
+  sliceBudgetMs?: number;
+  onProgress?: (progress: { processed: number; total: number }) => void;
+}
+
+function yieldMentorMarketMacrotask(): Promise<void> {
+  return new Promise((resolve) => {
+    setTimeout(resolve, 0);
+  });
+}
+
+function buildEmptyMarketResult(
   index: MentorMarketPreparedIndex,
-  options: Omit<MentorMarketFilterOptions, 'saveDate'> = {},
+  startMs: number,
 ): MentorMarketSearchResult {
-  const startMs = typeof performance !== 'undefined' ? performance.now() : Date.now();
+  const endMs = typeof performance !== 'undefined' ? performance.now() : Date.now();
+  return {
+    candidates: [],
+    baselineScore: 0,
+    evaluatedCount: 0,
+    eligiblePoolCount: 0,
+    missingAttributeCount: index.missingAttributeCount,
+    totalTargetsCount: index.totalTargetsCount,
+    durationMs: Math.max(0, Math.round((endMs - startMs) * 10) / 10),
+  };
+}
 
-  if (index.empty || !index.baselinePlan || !index.solverContext) {
-    const endMs = typeof performance !== 'undefined' ? performance.now() : Date.now();
-    return {
-      candidates: [],
-      baselineScore: 0,
-      evaluatedCount: 0,
-      eligiblePoolCount: 0,
-      missingAttributeCount: index.missingAttributeCount,
-      totalTargetsCount: index.totalTargetsCount,
-      durationMs: Math.max(0, Math.round((endMs - startMs) * 10) / 10),
-    };
-  }
-
+function collectBoundedMarketPool(
+  index: MentorMarketPreparedIndex,
+  options: Omit<MentorMarketFilterOptions, 'saveDate'>,
+): { boundedPool: PreparedMentorMarketCandidate[]; eligiblePoolCount: number } {
   const maxAge =
     typeof options.maxAge === 'number' && Number.isFinite(options.maxAge) && options.maxAge > 0
       ? options.maxAge
@@ -751,74 +767,85 @@ export function queryMentorMarketIndex(
     }
   }
 
-  const simulatedCandidates: MentorMarketSigningCandidate[] = [];
-  const { baselinePlan, baselineScore, baselineMenteeIds } = index;
+  return { boundedPool, eligiblePoolCount };
+}
 
-  for (let idx = 0; idx < boundedPool.length; idx += 1) {
-    const item = boundedPool[idx]!;
-    let simulated = index.simulationCache.get(item.preparedIndex);
-    if (simulated === undefined) {
-      const candidateId = `market-mentor-${item.target.uid || item.preparedIndex}-${item.preparedIndex}`;
-      const synthetic = buildSyntheticMentorPlayer(
-        item.target,
-        candidateId,
-        item.effectiveWageWeekly,
-        item.effectiveFee,
-      );
-      const simulation = simulateMentorMarketCandidate(index.solverContext, synthetic);
-      const marginalGain = Math.round((simulation.totalScore - baselineScore) * 10) / 10;
-
-      if (marginalGain <= 0 || !simulation.assignedGroup) {
-        simulated = null;
-      } else {
-        const assignedGroup = simulation.assignedGroup;
-        const newlyCoveredMentees = assignedGroup.menteeIds.filter(
-          (id) => !baselineMenteeIds.has(id),
-        ).length;
-
-        let groupImpactLabel: string;
-        if (simulation.groupCount > baselinePlan.recommendedGroups.length) {
-          groupImpactLabel =
-            newlyCoveredMentees > 0
-              ? `Covers ${newlyCoveredMentees} U21 prospect${newlyCoveredMentees === 1 ? '' : 's'} · ${assignedGroup.unitLabel}`
-              : `Forms new Group ${assignedGroup.groupIndex} · ${assignedGroup.unitLabel}`;
-        } else if (newlyCoveredMentees > 0) {
-          groupImpactLabel = `Covers ${newlyCoveredMentees} U21 prospect${newlyCoveredMentees === 1 ? '' : 's'} in Group ${assignedGroup.groupIndex}`;
-        } else {
-          groupImpactLabel = `Upgrades Group ${assignedGroup.groupIndex} · ${assignedGroup.unitLabel}`;
-        }
-
-        simulated = {
-          target: item.target,
-          candidateId,
-          name: item.target.name,
-          position: item.target.primaryPosition || 'MC',
-          age: item.age,
-          currentClub: item.target.isFreeAgent
-            ? 'Free Agent'
-            : item.target.currentClub?.trim() || 'External Club',
-          isFreeAgent: item.target.isFreeAgent,
-          effectiveFee: item.effectiveFee,
-          effectiveWageWeekly: item.effectiveWageWeekly,
-          personality: item.assessment.label,
-          personalityTier: item.assessment.tier,
-          personalityScore: item.assessment.score,
-          determination: item.determination,
-          leadership: item.leadership,
-          marginalGain,
-          isBestValue: false,
-          groupImpactLabel,
-          assignedGroupLabel: `Group ${assignedGroup.groupIndex} · ${assignedGroup.unitLabel}`,
-        };
-      }
-      index.simulationCache.set(item.preparedIndex, simulated);
-    }
-
-    if (simulated !== null) {
-      simulatedCandidates.push(simulated);
-    }
+function simulateOrReadCachedCandidate(
+  index: MentorMarketPreparedIndex,
+  item: PreparedMentorMarketCandidate,
+): { simulated: MentorMarketSigningCandidate | null; wasCached: boolean } {
+  const cached = index.simulationCache.get(item.preparedIndex);
+  if (cached !== undefined) {
+    return { simulated: cached, wasCached: true };
   }
 
+  const { baselinePlan, baselineScore, baselineMenteeIds, solverContext } = index;
+  const candidateId = `market-mentor-${item.target.uid || item.preparedIndex}-${item.preparedIndex}`;
+  const synthetic = buildSyntheticMentorPlayer(
+    item.target,
+    candidateId,
+    item.effectiveWageWeekly,
+    item.effectiveFee,
+  );
+  const simulation = simulateMentorMarketCandidate(solverContext!, synthetic);
+  const marginalGain = Math.round((simulation.totalScore - baselineScore) * 10) / 10;
+
+  let simulated: MentorMarketSigningCandidate | null;
+  if (marginalGain <= 0 || !simulation.assignedGroup) {
+    simulated = null;
+  } else {
+    const assignedGroup = simulation.assignedGroup;
+    const newlyCoveredMentees = assignedGroup.menteeIds.filter(
+      (id) => !baselineMenteeIds.has(id),
+    ).length;
+
+    let groupImpactLabel: string;
+    if (simulation.groupCount > baselinePlan!.recommendedGroups.length) {
+      groupImpactLabel =
+        newlyCoveredMentees > 0
+          ? `Covers ${newlyCoveredMentees} U21 prospect${newlyCoveredMentees === 1 ? '' : 's'} · ${assignedGroup.unitLabel}`
+          : `Forms new Group ${assignedGroup.groupIndex} · ${assignedGroup.unitLabel}`;
+    } else if (newlyCoveredMentees > 0) {
+      groupImpactLabel = `Covers ${newlyCoveredMentees} U21 prospect${newlyCoveredMentees === 1 ? '' : 's'} in Group ${assignedGroup.groupIndex}`;
+    } else {
+      groupImpactLabel = `Upgrades Group ${assignedGroup.groupIndex} · ${assignedGroup.unitLabel}`;
+    }
+
+    simulated = {
+      target: item.target,
+      candidateId,
+      name: item.target.name,
+      position: item.target.primaryPosition || 'MC',
+      age: item.age,
+      currentClub: item.target.isFreeAgent
+        ? 'Free Agent'
+        : item.target.currentClub?.trim() || 'External Club',
+      isFreeAgent: item.target.isFreeAgent,
+      effectiveFee: item.effectiveFee,
+      effectiveWageWeekly: item.effectiveWageWeekly,
+      personality: item.assessment.label,
+      personalityTier: item.assessment.tier,
+      personalityScore: item.assessment.score,
+      determination: item.determination,
+      leadership: item.leadership,
+      marginalGain,
+      isBestValue: false,
+      groupImpactLabel,
+      assignedGroupLabel: `Group ${assignedGroup.groupIndex} · ${assignedGroup.unitLabel}`,
+    };
+  }
+
+  index.simulationCache.set(item.preparedIndex, simulated);
+  return { simulated, wasCached: false };
+}
+
+function finalizeMarketQueryResult(
+  index: MentorMarketPreparedIndex,
+  simulatedCandidates: MentorMarketSigningCandidate[],
+  evaluatedCount: number,
+  eligiblePoolCount: number,
+  startMs: number,
+): MentorMarketSearchResult {
   simulatedCandidates.sort(
     (a, b) =>
       b.marginalGain - a.marginalGain ||
@@ -858,13 +885,117 @@ export function queryMentorMarketIndex(
   const endMs = typeof performance !== 'undefined' ? performance.now() : Date.now();
   return {
     candidates: topCandidates,
-    baselineScore,
-    evaluatedCount: boundedPool.length,
+    baselineScore: index.baselineScore,
+    evaluatedCount,
     eligiblePoolCount,
     missingAttributeCount: index.missingAttributeCount,
     totalTargetsCount: index.totalTargetsCount,
     durationMs: Math.max(0, Math.round((endMs - startMs) * 10) / 10),
   };
+}
+
+/**
+ * Counts how many candidates in the bounded pool for the given filters still need simulation.
+ * Returns 0 when the index is empty or every eligible candidate is already warm in cache.
+ */
+export function countUncachedMentorMarketCandidates(
+  index: MentorMarketPreparedIndex,
+  options: Omit<MentorMarketFilterOptions, 'saveDate'> = {},
+): number {
+  if (index.empty || !index.baselinePlan || !index.solverContext) {
+    return 0;
+  }
+  const { boundedPool } = collectBoundedMarketPool(index, options);
+  let uncached = 0;
+  for (let i = 0; i < boundedPool.length; i += 1) {
+    if (!index.simulationCache.has(boundedPool[i]!.preparedIndex)) {
+      uncached += 1;
+    }
+  }
+  return uncached;
+}
+
+/**
+ * Executes a filter query against a prepared `MentorMarketPreparedIndex`.
+ */
+export function queryMentorMarketIndex(
+  index: MentorMarketPreparedIndex,
+  options: Omit<MentorMarketFilterOptions, 'saveDate'> = {},
+): MentorMarketSearchResult {
+  const startMs = typeof performance !== 'undefined' ? performance.now() : Date.now();
+
+  if (index.empty || !index.baselinePlan || !index.solverContext) {
+    return buildEmptyMarketResult(index, startMs);
+  }
+
+  const { boundedPool, eligiblePoolCount } = collectBoundedMarketPool(index, options);
+  const simulatedCandidates: MentorMarketSigningCandidate[] = [];
+
+  for (let idx = 0; idx < boundedPool.length; idx += 1) {
+    const { simulated } = simulateOrReadCachedCandidate(index, boundedPool[idx]!);
+    if (simulated !== null) {
+      simulatedCandidates.push(simulated);
+    }
+  }
+
+  return finalizeMarketQueryResult(
+    index,
+    simulatedCandidates,
+    boundedPool.length,
+    eligiblePoolCount,
+    startMs,
+  );
+}
+
+/**
+ * Cancellable time-sliced async variant of `queryMentorMarketIndex` (R945).
+ * Runs uncached candidate simulations in bounded 12–16ms slices and yields to the event loop
+ * between slices so large-squad mentor searches never freeze filter input or scrolling.
+ */
+export async function queryMentorMarketIndexAsync(
+  index: MentorMarketPreparedIndex,
+  options: Omit<MentorMarketFilterOptions, 'saveDate'> = {},
+  asyncOptions: QueryMentorMarketAsyncOptions = {},
+): Promise<MentorMarketSearchResult | null> {
+  const { signal, sliceBudgetMs = MENTOR_MARKET_ASYNC_SLICE_BUDGET_MS, onProgress } = asyncOptions;
+  if (signal?.aborted) return null;
+
+  const startMs = typeof performance !== 'undefined' ? performance.now() : Date.now();
+  if (index.empty || !index.baselinePlan || !index.solverContext) {
+    return buildEmptyMarketResult(index, startMs);
+  }
+
+  const { boundedPool, eligiblePoolCount } = collectBoundedMarketPool(index, options);
+  const simulatedCandidates: MentorMarketSigningCandidate[] = [];
+  const budgetMs = Math.max(0, sliceBudgetMs);
+  const now = () => (typeof performance !== 'undefined' ? performance.now() : Date.now());
+  let sliceStart = now();
+
+  for (let idx = 0; idx < boundedPool.length; idx += 1) {
+    if (signal?.aborted) return null;
+
+    const { simulated, wasCached } = simulateOrReadCachedCandidate(index, boundedPool[idx]!);
+    if (simulated !== null) {
+      simulatedCandidates.push(simulated);
+    }
+
+    if (!wasCached && idx + 1 < boundedPool.length && now() - sliceStart >= budgetMs) {
+      onProgress?.({ processed: idx + 1, total: boundedPool.length });
+      await yieldMentorMarketMacrotask();
+      if (signal?.aborted) return null;
+      sliceStart = now();
+    }
+  }
+
+  if (signal?.aborted) return null;
+  onProgress?.({ processed: boundedPool.length, total: boundedPool.length });
+  return finalizeMarketQueryResult(
+    index,
+    simulatedCandidates,
+    boundedPool.length,
+    eligiblePoolCount,
+    startMs,
+  );
 }
 
 /**

@@ -23,7 +23,12 @@ import {
   simulateMentorMarketCandidate,
   type SquadInfluenceMapGroupInput,
 } from './mentoringOptimizer';
-import { prepareMentorMarketIndex, queryMentorMarketIndex } from './mentoringMapAndMarket';
+import {
+  countUncachedMentorMarketCandidates,
+  prepareMentorMarketIndex,
+  queryMentorMarketIndex,
+  queryMentorMarketIndexAsync,
+} from './mentoringMapAndMarket';
 
 function makePlayer(
   overrides: Partial<PlayerRecord> & { id: string; uid: number; name: string },
@@ -1170,6 +1175,76 @@ describe('R605: findMentorMarketSignings', () => {
     assert.equal(tieRes.candidates[1]?.name, 'Alpha Unknown Wage Mentor');
     assert.equal(tieRes.candidates[1]?.effectiveWageWeekly, null);
     assert.equal(tieRes.candidates[1]?.isBestValue, false);
+  });
+
+  test('R945: queryMentorMarketIndexAsync matches sync output, yields across slices, updates cache count, and aborts cleanly', async () => {
+    const squad = buildMentorStarvedSquad();
+    const targets: RecruitmentTarget[] = Array.from({ length: 12 }, (_, idx) =>
+      makeTarget({
+        uid: 9800 + idx,
+        name: `Async Mentor ${idx + 1}`,
+        primaryPosition: idx % 2 === 0 ? 'MC' : 'DC',
+        age: 27 + (idx % 6),
+        isFreeAgent: idx % 3 === 0,
+        transferValue: idx % 3 === 0 ? 0 : 250_000 + idx * 100_000,
+        demandedWageEur: 4_000 + idx * 1_000,
+        personality: idx % 2 === 0 ? 'Model Citizen' : 'Model Professional',
+        attributes: { determination: 17 + (idx % 3), leadership: 15 + (idx % 4) },
+      }),
+    );
+
+    const syncIndex = prepareMentorMarketIndex(squad, targets, []);
+    const asyncIndex = prepareMentorMarketIndex(squad, targets, []);
+    const filterOpts = { maxAge: 34, maxFee: 5_000_000, maxWageWeekly: 25_000 };
+
+    assert.equal(countUncachedMentorMarketCandidates(asyncIndex, filterOpts), 12);
+
+    const syncResult = queryMentorMarketIndex(syncIndex, filterOpts);
+    const progressTicks: Array<{ processed: number; total: number }> = [];
+    const asyncResult = await queryMentorMarketIndexAsync(asyncIndex, filterOpts, {
+      sliceBudgetMs: 0,
+      onProgress: (p) => progressTicks.push(p),
+    });
+
+    assert.ok(asyncResult !== null);
+    assert.equal(countUncachedMentorMarketCandidates(asyncIndex, filterOpts), 0);
+    assert.ok(progressTicks.length >= 2);
+    assert.deepEqual(progressTicks[progressTicks.length - 1], { processed: 12, total: 12 });
+
+    // Exact parity on all fields except wall-clock durationMs
+    assert.deepEqual(asyncResult.candidates, syncResult.candidates);
+    assert.equal(asyncResult.baselineScore, syncResult.baselineScore);
+    assert.equal(asyncResult.evaluatedCount, syncResult.evaluatedCount);
+    assert.equal(asyncResult.eligiblePoolCount, syncResult.eligiblePoolCount);
+    assert.equal(asyncResult.missingAttributeCount, syncResult.missingAttributeCount);
+    assert.equal(asyncResult.totalTargetsCount, syncResult.totalTargetsCount);
+
+    // Pre-aborted signal returns null immediately without simulating
+    const preAbortedIndex = prepareMentorMarketIndex(squad, targets, []);
+    const preController = new AbortController();
+    preController.abort();
+    const preAbortedResult = await queryMentorMarketIndexAsync(preAbortedIndex, filterOpts, {
+      signal: preController.signal,
+    });
+    assert.equal(preAbortedResult, null);
+    assert.equal(countUncachedMentorMarketCandidates(preAbortedIndex, filterOpts), 12);
+
+    // Mid-run abort stops remaining candidates and returns null
+    const midIndex = prepareMentorMarketIndex(squad, targets, []);
+    const midController = new AbortController();
+    const midResult = await queryMentorMarketIndexAsync(midIndex, filterOpts, {
+      signal: midController.signal,
+      sliceBudgetMs: 0,
+      onProgress: () => {
+        midController.abort();
+      },
+    });
+    assert.equal(midResult, null);
+    assert.ok(
+      countUncachedMentorMarketCandidates(midIndex, filterOpts) > 0 &&
+        countUncachedMentorMarketCandidates(midIndex, filterOpts) < 12,
+      'Expected mid-run abort to stop partway through uncached candidates',
+    );
   });
 });
 

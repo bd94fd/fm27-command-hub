@@ -688,6 +688,8 @@ describe('ShortlistView interactive DOM tests (R410)', () => {
       headline: 'Elite wide pace & 1v1 threat requiring extra wage headroom before bidding',
       budget: {
         ...fx.cmAdvice.budget,
+        budgetSummary: fx.cmAdvice.budget.budgetSummary,
+        whenViableNote: fx.cmAdvice.budget.whenViableNote,
         feeLabel: 'Val £49.00M (asking price unverified)',
       },
     });
