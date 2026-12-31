@@ -14,7 +14,7 @@ import { isPlaceholderValue } from './displayValue';
 import { loadFm27BinaryDictionary } from './fm27BinaryDictionary';
 import { buildClubGovernanceState } from './clubGovernanceAndTactics';
 import { detectRawCaPaTokens } from './caPaPrivacy';
-import { isActiveClubPlayer } from './loanSemantics';
+import { isMatchdayEligibleSquadPlayer } from './analystContextGuards';
 import { formatSaveValidationWarningMessage, SAVE_VALIDATION_COPY } from './saveValidationCopy';
 
 /**
@@ -394,7 +394,9 @@ export function diagnoseTacticalAnalystPayload(
     state.hydratedFmSave?.lastMatchTactic ||
     state.liveLastMatchTactic,
   );
-  const activeClubPlayerCount = state.players.filter((p) => isActiveClubPlayer(p)).length;
+  const activeClubPlayerCount = state.players.filter((p) =>
+    isMatchdayEligibleSquadPlayer(p),
+  ).length;
   const squadRoleFitsOk =
     activeClubPlayerCount === 0 ||
     (warRoomSectionPresent &&
@@ -1080,7 +1082,9 @@ export function validateStructuralPreFlightAnalystState(
   }
 
   // 3. Squad Role Fits readiness (without running solveBestXi)
-  const activeClubPlayerCount = state.players.filter((p) => isActiveClubPlayer(p)).length;
+  const activeClubPlayerCount = state.players.filter((p) =>
+    isMatchdayEligibleSquadPlayer(p),
+  ).length;
   const hasTactic = Boolean(
     (decoded?.tactics && decoded.tactics.length > 0) ||
     state.hydratedFmSave?.lastMatchTactic ||
