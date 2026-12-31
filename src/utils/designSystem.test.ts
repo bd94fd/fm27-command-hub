@@ -621,10 +621,143 @@ test('R235/R366 AST typography ratchet: 0 non-pitch text-3xs, 0 non-pitch sub-12
           <div className="type-label text-slate-400">Balance</div>
           <div className="text-sm font-bold font-mono tabular-nums text-white">£4.2M</div>
         </button>
+        <button type="button" className="flex items-center gap-2 rounded-lg border p-2">
+          <span className="type-label text-amber-300">3rd</span>
+          <span className="text-xs font-bold text-amber-200">M. Rossi</span>
+        </button>
+        <button type="button" className="rounded-lg border p-2 sm:block">
+          <div className="min-w-0 flex items-center gap-2 sm:block">
+            <span className="type-label uppercase text-slate-400 sm:block">1st Choice</span>
+            <span className="text-xs sm:text-sm font-semibold text-slate-100 sm:block">
+              M. Rossi
+            </span>
+          </div>
+        </button>
       </div>
     );`,
   );
   assert.deepEqual(allowedNonKpiRows.violations, []);
+
+  // R936: AST header inversion blind-spot regression tests (<summary>, multi-level div.flex, type-label above type-body)
+  const invertedSummaryHeaders = scanSourceTypography(
+    'src/components/FakeSummaryHeaders.tsx',
+    `export const Disclosures = () => (
+      <div>
+        <details>
+          <summary className="px-4 py-2 text-xs font-bold text-emerald-300">
+            How Ratings Work
+          </summary>
+          <div className="p-4">
+            <div className="heading-card text-white">Overall Rating</div>
+            <p className="type-body text-slate-300">Composite rating.</p>
+          </div>
+        </details>
+        <details>
+          <summary className="px-3 py-2 type-label font-bold uppercase text-slate-400 rounded-lg">
+            Known builds
+          </summary>
+          <div className="divide-y">
+            <p className="type-body text-slate-400">Supported 27.2 builds.</p>
+          </div>
+        </details>
+        <details>
+          <summary className="px-4 py-3 text-xs font-semibold text-slate-200">
+            Longer-term contracts
+          </summary>
+          <div className="p-4">
+            <span className="text-sm font-bold text-white">M. Rossi</span>
+          </div>
+        </details>
+      </div>
+    );`,
+  );
+  assert.equal(invertedSummaryHeaders.violations.length, 3);
+  assert.match(
+    invertedSummaryHeaders.violations[0],
+    /<summary> uses text-xs bold\/semibold header above nested type-body\/heading-card items/,
+  );
+  assert.match(
+    invertedSummaryHeaders.violations[1],
+    /<summary> uses type-label header above nested type-body\/heading-card items/,
+  );
+  assert.match(
+    invertedSummaryHeaders.violations[2],
+    /<summary> uses text-xs bold\/semibold header above nested type-body\/heading-card items/,
+  );
+
+  const invertedMultiLevelFlexTitle = scanSourceTypography(
+    'src/components/FakeNestedFlexTitle.tsx',
+    `export const Card = () => (
+      <div className="rounded-lg p-3 space-y-2">
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2 min-w-0">
+            <span className="text-xs font-semibold text-slate-100 truncate">Striker</span>
+          </div>
+        </div>
+        <p className="type-body text-slate-400">Two senior options cover the lone striker role.</p>
+      </div>
+    );`,
+  );
+  assert.equal(invertedMultiLevelFlexTitle.violations.length, 1);
+  assert.match(
+    invertedMultiLevelFlexTitle.violations[0],
+    /<span> uses text-xs bold\/semibold title above type-body prose/,
+  );
+
+  const invertedTypeLabelAboveBody = scanSourceTypography(
+    'src/components/FakeTypeLabelBody.tsx',
+    `export const Alignment = () => (
+      <div className="border-t pt-3 space-y-1">
+        <div className="type-label text-sky-400">Active Tactic Alignment</div>
+        <p className="type-body text-slate-200">Fits 4-2-3-1 Gegenpress pressing forward role.</p>
+      </div>
+    );`,
+  );
+  assert.equal(invertedTypeLabelAboveBody.violations.length, 1);
+  assert.match(
+    invertedTypeLabelAboveBody.violations[0],
+    /<div> uses type-label header directly above type-body prose/,
+  );
+
+  // R936: AST flat summary tile regression tests (non-monospace 12px summary tiles and button-wrapped tier tiles)
+  const flatNonMonoSummaryTiles = scanSourceTypography(
+    'src/components/FakeNonMonoSummaryTiles.tsx',
+    `export const SummaryTiles = () => (
+      <div className="grid grid-cols-3 gap-2">
+        <div className="rounded-lg border p-2">
+          <div className="type-meta text-slate-400">Parent Club Status</div>
+          <div className="mt-0.5 text-xs font-bold text-white">Squad Player</div>
+        </div>
+        <div className="rounded-lg border px-3 py-2">
+          <div className="flex items-center justify-between type-label font-mono text-emerald-400">
+            <span>In Possession</span>
+          </div>
+          <div className="mt-0.5 text-xs font-semibold text-white">Pressing Forward</div>
+        </div>
+        <button type="button" className="rounded-md border px-3 py-2 sm:block">
+          <div className="min-w-0 flex items-center gap-2 sm:block">
+            <span className="type-label uppercase text-slate-400 sm:block">1st Choice</span>
+            <span className="sm:mt-0.5 text-xs font-semibold text-slate-100 sm:block">
+              M. Rossi
+            </span>
+          </div>
+        </button>
+      </div>
+    );`,
+  );
+  assert.equal(flatNonMonoSummaryTiles.violations.length, 3);
+  assert.match(
+    flatNonMonoSummaryTiles.violations[0],
+    /<div> pairs a text-xs bold tabular KPI value with a type-meta label/,
+  );
+  assert.match(
+    flatNonMonoSummaryTiles.violations[1],
+    /<div> pairs a text-xs KPI value with a type-label header/,
+  );
+  assert.match(
+    flatNonMonoSummaryTiles.violations[2],
+    /<span> pairs a text-xs KPI value with a type-label header/,
+  );
 
   // R876: AST ResponsiveChartFrame guard rejects zero-arg callbacks, unused dimension params, and fixed-viewBox SVGs using w-full h-auto
   const zeroArgChartFrame = scanSourceTypography(

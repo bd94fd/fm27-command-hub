@@ -67,7 +67,7 @@ export const AnalystLevelPicker: React.FC<AnalystLevelPickerProps> = ({ value, o
         <>
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-1.5 min-w-0">
-              <span className="text-xs font-bold truncate">{opt.label}</span>
+              <span className="heading-card truncate">{opt.label}</span>
               {opt.recommended && (
                 <StatusBadge tone="positive" wrap={false} className="font-semibold shrink-0">
                   Default

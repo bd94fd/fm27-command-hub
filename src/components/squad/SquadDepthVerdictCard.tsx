@@ -56,7 +56,7 @@ export const SquadDepthVerdictCard: React.FC<SquadDepthVerdictCardProps> = ({
       >
         <div className="min-w-0 flex items-center gap-2 sm:block">
           <span className="type-label uppercase text-slate-400 shrink-0 sm:block">{tierLabel}</span>
-          <span className="sm:mt-0.5 text-xs font-semibold text-slate-100 truncate sm:block">
+          <span className="sm:mt-0.5 text-xs sm:text-sm font-semibold text-slate-100 truncate sm:block">
             {slot.name}
           </span>
         </div>
@@ -106,7 +106,7 @@ export const SquadDepthVerdictCard: React.FC<SquadDepthVerdictCardProps> = ({
                 <span className="rounded-md surface-recessed border border-slate-800 px-1.5 py-0.5 font-mono type-meta font-bold text-slate-200">
                   {row.code}
                 </span>
-                <span className="text-xs font-semibold text-slate-100 truncate">{row.label}</span>
+                <span className="heading-card text-slate-100 truncate">{row.label}</span>
               </div>
               <StatusBadge
                 tone={verdictBadgeTone(row.verdict)}

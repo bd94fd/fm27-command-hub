@@ -643,22 +643,22 @@ export const ScoutTargetDetailModal: React.FC<ScoutTargetDetailModalProps> = ({
                       </div>
                       <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,9rem),1fr))] gap-2">
                         <div className="min-w-0 rounded-lg border border-slate-700/80 bg-slate-900/70 p-2">
-                          <div className="type-meta text-slate-400">Parent Club Status</div>
-                          <div className="mt-0.5 text-xs font-bold text-white break-words">
+                          <div className="type-label text-slate-400">Parent Club Status</div>
+                          <div className="mt-0.5 text-sm font-semibold text-white break-words">
                             {shortlistAdvice.loanRealism.parentClubStatus ?? 'Unverified'}
                           </div>
                         </div>
                         <div className="min-w-0 rounded-lg border border-slate-700/80 bg-slate-900/70 p-2">
-                          <div className="type-meta text-slate-400">Demanded Promise</div>
-                          <div className="mt-0.5 text-xs font-bold text-slate-100 break-words">
+                          <div className="type-label text-slate-400">Demanded Promise</div>
+                          <div className="mt-0.5 text-sm font-semibold text-slate-100 break-words">
                             {shortlistAdvice.loanRealism.demandedPromise ??
                               'Not Available for Loan'}
                           </div>
                         </div>
                         <div className="min-w-0 rounded-lg border border-slate-700/80 bg-slate-900/70 p-2">
-                          <div className="type-meta text-slate-400">Your Offered Role</div>
+                          <div className="type-label text-slate-400">Your Offered Role</div>
                           <div
-                            className={`mt-0.5 text-xs font-bold break-words ${
+                            className={`mt-0.5 text-sm font-semibold break-words ${
                               shortlistAdvice.loanRealism.verdict === 'Realistic'
                                 ? 'text-emerald-300'
                                 : shortlistAdvice.loanRealism.verdict === 'Stretch'
@@ -666,9 +666,11 @@ export const ScoutTargetDetailModal: React.FC<ScoutTargetDetailModalProps> = ({
                                   : 'text-rose-300'
                             }`}
                           >
-                            {shortlistAdvice.loanRealism.offeredRole} · Starter{' '}
-                            {shortlistAdvice.loanRealism.starterFloor.toFixed(1)}★ / Rot{' '}
-                            {shortlistAdvice.loanRealism.rotationFloor.toFixed(1)}★
+                            {shortlistAdvice.loanRealism.offeredRole} ·{' '}
+                            <span className="tabular-nums">
+                              Starter {shortlistAdvice.loanRealism.starterFloor.toFixed(1)}★ / Rot{' '}
+                              {shortlistAdvice.loanRealism.rotationFloor.toFixed(1)}★
+                            </span>
                           </div>
                         </div>
                       </div>

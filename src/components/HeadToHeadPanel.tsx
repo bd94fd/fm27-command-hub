@@ -99,7 +99,7 @@ export const HeadToHeadPanel: React.FC<HeadToHeadPanelProps> = ({
       {!hideSnapshotCards && (
         <div className="grid grid-cols-2 gap-2 sm:gap-3">
           <div className="rounded-xl border border-emerald-500/35 surface-recessed p-3 space-y-1 min-w-0">
-            <div className="text-xs font-bold text-emerald-300 truncate">{model.left.name}</div>
+            <div className="heading-card text-emerald-300 truncate">{model.left.name}</div>
             <div className="type-meta text-slate-300 font-mono leading-snug">
               {model.left.position} · {model.left.age ?? '--'}y · {model.left.starsLabel}
             </div>
@@ -115,7 +115,7 @@ export const HeadToHeadPanel: React.FC<HeadToHeadPanelProps> = ({
           </div>
 
           <div className="rounded-xl border border-sky-500/35 surface-recessed p-3 space-y-1 min-w-0">
-            <div className="text-xs font-bold text-sky-300 truncate">{model.right.name}</div>
+            <div className="heading-card text-sky-300 truncate">{model.right.name}</div>
             <div className="type-meta text-slate-300 font-mono leading-snug">
               {model.right.position} · {model.right.age ?? '--'}y · {model.right.starsLabel}
             </div>

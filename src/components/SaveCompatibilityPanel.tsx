@@ -161,7 +161,7 @@ export const SaveCompatibilityPanel: React.FC<SaveCompatibilityPanelProps> = ({
       )}
 
       <details className="rounded-lg border border-slate-800 surface-recessed">
-        <summary className="cursor-pointer list-none px-3 py-2 type-label font-bold uppercase tracking-wider text-slate-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 rounded-lg">
+        <summary className="cursor-pointer list-none px-3 py-2 heading-card text-slate-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 rounded-lg">
           Known builds and changed fields
         </summary>
         <div className="divide-y divide-slate-800">
