@@ -11,8 +11,8 @@ import {
   MAX_LIVE_ANALYST_CONTEXT_CHARS,
 } from './tacticalAnalystContextAsync';
 import { isPlaceholderValue } from './displayValue';
-import { loadFm27BinaryDictionary } from './fm27BinaryDictionary';
-import { buildClubGovernanceState } from './clubGovernanceAndTactics';
+import type { loadFm27BinaryDictionary as LoadFm27BinaryDictionaryFn } from './fm27BinaryDictionary';
+import type { buildClubGovernanceState as BuildClubGovernanceStateFn } from './clubGovernanceAndTactics';
 import { detectRawCaPaTokens } from './caPaPrivacy';
 import { isMatchdayEligibleSquadPlayer } from './analystContextGuards';
 import { formatSaveValidationWarningMessage, SAVE_VALIDATION_COPY } from './saveValidationCopy';
@@ -179,10 +179,16 @@ function parseContextSections(liveAppContext: string): AnalystPayloadSectionMetr
  * - Audits required .fm save mappings (club standing, next opponent, squad role fits, board promises)
  * - Verifies zero raw CA/PA integers leak into the prompt payload
  */
+export interface AnalystPayloadGovernanceDeps {
+  loadFm27BinaryDictionary?: typeof LoadFm27BinaryDictionaryFn;
+  buildClubGovernanceState?: typeof BuildClubGovernanceStateFn;
+}
+
 export function diagnoseTacticalAnalystPayload(
   state: LiveAnalystStateInput,
   requestMeta: AnalystRequestDiagnosticsMeta = {},
   fallbackBuildContext?: (state: LiveAnalystStateInput) => string,
+  governanceDeps?: AnalystPayloadGovernanceDeps,
 ): AnalystPayloadDiagnosticsReport {
   const liveAppContext =
     requestMeta.liveAppContextOverride ?? (fallbackBuildContext ? fallbackBuildContext(state) : '');
@@ -417,11 +423,11 @@ export function diagnoseTacticalAnalystPayload(
   }
 
   // 5. Board Promises & Governance Audit
-  const liveDict = loadFm27BinaryDictionary(state.storage);
+  const liveDict = governanceDeps?.loadFm27BinaryDictionary?.(state.storage);
   const gov =
     state.liveGovernance ??
-    (decoded
-      ? buildClubGovernanceState(decoded, state.players, liveDict, state.storage)
+    (decoded && governanceDeps?.buildClubGovernanceState && liveDict
+      ? governanceDeps.buildClubGovernanceState(decoded, state.players, liveDict, state.storage)
       : (state.hydratedFmSave?.governance ?? null));
   const governanceSectionPresent = liveAppContext.includes(
     '=== CLUB GOVERNANCE, MANAGER CONTRACT, BOARD TARGETS & PROMISES ===',
@@ -607,8 +613,14 @@ export function logTacticalAnalystPayloadDiagnostics(
   requestMeta: AnalystRequestDiagnosticsMeta = {},
   logger: AnalystDiagnosticsLogger = console,
   fallbackBuildContext?: (state: LiveAnalystStateInput) => string,
+  governanceDeps?: AnalystPayloadGovernanceDeps,
 ): AnalystPayloadDiagnosticsReport {
-  const report = diagnoseTacticalAnalystPayload(state, requestMeta, fallbackBuildContext);
+  const report = diagnoseTacticalAnalystPayload(
+    state,
+    requestMeta,
+    fallbackBuildContext,
+    governanceDeps,
+  );
 
   try {
     (globalThis as Record<string, unknown>).__FM27_LAST_ANALYST_DIAGNOSTICS__ = report;
@@ -1131,14 +1143,21 @@ export function runPreFlightAnalystValidation(
     logger?: AnalystDiagnosticsLogger;
   } = {},
   fallbackBuildContext?: (state: LiveAnalystStateInput) => string,
+  governanceDeps?: AnalystPayloadGovernanceDeps,
 ): {
   diagnostics: AnalystPayloadDiagnosticsReport;
   payload: Record<PreFlightRequiredFieldKey, unknown>;
   validation: PreFlightPayloadValidationResult;
 } {
   const diagnostics = options.logToConsole
-    ? logTacticalAnalystPayloadDiagnostics(state, requestMeta, options.logger, fallbackBuildContext)
-    : diagnoseTacticalAnalystPayload(state, requestMeta, fallbackBuildContext);
+    ? logTacticalAnalystPayloadDiagnostics(
+        state,
+        requestMeta,
+        options.logger,
+        fallbackBuildContext,
+        governanceDeps,
+      )
+    : diagnoseTacticalAnalystPayload(state, requestMeta, fallbackBuildContext, governanceDeps);
   const payload = extractPreFlightPayloadFields(diagnostics);
   const validation = validatePreFlightAnalystPayload(payload);
   return { diagnostics, payload, validation };

@@ -17,6 +17,11 @@ import {
 
 export const POSITIVE_CASHFLOW_RUNWAY_SENTINEL = 999;
 
+export const SHORTLIST_FAST_PATH_TARGET_LIMIT = 40;
+
+export const SHORTLIST_INTENT_PATTERN =
+  /\b(shortlist(?:ed|s)?|transfer\s*targets?|recruitment|scouted|free\s*agents?|loan\s*(?:targets?|realism|strategy|options?)|realistic\s*loans?|window\s*(?:transfer\s*)?plan|transfer\s*plan|bid\s*realism|opening\s*bid|walk-?away(?:\s*cap)?|signing\s*willingness|willingness|signings?|who\s+(?:should|can|could)\s+(?:i|we)\s+(?:sign|loan)|bring\s+in|targets?\s+(?:on|in|for))\b/i;
+
 export type AnalystEligibilityPlayer = LoanSemanticsPlayer & LoanedOutPlayerLike;
 
 export interface AnalystSquadPartition<T> {

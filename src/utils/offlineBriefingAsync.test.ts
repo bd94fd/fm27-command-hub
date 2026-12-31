@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
 import test from 'node:test';
 import type { MatchLogEntry, PlayerRecord, StaffRecord } from '../types/fm27.ts';
 import type { HydratedSaveState } from './fmSaveHydrator.ts';
@@ -9,6 +11,11 @@ import {
   type OfflineBriefingModuleLoaders,
 } from './offlineBriefingAsync.ts';
 import { buildOfflineTacticalBriefing } from './offlineBriefingEngine.ts';
+import { buildLiveTacticalAnalystContext } from './tacticalAnalystContext.ts';
+import {
+  buildLiveTacticalAnalystContextAsync,
+  type LiveAnalystModuleLoaders,
+} from './tacticalAnalystContextAsync.ts';
 
 function makePlayer(overrides: Partial<PlayerRecord> = {}): PlayerRecord {
   return {
@@ -137,16 +144,30 @@ const ALL_REJECTING_LOADERS: OfflineBriefingModuleLoaders = {
   loadStaffActionPlan: () => Promise.reject(new Error('offline chunk fetch failed')),
   loadStaffRatings: () => Promise.reject(new Error('offline chunk fetch failed')),
   loadSquadMedicalFitness: () => Promise.reject(new Error('offline chunk fetch failed')),
+  loadShortlistAdviceEngine: () => Promise.reject(new Error('offline chunk fetch failed')),
+  loadShortlistAnalystContext: () => Promise.reject(new Error('offline chunk fetch failed')),
+  loadAnalystRecruitmentHelpers: () => Promise.reject(new Error('offline chunk fetch failed')),
+  loadLoanWatch: () => Promise.reject(new Error('offline chunk fetch failed')),
+  loadShortlistAgentQuotes: () => Promise.reject(new Error('offline chunk fetch failed')),
+  loadClubGovernanceAndTactics: () => Promise.reject(new Error('offline chunk fetch failed')),
+  loadBinaryDictionary: () => Promise.reject(new Error('offline chunk fetch failed')),
+  loadTacticRoleInference: () => Promise.reject(new Error('offline chunk fetch failed')),
+  loadTransferAudit: () => Promise.reject(new Error('offline chunk fetch failed')),
+  loadBestXiSolver: () => Promise.reject(new Error('offline chunk fetch failed')),
+  loadPitchTacticHelpers: () => Promise.reject(new Error('offline chunk fetch failed')),
+  loadGuidanceRegistry: () => Promise.reject(new Error('offline chunk fetch failed')),
+  loadFixtureRunIn: () => Promise.reject(new Error('offline chunk fetch failed')),
 };
 
-test('getOfflineBriefingDependencyLoaders exports lazy loaders for knowledge base, grounding, sync engine, and medical fitness that all settle', async () => {
+test('getOfflineBriefingDependencyLoaders exports lazy loaders for knowledge base, grounding, sync engine, medical fitness, and shortlist analyst context that all settle', async () => {
   const loaders = getOfflineBriefingDependencyLoaders();
-  assert.equal(loaders.length, 4);
+  assert.equal(loaders.length, 5);
   const sources = loaders.map((load) => load.toString()).join('\n');
   assert.match(sources, /fm27KnowledgeBase/);
   assert.match(sources, /knowledgeGrounding/);
   assert.match(sources, /fmSyncEngine/);
   assert.match(sources, /squadMedicalFitness/);
+  assert.match(sources, /shortlistAnalystContext/);
   const settled = await Promise.allSettled(loaders.map((load) => load()));
   assert.ok(settled.every((result) => result.status === 'fulfilled'));
 });
@@ -622,4 +643,239 @@ test('async offline unmatched player_evaluation falls through with full_briefing
     false,
     `Must omit Weekly Wage Headroom when wageBudgetWeekly is -1: ${finRes.analysisMarkdown}`,
   );
+});
+
+test('R943: focused offline briefing intents skip loading unrelated dynamic domain chunks', async () => {
+  const createTrackingLoaders = () => {
+    const called = new Set<string>();
+    const failUnexpected = (name: string) => () => {
+      called.add(name);
+      return Promise.reject(new Error(`Unexpected loader call: ${name}`));
+    };
+    const loaders: OfflineBriefingModuleLoaders = {
+      loadShortlistAdviceEngine: failUnexpected('shortlistAdviceEngine'),
+      loadShortlistAnalystContext: failUnexpected('shortlistAnalystContext'),
+      loadAnalystRecruitmentHelpers: failUnexpected('analystRecruitmentHelpers'),
+      loadLoanWatch: failUnexpected('loanWatch'),
+      loadShortlistAgentQuotes: failUnexpected('shortlistAgentQuotes'),
+      loadClubGovernanceAndTactics: failUnexpected('clubGovernanceAndTactics'),
+      loadBinaryDictionary: failUnexpected('fm27BinaryDictionary'),
+      loadTacticRoleInference: failUnexpected('fm27TacticRoleInference'),
+      loadTransferAudit: failUnexpected('transferAudit'),
+      loadBestXiSolver: failUnexpected('bestXiSolver'),
+      loadPitchTacticHelpers: failUnexpected('pitchTacticHelpers'),
+      loadGuidanceRegistry: failUnexpected('fm27GuidanceRegistry'),
+      loadFixtureRunIn: failUnexpected('fixtureRunIn'),
+    };
+    return { called, loaders };
+  };
+
+  // 1. staff_review skips recruitment, tactics binary, transfer audit, Best XI, and guidance chunks
+  {
+    const { called, loaders } = createTrackingLoaders();
+    const res = await buildOfflineTacticalBriefingAsync(
+      makeBaseInput({ userQuery: 'Review my backroom staff and coaches' }),
+      { moduleLoaders: loaders },
+    );
+    assert.ok(res);
+    assert.deepEqual([...called], []);
+  }
+
+  // 2. playbook_guide without a loaded save skips all save-derived domain chunks
+  {
+    const { called, loaders } = createTrackingLoaders();
+    const res = await buildOfflineTacticalBriefingAsync(
+      makeBaseInput({
+        players: [],
+        staff: [],
+        hydratedFmSave: null,
+        userQuery: 'Explain FM27 dual-phase IP and OOP roles',
+      }),
+      { moduleLoaders: loaders },
+    );
+    assert.ok(res);
+    assert.deepEqual([...called], []);
+  }
+
+  // 3. set_pieces skips recruitment, tactics binary, transfer audit, Best XI, and guidance chunks
+  {
+    const { called, loaders } = createTrackingLoaders();
+    const res = await buildOfflineTacticalBriefingAsync(
+      makeBaseInput({ userQuery: 'Who should take our corners and free kicks?' }),
+      { moduleLoaders: loaders },
+    );
+    assert.ok(res);
+    assert.deepEqual([...called], []);
+  }
+});
+
+test('R943: offline briefing async matches sync output byte-for-byte across all dynamic domain intents', async () => {
+  const queries = [
+    'Give me a full club briefing',
+    'Review our shortlist and recruitment targets',
+    'What is our best XI and tactical shape?',
+    'Review our contracts and transfer audit',
+    'How does our upcoming fixture run-in look?',
+    'Review squad morale and promises',
+    'Check our loan watch and loaned out players',
+  ];
+
+  for (const userQuery of queries) {
+    const input = makeBaseInput({ userQuery });
+    const syncOut = buildOfflineTacticalBriefing(input);
+    const asyncOut = await buildOfflineTacticalBriefingAsync(input);
+    assert.ok(asyncOut, `Expected async briefing for "${userQuery}"`);
+    assert.deepEqual(
+      asyncOut,
+      syncOut,
+      `Async briefing drifted from sync briefing for query: "${userQuery}"`,
+    );
+  }
+});
+
+test('R943: buildLiveTacticalAnalystContextAsync skips unrelated domain loaders on empty and minimal saves and matches sync output', async () => {
+  const called = new Set<string>();
+  const track = (name: string) => () => {
+    called.add(name);
+    return Promise.reject(new Error(`Unexpected live loader call: ${name}`));
+  };
+  const emptySaveLoaders: LiveAnalystModuleLoaders = {
+    loadShortlistAdviceEngine: track('shortlistAdviceEngine'),
+    loadShortlistAnalystContext: track('shortlistAnalystContext'),
+    loadAnalystRecruitmentHelpers: track('analystRecruitmentHelpers'),
+    loadLoanWatch: track('loanWatch'),
+    loadShortlistAgentQuotes: track('shortlistAgentQuotes'),
+    loadClubGovernanceAndTactics: track('clubGovernanceAndTactics'),
+    loadBinaryDictionary: track('fm27BinaryDictionary'),
+    loadTacticRoleInference: track('fm27TacticRoleInference'),
+    loadTransferAudit: track('transferAudit'),
+    loadBestXiSolver: track('bestXiSolver'),
+    loadPitchTacticHelpers: track('pitchTacticHelpers'),
+    loadGuidanceRegistry: track('fm27GuidanceRegistry'),
+    loadFixtureRunIn: track('fixtureRunIn'),
+  };
+
+  // Empty save (no players, no hydratedFmSave): zero snapshot domain chunks loaded
+  const emptyState = {
+    clubName: 'Test FC',
+    managerName: 'Alex Manager',
+    saveDate: '10/10/2027',
+    nextFixture: 'TBD',
+    leagueStandingSub: '--',
+    wageSpend: '--',
+    balance: '--',
+    players: [],
+    matches: [],
+    hydratedFmSave: null,
+    storage: null,
+    userQuery: 'How does pressing work in FM27?',
+  };
+  const emptyAsync = await buildLiveTacticalAnalystContextAsync(emptyState, {
+    moduleLoaders: emptySaveLoaders,
+  });
+  const emptySync = buildLiveTacticalAnalystContext(emptyState);
+  assert.equal(emptyAsync, emptySync);
+  assert.deepEqual([...called], []);
+
+  // Minimal loaded save without shortlist targets, upcoming fixtures, or saved tactics
+  const partialCalled = new Set<string>();
+  const partialLoaders: LiveAnalystModuleLoaders = {
+    loadShortlistAdviceEngine: () => {
+      partialCalled.add('shortlistAdviceEngine');
+      return import('./shortlistAdviceEngine.ts');
+    },
+    loadShortlistAnalystContext: () => {
+      partialCalled.add('shortlistAnalystContext');
+      return import('./shortlistAnalystContext.ts');
+    },
+    loadShortlistAgentQuotes: () => {
+      partialCalled.add('shortlistAgentQuotes');
+      return import('./shortlistAgentQuotes.ts');
+    },
+    loadFixtureRunIn: () => {
+      partialCalled.add('fixtureRunIn');
+      return import('./fixtureRunIn.ts');
+    },
+    loadGuidanceRegistry: () => {
+      partialCalled.add('fm27GuidanceRegistry');
+      return import('../data/fm27GuidanceRegistry.ts');
+    },
+    loadPitchTacticHelpers: () => {
+      partialCalled.add('pitchTacticHelpers');
+      return import('./pitchTacticHelpers.ts');
+    },
+  };
+
+  const minimalLoadedState = {
+    clubName: 'Test FC',
+    managerName: 'Alex Manager',
+    saveDate: '10/10/2027',
+    nextFixture: 'vs Rival FC (H)',
+    leagueStandingSub: '4th in Premier Division',
+    wageSpend: '£50K/wk',
+    balance: '£12M',
+    players: [
+      makePlayer({ id: 'gk-1', uid: 1000, name: 'Jordan Keeper', position: 'GK' }),
+      makePlayer({ id: 'st-1', uid: 1002, name: 'Alex Striker', position: 'ST (C)' }),
+    ],
+    matches: [],
+    hydratedFmSave: null,
+    storage: null,
+    userQuery: 'Review our squad depth',
+  };
+  const loadedAsync = await buildLiveTacticalAnalystContextAsync(minimalLoadedState, {
+    moduleLoaders: partialLoaders,
+  });
+  const loadedSync = buildLiveTacticalAnalystContext(minimalLoadedState);
+  assert.equal(loadedAsync, loadedSync);
+  assert.deepEqual([...partialCalled], []);
+
+  // AbortSignal cancellation returns null
+  const controller = new AbortController();
+  controller.abort();
+  const aborted = await buildLiveTacticalAnalystContextAsync(minimalLoadedState, {
+    signal: controller.signal,
+  });
+  assert.equal(aborted, null);
+});
+
+test('R943: async analyst modules have zero static top-level value imports of deferred domain modules', () => {
+  const deferredModules = [
+    'shortlistAdviceEngine',
+    'shortlistAnalystContext',
+    'analystRecruitmentHelpers',
+    'loanWatch',
+    'shortlistAgentQuotes',
+    'clubGovernanceAndTactics',
+    'fm27TacticRoleInference',
+    'fm27BinaryDictionary',
+    'transferAudit',
+    'bestXiSolver',
+    'pitchTacticHelpers',
+    'fm27GuidanceRegistry',
+    'fixtureRunIn',
+  ];
+  const filesToCheck = [
+    'src/utils/offlineBriefingAsync.ts',
+    'src/utils/tacticalAnalystContextAsync.ts',
+    'src/utils/analystPayloadCore.ts',
+  ];
+
+  for (const relPath of filesToCheck) {
+    const source = readFileSync(path.resolve(process.cwd(), relPath), 'utf8');
+    // Match any static value import (not `import type`) referencing a deferred module
+    const staticImportRe = /^import\s+(?!type\b)[\s\S]*?from\s+['"]([^'"]+)['"]\s*;/gm;
+    let match: RegExpExecArray | null;
+    while ((match = staticImportRe.exec(source)) !== null) {
+      const specifier = match[1];
+      const baseName = specifier.replace(/^.*\//, '').replace(/\.[tj]sx?$/, '');
+      for (const mod of deferredModules) {
+        assert.equal(
+          baseName === mod,
+          false,
+          `${relPath} must not statically value-import deferred module "${mod}" (found "${specifier}")`,
+        );
+      }
+    }
+  }
 });

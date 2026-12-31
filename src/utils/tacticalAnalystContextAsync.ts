@@ -1,8 +1,8 @@
 import { MatchLogEntry, PlayerRecord, RecruitmentCase, StaffRecord } from '../types/fm27';
-import {
-  buildFixtureRunInSummary,
-  formatMatchPrepContextForAnalyst,
-  isMatchPrepQuery,
+import type {
+  buildFixtureRunInSummary as BuildFixtureRunInSummaryFn,
+  formatMatchPrepContextForAnalyst as FormatMatchPrepContextForAnalystFn,
+  isMatchPrepQuery as IsMatchPrepQueryFn,
 } from './fixtureRunIn';
 import { loadPersistedClubDnaWeights } from './clubDnaEngine';
 import { sanitizeAnalystPlayerUpdate, type AnalystPlayerUpdate } from './analystResponse';
@@ -11,23 +11,29 @@ import { computeCompetitiveSummary } from './competitiveSummary';
 import type { buildDynamicSetPieceRoutines as BuildDynamicSetPieceRoutinesFn } from './fmSyncEngine';
 import { ClubGovernanceState, LastMatchTacticBlueprint, RecruitmentTarget } from '../types/fmSave';
 import { HydratedSaveState } from './fmSaveHydrator';
-import { buildSquadTransferAudit, buildTransferAuditLeagueContext } from './transferAudit';
-import { hasWarmShortlistEvaluationCache } from './shortlistAdviceEngine';
-import {
-  buildAnalystWindowTransferPlan,
-  evaluateAndEnrichAnalystShortlist,
-  evaluateAndEnrichAnalystShortlistAsync,
-  resolveAnalystBudgetLedger,
-  resolveAnalystShortlistPool,
-  type EvaluateAndEnrichAnalystShortlistInput,
+import type {
+  buildSquadTransferAudit as BuildSquadTransferAuditFn,
+  buildTransferAuditLeagueContext as BuildTransferAuditLeagueContextFn,
+  SquadTransferAuditSummary as SquadTransferAudit,
+} from './transferAudit';
+import type { hasWarmShortlistEvaluationCache as HasWarmShortlistEvaluationCacheFn } from './shortlistAdviceEngine';
+import type {
+  buildAnalystWindowTransferPlan as BuildAnalystWindowTransferPlanFn,
+  evaluateAndEnrichAnalystShortlist as EvaluateAndEnrichAnalystShortlistFn,
+  evaluateAndEnrichAnalystShortlistAsync as EvaluateAndEnrichAnalystShortlistAsyncFn,
+  resolveAnalystBudgetLedger as ResolveAnalystBudgetLedgerFn,
+  resolveAnalystShortlistPool as ResolveAnalystShortlistPoolFn,
+  EvaluateAndEnrichAnalystShortlistInput,
 } from './analystRecruitmentHelpers';
-import {
-  buildCompactShortlistSummaryBlock,
-  buildShortlistAnalystBlock,
-  detectShortlistQueryContext,
-  SHORTLIST_FAST_PATH_TARGET_LIMIT,
+import type {
+  buildCompactShortlistSummaryBlock as BuildCompactShortlistSummaryBlockFn,
+  buildShortlistAnalystBlock as BuildShortlistAnalystBlockFn,
+  detectShortlistQueryContext as DetectShortlistQueryContextFn,
 } from './shortlistAnalystContext';
-import { buildLoanWatchSummary, formatLoanWatchForAnalyst } from './loanWatch';
+import type {
+  buildLoanWatchSummary as BuildLoanWatchSummaryFn,
+  formatLoanWatchForAnalyst as FormatLoanWatchForAnalystFn,
+} from './loanWatch';
 import type {
   buildPlayVsInstructionsReport as BuildPlayVsInstructionsReportFn,
   buildThreeTierSquadDepth as BuildThreeTierSquadDepthFn,
@@ -56,40 +62,42 @@ import type {
   buildProjectedWageRoomSummary as BuildProjectedWageRoomSummaryFn,
   formatProjectedWageRoomForAnalyst as FormatProjectedWageRoomForAnalystFn,
 } from './projectedWageRoom';
-import {
-  applyCustomSlotOverrides,
+import type {
+  applyCustomSlotOverrides as ApplyCustomSlotOverridesFn,
+  BestXiResult,
   CustomSlotOverride,
   FormationPresetKey,
-  isSuspensionActiveForCompetition,
-  solveBestXiWarRoomAndFullFit,
+  isSuspensionActiveForCompetition as IsSuspensionActiveForCompetitionFn,
+  solveBestXiWarRoomAndFullFit as SolveBestXiWarRoomAndFullFitFn,
 } from './bestXiSolver';
 import { resolveClubWeeklyWageShare, resolveIncomingLoanMonthsLeft } from './loanSemantics';
 import { buildAiResearchContextBlock } from './fmfShortlistExporter';
 import type { DeepJourneyReport, SaveHistoryPoint } from '../services/saveCache';
 import type { CustomTacticPreset } from '../services/fmStorage';
 import { filterMeaningfulInstructions, resolveSquadPlannerSlotMeta } from './squadPlannerHelper';
-import {
-  buildTacticOverrideKey,
-  getSlotPositionBucket,
-  loadTacticRoleOverrides,
-  TACTIC_ROLE_OVERRIDES_STORAGE_KEY,
+import type {
+  buildTacticOverrideKey as BuildTacticOverrideKeyFn,
+  getSlotPositionBucket as GetSlotPositionBucketFn,
+  loadTacticRoleOverrides as LoadTacticRoleOverridesFn,
 } from './fm27TacticRoleInference';
-import {
-  buildClubGovernanceState,
-  buildLastMatchTacticBlueprint,
-  formatActiveTransferOffersSummary,
-  formatAgentContractDiscussionsSummary,
-  formatBoardRequestsSummary,
-  formatCaptaincySummary,
-  formatPendingContractRenewalsSummary,
-  formatPlayerPressingSummary,
-  formatPlayerTrainingPlanBadge,
-  formatStaffScoutingKnowledgeSummary,
+import { TACTIC_ROLE_OVERRIDES_STORAGE_KEY } from './tacticRoleOverridesSchema';
+import type {
+  buildClubGovernanceState as BuildClubGovernanceStateFn,
+  buildLastMatchTacticBlueprint as BuildLastMatchTacticBlueprintFn,
+  formatActiveTransferOffersSummary as FormatActiveTransferOffersSummaryFn,
+  formatAgentContractDiscussionsSummary as FormatAgentContractDiscussionsSummaryFn,
+  formatBoardRequestsSummary as FormatBoardRequestsSummaryFn,
+  formatCaptaincySummary as FormatCaptaincySummaryFn,
+  formatPendingContractRenewalsSummary as FormatPendingContractRenewalsSummaryFn,
+  formatPlayerPressingSummary as FormatPlayerPressingSummaryFn,
+  formatPlayerTrainingPlanBadge as FormatPlayerTrainingPlanBadgeFn,
+  formatStaffScoutingKnowledgeSummary as FormatStaffScoutingKnowledgeSummaryFn,
 } from './clubGovernanceAndTactics';
 import { formatAgreedDealsSummary } from './activeTransferOffersSummary';
-import { FM27_DICTIONARY_STORAGE_KEY, loadFm27BinaryDictionary } from './fm27BinaryDictionary';
+import type { loadFm27BinaryDictionary as LoadFm27BinaryDictionaryFn } from './fm27BinaryDictionary';
+import { FM27_DICTIONARY_STORAGE_KEY } from './fm27BinaryDictionarySchema';
 import { resolveBrowserStorage, type StorageLike } from './browserStorage';
-import { resolveActiveSavedTacticIndex } from './pitchTacticHelpers';
+import type { resolveActiveSavedTacticIndex as ResolveActiveSavedTacticIndexFn } from './pitchTacticHelpers';
 import type {
   normalizeJobVacancy as NormalizeJobVacancyFn,
   normalizePositiveClubReputation as NormalizePositiveClubReputationFn,
@@ -101,20 +109,23 @@ import type {
   resolveSaveCompatibility as ResolveSaveCompatibilityFn,
   SaveCompatibilityLevel,
 } from './fm27SaveCompatibility';
-import {
-  formatActivePlaybookForAnalyst,
-  getActivePlaybook,
-  PERSONAL_PLAYBOOK_STORAGE_KEY,
-  readPersonalPlaybookStore,
+import type {
+  formatActivePlaybookForAnalyst as FormatActivePlaybookForAnalystFn,
+  getActivePlaybook as GetActivePlaybookFn,
+  readPersonalPlaybookStore as ReadPersonalPlaybookStoreFn,
 } from './personalPlaybook';
+import { PERSONAL_PLAYBOOK_STORAGE_KEY } from './personalPlaybookSchema';
 import { scrubRawCaPaTokens } from './caPaPrivacy';
-import { FM27_GUIDANCE_REGISTRY } from '../data/fm27GuidanceRegistry';
-import {
-  applyAgentQuotesToTargets,
-  formatAgentQuotesForAnalyst,
-  readShortlistAgentQuotes,
-  SHORTLIST_AGENT_QUOTES_KEY,
+import type { FM27_GUIDANCE_REGISTRY as Fm27GuidanceRegistryType } from '../data/fm27GuidanceRegistry';
+import type {
+  applyAgentQuotesToTargets as ApplyAgentQuotesToTargetsFn,
+  formatAgentQuotesForAnalyst as FormatAgentQuotesForAnalystFn,
+  readShortlistAgentQuotes as ReadShortlistAgentQuotesFn,
 } from './shortlistAgentQuotes';
+import {
+  SHORTLIST_AGENT_QUOTES_KEY,
+  type ShortlistAgentQuoteMap,
+} from './shortlistAgentQuotesSchema';
 import type {
   buildCashflowLedgerSummary as BuildCashflowLedgerSummaryFn,
   buildSponsorshipPanelRows as BuildSponsorshipPanelRowsFn,
@@ -171,6 +182,7 @@ import {
   isVerifiedIncomingLoanPlayer,
   partitionAnalystSquad,
   selectActiveFirstTeamSolverPool,
+  SHORTLIST_FAST_PATH_TARGET_LIMIT,
 } from './analystContextGuards';
 import type { hydrateStaff as HydrateStaffFn } from './hydrateStaff';
 import type {
@@ -224,6 +236,52 @@ export interface LiveAnalystDomainDeps {
   formatMedicalInjurySummary?: typeof FormatMedicalInjurySummaryFn;
   formatMedicalReadinessForAnalyst?: typeof FormatMedicalReadinessForAnalystFn;
   normalizeFitnessPercent?: typeof NormalizeFitnessPercentFn;
+  // Recruitment engines
+  hasWarmShortlistEvaluationCache?: typeof HasWarmShortlistEvaluationCacheFn;
+  buildAnalystWindowTransferPlan?: typeof BuildAnalystWindowTransferPlanFn;
+  evaluateAndEnrichAnalystShortlist?: typeof EvaluateAndEnrichAnalystShortlistFn;
+  evaluateAndEnrichAnalystShortlistAsync?: typeof EvaluateAndEnrichAnalystShortlistAsyncFn;
+  resolveAnalystBudgetLedger?: typeof ResolveAnalystBudgetLedgerFn;
+  resolveAnalystShortlistPool?: typeof ResolveAnalystShortlistPoolFn;
+  buildCompactShortlistSummaryBlock?: typeof BuildCompactShortlistSummaryBlockFn;
+  buildShortlistAnalystBlock?: typeof BuildShortlistAnalystBlockFn;
+  detectShortlistQueryContext?: typeof DetectShortlistQueryContextFn;
+  buildLoanWatchSummary?: typeof BuildLoanWatchSummaryFn;
+  formatLoanWatchForAnalyst?: typeof FormatLoanWatchForAnalystFn;
+  applyAgentQuotesToTargets?: typeof ApplyAgentQuotesToTargetsFn;
+  formatAgentQuotesForAnalyst?: typeof FormatAgentQuotesForAnalystFn;
+  readShortlistAgentQuotes?: typeof ReadShortlistAgentQuotesFn;
+  // Tactics binary & governance
+  buildClubGovernanceState?: typeof BuildClubGovernanceStateFn;
+  buildLastMatchTacticBlueprint?: typeof BuildLastMatchTacticBlueprintFn;
+  formatActiveTransferOffersSummary?: typeof FormatActiveTransferOffersSummaryFn;
+  formatAgentContractDiscussionsSummary?: typeof FormatAgentContractDiscussionsSummaryFn;
+  formatBoardRequestsSummary?: typeof FormatBoardRequestsSummaryFn;
+  formatCaptaincySummary?: typeof FormatCaptaincySummaryFn;
+  formatPendingContractRenewalsSummary?: typeof FormatPendingContractRenewalsSummaryFn;
+  formatPlayerPressingSummary?: typeof FormatPlayerPressingSummaryFn;
+  formatPlayerTrainingPlanBadge?: typeof FormatPlayerTrainingPlanBadgeFn;
+  formatStaffScoutingKnowledgeSummary?: typeof FormatStaffScoutingKnowledgeSummaryFn;
+  buildTacticOverrideKey?: typeof BuildTacticOverrideKeyFn;
+  getSlotPositionBucket?: typeof GetSlotPositionBucketFn;
+  loadTacticRoleOverrides?: typeof LoadTacticRoleOverridesFn;
+  loadFm27BinaryDictionary?: typeof LoadFm27BinaryDictionaryFn;
+  // Transfer audit
+  buildSquadTransferAudit?: typeof BuildSquadTransferAuditFn;
+  buildTransferAuditLeagueContext?: typeof BuildTransferAuditLeagueContextFn;
+  // Best XI solver & tactic slot helper
+  applyCustomSlotOverrides?: typeof ApplyCustomSlotOverridesFn;
+  isSuspensionActiveForCompetition?: typeof IsSuspensionActiveForCompetitionFn;
+  solveBestXiWarRoomAndFullFit?: typeof SolveBestXiWarRoomAndFullFitFn;
+  resolveActiveSavedTacticIndex?: typeof ResolveActiveSavedTacticIndexFn;
+  // Guidance registry, fixture run-in & personal playbook
+  guidanceRegistry?: typeof Fm27GuidanceRegistryType;
+  buildFixtureRunInSummary?: typeof BuildFixtureRunInSummaryFn;
+  formatMatchPrepContextForAnalyst?: typeof FormatMatchPrepContextForAnalystFn;
+  isMatchPrepQuery?: typeof IsMatchPrepQueryFn;
+  formatActivePlaybookForAnalyst?: typeof FormatActivePlaybookForAnalystFn;
+  getActivePlaybook?: typeof GetActivePlaybookFn;
+  readPersonalPlaybookStore?: typeof ReadPersonalPlaybookStoreFn;
 }
 
 const SEASON_RECAP_QUERY_PATTERN =
@@ -596,18 +654,6 @@ export const SQUAD_PROFILE_LIMIT = 26;
  */
 export const LIVE_ANALYST_SOFT_MAX_CHARS = 10_000;
 
-/**
- * Returns true when any adjacent pair of upcoming fixtures (up to 8 matches)
- * is separated by 4 days or fewer, sharing the single rule in `buildFixtureRunInSummary`.
- * Missing or invalid dates are ignored safely without producing NaN.
- */
-export function hasUpcomingFixtureCongestion(
-  upcomingFixtures:
-    ReadonlyArray<{ dateIso?: string | null; dateDmy?: string | null }> | null | undefined,
-): boolean {
-  return buildFixtureRunInSummary(upcomingFixtures).hasCongestion;
-}
-
 function buildKnowledgeGroundingContextBlock(
   options: {
     userQuery?: string;
@@ -685,9 +731,28 @@ interface AnalystSnapshotCacheKey {
   storageValues: readonly (string | null)[];
 }
 
+export interface LiveAnalystModuleLoaders {
+  loadShortlistAdviceEngine?: () => Promise<typeof import('./shortlistAdviceEngine')>;
+  loadShortlistAnalystContext?: () => Promise<typeof import('./shortlistAnalystContext')>;
+  loadAnalystRecruitmentHelpers?: () => Promise<typeof import('./analystRecruitmentHelpers')>;
+  loadShortlistAgentQuotes?: () => Promise<typeof import('./shortlistAgentQuotes')>;
+  loadLoanWatch?: () => Promise<typeof import('./loanWatch')>;
+  loadClubGovernanceAndTactics?: () => Promise<typeof import('./clubGovernanceAndTactics')>;
+  loadTacticRoleInference?: () => Promise<typeof import('./fm27TacticRoleInference')>;
+  loadBinaryDictionary?: () => Promise<typeof import('./fm27BinaryDictionary')>;
+  loadTransferAudit?: () => Promise<typeof import('./transferAudit')>;
+  loadBestXiSolver?: () => Promise<typeof import('./bestXiSolver')>;
+  loadPitchTacticHelpers?: () => Promise<typeof import('./pitchTacticHelpers')>;
+  loadGuidanceRegistry?: () => Promise<typeof import('../data/fm27GuidanceRegistry')>;
+  loadFixtureRunIn?: () => Promise<typeof import('./fixtureRunIn')>;
+  loadPersonalPlaybook?: () => Promise<typeof import('./personalPlaybook')>;
+}
+
 export interface LiveAnalystContextAsyncOptions {
   signal?: AbortSignal;
   sliceBudgetMs?: number;
+  /** Optional dependency loader overrides for unit and regression tests. */
+  moduleLoaders?: LiveAnalystModuleLoaders;
 }
 
 interface CachedAnalystAssembler {
@@ -1042,15 +1107,22 @@ function createCachedAnalystAssembler(
     postDealLedgerLine,
     reconciledTransferBudgetRemaining,
     pendingBidsTransferBudgetRemaining,
-  } = resolveAnalystBudgetLedger({
-    decoded,
-    hydratedFmSave,
-    players,
-    priorSnapshots: state.priorSnapshots ?? null,
-    clubName,
-    saveDate,
-    currencySymbol,
-  });
+  } = deps.resolveAnalystBudgetLedger
+    ? deps.resolveAnalystBudgetLedger({
+        decoded,
+        hydratedFmSave,
+        players,
+        priorSnapshots: state.priorSnapshots ?? null,
+        clubName,
+        saveDate,
+        currencySymbol,
+      })
+    : {
+        postDealBudgetLedger: null,
+        postDealLedgerLine: null,
+        reconciledTransferBudgetRemaining: null,
+        pendingBidsTransferBudgetRemaining: null,
+      };
   const projectedWageRoomLine =
     deps.formatProjectedWageRoomForAnalyst && deps.buildProjectedWageRoomSummary
       ? deps.formatProjectedWageRoomForAnalyst(
@@ -1152,12 +1224,12 @@ function createCachedAnalystAssembler(
 
   // 2. Competition-Aware Suspensions & Active Injuries
   if (activeSuspensions.length > 0) {
-    const blockingBans = activeSuspensions.filter((b) =>
-      isSuspensionActiveForCompetition(b, nextCompetitionName),
-    );
-    const otherCompBans = activeSuspensions.filter(
-      (b) => !isSuspensionActiveForCompetition(b, nextCompetitionName),
-    );
+    const isSuspensionBlocking = (ban: (typeof activeSuspensions)[number]) =>
+      deps.isSuspensionActiveForCompetition
+        ? deps.isSuspensionActiveForCompetition(ban, nextCompetitionName)
+        : true;
+    const blockingBans = activeSuspensions.filter((b) => isSuspensionBlocking(b));
+    const otherCompBans = activeSuspensions.filter((b) => !isSuspensionBlocking(b));
 
     if (blockingBans.length > 0) {
       clubLines.push(
@@ -1251,11 +1323,16 @@ function createCachedAnalystAssembler(
 
   // 2b. Governance, Manager Contract, Board/Supporter Confidence, Objectives & Playing-Time Promises
   // Live-evaluate against the latest FM27 Binary Dictionary so newly calibrated offset rules appear immediately
-  const liveDict = loadFm27BinaryDictionary(state.storage);
+  const liveDict = deps.loadFm27BinaryDictionary?.(state.storage);
   const gov =
     state.liveGovernance ??
-    (hydratedFmSave?.decodedPayload
-      ? buildClubGovernanceState(hydratedFmSave.decodedPayload, players, liveDict, state.storage)
+    (hydratedFmSave?.decodedPayload && deps.buildClubGovernanceState && liveDict
+      ? deps.buildClubGovernanceState(
+          hydratedFmSave.decodedPayload,
+          players,
+          liveDict,
+          state.storage,
+        )
       : hydratedFmSave?.governance);
   if (gov) {
     const govLines: string[] = [
@@ -1299,11 +1376,11 @@ function createCachedAnalystAssembler(
           .join(' | ')}`,
       );
     }
-    const boardRequestsLine = formatBoardRequestsSummary(gov.boardRequests);
+    const boardRequestsLine = deps.formatBoardRequestsSummary?.(gov.boardRequests) ?? null;
     if (boardRequestsLine) {
       govLines.push(`Board Requests: ${boardRequestsLine}`);
     }
-    const captaincyLine = formatCaptaincySummary(gov.captaincy);
+    const captaincyLine = deps.formatCaptaincySummary?.(gov.captaincy) ?? null;
     if (captaincyLine) {
       govLines.push(`Captaincy: ${captaincyLine}`);
     }
@@ -1315,17 +1392,15 @@ function createCachedAnalystAssembler(
         govLines.push(captaincyAuditText);
       }
     }
-    const pendingRenewalsLine = formatPendingContractRenewalsSummary(
-      gov.pendingContractRenewals,
-      currencySymbol,
-    );
+    const pendingRenewalsLine =
+      deps.formatPendingContractRenewalsSummary?.(gov.pendingContractRenewals, currencySymbol) ??
+      null;
     if (pendingRenewalsLine) {
       govLines.push(`Pending Contract Renewals: ${pendingRenewalsLine}`);
     }
-    const agentDiscussionsLine = formatAgentContractDiscussionsSummary(
-      gov.agentContractDiscussions,
-      currencySymbol,
-    );
+    const agentDiscussionsLine =
+      deps.formatAgentContractDiscussionsSummary?.(gov.agentContractDiscussions, currencySymbol) ??
+      null;
     if (agentDiscussionsLine) {
       govLines.push(`Agent Contract Discussions: ${agentDiscussionsLine}`);
     }
@@ -1362,17 +1437,19 @@ function createCachedAnalystAssembler(
   }
 
   // 2c. Last Match / Active FM27 Save Tactic Blueprint (Full IP/OOP Roles + Instructions + Engine Audit)
-  const roleOverrides = loadTacticRoleOverrides(state.storage);
+  const roleOverrides = deps.loadTacticRoleOverrides?.(state.storage) ?? {
+    bySlot: {},
+    byFingerprint: {},
+  };
   const savedTactics = decoded?.tactics;
-  const activeTacticIndex = resolveActiveSavedTacticIndex(
-    savedTactics,
-    state.selectedSavedTacticIndex ?? 0,
-  );
+  const activeTacticIndex = deps.resolveActiveSavedTacticIndex
+    ? deps.resolveActiveSavedTacticIndex(savedTactics, state.selectedSavedTacticIndex ?? 0)
+    : 0;
   const isNonZeroMultiTacticSlot = (savedTactics?.length ?? 0) > 1 && activeTacticIndex > 0;
   const lastTactic =
     state.liveLastMatchTactic ??
-    (hydratedFmSave?.decodedPayload
-      ? (buildLastMatchTacticBlueprint(
+    (hydratedFmSave?.decodedPayload && deps.buildLastMatchTacticBlueprint && liveDict
+      ? (deps.buildLastMatchTacticBlueprint(
           hydratedFmSave.decodedPayload,
           players,
           activeTacticIndex,
@@ -1380,7 +1457,9 @@ function createCachedAnalystAssembler(
           liveDict,
           state.storage,
         ) ?? (isNonZeroMultiTacticSlot ? null : hydratedFmSave?.lastMatchTactic))
-      : hydratedFmSave?.lastMatchTactic);
+      : isNonZeroMultiTacticSlot
+        ? null
+        : hydratedFmSave?.lastMatchTactic);
   const activePatchLabel = deps.resolveFm27PatchLabel
     ? deps.resolveFm27PatchLabel(resolvedCompatibility?.build)
     : 'FM27';
@@ -1428,10 +1507,12 @@ function createCachedAnalystAssembler(
       );
     }
     if (lastTactic.starters.length > 0) {
-      const tacKey = buildTacticOverrideKey(
-        lastTactic.tacticName || 'Club Tactic',
-        savedTactics?.[activeTacticIndex]?.index ?? activeTacticIndex,
-      );
+      const tacKey = deps.buildTacticOverrideKey
+        ? deps.buildTacticOverrideKey(
+            lastTactic.tacticName || 'Club Tactic',
+            savedTactics?.[activeTacticIndex]?.index ?? activeTacticIndex,
+          )
+        : '';
       const isResolvedSource = (src?: string | null): boolean =>
         src === 'confirmed' ||
         src === 'dictionary_decoded' ||
@@ -1439,9 +1520,10 @@ function createCachedAnalystAssembler(
         src === 'fingerprint_matched';
       const starterBits = lastTactic.starters.slice(0, 11).map((s, idx) => {
         const slotIdx = s.slotIndex ?? idx;
-        const slotOv = roleOverrides.bySlot?.[`${tacKey}::${slotIdx}`];
-        const ipBucket = getSlotPositionBucket(s.position);
-        const oopBucket = getSlotPositionBucket(s.outOfPossessionPosition || s.position);
+        const slotOv = tacKey ? roleOverrides.bySlot?.[`${tacKey}::${slotIdx}`] : undefined;
+        const ipBucket = deps.getSlotPositionBucket?.(s.position) ?? '';
+        const oopBucket =
+          deps.getSlotPositionBucket?.(s.outOfPossessionPosition || s.position) ?? '';
         const ipFp =
           s.ipBinaryFingerprint && roleOverrides.byFingerprint
             ? roleOverrides.byFingerprint[`${ipBucket}::ip::${s.ipBinaryFingerprint}`]
@@ -1502,22 +1584,34 @@ function createCachedAnalystAssembler(
   }
 
   // 3. Exact War Room Starting XI (Unified with InteractivePitchBuilder / TacticalWarRoom)
-  const { warRoomSolved, fullFitSolved } = solveBestXiWarRoomAndFullFit(solverPool, {
+  const emptySolved = {
     shape: activeShape,
-    customSlots,
-    activeSuspensions,
-    nextCompetitionName,
-  });
+    startingXI: [],
+    rotatedBTeam: [],
+    bench: [],
+    averageFitPct: 0,
+    weakestSlot: null,
+  } as unknown as BestXiResult;
+  const { warRoomSolved, fullFitSolved } = deps.solveBestXiWarRoomAndFullFit
+    ? deps.solveBestXiWarRoomAndFullFit(solverPool, {
+        shape: activeShape,
+        customSlots,
+        activeSuspensions,
+        nextCompetitionName,
+      })
+    : { warRoomSolved: emptySolved, fullFitSolved: emptySolved };
 
   // Apply manual Pitch Builder playerId swaps on top of warRoomSolved using the canonical override solver
-  const effectiveWarRoomSolved = applyCustomSlotOverrides(warRoomSolved, activeSquad, {
-    customSlots,
-    excludeInjured: true,
-    excludeSuspended: true,
-    excludeTrialists: true,
-    activeSuspensions,
-    nextCompetitionName,
-  });
+  const effectiveWarRoomSolved = deps.applyCustomSlotOverrides
+    ? deps.applyCustomSlotOverrides(warRoomSolved, activeSquad, {
+        customSlots,
+        excludeInjured: true,
+        excludeSuspended: true,
+        excludeTrialists: true,
+        activeSuspensions,
+        nextCompetitionName,
+      })
+    : warRoomSolved;
   const effectiveWarRoomXi = effectiveWarRoomSolved.startingXI;
 
   const activeCustomPreset =
@@ -1609,22 +1703,43 @@ function createCachedAnalystAssembler(
   }
 
   // 5. Transfers, Loans & Squad Advice Positional Depth Chart (calibrated to exact Club & League Level)
-  const transferAudit = buildSquadTransferAudit(
-    players,
-    saveDate,
-    {
-      balanceNum: hydratedFmSave?.canonicalBalanceNum ?? decoded?.finances?.balance ?? null,
-      wagePayrollWeekly: decoded?.finances?.wagePayrollWeekly ?? null,
-      wageBudgetWeekly: decoded?.finances?.wageBudgetWeekly ?? null,
-      transferBudgetRemaining: reconciledTransferBudgetRemaining,
-      balanceLabel: hydratedFmSave?.balanceLabel || balance || undefined,
-      wageSpendLabel: hydratedFmSave?.wageComplianceLabel || wageSpend || undefined,
-      currencySymbol,
-      monthlyBurnRate: hydratedFmSave?.financialRunway?.monthlyBurnRate ?? null,
-    },
-    hydratedFmSave?.divisionBenchmarks ?? null,
-    buildTransferAuditLeagueContext(hydratedFmSave),
-  );
+  const transferAudit: SquadTransferAudit = deps.buildSquadTransferAudit
+    ? deps.buildSquadTransferAudit(
+        players,
+        saveDate,
+        {
+          balanceNum: hydratedFmSave?.canonicalBalanceNum ?? decoded?.finances?.balance ?? null,
+          wagePayrollWeekly: decoded?.finances?.wagePayrollWeekly ?? null,
+          wageBudgetWeekly: decoded?.finances?.wageBudgetWeekly ?? null,
+          transferBudgetRemaining: reconciledTransferBudgetRemaining,
+          balanceLabel: hydratedFmSave?.balanceLabel || balance || undefined,
+          wageSpendLabel: hydratedFmSave?.wageComplianceLabel || wageSpend || undefined,
+          currencySymbol,
+          monthlyBurnRate: hydratedFmSave?.financialRunway?.monthlyBurnRate ?? null,
+        },
+        hydratedFmSave?.divisionBenchmarks ?? null,
+        deps.buildTransferAuditLeagueContext?.(hydratedFmSave),
+      )
+    : ({
+        playerAdvice: [],
+        positionalNeeds: [],
+        countsByVerdict: {},
+        expiringWithin12mCount: 0,
+        tierBenchmarks: { firstTeamStarterFloor: 0, divisionDeficits: [] },
+        leagueLevelCalibration: {
+          clubTierLabel: 'Unknown',
+          standingContextLabel: '',
+          starterAttrBaseline: 0,
+          standoutAttrBaseline: 0,
+          divisionMedianWeeklyWage: null,
+        },
+        loanAdvice: {
+          incomingLoanPriorities: [],
+          developmentLoansOut: [],
+          wageReliefLoanFallbacks: [],
+          strategyNotes: [],
+        },
+      } as unknown as SquadTransferAudit);
 
   const cal = transferAudit.leagueLevelCalibration;
   const loanPlan = transferAudit.loanAdvice;
@@ -1692,13 +1807,15 @@ function createCachedAnalystAssembler(
       `Div Gaps: ${transferAudit.tierBenchmarks.divisionDeficits.slice(0, 3).join(' | ')}`,
     );
   }
-  const loanWatchSummary = buildLoanWatchSummary({
-    players,
-    loansOut: hydratedFmSave?.loansOut ?? null,
-    saveDate,
-    fastSync: hydratedFmSave?.fastSync === true,
-  });
-  calibrationLines.push(formatLoanWatchForAnalyst(loanWatchSummary));
+  if (deps.buildLoanWatchSummary && deps.formatLoanWatchForAnalyst) {
+    const loanWatchSummary = deps.buildLoanWatchSummary({
+      players,
+      loansOut: hydratedFmSave?.loansOut ?? null,
+      saveDate,
+      fastSync: hydratedFmSave?.fastSync === true,
+    });
+    calibrationLines.push(deps.formatLoanWatchForAnalyst(loanWatchSummary));
+  }
   blocks.push({
     id: 'league_level_and_loans',
     tier: 'P0',
@@ -2034,7 +2151,7 @@ function createCachedAnalystAssembler(
     const staffKnowledgeNotes = effectiveStaff
       .map((st) => {
         const knowledgeList = 'scoutingKnowledge' in st ? st.scoutingKnowledge : undefined;
-        const summary = formatStaffScoutingKnowledgeSummary(knowledgeList, 3);
+        const summary = deps.formatStaffScoutingKnowledgeSummary?.(knowledgeList, 3) ?? null;
         return summary ? `${st.name} (${summary})` : null;
       })
       .filter((entry): entry is string => Boolean(entry))
@@ -2107,31 +2224,40 @@ function createCachedAnalystAssembler(
 
   const blocksBeforeRecruitment = blocks.splice(0, blocks.length);
 
-  const storedAgentQuotes = readShortlistAgentQuotes(state.storage);
+  const storedAgentQuotes: ShortlistAgentQuoteMap =
+    deps.readShortlistAgentQuotes?.(state.storage) ?? {};
   const { effectiveShortlistTargets, allShortlistSourceTargets, resolvedAgentQuotes } =
-    resolveAnalystShortlistPool({
-      inGameShortlist: decoded?.recruitmentTargets || [],
-      trackedTargets,
-      importedScoutingTargets: state.importedScoutingTargets || [],
-      storedAgentQuotes,
-    });
-  const activeOffersLine = formatActiveTransferOffersSummary(
-    decoded?.activeTransferOffers,
-    currencySymbol,
-  );
+    deps.resolveAnalystShortlistPool
+      ? deps.resolveAnalystShortlistPool({
+          inGameShortlist: decoded?.recruitmentTargets || [],
+          trackedTargets,
+          importedScoutingTargets: state.importedScoutingTargets || [],
+          storedAgentQuotes,
+        })
+      : {
+          effectiveShortlistTargets: [] as RecruitmentTarget[],
+          allShortlistSourceTargets: [] as RecruitmentTarget[],
+          resolvedAgentQuotes: {} as ShortlistAgentQuoteMap,
+        };
+  const activeOffersLine =
+    deps.formatActiveTransferOffersSummary?.(decoded?.activeTransferOffers, currencySymbol) ?? null;
 
   // 6b. Match Prep: Next Opponent Scout & 8-Match Fixture Run-In (R491)
   const managedXiForMatchPrep = effectiveWarRoomXi
     .map((slot) => slot.player)
     .filter((p): p is PlayerRecord => Boolean(p));
-  const matchPrepFormatted = formatMatchPrepContextForAnalyst({
-    upcomingFixtures: decoded?.upcomingFixtures ?? null,
-    leagueStanding: decoded?.leagueStanding ?? null,
-    nextOpponentScout: decoded?.nextOpponentScout ?? null,
-    managedXiPlayers:
-      managedXiForMatchPrep.length > 0 ? managedXiForMatchPrep : players.slice(0, 11),
-    isFastSync: Boolean(hydratedFmSave?.fastSync ?? decoded?.fastSync ?? decoded?.meta?.fastSync),
-  });
+  const matchPrepFormatted = deps.formatMatchPrepContextForAnalyst
+    ? deps.formatMatchPrepContextForAnalyst({
+        upcomingFixtures: decoded?.upcomingFixtures ?? null,
+        leagueStanding: decoded?.leagueStanding ?? null,
+        nextOpponentScout: decoded?.nextOpponentScout ?? null,
+        managedXiPlayers:
+          managedXiForMatchPrep.length > 0 ? managedXiForMatchPrep : players.slice(0, 11),
+        isFastSync: Boolean(
+          hydratedFmSave?.fastSync ?? decoded?.fastSync ?? decoded?.meta?.fastSync,
+        ),
+      })
+    : null;
 
   // 7. Match xG Momentum Analytics & Recent 5 Matches (placed before squad profiles so form is never trimmed)
   if (matches.length > 0) {
@@ -2545,7 +2671,11 @@ function createCachedAnalystAssembler(
         (typeof p.uid === 'number' && b.playerUid === p.uid) ||
         (b.playerName && b.playerName.toLowerCase() === p.name.toLowerCase()),
     );
-    const blocksNext = pBans.some((b) => isSuspensionActiveForCompetition(b, nextCompetitionName));
+    const blocksNext = pBans.some((b) =>
+      deps.isSuspensionActiveForCompetition
+        ? deps.isSuspensionActiveForCompetition(b, nextCompetitionName)
+        : true,
+    );
     const banTag = blocksNext ? ' [BANNED]' : pBans.length > 0 ? ' [CUP-BAN]' : '';
     const injTag = p.status === 'Injured' ? ' [INJ]' : '';
     const loanTag = isVerifiedIncomingLoanPlayer(p) ? ' [LOAN]' : '';
@@ -2609,10 +2739,10 @@ function createCachedAnalystAssembler(
       isGkOrHasSaves && typeof p.xGPrevented === 'number' && Number.isFinite(p.xGPrevented)
         ? `|xGP${p.xGPrevented >= 0 ? '+' : ''}${p.xGPrevented.toFixed(2)}`
         : '';
-    const pressingSummary = formatPlayerPressingSummary(p);
+    const pressingSummary = deps.formatPlayerPressingSummary?.(p) ?? null;
     const pressingStr = pressingSummary ? `|Pr:${pressingSummary}` : '';
     const captainTag = p.isCaptain ? '|C' : p.isViceCaptain ? '|VC' : '';
-    const trainingPlan = formatPlayerTrainingPlanBadge(p);
+    const trainingPlan = deps.formatPlayerTrainingPlanBadge?.(p) ?? null;
     const trainingStr = trainingPlan ? `|Tr:${trainingPlan}` : '';
     const fmtAttr = (raw: number | undefined): string => {
       const val = readValidAttribute(raw);
@@ -2630,7 +2760,8 @@ function createCachedAnalystAssembler(
   );
 
   // 9. Live FM27 Knowledge Hub Grounding signals (R123 / R224 / R283 / R825)
-  const hasFixtureCongestion = hasUpcomingFixtureCongestion(decoded?.upcomingFixtures);
+  const hasFixtureCongestion =
+    deps.buildFixtureRunInSummary?.(decoded?.upcomingFixtures).hasCongestion ?? false;
   const resolveKnowledgeSignals = (): LiveKnowledgeSignals => {
     const playVsInstrForSignals = getPlayVsInstr();
     return {
@@ -2663,45 +2794,53 @@ function createCachedAnalystAssembler(
   };
 
   const blocksAfterKnowledge: PriorityContextBlock[] = [];
-  if (hasFixtureCongestion) {
+  if (hasFixtureCongestion && deps.guidanceRegistry) {
     const guidelineText = [
       '=== FM27 COACHING GUIDELINES (QUALITATIVE BEST PRACTICE) ===',
-      `[Coaching Guideline · ${FM27_GUIDANCE_REGISTRY.doubleGameweekRotation.title}] ${FM27_GUIDANCE_REGISTRY.doubleGameweekRotation.shortDirective}`,
+      `[Coaching Guideline · ${deps.guidanceRegistry.doubleGameweekRotation.title}] ${deps.guidanceRegistry.doubleGameweekRotation.shortDirective}`,
     ].join('\n');
     blocksAfterKnowledge.push({
       id: 'fm27_coaching_guidelines',
       tier: 'P2',
       fullText: guidelineText,
-      compactText: `[Coaching Guideline] ${FM27_GUIDANCE_REGISTRY.doubleGameweekRotation.shortDirective}`,
+      compactText: `[Coaching Guideline] ${deps.guidanceRegistry.doubleGameweekRotation.shortDirective}`,
     });
   }
 
   // Active Manager Playbook (R140 / R286): promoted to P1 so the user's selected template
   // or custom tactical philosophy & club aims are never dropped under the 10k soft cap.
-  const activePlaybook = getActivePlaybook(readPersonalPlaybookStore(state.storage));
-  blocksAfterKnowledge.push({
-    id: 'personal_playbook',
-    tier: 'P1',
-    fullText: formatActivePlaybookForAnalyst(activePlaybook, 700),
-    compactText: formatActivePlaybookForAnalyst(activePlaybook, 240),
-  });
+  if (
+    deps.getActivePlaybook &&
+    deps.readPersonalPlaybookStore &&
+    deps.formatActivePlaybookForAnalyst
+  ) {
+    const activePlaybook = deps.getActivePlaybook(deps.readPersonalPlaybookStore(state.storage));
+    blocksAfterKnowledge.push({
+      id: 'personal_playbook',
+      tier: 'P1',
+      fullText: deps.formatActivePlaybookForAnalyst(activePlaybook, 700),
+      compactText: deps.formatActivePlaybookForAnalyst(activePlaybook, 240),
+    });
+  }
 
   // Verified FM27 Agent Quotes (R142 / R286 / R491): 0 chars when empty; promoted to P1 so
   // manager-logged interest, deal type, and quoted wage/fee survive the 10k soft cap.
-  const agentQuotesBlock = formatAgentQuotesForAnalyst(
-    effectiveShortlistTargets,
-    storedAgentQuotes,
-    650,
-    currencySymbol,
-    allShortlistSourceTargets,
-  );
-  if (agentQuotesBlock) {
+  const agentQuotesBlock = deps.formatAgentQuotesForAnalyst
+    ? deps.formatAgentQuotesForAnalyst(
+        effectiveShortlistTargets,
+        storedAgentQuotes,
+        650,
+        currencySymbol,
+        allShortlistSourceTargets,
+      )
+    : null;
+  if (agentQuotesBlock && deps.formatAgentQuotesForAnalyst) {
     blocksAfterKnowledge.push({
       id: 'shortlist_agent_quotes',
       tier: 'P1',
       fullText: agentQuotesBlock,
       compactText:
-        formatAgentQuotesForAnalyst(
+        deps.formatAgentQuotesForAnalyst(
           effectiveShortlistTargets,
           storedAgentQuotes,
           260,
@@ -2740,7 +2879,7 @@ function createCachedAnalystAssembler(
         kind: 'eval';
         evalInput: EvaluateAndEnrichAnalystShortlistInput;
         buildBlock: (
-          shortlistAudit: ReturnType<typeof evaluateAndEnrichAnalystShortlist>,
+          shortlistAudit: ReturnType<typeof EvaluateAndEnrichAnalystShortlistFn>,
         ) => PriorityContextBlock;
       } => {
     const recruitmentCases = queryState.recruitmentCases ?? [];
@@ -2751,7 +2890,10 @@ function createCachedAnalystAssembler(
     ) {
       return { kind: 'none' };
     }
-    const shortlistQueryCtx = detectShortlistQueryContext(
+    if (!deps.detectShortlistQueryContext || !deps.buildShortlistAnalystBlock) {
+      return { kind: 'none' };
+    }
+    const shortlistQueryCtx = deps.detectShortlistQueryContext(
       queryState.userQuery,
       queryState.recentHistory,
     );
@@ -2771,32 +2913,34 @@ function createCachedAnalystAssembler(
     const hasWarmCache =
       shouldCheckWarmCache &&
       unquotedTargetsForWarmCheck.length > 0 &&
-      hasWarmShortlistEvaluationCache({
-        shortlistTargets: unquotedTargetsForWarmCheck,
-        squadPlayers: players,
-        audit: transferAudit,
-        divisionBenchmarks: hydratedFmSave?.divisionBenchmarks ?? null,
-        lastMatchTactic: lastTactic ?? null,
-        clubDnaWeights,
-        transferBudgetRemaining,
-        pendingBidsTransferBudgetRemaining,
-        managedClubCountry,
-        gameDateIso,
-      });
+      Boolean(
+        deps.hasWarmShortlistEvaluationCache?.({
+          shortlistTargets: unquotedTargetsForWarmCheck,
+          squadPlayers: players,
+          audit: transferAudit,
+          divisionBenchmarks: hydratedFmSave?.divisionBenchmarks ?? null,
+          lastMatchTactic: lastTactic ?? null,
+          clubDnaWeights,
+          transferBudgetRemaining,
+          pendingBidsTransferBudgetRemaining,
+          managedClubCountry,
+          gameDateIso,
+        }),
+      );
 
     const offersSuffix = activeOffersLine ? `\nActive Transfer Bids: ${activeOffersLine}` : '';
-    const wrapBlock = (shortlistBlock: ReturnType<typeof buildCompactShortlistSummaryBlock>) => ({
+    const wrapBlock = (shortlistBlock: ReturnType<typeof BuildCompactShortlistSummaryBlockFn>) => ({
       id: 'recruitment',
       tier: shortlistBlock.tier,
       fullText: `${shortlistBlock.fullText}${offersSuffix}`,
       compactText: appendOptionalCompactSuffix(shortlistBlock.compactText, offersSuffix),
     });
 
-    if (shouldCheckWarmCache && !hasWarmCache) {
+    if (shouldCheckWarmCache && !hasWarmCache && deps.buildCompactShortlistSummaryBlock) {
       return {
         kind: 'ready',
         block: wrapBlock(
-          buildCompactShortlistSummaryBlock({
+          deps.buildCompactShortlistSummaryBlock({
             shortlistTargets: effectiveShortlistTargets,
             recruitmentCases,
             agentQuotes: resolvedAgentQuotes,
@@ -2806,14 +2950,15 @@ function createCachedAnalystAssembler(
     }
 
     const quotedShortlistTargets =
-      effectiveShortlistTargets.length > 0
-        ? applyAgentQuotesToTargets(
+      effectiveShortlistTargets.length > 0 && deps.applyAgentQuotesToTargets
+        ? deps.applyAgentQuotesToTargets(
             effectiveShortlistTargets,
             storedAgentQuotes,
             allShortlistSourceTargets,
           )
         : effectiveShortlistTargets;
 
+    const buildShortlistBlock = deps.buildShortlistAnalystBlock;
     return {
       kind: 'eval',
       evalInput: {
@@ -2830,15 +2975,17 @@ function createCachedAnalystAssembler(
         gameDateIso,
       },
       buildBlock: (shortlistAudit) => {
-        const windowTransferPlan = buildAnalystWindowTransferPlan({
-          audit: transferAudit,
-          shortlistAudit,
-          postDealBudgetLedger,
-          agentQuotes: resolvedAgentQuotes,
-          currencySymbol,
-        });
+        const windowTransferPlan = deps.buildAnalystWindowTransferPlan
+          ? deps.buildAnalystWindowTransferPlan({
+              audit: transferAudit,
+              shortlistAudit,
+              postDealBudgetLedger,
+              agentQuotes: resolvedAgentQuotes,
+              currencySymbol,
+            })
+          : null;
         return wrapBlock(
-          buildShortlistAnalystBlock({
+          buildShortlistBlock({
             shortlistAudit,
             recruitmentCases,
             userQuery: queryState.userQuery,
@@ -2864,7 +3011,7 @@ function createCachedAnalystAssembler(
     if (matchPrepFormatted) {
       perTurnBlocks.push({
         id: 'match_prep_context',
-        tier: isMatchPrepQuery(queryState.userQuery) ? 'P0' : 'P1',
+        tier: deps.isMatchPrepQuery?.(queryState.userQuery) ? 'P0' : 'P1',
         fullText: matchPrepFormatted.fullText,
         compactText: matchPrepFormatted.compactText,
       });
@@ -3084,7 +3231,9 @@ function createCachedAnalystAssembler(
           ? null
           : step.kind === 'ready'
             ? step.block
-            : step.buildBlock(evaluateAndEnrichAnalystShortlist(step.evalInput));
+            : deps.evaluateAndEnrichAnalystShortlist
+              ? step.buildBlock(deps.evaluateAndEnrichAnalystShortlist(step.evalInput))
+              : null;
       return finalizePerTurnBlocks(queryState, recruitmentBlock);
     },
     async assembleAsync(
@@ -3092,12 +3241,69 @@ function createCachedAnalystAssembler(
       asyncOptions: LiveAnalystContextAsyncOptions = {},
     ): Promise<string | null> {
       if (asyncOptions.signal?.aborted) return null;
+      const needsRecruitmentTurnDeps =
+        effectiveShortlistTargets.length > 0 ||
+        (queryState.recruitmentCases?.length ?? 0) > 0 ||
+        Boolean(activeOffersLine);
+      if (needsRecruitmentTurnDeps) {
+        const ml = asyncOptions.moduleLoaders;
+        const turnRecruitmentLoaders: Array<Promise<void>> = [];
+        if (!deps.detectShortlistQueryContext) {
+          turnRecruitmentLoaders.push(
+            (ml?.loadShortlistAnalystContext ?? (() => import('./shortlistAnalystContext')))().then(
+              (mod) => {
+                deps.detectShortlistQueryContext = mod.detectShortlistQueryContext;
+                deps.buildCompactShortlistSummaryBlock = mod.buildCompactShortlistSummaryBlock;
+                deps.buildShortlistAnalystBlock = mod.buildShortlistAnalystBlock;
+              },
+            ),
+          );
+        }
+        if (!deps.hasWarmShortlistEvaluationCache) {
+          turnRecruitmentLoaders.push(
+            (ml?.loadShortlistAdviceEngine ?? (() => import('./shortlistAdviceEngine')))().then(
+              (mod) => {
+                deps.hasWarmShortlistEvaluationCache = mod.hasWarmShortlistEvaluationCache;
+              },
+            ),
+          );
+        }
+        if (!deps.evaluateAndEnrichAnalystShortlistAsync) {
+          turnRecruitmentLoaders.push(
+            (
+              ml?.loadAnalystRecruitmentHelpers ?? (() => import('./analystRecruitmentHelpers'))
+            )().then((mod) => {
+              deps.resolveAnalystBudgetLedger = mod.resolveAnalystBudgetLedger;
+              deps.resolveAnalystShortlistPool = mod.resolveAnalystShortlistPool;
+              deps.evaluateAndEnrichAnalystShortlist = mod.evaluateAndEnrichAnalystShortlist;
+              deps.evaluateAndEnrichAnalystShortlistAsync =
+                mod.evaluateAndEnrichAnalystShortlistAsync;
+              deps.buildAnalystWindowTransferPlan = mod.buildAnalystWindowTransferPlan;
+            }),
+          );
+        }
+        if (effectiveShortlistTargets.length > 0 && !deps.applyAgentQuotesToTargets) {
+          turnRecruitmentLoaders.push(
+            (ml?.loadShortlistAgentQuotes ?? (() => import('./shortlistAgentQuotes')))().then(
+              (mod) => {
+                deps.applyAgentQuotesToTargets = mod.applyAgentQuotesToTargets;
+                deps.formatAgentQuotesForAnalyst = mod.formatAgentQuotesForAnalyst;
+                deps.readShortlistAgentQuotes = mod.readShortlistAgentQuotes;
+              },
+            ),
+          );
+        }
+        if (turnRecruitmentLoaders.length > 0) {
+          await Promise.all(turnRecruitmentLoaders);
+          if (asyncOptions.signal?.aborted) return null;
+        }
+      }
       const step = prepareRecruitmentStep(queryState);
       let recruitmentBlock: PriorityContextBlock | null = null;
       if (step.kind === 'ready') {
         recruitmentBlock = step.block;
-      } else if (step.kind === 'eval') {
-        const shortlistAudit = await evaluateAndEnrichAnalystShortlistAsync(
+      } else if (step.kind === 'eval' && deps.evaluateAndEnrichAnalystShortlistAsync) {
+        const shortlistAudit = await deps.evaluateAndEnrichAnalystShortlistAsync(
           step.evalInput,
           asyncOptions,
         );
@@ -3159,13 +3365,19 @@ function resolveLiveAnalystAssemblerOrEmpty(
           '=== CURRENT APP STATE: AWAITING .FM SAVE OR EXPORT IMPORT ===\nNo .fm save or squad export loaded yet (0 players, 0 matches). Answer tactically using verified FM27 Dual-Phase IP/OOP mechanics without inventing fake players.',
       },
     ];
-    const activePlaybook = getActivePlaybook(readPersonalPlaybookStore(state.storage));
-    blocks.push({
-      id: 'personal_playbook',
-      tier: 'P1',
-      fullText: formatActivePlaybookForAnalyst(activePlaybook, 700),
-      compactText: formatActivePlaybookForAnalyst(activePlaybook, 240),
-    });
+    if (
+      deps.getActivePlaybook &&
+      deps.readPersonalPlaybookStore &&
+      deps.formatActivePlaybookForAnalyst
+    ) {
+      const activePlaybook = deps.getActivePlaybook(deps.readPersonalPlaybookStore(state.storage));
+      blocks.push({
+        id: 'personal_playbook',
+        tier: 'P1',
+        fullText: deps.formatActivePlaybookForAnalyst(activePlaybook, 700),
+        compactText: deps.formatActivePlaybookForAnalyst(activePlaybook, 240),
+      });
+    }
     if (state.userQuery?.trim()) {
       const kb = buildKnowledgeGroundingContextBlock(
         {
@@ -3263,14 +3475,24 @@ export function buildLiveTacticalAnalystContextWithDeps(
 
 async function loadSnapshotDomainDeps(
   state: LiveAnalystStateInput,
-  signal?: AbortSignal,
+  asyncOptions: LiveAnalystContextAsyncOptions = {},
 ): Promise<LiveAnalystDomainDeps | null> {
+  const signal = asyncOptions.signal;
+  const ml = asyncOptions.moduleLoaders;
   const deps: LiveAnalystDomainDeps = {};
   const hydrated = state.hydratedFmSave ?? null;
   const decoded = hydrated?.decodedPayload ?? null;
   const players = state.players;
   const hasSaveOrSquad = players.length > 0 || Boolean(hydrated);
   const loaders: Array<Promise<void>> = [];
+
+  loaders.push(
+    (ml?.loadPersonalPlaybook ?? (() => import('./personalPlaybook')))().then((mod) => {
+      deps.formatActivePlaybookForAnalyst = mod.formatActivePlaybookForAnalyst;
+      deps.getActivePlaybook = mod.getActivePlaybook;
+      deps.readPersonalPlaybookStore = mod.readPersonalPlaybookStore;
+    }),
+  );
 
   if (!hasSaveOrSquad) {
     if (state.userQuery?.trim()) {
@@ -3289,6 +3511,133 @@ async function loadSnapshotDomainDeps(
         import('./playerCardAnalysis').then((mod) => {
           deps.getBestIpRoleFitForPlayer = mod.getBestIpRoleFitForPlayer;
         }),
+      );
+    }
+    loaders.push(
+      (ml?.loadBestXiSolver ?? (() => import('./bestXiSolver')))().then((mod) => {
+        deps.applyCustomSlotOverrides = mod.applyCustomSlotOverrides;
+        deps.isSuspensionActiveForCompetition = mod.isSuspensionActiveForCompetition;
+        deps.solveBestXiWarRoomAndFullFit = mod.solveBestXiWarRoomAndFullFit;
+      }),
+    );
+    if ((decoded?.tactics?.length ?? 0) > 0) {
+      loaders.push(
+        (ml?.loadPitchTacticHelpers ?? (() => import('./pitchTacticHelpers')))().then((mod) => {
+          deps.resolveActiveSavedTacticIndex = mod.resolveActiveSavedTacticIndex;
+        }),
+      );
+    }
+    loaders.push(
+      (ml?.loadTransferAudit ?? (() => import('./transferAudit')))().then((mod) => {
+        deps.buildSquadTransferAudit = mod.buildSquadTransferAudit;
+        deps.buildTransferAuditLeagueContext = mod.buildTransferAuditLeagueContext;
+      }),
+      (ml?.loadLoanWatch ?? (() => import('./loanWatch')))().then((mod) => {
+        deps.buildLoanWatchSummary = mod.buildLoanWatchSummary;
+        deps.formatLoanWatchForAnalyst = mod.formatLoanWatchForAnalyst;
+      }),
+    );
+    const needsGovernanceAndTactics = Boolean(
+      decoded ||
+      state.liveGovernance ||
+      hydrated?.governance ||
+      state.liveLastMatchTactic ||
+      hydrated?.lastMatchTactic ||
+      players.length > 0 ||
+      (state.staff?.length ?? 0) > 0,
+    );
+    if (needsGovernanceAndTactics) {
+      loaders.push(
+        (ml?.loadClubGovernanceAndTactics ?? (() => import('./clubGovernanceAndTactics')))().then(
+          (mod) => {
+            deps.buildClubGovernanceState = mod.buildClubGovernanceState;
+            deps.buildLastMatchTacticBlueprint = mod.buildLastMatchTacticBlueprint;
+            deps.formatActiveTransferOffersSummary = mod.formatActiveTransferOffersSummary;
+            deps.formatAgentContractDiscussionsSummary = mod.formatAgentContractDiscussionsSummary;
+            deps.formatBoardRequestsSummary = mod.formatBoardRequestsSummary;
+            deps.formatCaptaincySummary = mod.formatCaptaincySummary;
+            deps.formatPendingContractRenewalsSummary = mod.formatPendingContractRenewalsSummary;
+            deps.formatPlayerPressingSummary = mod.formatPlayerPressingSummary;
+            deps.formatPlayerTrainingPlanBadge = mod.formatPlayerTrainingPlanBadge;
+            deps.formatStaffScoutingKnowledgeSummary = mod.formatStaffScoutingKnowledgeSummary;
+          },
+        ),
+      );
+    }
+    if (decoded) {
+      loaders.push(
+        (ml?.loadBinaryDictionary ?? (() => import('./fm27BinaryDictionary')))().then((mod) => {
+          deps.loadFm27BinaryDictionary = mod.loadFm27BinaryDictionary;
+        }),
+      );
+    }
+    if (decoded || state.liveLastMatchTactic || hydrated?.lastMatchTactic) {
+      loaders.push(
+        (ml?.loadTacticRoleInference ?? (() => import('./fm27TacticRoleInference')))().then(
+          (mod) => {
+            deps.buildTacticOverrideKey = mod.buildTacticOverrideKey;
+            deps.getSlotPositionBucket = mod.getSlotPositionBucket;
+            deps.loadTacticRoleOverrides = mod.loadTacticRoleOverrides;
+          },
+        ),
+      );
+    }
+    if ((decoded?.upcomingFixtures?.length ?? 0) > 0 || Boolean(decoded?.nextOpponentScout)) {
+      loaders.push(
+        (ml?.loadFixtureRunIn ?? (() => import('./fixtureRunIn')))().then((mod) => {
+          deps.buildFixtureRunInSummary = mod.buildFixtureRunInSummary;
+          deps.formatMatchPrepContextForAnalyst = mod.formatMatchPrepContextForAnalyst;
+          deps.isMatchPrepQuery = mod.isMatchPrepQuery;
+        }),
+      );
+      if ((decoded?.upcomingFixtures?.length ?? 0) > 0) {
+        loaders.push(
+          (ml?.loadGuidanceRegistry ?? (() => import('../data/fm27GuidanceRegistry')))().then(
+            (mod) => {
+              deps.guidanceRegistry = mod.FM27_GUIDANCE_REGISTRY;
+            },
+          ),
+        );
+      }
+    }
+    const effectiveStorage =
+      state.storage === null ? null : (state.storage ?? resolveBrowserStorage());
+    const hasStoredAgentQuotes = Boolean(
+      readRawStorageKey(effectiveStorage, SHORTLIST_AGENT_QUOTES_KEY),
+    );
+    const hasShortlistTargets =
+      (decoded?.recruitmentTargets?.length ?? 0) > 0 ||
+      (state.trackedTargets?.length ?? 0) > 0 ||
+      (state.importedScoutingTargets?.length ?? 0) > 0;
+    const hasBudgetLedgerInputs = Boolean(
+      decoded?.agreedDeals?.length ||
+      hydrated?.agreedDeals?.length ||
+      decoded?.activeTransferOffers?.length ||
+      state.priorSnapshots?.length ||
+      decoded?.finances ||
+      hydrated?.balanceLabel,
+    );
+    if (hasShortlistTargets || hasStoredAgentQuotes) {
+      loaders.push(
+        (ml?.loadShortlistAgentQuotes ?? (() => import('./shortlistAgentQuotes')))().then((mod) => {
+          deps.applyAgentQuotesToTargets = mod.applyAgentQuotesToTargets;
+          deps.formatAgentQuotesForAnalyst = mod.formatAgentQuotesForAnalyst;
+          deps.readShortlistAgentQuotes = mod.readShortlistAgentQuotes;
+        }),
+      );
+    }
+    if (hasShortlistTargets || hasBudgetLedgerInputs) {
+      loaders.push(
+        (ml?.loadAnalystRecruitmentHelpers ?? (() => import('./analystRecruitmentHelpers')))().then(
+          (mod) => {
+            deps.resolveAnalystBudgetLedger = mod.resolveAnalystBudgetLedger;
+            deps.resolveAnalystShortlistPool = mod.resolveAnalystShortlistPool;
+            deps.evaluateAndEnrichAnalystShortlist = mod.evaluateAndEnrichAnalystShortlist;
+            deps.evaluateAndEnrichAnalystShortlistAsync =
+              mod.evaluateAndEnrichAnalystShortlistAsync;
+            deps.buildAnalystWindowTransferPlan = mod.buildAnalystWindowTransferPlan;
+          },
+        ),
       );
     }
     // Always dynamically load save compatibility helpers so activeFmsaveVersion and
@@ -3392,7 +3741,7 @@ export async function buildLiveTacticalAnalystContextAsync(
   asyncOptions: LiveAnalystContextAsyncOptions = {},
 ): Promise<string | null> {
   if (asyncOptions.signal?.aborted) return null;
-  const deps = await loadSnapshotDomainDeps(state, asyncOptions.signal);
+  const deps = await loadSnapshotDomainDeps(state, asyncOptions);
   if (deps === null || asyncOptions.signal?.aborted) return null;
   const resolved = resolveLiveAnalystAssemblerOrEmpty(state, deps);
   if (resolved.emptyContext !== null) return resolved.emptyContext;

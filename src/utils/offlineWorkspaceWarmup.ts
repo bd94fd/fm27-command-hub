@@ -132,6 +132,8 @@ export function getCoreOfflineWorkspaceLoaders(): readonly ChunkLoader[] {
       import('./offlineBriefingAsync').then((m) => m.getOfflineBriefingDependencyLoaders()[2]?.()),
     () =>
       import('./offlineBriefingAsync').then((m) => m.getOfflineBriefingDependencyLoaders()[3]?.()),
+    () =>
+      import('./offlineBriefingAsync').then((m) => m.getOfflineBriefingDependencyLoaders()[4]?.()),
     () => import('../components/PlayerDetailModal'),
     () => import('./scoutTargetFromPlayer'),
     () => import('../components/player-detail/AttributesTab'),

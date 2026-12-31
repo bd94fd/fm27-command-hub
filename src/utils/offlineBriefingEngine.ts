@@ -1,12 +1,52 @@
 import type { PlayerRecord } from '../types/fm27';
 import type { ChatTurnPayload } from '../services/chatStorage';
 import { FM27_KNOWLEDGE_BASE, searchFm27KnowledgeBase } from '../data/fm27KnowledgeBase';
+import { FM27_GUIDANCE_REGISTRY } from '../data/fm27GuidanceRegistry';
+import {
+  applyCustomSlotOverrides,
+  isSuspensionActiveForCompetition,
+  solveBestXi,
+} from './bestXiSolver';
+import {
+  buildClubGovernanceState,
+  buildLastMatchTacticBlueprint,
+  formatPlayerMoraleLabel,
+} from './clubGovernanceAndTactics';
+import { buildFixtureRunInSummary, computeManagedXiOutfieldProfile } from './fixtureRunIn';
+import { loadFm27BinaryDictionary } from './fm27BinaryDictionary';
 import { resolveSaveCompatibility } from './fm27SaveCompatibility';
+import { loadTacticRoleOverrides } from './fm27TacticRoleInference';
 import { buildDynamicSetPieceRoutines } from './fmSyncEngine';
 import { filterKnowledgeEntriesForGrounding } from './knowledgeGrounding';
+import { buildLoanWatchSummary, formatLoanWatchForAnalyst } from './loanWatch';
+import { resolveActiveSavedTacticIndex } from './pitchTacticHelpers';
+import {
+  buildAnalystWindowTransferPlan,
+  evaluateAndEnrichAnalystShortlist,
+  evaluateAndEnrichAnalystShortlistAsync,
+  resolveAnalystBudgetLedger,
+  resolveAnalystShortlistPool,
+} from './analystRecruitmentHelpers';
+import { hasWarmShortlistEvaluationCache, mapExactSlotToBucketCode } from './shortlistAdviceEngine';
+import {
+  applyAgentQuotesToTargets,
+  formatAgentQuoteBadge,
+  getAgentQuoteForTarget,
+  readShortlistAgentQuotes,
+} from './shortlistAgentQuotes';
+import {
+  countRealisticLoanCandidates,
+  detectShortlistQueryContext,
+  formatShortlistRealismTokens,
+  formatShortlistTargetAttributes,
+  formatWindowTransferPlanLines,
+  isRawTargetExcludedByAgentQuote,
+  readShortlistTargetAttribute,
+} from './shortlistAnalystContext';
 import { buildStaffActionPlan } from './staffActionPlan';
 import { formatStars } from './staffRatings';
 import { buildOfflineMedicalSummary } from './squadMedicalFitness';
+import { buildSquadTransferAudit, buildTransferAuditLeagueContext } from './transferAudit';
 import {
   buildOfflineTacticalBriefingCore,
   classifyOfflineBriefingIntentWithDeps,
@@ -40,6 +80,40 @@ const SYNC_OFFLINE_BRIEFING_DEPS: OfflineBriefingDomainDeps = {
   formatStars,
   buildOfflineMedicalSummary,
   searchGroundedKnowledge: syncSearchKb,
+  hasWarmShortlistEvaluationCache,
+  mapExactSlotToBucketCode,
+  countRealisticLoanCandidates,
+  detectShortlistQueryContext,
+  formatShortlistRealismTokens,
+  formatShortlistTargetAttributes,
+  formatWindowTransferPlanLines,
+  isRawTargetExcludedByAgentQuote,
+  readShortlistTargetAttribute,
+  buildAnalystWindowTransferPlan,
+  evaluateAndEnrichAnalystShortlist,
+  evaluateAndEnrichAnalystShortlistAsync,
+  resolveAnalystBudgetLedger,
+  resolveAnalystShortlistPool,
+  applyAgentQuotesToTargets,
+  formatAgentQuoteBadge,
+  getAgentQuoteForTarget,
+  readShortlistAgentQuotes,
+  buildLoanWatchSummary,
+  formatLoanWatchForAnalyst,
+  buildClubGovernanceState,
+  buildLastMatchTacticBlueprint,
+  formatPlayerMoraleLabel,
+  loadTacticRoleOverrides,
+  loadFm27BinaryDictionary,
+  buildSquadTransferAudit,
+  buildTransferAuditLeagueContext,
+  applyCustomSlotOverrides,
+  isSuspensionActiveForCompetition,
+  solveBestXi,
+  resolveActiveSavedTacticIndex,
+  guidanceRegistry: FM27_GUIDANCE_REGISTRY,
+  buildFixtureRunInSummary,
+  computeManagedXiOutfieldProfile,
 };
 
 /**
