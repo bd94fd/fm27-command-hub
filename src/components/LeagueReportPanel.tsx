@@ -47,7 +47,9 @@ import {
 } from '../utils/formatting';
 import { buildProjectedWageRoomSummary } from '../utils/projectedWageRoom';
 import {
+  buildLeagueEloSeries,
   buildSeasonTrajectory,
+  buildStandingsRaceFrames,
   getCachedLeagueProjections,
   simulateLeagueProjections,
   simulateLeagueProjectionsAsync,
@@ -59,7 +61,7 @@ import { useInlineFocusHandoff } from '../hooks/useInlineFocusHandoff';
 import { useIsMobileViewport } from '../hooks/useIsMobileViewport';
 import { MOBILE_LIST_PAGE_SIZE, nextWindowLimit, takeLeadingWindow } from '../utils/listWindow';
 import { DataTable, type DataTableColumn } from './DataTable';
-import { LeagueTrajectoryChart } from './LeagueTrajectoryChart';
+import { LeagueTrajectoryChart, type TrajectoryChartMode } from './LeagueTrajectoryChart';
 import {
   normalizePlayerLeaderboardRows,
   PLAYER_LEADERBOARD_POSITION_OPTIONS,
@@ -96,6 +98,11 @@ const EMPTY_STANDING_ROWS: readonly LeagueTableRow[] = [];
 const LeagueMatchEvidenceTray = createRetryableLazy(
   () => import('./LeagueMatchEvidenceTray').then((m) => ({ default: m.LeagueMatchEvidenceTray })),
   'LeagueMatchEvidenceTray',
+);
+
+const StandingsRaceReplay = createRetryableLazy(
+  () => import('./StandingsRaceReplay').then((m) => ({ default: m.StandingsRaceReplay })),
+  'LeagueReportPanel:StandingsRaceReplay',
 );
 
 interface MatchEvidenceSelection {
@@ -656,6 +663,10 @@ export const LeagueReportPanel: React.FC<LeagueReportPanelProps> = React.memo(
     const isRefiningProjection =
       needsProjection && cachedProjection === null && asyncProjectionState.isRefining;
 
+    const [seasonChartMode, setSeasonChartMode] = useState<TrajectoryChartMode | 'standings'>(
+      'points',
+    );
+
     const trajectory = useMemo(
       () =>
         needsTrajectory
@@ -676,6 +687,42 @@ export const LeagueReportPanel: React.FC<LeagueReportPanelProps> = React.memo(
         clubUid,
         nextOpponentName,
         projection,
+      ],
+    );
+
+    const eloSeries = useMemo(
+      () =>
+        needsTrajectory
+          ? buildLeagueEloSeries({
+              leagueStanding,
+              competitionRules,
+              clubName,
+              clubUid,
+              nextOpponentName,
+            })
+          : null,
+      [needsTrajectory, leagueStanding, competitionRules, clubName, clubUid, nextOpponentName],
+    );
+
+    const standingsRace = useMemo(
+      () =>
+        needsTrajectory && seasonChartMode === 'standings'
+          ? buildStandingsRaceFrames({
+              leagueStanding,
+              competitionRules,
+              clubName,
+              clubUid,
+              nextOpponentName,
+            })
+          : null,
+      [
+        needsTrajectory,
+        seasonChartMode,
+        leagueStanding,
+        competitionRules,
+        clubName,
+        clubUid,
+        nextOpponentName,
       ],
     );
 
@@ -1914,7 +1961,36 @@ export const LeagueReportPanel: React.FC<LeagueReportPanelProps> = React.memo(
               )
             ) : viewMode === 'charts' ? (
               trajectory?.hasFullSchedule && trajectory.series.length > 0 ? (
-                <LeagueTrajectoryChart trajectory={trajectory} competitionName={competitionName} />
+                seasonChartMode === 'standings' && standingsRace?.hasFullSchedule ? (
+                  <LazyBoundary
+                    scopeLabel="Standings Race"
+                    fallback={
+                      <div
+                        role="status"
+                        aria-live="polite"
+                        data-surface="elevated"
+                        className="surface-elevated border rounded-xl p-6 text-xs text-slate-400"
+                      >
+                        Loading Standings Race…
+                      </div>
+                    }
+                  >
+                    <StandingsRaceReplay
+                      race={standingsRace}
+                      competitionName={competitionName}
+                      onSelectChartMode={setSeasonChartMode}
+                    />
+                  </LazyBoundary>
+                ) : (
+                  <LeagueTrajectoryChart
+                    trajectory={trajectory}
+                    eloSeries={eloSeries}
+                    competitionName={competitionName}
+                    mode={seasonChartMode === 'standings' ? 'points' : seasonChartMode}
+                    onModeChange={setSeasonChartMode}
+                    onSelectStandingsRace={() => setSeasonChartMode('standings')}
+                  />
+                )
               ) : (
                 <PartialSaveNotice
                   variant="card"
@@ -1923,7 +1999,7 @@ export const LeagueReportPanel: React.FC<LeagueReportPanelProps> = React.memo(
                   testId="league-charts-fallback"
                   icon={<BarChart3 aria-hidden="true" className="w-5 h-5" />}
                   title="Full Sync required for season trajectory charts"
-                  description="Points Race and Matchday Position charts need match-by-match domestic division results. Run a Full Sync of your .fm save to unlock interactive season trajectory charts."
+                  description="Points Race, Matchday Position, Elo Power Rating, and Standings Race need match-by-match domestic division results. Run a Full Sync of your .fm save to unlock interactive season charts."
                   onAction={onRequestFullSync}
                   telemetryEventName="full_sync_cta_clicked"
                   telemetrySource="league_report"

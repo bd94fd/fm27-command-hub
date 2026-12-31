@@ -1419,6 +1419,7 @@ if (fs.existsSync(assetsDir)) {
     'PlayerRadarAndPizzaCharts-', // Lazy chart sub-component
     'SaveLibraryDrawer-', // On-demand save library drawer
     'SetPieceImportAuditDrawer-', // On-demand set-piece import drawer
+    'StandingsRaceReplay-', // Lazy Season Charts standings race replay sub-component (R950)
     'lazy-backup-transfer-', // Click-only backup/restore runtime
     'lazy-error-recovery-', // Error boundary fallback & telemetry runtime
     'lazy-fmf-set-piece-codec-', // Click-only FMF binary codec

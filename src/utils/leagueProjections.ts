@@ -16,7 +16,7 @@ import type {
   UpcomingFixtureRecord,
 } from '../types/fmSave';
 import type { DecodedFmSavePayload } from './fmSaveHydrator';
-import type { StandingsZone } from './divisionComparison';
+import { resolveStandingsZone, type StandingsZone } from './standingsZone';
 import { formatOrdinal } from './formatting';
 import { isValidPlayedFixture, type ValidPlayedFixture } from './playedFixtureGuard';
 import { normalizeNameKey as normalizeName } from './valueGuards';
@@ -133,6 +133,78 @@ export interface SeasonTrajectoryResult {
   readonly totalMatchdays: number;
   readonly totalTeams: number;
   readonly series: readonly TrajectoryClubSeries[];
+}
+
+export interface StandingsRaceClubEntry {
+  readonly clubUid: number;
+  readonly clubName: string;
+  readonly rank: number;
+  readonly points: number;
+  readonly goalDifference: number;
+  readonly rankDelta5: number;
+  readonly zone: StandingsZone;
+  readonly isManagedClub: boolean;
+  readonly isNextOpponent: boolean;
+}
+
+export interface StandingsRaceZoneCutline {
+  readonly afterRank: number;
+  readonly zone: 'promotion' | 'playoff' | 'relegation';
+  readonly label: string;
+}
+
+export interface StandingsRaceFrame {
+  readonly matchday: number;
+  readonly leaderPoints: number;
+  readonly entries: readonly StandingsRaceClubEntry[];
+}
+
+export interface StandingsRaceResult {
+  readonly hasFullSchedule: boolean;
+  readonly currentMatchday: number;
+  readonly totalMatchdays: number;
+  readonly totalTeams: number;
+  readonly managedClubUid: number | null;
+  readonly nextOpponentUid: number | null;
+  readonly nextOpponentName: string | null;
+  readonly cutlines: readonly StandingsRaceZoneCutline[];
+  readonly frames: readonly StandingsRaceFrame[];
+}
+
+export const ELO_BASE_RATING = 1500;
+export const ELO_HOME_ADVANTAGE = 60;
+export const ELO_K_FACTOR = 24;
+export const ELO_MIN_MATCHES = 5;
+
+export interface EloTrajectoryPoint {
+  readonly matchday: number;
+  readonly rating: number;
+  readonly rawRating: number;
+  readonly delta: number;
+}
+
+export interface EloClubSeries {
+  readonly clubUid: number;
+  readonly clubName: string;
+  readonly currentRating: number;
+  readonly currentDelta: number;
+  readonly playedCount: number;
+  readonly isManagedClub: boolean;
+  readonly isNextOpponent: boolean;
+  readonly points: readonly EloTrajectoryPoint[];
+}
+
+export interface LeagueEloSeriesResult {
+  readonly hasFullSchedule: boolean;
+  readonly hasEnoughMatches: boolean;
+  readonly managedPlayedCount: number;
+  readonly minMatchesRequired: number;
+  readonly currentMatchday: number;
+  readonly totalMatchdays: number;
+  readonly totalTeams: number;
+  readonly minRating: number;
+  readonly maxRating: number;
+  readonly series: readonly EloClubSeries[];
 }
 
 function clamp(value: number, min: number, max: number): number {
@@ -1162,29 +1234,21 @@ export async function simulateLeagueProjectionsAsync(
   return result;
 }
 
-/**
- * Builds chronological cumulative Points Race and Matchday Position series
- * from played domestic division fixtures for interactive SVG charting.
- */
-export function buildSeasonTrajectory(params: {
-  leagueStanding: DecodedFmSavePayload['leagueStanding'] | null | undefined;
-  competitionRules?: CompetitionRegistrationRules | null;
-  clubName?: string | null;
-  clubUid?: number | null;
-  nextOpponentName?: string | null;
-  projection?: LeagueProjectionResult | null;
-  maxSeries?: number;
-}): SeasonTrajectoryResult {
-  const {
-    leagueStanding,
-    competitionRules = null,
-    clubName = null,
-    clubUid = null,
-    nextOpponentName = null,
-    projection = null,
-    maxSeries = 6,
-  } = params;
+interface MatchdayStandingsHistory {
+  readonly rows: readonly LeagueTableRow[];
+  readonly totalTeams: number;
+  readonly totalMatchdays: number;
+  readonly currentMatchday: number;
+  readonly resolvedUids: readonly number[];
+  readonly uidToIndex: ReadonlyMap<number, number>;
+  readonly playedFixtures: readonly ValidPlayedFixture[];
+  readonly clubMatchPoints: ReadonlyArray<ReadonlyArray<{ pts: number; gd: number; gf: number }>>;
+}
 
+function computeMatchdayStandingsHistory(
+  leagueStanding: DecodedFmSavePayload['leagueStanding'] | null | undefined,
+  competitionRules: CompetitionRegistrationRules | null,
+): MatchdayStandingsHistory | null {
   const rows = leagueStanding?.rows ?? [];
   const totalTeams = rows.length;
   const ruleFixturesPerClub =
@@ -1197,13 +1261,7 @@ export function buildSeasonTrajectory(params: {
   let totalMatchdays = ruleFixturesPerClub ?? fallbackMatchdays;
 
   if (totalTeams < 2 || !leagueStanding?.fixtures?.length) {
-    return {
-      hasFullSchedule: false,
-      currentMatchday: 0,
-      totalMatchdays,
-      totalTeams,
-      series: [],
-    };
+    return null;
   }
 
   const uidToIndex = new Map<number, number>();
@@ -1245,13 +1303,7 @@ export function buildSeasonTrajectory(params: {
     .sort((a, b) => (a.dateIso ?? '9999-12-31').localeCompare(b.dateIso ?? '9999-12-31'));
 
   if (playedFixtures.length === 0) {
-    return {
-      hasFullSchedule: false,
-      currentMatchday: 0,
-      totalMatchdays,
-      totalTeams,
-      series: [],
-    };
+    return null;
   }
 
   // Record cumulative stats after each club's Nth played match
@@ -1266,8 +1318,8 @@ export function buildSeasonTrajectory(params: {
   for (const fx of playedFixtures) {
     const h = uidToIndex.get(fx.homeClubUid)!;
     const a = uidToIndex.get(fx.awayClubUid)!;
-    const hg = fx.homeGoals!;
-    const ag = fx.awayGoals!;
+    const hg = fx.homeGoals;
+    const ag = fx.awayGoals;
     runningGf[h] += hg;
     runningGf[a] += ag;
     runningGd[h] += hg - ag;
@@ -1302,14 +1354,76 @@ export function buildSeasonTrajectory(params: {
     }
   }
   if (currentMatchday === 0) {
+    return null;
+  }
+
+  return {
+    rows,
+    totalTeams,
+    totalMatchdays: Math.max(totalMatchdays, currentMatchday),
+    currentMatchday,
+    resolvedUids,
+    uidToIndex,
+    playedFixtures,
+    clubMatchPoints,
+  };
+}
+
+function resolveFallbackTotalMatchdays(
+  leagueStanding: DecodedFmSavePayload['leagueStanding'] | null | undefined,
+  competitionRules: CompetitionRegistrationRules | null,
+): { totalTeams: number; totalMatchdays: number } {
+  const totalTeams = leagueStanding?.rows?.length ?? 0;
+  const ruleFixturesPerClub =
+    typeof competitionRules?.fixturesPerClub === 'number' &&
+    Number.isFinite(competitionRules.fixturesPerClub) &&
+    competitionRules.fixturesPerClub > 0
+      ? Math.trunc(competitionRules.fixturesPerClub)
+      : null;
+  const fallbackMatchdays = totalTeams >= 2 ? (totalTeams - 1) * 2 : 0;
+  return {
+    totalTeams,
+    totalMatchdays: ruleFixturesPerClub ?? fallbackMatchdays,
+  };
+}
+
+/**
+ * Builds chronological cumulative Points Race and Matchday Position series
+ * from played domestic division fixtures for interactive SVG charting.
+ */
+export function buildSeasonTrajectory(params: {
+  leagueStanding: DecodedFmSavePayload['leagueStanding'] | null | undefined;
+  competitionRules?: CompetitionRegistrationRules | null;
+  clubName?: string | null;
+  clubUid?: number | null;
+  nextOpponentName?: string | null;
+  projection?: LeagueProjectionResult | null;
+  maxSeries?: number;
+}): SeasonTrajectoryResult {
+  const {
+    leagueStanding,
+    competitionRules = null,
+    clubName = null,
+    clubUid = null,
+    nextOpponentName = null,
+    projection = null,
+    maxSeries = 6,
+  } = params;
+
+  const history = computeMatchdayStandingsHistory(leagueStanding, competitionRules);
+  if (!history) {
+    const fallback = resolveFallbackTotalMatchdays(leagueStanding, competitionRules);
     return {
       hasFullSchedule: false,
       currentMatchday: 0,
-      totalMatchdays,
-      totalTeams,
+      totalMatchdays: fallback.totalMatchdays,
+      totalTeams: fallback.totalTeams,
       series: [],
     };
   }
+
+  const { rows, totalTeams, totalMatchdays, currentMatchday, resolvedUids, clubMatchPoints } =
+    history;
 
   // Compute matchday-by-matchday ranks across all clubs
   const trajectories: TrajectoryPoint[][] = Array.from({ length: totalTeams }, () => []);
@@ -1388,8 +1502,314 @@ export function buildSeasonTrajectory(params: {
   return {
     hasFullSchedule: true,
     currentMatchday,
-    totalMatchdays: Math.max(totalMatchdays, currentMatchday),
+    totalMatchdays,
     totalTeams,
+    series,
+  };
+}
+
+function buildRaceZoneCutlines(
+  totalTeams: number,
+  competitionRules: CompetitionRegistrationRules | null,
+): StandingsRaceZoneCutline[] {
+  if (!competitionRules || totalTeams < 2) return [];
+  const promo =
+    typeof competitionRules.promotionPlaces === 'number' && competitionRules.promotionPlaces > 0
+      ? Math.trunc(competitionRules.promotionPlaces)
+      : 0;
+  const playoff =
+    typeof competitionRules.playoffPlaces === 'number' && competitionRules.playoffPlaces > 0
+      ? Math.trunc(competitionRules.playoffPlaces)
+      : 0;
+  const releg =
+    typeof competitionRules.relegationPlaces === 'number' && competitionRules.relegationPlaces > 0
+      ? Math.trunc(competitionRules.relegationPlaces)
+      : 0;
+
+  const cutlines: StandingsRaceZoneCutline[] = [];
+  if (promo > 0 && promo < totalTeams) {
+    cutlines.push({
+      afterRank: promo,
+      zone: 'promotion',
+      label: `Promotion (1${promo > 1 ? `–${promo}` : ''})`,
+    });
+  }
+  if (playoff > 0 && promo + playoff < totalTeams) {
+    const poStart = promo + 1;
+    const poEnd = promo + playoff;
+    cutlines.push({
+      afterRank: poEnd,
+      zone: 'playoff',
+      label: `Playoffs (${poStart}${poEnd > poStart ? `–${poEnd}` : ''})`,
+    });
+  }
+  if (releg > 0 && releg < totalTeams) {
+    const relegStart = totalTeams - releg + 1;
+    const afterRank = relegStart - 1;
+    if (afterRank > 0 && !cutlines.some((c) => c.afterRank === afterRank)) {
+      cutlines.push({
+        afterRank,
+        zone: 'relegation',
+        label: `Relegation (${relegStart}${totalTeams > relegStart ? `–${totalTeams}` : ''})`,
+      });
+    }
+  }
+  return cutlines;
+}
+
+/**
+ * Builds per-matchday ranked standings frames for the interactive Standings Race
+ * replay (R950), reusing the exact matchday accumulation and official point
+ * deduction math from `buildSeasonTrajectory`.
+ */
+export function buildStandingsRaceFrames(params: {
+  leagueStanding: DecodedFmSavePayload['leagueStanding'] | null | undefined;
+  competitionRules?: CompetitionRegistrationRules | null;
+  clubName?: string | null;
+  clubUid?: number | null;
+  nextOpponentName?: string | null;
+}): StandingsRaceResult {
+  const {
+    leagueStanding,
+    competitionRules = null,
+    clubName = null,
+    clubUid = null,
+    nextOpponentName = null,
+  } = params;
+
+  const history = computeMatchdayStandingsHistory(leagueStanding, competitionRules);
+  if (!history) {
+    const fallback = resolveFallbackTotalMatchdays(leagueStanding, competitionRules);
+    return {
+      hasFullSchedule: false,
+      currentMatchday: 0,
+      totalMatchdays: fallback.totalMatchdays,
+      totalTeams: fallback.totalTeams,
+      managedClubUid: null,
+      nextOpponentUid: null,
+      nextOpponentName: nextOpponentName ?? null,
+      cutlines: [],
+      frames: [],
+    };
+  }
+
+  const { rows, totalTeams, totalMatchdays, currentMatchday, resolvedUids, clubMatchPoints } =
+    history;
+
+  const managedIdx = findClubRowIndex(rows, clubUid, clubName);
+  const oppIdx = nextOpponentName ? findClubRowIndex(rows, null, nextOpponentName) : -1;
+  const cutlines = buildRaceZoneCutlines(totalTeams, competitionRules);
+
+  const rankHistoryByClub: number[][] = Array.from({ length: totalTeams }, () => []);
+  const order = Array.from({ length: totalTeams }, (_, idx) => idx);
+  const frames: StandingsRaceFrame[] = [];
+
+  for (let md = 1; md <= currentMatchday; md += 1) {
+    const snapshot = (idx: number) => {
+      const list = clubMatchPoints[idx];
+      if (list.length === 0) return { pts: 0, gd: 0, gf: 0 };
+      return list[Math.min(md, list.length) - 1];
+    };
+
+    order.sort((a, b) => {
+      const sa = snapshot(a);
+      const sb = snapshot(b);
+      if (sb.pts !== sa.pts) return sb.pts - sa.pts;
+      if (sb.gd !== sa.gd) return sb.gd - sa.gd;
+      if (sb.gf !== sa.gf) return sb.gf - sa.gf;
+      return resolvedUids[a] - resolvedUids[b];
+    });
+
+    const compareIdx = Math.max(0, md - 6);
+    const entries: StandingsRaceClubEntry[] = [];
+    let leaderPoints = 0;
+
+    for (let pos = 0; pos < totalTeams; pos += 1) {
+      const idx = order[pos];
+      const rank = pos + 1;
+      rankHistoryByClub[idx].push(rank);
+      const snap = snapshot(idx);
+      if (pos === 0) {
+        leaderPoints = snap.pts;
+      }
+      const prevRank = md === 1 ? rank : (rankHistoryByClub[idx][compareIdx] ?? rank);
+      const rankDelta5 = prevRank - rank;
+      entries.push({
+        clubUid: resolvedUids[idx],
+        clubName: rows[idx].clubName,
+        rank,
+        points: snap.pts,
+        goalDifference: snap.gd,
+        rankDelta5,
+        zone: resolveStandingsZone(rank, totalTeams, competitionRules),
+        isManagedClub: idx === managedIdx,
+        isNextOpponent: idx === oppIdx && idx !== managedIdx,
+      });
+    }
+
+    frames.push({
+      matchday: md,
+      leaderPoints,
+      entries,
+    });
+  }
+
+  return {
+    hasFullSchedule: true,
+    currentMatchday,
+    totalMatchdays,
+    totalTeams,
+    managedClubUid: managedIdx >= 0 ? resolvedUids[managedIdx] : null,
+    nextOpponentUid: oppIdx >= 0 && oppIdx !== managedIdx ? resolvedUids[oppIdx] : null,
+    nextOpponentName:
+      oppIdx >= 0 && oppIdx !== managedIdx ? rows[oppIdx].clubName : (nextOpponentName ?? null),
+    cutlines,
+    frames,
+  };
+}
+
+/**
+ * Builds deterministic domestic league Elo Power Rating series from played
+ * fixtures in `leagueStanding.fixtures` (R950).
+ *
+ * Uses BASE=1500, HOME=60, K=24, capped goal-margin multiplier
+ * `1 + 0.08 * min(3, max(0, |gd| - 1))`, and requires at least 5 played
+ * domestic matches for the managed club.
+ */
+export function buildLeagueEloSeries(params: {
+  leagueStanding: DecodedFmSavePayload['leagueStanding'] | null | undefined;
+  competitionRules?: CompetitionRegistrationRules | null;
+  clubName?: string | null;
+  clubUid?: number | null;
+  nextOpponentName?: string | null;
+  maxSeries?: number;
+}): LeagueEloSeriesResult {
+  const {
+    leagueStanding,
+    competitionRules = null,
+    clubName = null,
+    clubUid = null,
+    nextOpponentName = null,
+    maxSeries = 6,
+  } = params;
+
+  const history = computeMatchdayStandingsHistory(leagueStanding, competitionRules);
+  if (!history) {
+    const fallback = resolveFallbackTotalMatchdays(leagueStanding, competitionRules);
+    return {
+      hasFullSchedule: false,
+      hasEnoughMatches: false,
+      managedPlayedCount: 0,
+      minMatchesRequired: ELO_MIN_MATCHES,
+      currentMatchday: 0,
+      totalMatchdays: fallback.totalMatchdays,
+      totalTeams: fallback.totalTeams,
+      minRating: ELO_BASE_RATING - 50,
+      maxRating: ELO_BASE_RATING + 50,
+      series: [],
+    };
+  }
+
+  const {
+    rows,
+    totalTeams,
+    totalMatchdays,
+    currentMatchday,
+    resolvedUids,
+    uidToIndex,
+    playedFixtures,
+  } = history;
+
+  const ratings = new Float64Array(totalTeams);
+  ratings.fill(ELO_BASE_RATING);
+  const clubPoints: EloTrajectoryPoint[][] = Array.from({ length: totalTeams }, () => []);
+
+  for (const fx of playedFixtures) {
+    const h = uidToIndex.get(fx.homeClubUid)!;
+    const a = uidToIndex.get(fx.awayClubUid)!;
+    const hg = fx.homeGoals;
+    const ag = fx.awayGoals;
+
+    const rHome = ratings[h];
+    const rAway = ratings[a];
+    const expectedHome = 1 / (1 + 10 ** ((rAway - (rHome + ELO_HOME_ADVANTAGE)) / 400));
+    const actualHome = hg > ag ? 1 : hg < ag ? 0 : 0.5;
+    const goalDiff = Math.abs(hg - ag);
+    const marginMult = 1 + 0.08 * Math.min(3, Math.max(0, goalDiff - 1));
+    const deltaHome = ELO_K_FACTOR * marginMult * (actualHome - expectedHome);
+
+    ratings[h] = rHome + deltaHome;
+    ratings[a] = rAway - deltaHome;
+
+    clubPoints[h].push({
+      matchday: clubPoints[h].length + 1,
+      rating: Math.round(ratings[h]),
+      rawRating: ratings[h],
+      delta: Math.round(deltaHome),
+    });
+    clubPoints[a].push({
+      matchday: clubPoints[a].length + 1,
+      rating: Math.round(ratings[a]),
+      rawRating: ratings[a],
+      delta: Math.round(-deltaHome),
+    });
+  }
+
+  const managedIdx = findClubRowIndex(rows, clubUid, clubName);
+  const oppIdx = nextOpponentName ? findClubRowIndex(rows, null, nextOpponentName) : -1;
+  const managedPlayedCount = managedIdx >= 0 ? clubPoints[managedIdx].length : currentMatchday;
+  const hasEnoughMatches = managedPlayedCount >= ELO_MIN_MATCHES;
+
+  const selectedIndices: number[] = [];
+  const addIdx = (idx: number) => {
+    if (
+      idx >= 0 &&
+      idx < totalTeams &&
+      !selectedIndices.includes(idx) &&
+      clubPoints[idx].length > 0
+    ) {
+      selectedIndices.push(idx);
+    }
+  };
+  addIdx(managedIdx);
+  addIdx(oppIdx);
+  const byPos = rows.map((r, idx) => ({ idx, pos: r.position })).sort((a, b) => a.pos - b.pos);
+  for (const item of byPos) {
+    if (selectedIndices.length >= maxSeries) break;
+    addIdx(item.idx);
+  }
+
+  let minRating = ELO_BASE_RATING;
+  let maxRating = ELO_BASE_RATING;
+  const series: EloClubSeries[] = selectedIndices.map((idx) => {
+    const pts = clubPoints[idx];
+    for (const pt of pts) {
+      if (pt.rating < minRating) minRating = pt.rating;
+      if (pt.rating > maxRating) maxRating = pt.rating;
+    }
+    const last = pts[pts.length - 1];
+    return {
+      clubUid: resolvedUids[idx],
+      clubName: rows[idx].clubName,
+      currentRating: last ? last.rating : ELO_BASE_RATING,
+      currentDelta: last ? last.delta : 0,
+      playedCount: pts.length,
+      isManagedClub: idx === managedIdx,
+      isNextOpponent: idx === oppIdx && idx !== managedIdx,
+      points: pts,
+    };
+  });
+
+  return {
+    hasFullSchedule: true,
+    hasEnoughMatches,
+    managedPlayedCount,
+    minMatchesRequired: ELO_MIN_MATCHES,
+    currentMatchday,
+    totalMatchdays,
+    totalTeams,
+    minRating,
+    maxRating,
     series,
   };
 }
