@@ -16,9 +16,6 @@
     "src/components/charts/PitchZoneHeatmap.tsx": {
       "functions": 75
     },
-    "src/hooks/useClearAllData.ts": {
-      "functions": 83
-    },
     "src/hooks/useFmSaveImport.ts": {
       "branches": 78
     },

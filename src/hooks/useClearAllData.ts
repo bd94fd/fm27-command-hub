@@ -3,14 +3,14 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { useRef, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import {
   clearCoreLocalStorageFallback,
   clearOfflineSaveCacheAndBroadcastFallback,
   clearPersistedFmStateFromIndexedDb,
 } from '../services/fmStorage';
 import { isDemoSessionStorageActive } from '../utils/browserStorage';
-import { useInlineConfirm } from './useInlineConfirm';
+import type { InlineConfirmCancelOptions } from './useInlineConfirm';
 import type {
   ClearAllDataDeps,
   ClearAllDataOptions,
@@ -18,6 +18,12 @@ import type {
 } from './clearAllDataRuntime';
 
 export type { ClearAllDataDeps, ClearAllDataOptions, ClearBrowserStorageDeps };
+
+const CLEAR_ARMED_MESSAGE =
+  'Confirm clearing all saved data. Review what will be wiped, export a backup first, or cancel.';
+const CLEAR_CANCELLED_MESSAGE = 'Clear saved data cancelled.';
+const CLEAR_CONFIRMED_MESSAGE = 'All saved data cleared.';
+const CLEAR_FAILED_MESSAGE = 'Could not clear saved data. Please try again.';
 
 /**
  * The two-press "clear everything" action: first press arms confirmation until
@@ -35,23 +41,33 @@ export function useClearAllData({
   showToast,
   loadClearRuntime,
 }: ClearAllDataOptions) {
-  const inlineConfirm = useInlineConfirm({
-    armedMessage:
-      'Confirm clearing all saved data. Review what will be wiped, export a backup first, or cancel.',
-    cancelledMessage: 'Clear saved data cancelled.',
-    confirmedMessage: 'All saved data cleared.',
-    focusConfirmOnArm: false,
-    restoreFocusOnCancel: false,
-    escapeEnabled: false,
-  });
+  const [confirmResetPending, setConfirmResetPending] = useState(false);
+  const [resetStatusMessage, setResetStatusMessage] = useState('');
   const [isClearing, setIsClearing] = useState(false);
+  const armedRef = useRef(false);
   const clearingRef = useRef(false);
+  armedRef.current = confirmResetPending;
+
+  const cancelClear = useCallback((options?: InlineConfirmCancelOptions) => {
+    if (!armedRef.current) return;
+    armedRef.current = false;
+    setConfirmResetPending(false);
+    if (!options?.silent) {
+      setResetStatusMessage(CLEAR_CANCELLED_MESSAGE);
+    }
+  }, []);
+
+  const completeClear = (message: string) => {
+    armedRef.current = false;
+    setConfirmResetPending(false);
+    setResetStatusMessage(message);
+  };
 
   const executeClear = async () => {
     if (clearingRef.current) return;
     if (isDemoMode || isDemoSessionStorageActive()) {
-      if (inlineConfirm.armed) {
-        inlineConfirm.cancel({ restoreFocus: false, silent: true });
+      if (armedRef.current) {
+        cancelClear({ restoreFocus: false, silent: true });
       }
       return;
     }
@@ -71,8 +87,7 @@ export function useClearAllData({
         onResetNonce,
         showToast,
       });
-      const failMsg = 'Could not clear saved data. Please try again.';
-      inlineConfirm.complete(ok ? 'All saved data cleared.' : failMsg);
+      completeClear(ok ? CLEAR_CONFIRMED_MESSAGE : CLEAR_FAILED_MESSAGE);
     } catch {
       if (isDemoMode || isDemoSessionStorageActive()) {
         return;
@@ -89,9 +104,8 @@ export function useClearAllData({
         onResetNonce();
       }
       globalThis.setTimeout(resumeAutosave, 0);
-      const failMsg = 'Could not clear saved data. Please try again.';
-      showToast(failMsg, 'error');
-      inlineConfirm.complete(failMsg);
+      showToast(CLEAR_FAILED_MESSAGE, 'error');
+      completeClear(CLEAR_FAILED_MESSAGE);
     } finally {
       clearingRef.current = false;
       setIsClearing(false);
@@ -101,14 +115,16 @@ export function useClearAllData({
   const requestClear = async () => {
     if (clearingRef.current) return;
     if (isDemoMode || isDemoSessionStorageActive()) {
-      if (inlineConfirm.armed) {
-        inlineConfirm.cancel({ restoreFocus: false, silent: true });
+      if (armedRef.current) {
+        cancelClear({ restoreFocus: false, silent: true });
       }
       return;
     }
 
-    if (!inlineConfirm.armed) {
-      inlineConfirm.arm();
+    if (!armedRef.current) {
+      armedRef.current = true;
+      setConfirmResetPending(true);
+      setResetStatusMessage(CLEAR_ARMED_MESSAGE);
       return;
     }
 
@@ -116,11 +132,11 @@ export function useClearAllData({
   };
 
   return {
-    confirmResetPending: inlineConfirm.armed,
+    confirmResetPending,
     isClearing,
     requestClear,
     confirmClear: executeClear,
-    cancelClear: inlineConfirm.cancel,
-    resetStatusMessage: inlineConfirm.statusMessage,
+    cancelClear,
+    resetStatusMessage,
   };
 }
