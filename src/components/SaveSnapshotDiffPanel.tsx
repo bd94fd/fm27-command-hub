@@ -18,11 +18,14 @@ import { ToggleButton } from './ToggleButton';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { VList, type VListHandle } from 'virtua';
 import {
+  AlertTriangle,
   ArrowDownRight,
   ArrowUpRight,
+  Calendar,
   Database,
   FileSignature,
   History,
+  Info,
   Loader2,
   MessageSquare,
   RefreshCw,
@@ -31,9 +34,21 @@ import {
   Trash2,
   TrendingUp,
   UserMinus,
+  Zap,
 } from 'lucide-react';
 import type { MatchLogEntry } from '../types/fm27';
-import type { BoardObjectiveRecord } from '../types/fmSave';
+import type { BoardObjectiveRecord, LeagueTableRow } from '../types/fmSave';
+import {
+  buildManualPivotOptions,
+  computeDecisionImpact,
+  DECISION_WINDOW_SIZES,
+  DEFAULT_DECISION_WINDOW_SIZE,
+  detectDecisionPivots,
+  filterAndSortLeagueMatches,
+  formatOverlappingPivotsSummary,
+  type DecisionPivot,
+  type DecisionWindowSize,
+} from '../utils/decisionImpact';
 import { JourneyPanelSkeleton } from './WorkspaceSkeletons';
 import {
   AiJourneyBriefingResult,
@@ -99,6 +114,10 @@ interface SaveSnapshotDiffPanelProps {
   refreshToken: string;
   /** Optional live matches from the current save (used to compute League/Cup/Friendly split even for legacy cached snapshots) */
   liveMatches?: MatchLogEntry[];
+  /** Optional domestic league table rows used to compute opponent rank fairness in Decision Impact */
+  leagueStandingRows?: LeagueTableRow[] | null;
+  /** Optional Fast Sync flag for partial-data labeling in Decision Impact */
+  isFastSync?: boolean;
   /** Optional FM27 save build string (e.g. "27.2.1+2536568") forwarded to AI Journey Briefing */
   activeBuild?: string | null;
   /** Optional live board objectives from the active save's governance state */
@@ -170,10 +189,509 @@ function getDetailListHeight(count: number, rowHeight: number): number {
   return Math.min(DETAIL_TAB_MAX_HEIGHT_PX, Math.max(rowHeight, count * rowHeight));
 }
 
+function formatDecisionSignedNumber(value: number, decimals: number): string {
+  const roundedValue = Number(value.toFixed(decimals));
+  const absFormatted = Math.abs(roundedValue).toFixed(decimals);
+  if (roundedValue > 0) return `+${absFormatted}`;
+  if (roundedValue < 0) return `-${absFormatted}`;
+  return absFormatted;
+}
+
+function formatDecisionSignedInt(value: number): string {
+  if (value > 0) return `+${value}`;
+  return String(value);
+}
+
+function decisionDeltaToneClass(value: number | null, invertGood = false): string {
+  if (value === null || value === 0) return 'text-slate-400';
+  const isGood = invertGood ? value < 0 : value > 0;
+  return isGood ? 'text-emerald-400' : 'text-rose-400';
+}
+
+function formatDecisionMatchCountLabel(count: number): string {
+  return `${count} League Match${count === 1 ? '' : 'es'}`;
+}
+
+interface DecisionImpactCardProps {
+  snapshots: readonly SaveHistoryPoint[];
+  liveMatches: readonly MatchLogEntry[];
+  leagueStandingRows?: readonly LeagueTableRow[] | null;
+  activeClubName?: string | null;
+  isFastSync?: boolean;
+  headingLevel?: 2 | 3;
+  resetKey?: number;
+}
+
+const DecisionImpactCard: React.FC<DecisionImpactCardProps> = React.memo(
+  ({
+    snapshots,
+    liveMatches,
+    leagueStandingRows = null,
+    activeClubName = null,
+    isFastSync = false,
+    headingLevel = 3,
+    resetKey = 0,
+  }) => {
+    const leagueMatches = useMemo(() => filterAndSortLeagueMatches(liveMatches), [liveMatches]);
+
+    const autoPivots = useMemo(
+      () => detectDecisionPivots(snapshots, leagueMatches, activeClubName),
+      [snapshots, leagueMatches, activeClubName],
+    );
+
+    const manualOptions = useMemo(() => buildManualPivotOptions(leagueMatches), [leagueMatches]);
+
+    const defaultAutoPivotId = useMemo(() => {
+      if (autoPivots.length === 0) return '';
+      const withWindow = autoPivots.find((candidate) => {
+        const probe = computeDecisionImpact({
+          matches: leagueMatches,
+          pivot: candidate,
+          windowSize: DEFAULT_DECISION_WINDOW_SIZE,
+        });
+        return probe.effectiveWindow >= 1;
+      });
+      return withWindow?.id ?? autoPivots[0].id;
+    }, [autoPivots, leagueMatches]);
+
+    const defaultManualPivotId = useMemo(() => {
+      if (manualOptions.length === 0) return '';
+      if (manualOptions.length === 1) return manualOptions[0].id;
+      const midIndex = Math.floor(manualOptions.length / 2);
+      return manualOptions[midIndex]?.id ?? manualOptions[0].id;
+    }, [manualOptions]);
+
+    const [pickerMode, setPickerMode] = useState<'auto' | 'manual'>(() =>
+      autoPivots.length > 0 ? 'auto' : 'manual',
+    );
+    const [selectedAutoId, setSelectedAutoId] = useState<string>(defaultAutoPivotId);
+    const [selectedManualId, setSelectedManualId] = useState<string>(defaultManualPivotId);
+    const [windowSize, setWindowSize] = useState<DecisionWindowSize>(DEFAULT_DECISION_WINDOW_SIZE);
+
+    useEffect(() => {
+      setPickerMode(autoPivots.length > 0 ? 'auto' : 'manual');
+      setSelectedAutoId(defaultAutoPivotId);
+      setSelectedManualId(defaultManualPivotId);
+      setWindowSize(DEFAULT_DECISION_WINDOW_SIZE);
+    }, [resetKey, defaultAutoPivotId, defaultManualPivotId, autoPivots.length]);
+
+    const effectiveMode: 'auto' | 'manual' = autoPivots.length === 0 ? 'manual' : pickerMode;
+
+    const resolvedAutoId = useMemo(() => {
+      if (autoPivots.some((p) => p.id === selectedAutoId)) return selectedAutoId;
+      return defaultAutoPivotId;
+    }, [autoPivots, selectedAutoId, defaultAutoPivotId]);
+
+    const resolvedManualId = useMemo(() => {
+      if (manualOptions.some((p) => p.id === selectedManualId)) return selectedManualId;
+      return defaultManualPivotId;
+    }, [manualOptions, selectedManualId, defaultManualPivotId]);
+
+    const activePivot: DecisionPivot | null = useMemo(() => {
+      if (effectiveMode === 'auto') {
+        return autoPivots.find((p) => p.id === resolvedAutoId) ?? autoPivots[0] ?? null;
+      }
+      return manualOptions.find((p) => p.id === resolvedManualId) ?? manualOptions[0] ?? null;
+    }, [effectiveMode, autoPivots, resolvedAutoId, manualOptions, resolvedManualId]);
+
+    const analysis = useMemo(() => {
+      if (!activePivot) return null;
+      return computeDecisionImpact({
+        matches: leagueMatches,
+        pivot: activePivot,
+        windowSize,
+        leagueStandingRows,
+        allPivots: autoPivots,
+      });
+    }, [activePivot, leagueMatches, windowSize, leagueStandingRows, autoPivots]);
+
+    if (leagueMatches.length === 0) {
+      return null;
+    }
+
+    const overlapSummary = analysis
+      ? formatOverlappingPivotsSummary(analysis.fairness.overlappingPivots)
+      : null;
+
+    const beforeXgLabel =
+      analysis &&
+      analysis.before.xgForPerMatch !== null &&
+      analysis.before.xgAgainstPerMatch !== null
+        ? `${analysis.before.xgForPerMatch.toFixed(2)} / ${analysis.before.xgAgainstPerMatch.toFixed(2)}`
+        : `${MISSING_VALUE} / ${MISSING_VALUE}`;
+
+    const afterXgLabel =
+      analysis && analysis.after.xgForPerMatch !== null && analysis.after.xgAgainstPerMatch !== null
+        ? `${analysis.after.xgForPerMatch.toFixed(2)} / ${analysis.after.xgAgainstPerMatch.toFixed(2)}`
+        : `${MISSING_VALUE} / ${MISSING_VALUE}`;
+
+    const xgDiffDeltaLabel =
+      analysis && analysis.deltas.xgDiffPerMatchDelta !== null
+        ? `${formatDecisionSignedNumber(analysis.deltas.xgDiffPerMatchDelta, 2)} xGD`
+        : MISSING_VALUE;
+
+    return (
+      <section
+        aria-label="Before and After Decision Impact"
+        data-testid="decision-impact-card"
+        className="rounded-xl border border-slate-800 bg-slate-900/70 overflow-hidden"
+      >
+        <div className="p-4 sm:p-5 space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center gap-2 min-w-0">
+              <span aria-hidden="true" className="h-2 w-2 rounded-full bg-sky-400 shrink-0" />
+              <SectionHeading level={headingLevel} scale="card" className="text-white">
+                Before &amp; After Decision Impact
+              </SectionHeading>
+              {analysis && analysis.sampleWarningLevel === 'small_sample' && (
+                <StatusBadge tone="warning" data-testid="decision-impact-small-sample-badge">
+                  <AlertTriangle aria-hidden="true" className="h-3 w-3" />
+                  Small Sample ({analysis.effectiveWindow} match
+                  {analysis.effectiveWindow === 1 ? '' : 'es'})
+                </StatusBadge>
+              )}
+            </div>
+            <span className="type-meta font-mono text-slate-400">
+              League Matches Only{isFastSync ? ' · Fast Sync' : ''}
+            </span>
+          </div>
+
+          <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center sm:justify-between gap-3 surface-recessed rounded-xl p-3">
+            <div className="flex flex-wrap items-center gap-3 min-w-0 w-full sm:w-auto sm:flex-1">
+              {effectiveMode === 'auto' && autoPivots.length > 0 ? (
+                <label className="flex items-center gap-2 rounded-lg border border-slate-700 bg-slate-900 px-3 py-1.5 min-w-0 w-full sm:w-auto sm:max-w-full sm:flex-initial">
+                  <Zap aria-hidden="true" className="h-3.5 w-3.5 text-sky-400 shrink-0" />
+                  <span className="sr-only">Auto-detected decision pivot</span>
+                  <select
+                    aria-label="Decision pivot"
+                    data-testid="decision-impact-pivot-select"
+                    value={resolvedAutoId}
+                    onChange={(e) => setSelectedAutoId(e.target.value)}
+                    className="w-full min-w-0 flex-1 min-h-[36px] desktop-shell:min-h-[28px] bg-transparent border-0 p-0 pr-5 text-base sm:text-xs font-medium text-slate-100 focus:outline-none cursor-pointer"
+                  >
+                    {autoPivots.map((pivot) => (
+                      <option
+                        key={pivot.id}
+                        value={pivot.id}
+                        className="bg-slate-900 text-slate-100"
+                      >
+                        {formatDisplayDate(pivot.date)} · {pivot.label} (Auto-detected)
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              ) : (
+                <label className="flex items-center gap-2 rounded-lg border border-slate-700 bg-slate-900 px-3 py-1.5 min-w-0 w-full sm:w-auto sm:max-w-full sm:flex-initial">
+                  <Calendar aria-hidden="true" className="h-3.5 w-3.5 text-sky-400 shrink-0" />
+                  <span className="sr-only">Manual league match pivot date</span>
+                  <select
+                    aria-label="Manual league match date"
+                    data-testid="decision-impact-manual-select"
+                    value={resolvedManualId}
+                    onChange={(e) => setSelectedManualId(e.target.value)}
+                    className="w-full min-w-0 flex-1 min-h-[36px] desktop-shell:min-h-[28px] bg-transparent border-0 p-0 pr-5 text-base sm:text-xs font-medium text-slate-100 focus:outline-none cursor-pointer"
+                  >
+                    {manualOptions.map((option) => (
+                      <option
+                        key={option.id}
+                        value={option.id}
+                        className="bg-slate-900 text-slate-100"
+                      >
+                        {formatDisplayDate(option.date)} · {option.label}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
+
+              {autoPivots.length > 0 && (
+                <ToggleButton
+                  pressed={effectiveMode === 'manual'}
+                  data-testid="decision-impact-pick-date-btn"
+                  onClick={() => setPickerMode((prev) => (prev === 'manual' ? 'auto' : 'manual'))}
+                  className={`min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
+                    effectiveMode === 'manual'
+                      ? 'border-sky-500/50 bg-sky-500/15 text-sky-300'
+                      : 'border-slate-700 bg-slate-900 text-slate-300 hover:text-white hover:bg-slate-800'
+                  }`}
+                >
+                  <Calendar aria-hidden="true" className="h-3.5 w-3.5" />
+                  <span>{effectiveMode === 'manual' ? 'Auto Pivots' : 'Pick Match Date'}</span>
+                </ToggleButton>
+              )}
+            </div>
+
+            <div className="flex items-center gap-2 shrink-0">
+              <span className="type-meta text-slate-400">Window:</span>
+              <div
+                role="group"
+                aria-label="Comparison window size"
+                className="inline-flex items-center rounded-lg border border-slate-800 bg-slate-900 p-0.5"
+              >
+                {DECISION_WINDOW_SIZES.map((size) => (
+                  <ToggleButton
+                    key={size}
+                    pressed={windowSize === size}
+                    data-testid={`decision-impact-window-${size}`}
+                    onClick={() => setWindowSize(size)}
+                    className={`min-h-[44px] min-w-[40px] desktop-shell:min-h-[32px] desktop-shell:min-w-[32px] px-3 py-1 rounded-md border text-xs font-mono tabular-nums font-semibold transition-colors cursor-pointer ${
+                      windowSize === size
+                        ? 'border-sky-500/40 bg-sky-500/15 text-sky-300'
+                        : 'border-transparent text-slate-400 hover:text-slate-100'
+                    }`}
+                  >
+                    {size}
+                  </ToggleButton>
+                ))}
+              </div>
+              <span className="type-meta text-slate-400">matches</span>
+            </div>
+          </div>
+
+          {!analysis || analysis.effectiveWindow === 0 ? (
+            <div
+              data-testid="decision-impact-empty-window"
+              className="surface-recessed rounded-xl p-4 text-xs text-slate-300 space-y-1.5"
+            >
+              <div className="font-semibold text-slate-100">
+                Not enough league matches on both sides of{' '}
+                {analysis ? formatDisplayDate(analysis.pivot.date) : 'this date'}
+              </div>
+              <p className="text-slate-400 leading-relaxed">
+                Found {analysis?.availableBefore ?? 0} league match
+                {(analysis?.availableBefore ?? 0) === 1 ? '' : 'es'} before and{' '}
+                {analysis?.availableAfter ?? 0} from this date onward. Pick an earlier or later
+                league match date with fixtures on both sides to compare matched windows.
+              </p>
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-12 gap-3 items-stretch">
+              <div
+                data-testid="decision-impact-before-col"
+                className="md:col-span-5 surface-recessed rounded-xl border border-slate-800 overflow-hidden"
+              >
+                <div className="px-4 py-2 border-b border-slate-800 bg-slate-900/70 flex items-center justify-between gap-2">
+                  <span className="text-xs font-semibold text-slate-300">
+                    Before · {formatDecisionMatchCountLabel(analysis.effectiveWindow)}
+                  </span>
+                  {analysis.before.dominantFormation && (
+                    <span className="type-meta font-mono text-slate-400 truncate">
+                      {analysis.before.dominantFormation}
+                    </span>
+                  )}
+                </div>
+                <div className="divide-y divide-slate-800/70">
+                  <div className="px-4 py-3 flex items-center justify-between gap-2">
+                    <span className="text-xs text-slate-400">PPG</span>
+                    <span className="font-mono tabular-nums text-lg font-semibold text-white">
+                      {analysis.before.ppg !== null
+                        ? analysis.before.ppg.toFixed(2)
+                        : MISSING_VALUE}
+                    </span>
+                  </div>
+                  <div className="px-4 py-3 flex items-center justify-between gap-2">
+                    <span className="text-xs text-slate-400">W-D-L</span>
+                    <span className="font-mono tabular-nums text-sm font-semibold text-slate-100">
+                      {analysis.before.wins}-{analysis.before.draws}-{analysis.before.losses}
+                    </span>
+                  </div>
+                  <div className="px-4 py-3 flex items-center justify-between gap-2">
+                    <span className="text-xs text-slate-400">Goals For / Against</span>
+                    <span className="font-mono tabular-nums text-sm font-semibold text-slate-100">
+                      {analysis.before.goalsFor}:{analysis.before.goalsAgainst}
+                    </span>
+                  </div>
+                  <div className="px-4 py-3 flex items-center justify-between gap-2">
+                    <span className="text-xs text-slate-400">xG / xGA per match</span>
+                    <span className="font-mono tabular-nums text-sm font-semibold text-slate-100">
+                      {beforeXgLabel}
+                    </span>
+                  </div>
+                </div>
+              </div>
+
+              <div
+                data-testid="decision-impact-delta-col"
+                className="md:col-span-2 surface-recessed rounded-xl border border-slate-800 overflow-hidden flex flex-col"
+              >
+                <div className="px-3 py-2 border-b border-slate-800 bg-slate-900/70 text-center">
+                  <span className="type-label text-slate-400">DELTA</span>
+                </div>
+                <div className="divide-y divide-slate-800/70 flex-1 flex flex-col justify-between">
+                  <div className="px-3 py-3 flex items-center justify-center flex-1">
+                    <span
+                      className={`font-mono tabular-nums text-sm font-semibold ${decisionDeltaToneClass(analysis.deltas.ppgDelta)}`}
+                    >
+                      {analysis.deltas.ppgDelta !== null
+                        ? formatDecisionSignedNumber(analysis.deltas.ppgDelta, 2)
+                        : MISSING_VALUE}
+                    </span>
+                  </div>
+                  <div className="px-3 py-3 flex items-center justify-center flex-1">
+                    <span
+                      className={`font-mono tabular-nums text-xs font-semibold ${decisionDeltaToneClass(
+                        analysis.deltas.winsDelta - analysis.deltas.lossesDelta,
+                      )}`}
+                    >
+                      {formatDecisionSignedInt(analysis.deltas.winsDelta)}W /{' '}
+                      {formatDecisionSignedInt(analysis.deltas.lossesDelta)}L
+                    </span>
+                  </div>
+                  <div className="px-3 py-3 flex items-center justify-center flex-1">
+                    <span
+                      className={`font-mono tabular-nums text-xs font-semibold ${decisionDeltaToneClass(
+                        analysis.deltas.goalsForDelta - analysis.deltas.goalsAgainstDelta,
+                      )}`}
+                    >
+                      {formatDecisionSignedInt(analysis.deltas.goalsForDelta)} GF /{' '}
+                      {formatDecisionSignedInt(analysis.deltas.goalsAgainstDelta)} GA
+                    </span>
+                  </div>
+                  <div className="px-3 py-3 flex items-center justify-center flex-1">
+                    <span
+                      className={`font-mono tabular-nums text-xs font-semibold ${decisionDeltaToneClass(analysis.deltas.xgDiffPerMatchDelta)}`}
+                    >
+                      {xgDiffDeltaLabel}
+                    </span>
+                  </div>
+                </div>
+              </div>
+
+              <div
+                data-testid="decision-impact-after-col"
+                className="md:col-span-5 surface-recessed rounded-xl border border-sky-500/40 overflow-hidden"
+              >
+                <div className="px-4 py-2 border-b border-slate-800 bg-sky-500/10 flex items-center justify-between gap-2">
+                  <span className="text-xs font-semibold text-sky-300">
+                    After · {formatDecisionMatchCountLabel(analysis.effectiveWindow)}
+                  </span>
+                  {analysis.after.dominantFormation && (
+                    <span className="type-meta font-mono text-sky-300 truncate">
+                      {analysis.after.dominantFormation}
+                    </span>
+                  )}
+                </div>
+                <div className="divide-y divide-slate-800/70">
+                  <div className="px-4 py-3 flex items-center justify-between gap-2">
+                    <span className="text-xs text-slate-400">PPG</span>
+                    <span className="font-mono tabular-nums text-lg font-semibold text-white">
+                      {analysis.after.ppg !== null ? analysis.after.ppg.toFixed(2) : MISSING_VALUE}
+                    </span>
+                  </div>
+                  <div className="px-4 py-3 flex items-center justify-between gap-2">
+                    <span className="text-xs text-slate-400">W-D-L</span>
+                    <span className="font-mono tabular-nums text-sm font-semibold text-slate-100">
+                      {analysis.after.wins}-{analysis.after.draws}-{analysis.after.losses}
+                    </span>
+                  </div>
+                  <div className="px-4 py-3 flex items-center justify-between gap-2">
+                    <span className="text-xs text-slate-400">Goals For / Against</span>
+                    <span className="font-mono tabular-nums text-sm font-semibold text-slate-100">
+                      {analysis.after.goalsFor}:{analysis.after.goalsAgainst}
+                    </span>
+                  </div>
+                  <div className="px-4 py-3 flex items-center justify-between gap-2">
+                    <span className="text-xs text-slate-400">xG / xGA per match</span>
+                    <span className="font-mono tabular-nums text-sm font-semibold text-slate-100">
+                      {afterXgLabel}
+                    </span>
+                  </div>
+                </div>
+              </div>
+            </div>
+          )}
+        </div>
+
+        {analysis && analysis.effectiveWindow > 0 && (
+          <div
+            data-testid="decision-impact-fairness-bar"
+            className="px-4 sm:px-5 py-3 surface-recessed border-t border-slate-800 space-y-2"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-xs">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <span className="type-meta font-semibold text-slate-400">Schedule Fairness</span>
+                  <span aria-hidden="true" className="text-slate-700">
+                    |
+                  </span>
+                  <span className="text-slate-400">Avg Opponent Rank:</span>
+                  <span className="font-mono tabular-nums text-slate-100">
+                    {analysis.fairness.avgOpponentRankBefore !== null
+                      ? analysis.fairness.avgOpponentRankBefore.toFixed(1)
+                      : MISSING_VALUE}
+                  </span>
+                  <span className="text-slate-400">Before vs</span>
+                  <span className="font-mono tabular-nums text-slate-100">
+                    {analysis.fairness.avgOpponentRankAfter !== null
+                      ? analysis.fairness.avgOpponentRankAfter.toFixed(1)
+                      : MISSING_VALUE}
+                  </span>
+                  <span className="text-slate-400">After</span>
+                  <StatusBadge
+                    tone={analysis.fairness.scheduleTone}
+                    data-testid="decision-impact-schedule-badge"
+                  >
+                    {analysis.fairness.scheduleLabel}
+                  </StatusBadge>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <span className="text-slate-400">Home / Away Split:</span>
+                  <span className="font-mono tabular-nums text-slate-100">
+                    {analysis.fairness.beforeHome}H / {analysis.fairness.beforeAway}A
+                  </span>
+                  <span className="text-slate-400">Before vs</span>
+                  <span className="font-mono tabular-nums text-slate-100">
+                    {analysis.fairness.afterHome}H / {analysis.fairness.afterAway}A
+                  </span>
+                  <span className="text-slate-400">After</span>
+                  {analysis.fairness.isVenueSkewed && (
+                    <StatusBadge tone="warning" data-testid="decision-impact-venue-badge">
+                      Venue Skewed
+                    </StatusBadge>
+                  )}
+                </div>
+              </div>
+
+              {overlapSummary && (
+                <div
+                  data-testid="decision-impact-overlap-note"
+                  className="inline-flex items-center gap-1.5 text-xs font-medium text-amber-300"
+                >
+                  <Info aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
+                  <span>{overlapSummary}</span>
+                </div>
+              )}
+            </div>
+
+            {analysis.effectiveWindow < 5 && (
+              <div
+                data-testid="decision-impact-caution-note"
+                className="flex items-start gap-2 type-meta text-amber-300"
+              >
+                <AlertTriangle aria-hidden="true" className="h-3.5 w-3.5 shrink-0 mt-0.5" />
+                <span>
+                  Caution: matched sample is {analysis.effectiveWindow} league match
+                  {analysis.effectiveWindow === 1 ? '' : 'es'} per side
+                  {analysis.isClamped ? ` (clamped from ${analysis.requestedWindow})` : ''}
+                  {' — '}under 5 matches, treat deltas as an early signal.
+                </span>
+              </div>
+            )}
+          </div>
+        )}
+      </section>
+    );
+  },
+);
+DecisionImpactCard.displayName = 'DecisionImpactCard';
+
 export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = React.memo(
   ({
     refreshToken,
     liveMatches = EMPTY_LIVE_MATCHES,
+    leagueStandingRows = null,
+    isFastSync = false,
     activeBuild = null,
     liveBoardObjectives,
     activeClubName,
@@ -832,6 +1350,15 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = React
               className="pt-1"
             />
           </div>
+          <DecisionImpactCard
+            snapshots={snapshots}
+            liveMatches={liveMatches}
+            leagueStandingRows={leagueStandingRows}
+            activeClubName={activeClubName}
+            isFastSync={isFastSync}
+            headingLevel={2}
+            resetKey={sessionResetNonce}
+          />
         </>
       );
     }
@@ -1121,6 +1648,18 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = React
             </div>
           )}
 
+          {snapshots.length === 1 && (
+            <DecisionImpactCard
+              snapshots={snapshots}
+              liveMatches={liveMatches}
+              leagueStandingRows={leagueStandingRows}
+              activeClubName={activeClubName}
+              isFastSync={isFastSync}
+              headingLevel={3}
+              resetKey={sessionResetNonce}
+            />
+          )}
+
           {snapshots.length >= 2 && (
             <>
               {/* Snapshot selectors */}
@@ -1317,6 +1856,16 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = React
                       </div>
                     </div>
                   </div>
+
+                  <DecisionImpactCard
+                    snapshots={snapshots}
+                    liveMatches={liveMatches}
+                    leagueStandingRows={leagueStandingRows}
+                    activeClubName={activeClubName}
+                    isFastSync={isFastSync}
+                    headingLevel={3}
+                    resetKey={sessionResetNonce}
+                  />
 
                   {/* Season & Competition Scope Split (League vs Cup vs Friendlies — never mixed!) */}
                   {journey.competitionComparison.to && (

@@ -2253,4 +2253,421 @@ describe('SaveSnapshotDiffPanel interactive component tests', () => {
     assert.ok(getMountedRowCount() > 0 && getMountedRowCount() <= 20);
     assert.equal(screen.getByTestId('snapshot-diff-virtual-list').scrollTop, 0);
   });
+
+  test('R951: Decision Impact card surfaces auto-detected pivots, window toggles (3/5/8), fairness badges, and overlapping squad arrivals', async () => {
+    const snapshots = makeComponentSaveHistoryPoints();
+    // Ensure consecutive snapshots trigger a formation shift + squad arrival
+    snapshots[1] = {
+      ...snapshots[1],
+      inGameDate: '2026-10-01',
+      tacticFormation: '4-3-3 DM Wide',
+      players: snapshots[1].players.slice(0, 2),
+    };
+    snapshots[0] = {
+      ...snapshots[0],
+      inGameDate: '2026-11-14',
+      tacticFormation: '4-2-3-1',
+      players: [
+        ...snapshots[1].players,
+        {
+          uid: 9901,
+          name: 'Benjamin Sesko',
+          position: 'ST (C)',
+          age: 23,
+          ability: 4.0,
+          potential: 4.5,
+          wagePw: 130000,
+          expires: '2030-06-30',
+          marketValue: 65_000_000,
+          goals: 3,
+          assists: 1,
+          rating: 7.4,
+        },
+      ],
+    };
+
+    const makeLeagueMatch = (
+      id: string,
+      date: string,
+      opponent: string,
+      venue: 'H' | 'A',
+      result: 'W' | 'D' | 'L',
+      score: string,
+      formation: string,
+      xGFor: number,
+      xGAgainst: number,
+    ) => ({
+      id,
+      eventNumber: 1,
+      date,
+      competition: 'Premier League',
+      opponent,
+      venue,
+      result,
+      score,
+      formation,
+      xGFor,
+      xGAgainst,
+      possession: 54,
+      shotsFor: '12 (5)',
+      shotsAgainst: '9 (3)',
+      cccFor: 2,
+      cccAgainst: 1,
+      passCompletion: 84,
+      goalTimeline: '',
+      potm: '',
+      defensiveWatchpoints: '',
+      tacticalAudit: '',
+    });
+
+    const liveMatches = [
+      makeLeagueMatch('b1', '2026-10-10', 'Chelsea', 'A', 'L', '0-1', '4-3-3 DM Wide', 0.9, 1.5),
+      makeLeagueMatch('b2', '2026-10-17', 'Fulham', 'H', 'D', '1-1', '4-3-3 DM Wide', 1.2, 1.1),
+      makeLeagueMatch('b3', '2026-10-24', 'Brentford', 'A', 'W', '2-1', '4-3-3 DM Wide', 1.5, 1.0),
+      makeLeagueMatch('b4', '2026-10-31', 'Everton', 'H', 'L', '1-2', '4-3-3 DM Wide', 1.3, 1.6),
+      makeLeagueMatch('b5', '2026-11-07', 'Wolves', 'A', 'W', '2-1', '4-3-3 DM Wide', 1.5, 1.1),
+      makeLeagueMatch('a1', '2026-11-14', 'Brighton', 'H', 'W', '3-0', '4-2-3-1', 2.2, 0.7),
+      makeLeagueMatch('a2', '2026-11-21', 'Aston Villa', 'A', 'W', '2-1', '4-2-3-1', 1.9, 0.9),
+      makeLeagueMatch('a3', '2026-11-28', 'West Ham', 'H', 'W', '3-1', '4-2-3-1', 2.1, 0.8),
+      makeLeagueMatch('a4', '2026-12-05', 'Newcastle', 'A', 'D', '1-1', '4-2-3-1', 1.6, 1.1),
+      makeLeagueMatch('a5', '2026-12-12', 'Crystal Palace', 'H', 'W', '3-1', '4-2-3-1', 2.0, 0.9),
+    ];
+
+    const leagueStandingRows = [
+      {
+        position: 6,
+        clubUid: 1,
+        clubName: 'Chelsea',
+        played: 15,
+        won: 8,
+        drawn: 4,
+        lost: 3,
+        goalsFor: 22,
+        goalsAgainst: 14,
+        goalDifference: 8,
+        points: 28,
+        form: [],
+      },
+      {
+        position: 9,
+        clubUid: 2,
+        clubName: 'Fulham',
+        played: 15,
+        won: 6,
+        drawn: 5,
+        lost: 4,
+        goalsFor: 18,
+        goalsAgainst: 16,
+        goalDifference: 2,
+        points: 23,
+        form: [],
+      },
+      {
+        position: 10,
+        clubUid: 3,
+        clubName: 'Brentford',
+        played: 15,
+        won: 6,
+        drawn: 4,
+        lost: 5,
+        goalsFor: 20,
+        goalsAgainst: 19,
+        goalDifference: 1,
+        points: 22,
+        form: [],
+      },
+      {
+        position: 11,
+        clubUid: 4,
+        clubName: 'Everton',
+        played: 15,
+        won: 5,
+        drawn: 5,
+        lost: 5,
+        goalsFor: 16,
+        goalsAgainst: 18,
+        goalDifference: -2,
+        points: 20,
+        form: [],
+      },
+      {
+        position: 12,
+        clubUid: 5,
+        clubName: 'Wolves',
+        played: 15,
+        won: 5,
+        drawn: 4,
+        lost: 6,
+        goalsFor: 15,
+        goalsAgainst: 19,
+        goalDifference: -4,
+        points: 19,
+        form: [],
+      },
+      {
+        position: 8,
+        clubUid: 6,
+        clubName: 'Brighton',
+        played: 15,
+        won: 7,
+        drawn: 4,
+        lost: 4,
+        goalsFor: 21,
+        goalsAgainst: 17,
+        goalDifference: 4,
+        points: 25,
+        form: [],
+      },
+      {
+        position: 7,
+        clubUid: 7,
+        clubName: 'Aston Villa',
+        played: 15,
+        won: 7,
+        drawn: 5,
+        lost: 3,
+        goalsFor: 22,
+        goalsAgainst: 15,
+        goalDifference: 7,
+        points: 26,
+        form: [],
+      },
+      {
+        position: 11,
+        clubUid: 8,
+        clubName: 'West Ham',
+        played: 15,
+        won: 5,
+        drawn: 5,
+        lost: 5,
+        goalsFor: 17,
+        goalsAgainst: 18,
+        goalDifference: -1,
+        points: 20,
+        form: [],
+      },
+      {
+        position: 9,
+        clubUid: 9,
+        clubName: 'Newcastle',
+        played: 15,
+        won: 6,
+        drawn: 5,
+        lost: 4,
+        goalsFor: 20,
+        goalsAgainst: 17,
+        goalDifference: 3,
+        points: 23,
+        form: [],
+      },
+      {
+        position: 13,
+        clubUid: 10,
+        clubName: 'Crystal Palace',
+        played: 15,
+        won: 4,
+        drawn: 6,
+        lost: 5,
+        goalsFor: 14,
+        goalsAgainst: 17,
+        goalDifference: -3,
+        points: 18,
+        form: [],
+      },
+    ];
+
+    const uninstallIdb = installInMemoryIndexedDb(snapshots);
+    try {
+      render(
+        <CurrencyProvider currencySymbol="£">
+          <SaveSnapshotDiffPanel
+            refreshToken="r951-auto"
+            initialSnapshots={snapshots}
+            liveMatches={liveMatches}
+            leagueStandingRows={leagueStandingRows}
+            activeClubName="Arsenal"
+          />
+        </CurrencyProvider>,
+      );
+
+      const card = await screen.findByTestId('decision-impact-card');
+      assert.ok(card);
+      await waitFor(() => {
+        assert.match(
+          screen.getByTestId('decision-impact-overlap-note').textContent ?? '',
+          /1 squad arrival within window/,
+        );
+      });
+      assert.match(
+        screen.getByTestId('decision-impact-before-col').textContent ?? '',
+        /Before · 5 League Matches/,
+      );
+      assert.match(
+        screen.getByTestId('decision-impact-after-col').textContent ?? '',
+        /After · 5 League Matches/,
+      );
+      assert.match(
+        screen.getByTestId('decision-impact-schedule-badge').textContent ?? '',
+        /Comparable Schedule/,
+      );
+
+      // Toggle window to 3 matches -> caution note appears (< 5)
+      fireEvent.click(screen.getByTestId('decision-impact-window-3'));
+      assert.match(
+        screen.getByTestId('decision-impact-before-col').textContent ?? '',
+        /Before · 3 League Matches/,
+      );
+      assert.ok(screen.getByTestId('decision-impact-caution-note'));
+
+      // Toggle window to 8 matches -> clamps to 5 available matches per side
+      fireEvent.click(screen.getByTestId('decision-impact-window-8'));
+      assert.match(
+        screen.getByTestId('decision-impact-before-col').textContent ?? '',
+        /Before · 5 League Matches/,
+      );
+      assert.equal(screen.queryByTestId('decision-impact-caution-note'), null);
+
+      // Switch to manual date picker via Pick Match Date button
+      fireEvent.click(screen.getByTestId('decision-impact-pick-date-btn'));
+      assert.ok(screen.getByTestId('decision-impact-manual-select'));
+    } finally {
+      uninstallIdb();
+    }
+  });
+
+  test('R951: Single-save manual date selection renders small-sample warning badge (N < 3) and graceful -- fallbacks for missing xG/ranks', async () => {
+    const singleSnapshot = [makeComponentSaveHistoryPoints()[0]];
+    const liveMatches = [
+      {
+        id: 'm1',
+        eventNumber: 1,
+        date: '2026-10-01',
+        competition: 'Premier League',
+        opponent: 'Unmatched FC',
+        venue: 'A' as const,
+        result: 'L' as const,
+        score: '0-1',
+        formation: '4-3-3',
+        xGFor: null,
+        xGAgainst: null,
+        possession: null,
+        shotsFor: '',
+        shotsAgainst: '',
+        cccFor: null,
+        cccAgainst: null,
+        passCompletion: null,
+        goalTimeline: '',
+        potm: '',
+        defensiveWatchpoints: '',
+        tacticalAudit: '',
+      },
+      {
+        id: 'm2',
+        eventNumber: 2,
+        date: '2026-10-08',
+        competition: 'Premier League',
+        opponent: 'Mystery Town',
+        venue: 'H' as const,
+        result: 'D' as const,
+        score: '1-1',
+        formation: '4-3-3',
+        xGFor: null,
+        xGAgainst: null,
+        possession: null,
+        shotsFor: '',
+        shotsAgainst: '',
+        cccFor: null,
+        cccAgainst: null,
+        passCompletion: null,
+        goalTimeline: '',
+        potm: '',
+        defensiveWatchpoints: '',
+        tacticalAudit: '',
+      },
+      {
+        id: 'm3',
+        eventNumber: 3,
+        date: '2026-10-15',
+        competition: 'Premier League',
+        opponent: 'Unknown Rovers',
+        venue: 'H' as const,
+        result: 'W' as const,
+        score: '2-0',
+        formation: '4-3-3',
+        xGFor: null,
+        xGAgainst: null,
+        possession: null,
+        shotsFor: '',
+        shotsAgainst: '',
+        cccFor: null,
+        cccAgainst: null,
+        passCompletion: null,
+        goalTimeline: '',
+        potm: '',
+        defensiveWatchpoints: '',
+        tacticalAudit: '',
+      },
+      {
+        id: 'm4',
+        eventNumber: 4,
+        date: '2026-10-22',
+        competition: 'Premier League',
+        opponent: 'Other City',
+        venue: 'A' as const,
+        result: 'W' as const,
+        score: '3-1',
+        formation: '4-3-3',
+        xGFor: null,
+        xGAgainst: null,
+        possession: null,
+        shotsFor: '',
+        shotsAgainst: '',
+        cccFor: null,
+        cccAgainst: null,
+        passCompletion: null,
+        goalTimeline: '',
+        potm: '',
+        defensiveWatchpoints: '',
+        tacticalAudit: '',
+      },
+    ];
+
+    const uninstallIdb = installInMemoryIndexedDb(singleSnapshot);
+    try {
+      render(
+        <CurrencyProvider currencySymbol="£">
+          <SaveSnapshotDiffPanel
+            refreshToken="r951-single"
+            initialSnapshots={singleSnapshot}
+            liveMatches={liveMatches}
+            leagueStandingRows={[]}
+            isFastSync={true}
+          />
+        </CurrencyProvider>,
+      );
+
+      const card = await screen.findByTestId('decision-impact-card');
+      assert.ok(card);
+      assert.match(card.textContent ?? '', /Fast Sync/);
+      // No auto-detected pivots -> defaults straight to manual selector
+      const manualSelect = screen.getByTestId('decision-impact-manual-select') as HTMLSelectElement;
+      fireEvent.change(manualSelect, { target: { value: 'manual-match-m3' } });
+
+      await waitFor(() => {
+        assert.match(
+          screen.getByTestId('decision-impact-small-sample-badge').textContent ?? '',
+          /Small Sample \(2 matches\)/,
+        );
+      });
+      assert.ok(screen.getByTestId('decision-impact-caution-note'));
+      assert.match(screen.getByTestId('decision-impact-before-col').textContent ?? '', /-- \/ --/);
+      assert.match(screen.getByTestId('decision-impact-delta-col').textContent ?? '', /--/);
+      assert.match(
+        screen.getByTestId('decision-impact-schedule-badge').textContent ?? '',
+        /Rank Unavailable/,
+      );
+    } finally {
+      uninstallIdb();
+    }
+  });
 });
