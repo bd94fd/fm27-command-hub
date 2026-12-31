@@ -3462,4 +3462,214 @@ describe('SeasonRecapAwardsCard (R767)', () => {
       resetUsageSignalStateForTests();
     }
   });
+
+  test('R941: emits season_recap_turning_points_interacted on flips, reverts, and resets while skipping no-ops and PII', async () => {
+    resetTelemetryStateForTests();
+    resetUsageSignalStateForTests();
+    const captured: Array<{ event: string; properties?: Record<string, unknown> }> = [];
+
+    try {
+      await initTelemetry(
+        { posthogKey: 'phc_r941_turning_points_test' },
+        {
+          loadPostHog: async () => ({
+            init: () => {},
+            capture: (event, properties) => {
+              captured.push({ event, properties });
+            },
+          }),
+        },
+      );
+
+      const rows = [
+        {
+          position: 1,
+          clubUid: 201,
+          clubName: 'Arsenal',
+          played: 38,
+          won: 25,
+          drawn: 5,
+          lost: 8,
+          goalsFor: 75,
+          goalsAgainst: 36,
+          goalDifference: 39,
+          points: 80,
+          form: ['W', 'W', 'W', 'D', 'W'],
+        },
+        {
+          position: 2,
+          clubUid: 100,
+          clubName: 'FC Tactical',
+          played: 38,
+          won: 24,
+          drawn: 6,
+          lost: 8,
+          goalsFor: 72,
+          goalsAgainst: 36,
+          goalDifference: 36,
+          points: 78,
+          form: ['W', 'L', 'W', 'W', 'W'],
+        },
+        {
+          position: 3,
+          clubUid: 202,
+          clubName: 'Chelsea',
+          played: 38,
+          won: 21,
+          drawn: 8,
+          lost: 9,
+          goalsFor: 66,
+          goalsAgainst: 42,
+          goalDifference: 24,
+          points: 71,
+          form: ['W', 'D', 'W', 'L', 'W'],
+        },
+        {
+          position: 4,
+          clubUid: 203,
+          clubName: 'Everton',
+          played: 38,
+          won: 14,
+          drawn: 10,
+          lost: 14,
+          goalsFor: 48,
+          goalsAgainst: 52,
+          goalDifference: -4,
+          points: 52,
+          form: ['L', 'D', 'W', 'L', 'D'],
+        },
+      ];
+
+      const fixtures = [
+        {
+          homeClubUid: 201,
+          awayClubUid: 100,
+          homeGoals: 2,
+          awayGoals: 1,
+          dateIso: '2027-04-12',
+          played: true,
+        },
+        {
+          homeClubUid: 100,
+          awayClubUid: 202,
+          homeGoals: 1,
+          awayGoals: 1,
+          dateIso: '2027-03-08',
+          played: true,
+        },
+        {
+          homeClubUid: 203,
+          awayClubUid: 100,
+          homeGoals: 1,
+          awayGoals: 0,
+          dateIso: '2027-02-14',
+          played: true,
+        },
+      ];
+
+      render(
+        <SeasonRecapAwardsCard
+          clubName="FC Tactical"
+          saveDate="2027-05-18"
+          players={makeFullSquad()}
+          matches={makeMatches()}
+          leagueStanding={{
+            competitionName: 'Premier League',
+            position: 2,
+            totalTeams: 4,
+            played: 38,
+            points: 78,
+            goalDiff: 36,
+            rows,
+            fixtures,
+          }}
+          competitionRules={{
+            competitionName: 'Premier League',
+            maxSquadSize: 25,
+            minHomegrownNation: 8,
+            minHomegrownClub: 0,
+            maxForeignPlayers: null,
+            u21Exempt: true,
+            matchdaySubsLimit: 5,
+            promotionPlaces: 1,
+            playoffPlaces: 2,
+            relegationPlaces: 1,
+          }}
+        />,
+      );
+
+      fireEvent.click(screen.getByRole('tab', { name: 'Turning Points' }));
+      await screen.findByTestId('season-recap-turning-points-panel');
+
+      const tpEvents = () =>
+        captured.filter((entry) => entry.event === 'season_recap_turning_points_interacted');
+
+      const card1 = screen.getByTestId('turning-point-card-1');
+      const card2 = screen.getByTestId('turning-point-card-2');
+      const resetBtn = screen.getByRole('button', { name: /Reset flips/i }) as HTMLButtonElement;
+
+      // No-op clicks: clicking already-active actual outcome or disabled reset emits nothing
+      fireEvent.click(within(card1).getByRole('button', { name: 'Loss' }));
+      fireEvent.click(resetBtn);
+      assert.equal(tpEvents().length, 0);
+
+      // Flip Match #1 (vs Arsenal, Loss -> Win) moves FC Tactical into Promotion Zone (zone_changed: true)
+      fireEvent.click(within(card1).getByRole('button', { name: 'Win' }));
+      // Clicking already-selected Win again is a no-op
+      fireEvent.click(within(card1).getByRole('button', { name: 'Win' }));
+
+      // Flip Match #2 (vs Chelsea, Draw -> Win) keeps active_flip_count = 2
+      fireEvent.click(within(card2).getByRole('button', { name: 'Win' }));
+
+      // Revert Match #1 back to actual outcome (Loss) -> active_flip_count = 1
+      fireEvent.click(within(card1).getByRole('button', { name: 'Loss' }));
+
+      // Reset remaining flips -> active_flip_count = 0, zone_changed = false, no match_rank
+      fireEvent.click(resetBtn);
+
+      assert.deepEqual(
+        tpEvents().map((entry) => entry.properties),
+        [
+          {
+            app_version: '1.0.0',
+            action: 'outcome_flipped',
+            active_flip_count: 1,
+            match_rank: 1,
+            zone_changed: true,
+          },
+          {
+            app_version: '1.0.0',
+            action: 'outcome_flipped',
+            active_flip_count: 2,
+            match_rank: 2,
+            zone_changed: true,
+          },
+          {
+            app_version: '1.0.0',
+            action: 'outcome_reverted',
+            active_flip_count: 1,
+            match_rank: 1,
+            zone_changed: true,
+          },
+          {
+            app_version: '1.0.0',
+            action: 'flips_reset',
+            active_flip_count: 0,
+            zone_changed: false,
+          },
+        ],
+      );
+
+      // Zero club names, opponent names, or scorelines in telemetry payloads
+      const serialized = JSON.stringify(tpEvents());
+      assert.equal(serialized.includes('FC Tactical'), false);
+      assert.equal(serialized.includes('Arsenal'), false);
+      assert.equal(serialized.includes('Chelsea'), false);
+      assert.equal(serialized.includes('Everton'), false);
+      assert.equal(serialized.includes('2-1'), false);
+    } finally {
+      resetTelemetryStateForTests();
+      resetUsageSignalStateForTests();
+    }
+  });
 });

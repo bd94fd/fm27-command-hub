@@ -7468,4 +7468,135 @@ describe('telemetry', () => {
     });
     assert.equal(captured.length, 3, 'Opt-out must suppress R940 telemetry events');
   });
+
+  test('R941: registers season_recap_turning_points_interacted and league_match_evidence_interacted with strict allowlists, PII stripping, and opt-out gating', async () => {
+    assert.equal(isAllowListedAnalyticsEvent('season_recap_turning_points_interacted'), true);
+    assert.equal(isAllowListedAnalyticsEvent('league_match_evidence_interacted'), true);
+
+    for (const action of ['outcome_flipped', 'outcome_reverted'] as const) {
+      assert.deepEqual(
+        sanitizeAnalyticsProperties('season_recap_turning_points_interacted', {
+          action,
+          active_flip_count: 2,
+          match_rank: 1,
+          zone_changed: true,
+          clubName: 'FC Tactical',
+          opponentName: 'Arsenal',
+          scoreline: '0-2',
+          fixtureId: 'fx-101',
+        }),
+        {
+          action,
+          active_flip_count: 2,
+          match_rank: 1,
+          zone_changed: true,
+        },
+      );
+    }
+
+    assert.deepEqual(
+      sanitizeAnalyticsProperties('season_recap_turning_points_interacted', {
+        action: 'flips_reset',
+        active_flip_count: 0,
+        zone_changed: false,
+        opponentName: 'Arsenal',
+      }),
+      {
+        action: 'flips_reset',
+        active_flip_count: 0,
+        zone_changed: false,
+      },
+    );
+
+    assert.equal(
+      sanitizeAnalyticsProperties('season_recap_turning_points_interacted', {
+        action: 'invalid_action',
+        active_flip_count: -1,
+        match_rank: 'first',
+        zone_changed: 'yes',
+      }),
+      undefined,
+    );
+
+    const actions = ['opened', 'switched', 'filtered', 'closed'] as const;
+    const filters = ['all', 'won', 'drawn', 'lost', 'goalsFor', 'goalsAgainst'] as const;
+    const roles = ['managed', 'next_opponent', 'other'] as const;
+    const sources = ['stat_cell', 'tray_pill', 'close_button', 'escape_key'] as const;
+
+    for (let i = 0; i < filters.length; i += 1) {
+      const action = actions[i % actions.length];
+      const filter = filters[i];
+      const clubRole = roles[i % roles.length];
+      const source = sources[i % sources.length];
+      assert.deepEqual(
+        sanitizeAnalyticsProperties('league_match_evidence_interacted', {
+          action,
+          filter,
+          club_role: clubRole,
+          source,
+          clubName: 'Kingsport United',
+          clubUid: 102,
+          opponentName: 'Albion Rovers',
+          scoreline: '2-1',
+        }),
+        {
+          action,
+          filter,
+          club_role: clubRole,
+          source,
+        },
+      );
+    }
+
+    assert.equal(
+      sanitizeAnalyticsProperties('league_match_evidence_interacted', {
+        action: 'auto_reset',
+        filter: 'xg',
+        club_role: 'rival',
+        source: 'view_mode',
+      }),
+      undefined,
+    );
+
+    const captured: Array<{ event: string; properties?: Record<string, unknown> }> = [];
+    await initTelemetry(
+      { posthogKey: 'phc_r941_catalog_test' },
+      {
+        loadPostHog: async () => ({
+          init: () => {},
+          capture: (event, properties) => {
+            captured.push({ event, properties });
+          },
+        }),
+      },
+    );
+
+    captureEvent('season_recap_turning_points_interacted', {
+      action: 'outcome_flipped',
+      active_flip_count: 1,
+      match_rank: 1,
+      zone_changed: true,
+    });
+    captureEvent('league_match_evidence_interacted', {
+      action: 'opened',
+      filter: 'goalsAgainst',
+      club_role: 'next_opponent',
+      source: 'stat_cell',
+    });
+    assert.equal(captured.length, 2);
+
+    setUsageSignalsEnabled(false, storage);
+    captureEvent('season_recap_turning_points_interacted', {
+      action: 'flips_reset',
+      active_flip_count: 0,
+      zone_changed: false,
+    });
+    captureEvent('league_match_evidence_interacted', {
+      action: 'closed',
+      filter: 'goalsAgainst',
+      club_role: 'next_opponent',
+      source: 'close_button',
+    });
+    assert.equal(captured.length, 2, 'Opt-out must suppress R941 telemetry events');
+  });
 });

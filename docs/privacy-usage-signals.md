@@ -105,7 +105,12 @@ optional third-party telemetry in `src/utils/telemetry.ts` only while
   `client_crash_recovery_action` (`action`, `boundary_mode`, `is_demo_mode`,
   optional `copy_succeeded`, optional `section`) and
   `inline_error_banner_action` (`action`, `surface`, `has_technical_details`,
-  optional `expanded`, optional `section`), both gated on
+  optional `expanded`, optional `section`), plus strict allowlisted workflow
+  engagement signals such as `season_recap_turning_points_interacted`
+  (`action`, `active_flip_count`, optional `match_rank`, `zone_changed`) and
+  `league_match_evidence_interacted` (`action`, `filter`, `club_role`,
+  `source`) with zero club, opponent, player, fixture, or scoreline fields,
+  all gated on
   `isUsageSignalsEnabled()` and suppressed completely when Usage signals are
   turned off, browser DNT/GPC is active, or a `?share=` read-only link is open),
   and toggling Usage signals off immediately calls

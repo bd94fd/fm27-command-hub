@@ -19,6 +19,7 @@ import {
   recalculateTurningPointsStandings,
   type TurningPointOutcome,
 } from '../utils/seasonTurningPoints';
+import { captureEvent } from '../utils/telemetry';
 import { useInlineFocusHandoff } from '../hooks/useInlineFocusHandoff';
 import { ScrollableTableRegion } from './ScrollableTableRegion';
 import { ToggleButton } from './ToggleButton';
@@ -261,22 +262,49 @@ export const SeasonTurningPointsPanel: React.FC<SeasonTurningPointsPanelProps> =
 
   const handleOutcomeSelect = (
     matchId: string,
+    matchRank: number,
     actualOutcome: TurningPointOutcome,
     nextOutcome: TurningPointOutcome,
   ) => {
-    setOverrides((prev) => {
-      if (nextOutcome === actualOutcome) {
-        if (!(matchId in prev)) return prev;
-        const copy = { ...prev };
-        delete copy[matchId];
-        return copy;
-      }
-      if (prev[matchId] === nextOutcome) return prev;
-      return { ...prev, [matchId]: nextOutcome };
+    let nextOverrides: Record<string, TurningPointOutcome>;
+    let action: 'outcome_flipped' | 'outcome_reverted';
+
+    if (nextOutcome === actualOutcome) {
+      if (!(matchId in validOverrides)) return;
+      nextOverrides = { ...validOverrides };
+      delete nextOverrides[matchId];
+      action = 'outcome_reverted';
+    } else {
+      if (validOverrides[matchId] === nextOutcome) return;
+      nextOverrides = { ...validOverrides, [matchId]: nextOutcome };
+      action = 'outcome_flipped';
+    }
+
+    const nextSimulated =
+      report.managedClubUid !== null && leagueStanding?.rows
+        ? recalculateTurningPointsStandings({
+            rows: leagueStanding.rows,
+            managedClubUid: report.managedClubUid,
+            matches: report.turningPoints,
+            overrides: nextOverrides,
+            competitionRules,
+            totalTeams: report.totalTeams,
+          })
+        : null;
+
+    captureEvent('season_recap_turning_points_interacted', {
+      action,
+      active_flip_count:
+        nextSimulated?.summary.activeFlipCount ?? Object.keys(nextOverrides).length,
+      match_rank: matchRank,
+      zone_changed: nextSimulated?.summary.zoneChanged ?? false,
     });
+
+    setOverrides(nextOverrides);
   };
 
   const handleResetFlips = () => {
+    if (activeFlipCount === 0) return;
     const firstMatch = report.turningPoints[0];
     if (firstMatch) {
       focusHandoff.requestFocus([
@@ -284,6 +312,11 @@ export const SeasonTurningPointsPanel: React.FC<SeasonTurningPointsPanelProps> =
         ...OUTCOME_OPTIONS.map((opt) => `outcome:${firstMatch.id}:${opt.value}`),
       ]);
     }
+    captureEvent('season_recap_turning_points_interacted', {
+      action: 'flips_reset',
+      active_flip_count: 0,
+      zone_changed: false,
+    });
     setOverrides({});
   };
 
@@ -374,7 +407,7 @@ export const SeasonTurningPointsPanel: React.FC<SeasonTurningPointsPanelProps> =
                         ref={focusHandoff.registerTarget(`outcome:${match.id}:${opt.value}`)}
                         pressed={isSelected}
                         onClick={() =>
-                          handleOutcomeSelect(match.id, match.actualOutcome, opt.value)
+                          handleOutcomeSelect(match.id, match.rank, match.actualOutcome, opt.value)
                         }
                         className={`min-h-[44px] min-w-[44px] desktop-shell:min-h-[30px] desktop-shell:min-w-0 px-3 py-1 rounded-md border font-mono type-meta transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${
                           isSelected
