@@ -4105,4 +4105,305 @@ describe('R374 LeagueReportPanel & ClubBaselineStrip integration', () => {
       resetUsageSignalStateForTests();
     }
   });
+
+  test('R944: sorting standings with LeagueMatchEvidenceTray open adds/removes 0 keydown listeners and skips tray re-renders', async () => {
+    const { LeagueMatchEvidenceTray } = await import('./LeagueMatchEvidenceTray');
+    type MemoComponentLike = {
+      $$typeof?: symbol;
+      type?: (props: Record<string, unknown>) => React.ReactNode;
+    };
+    const memoTray = LeagueMatchEvidenceTray as unknown as MemoComponentLike;
+    assert.equal(memoTray.$$typeof, Symbol.for('react.memo'));
+    const originalTrayFn = memoTray.type!;
+    let trayRenderCount = 0;
+    memoTray.type = (props: Record<string, unknown>) => {
+      trayRenderCount += 1;
+      return originalTrayFn(props);
+    };
+
+    const originalAdd = window.addEventListener.bind(window);
+    const originalRemove = window.removeEventListener.bind(window);
+    let keydownAdds = 0;
+    let keydownRemoves = 0;
+    let trackingListeners = false;
+
+    window.addEventListener = ((
+      type: string,
+      listener: EventListenerOrEventListenerObject,
+      options?: boolean | AddEventListenerOptions,
+    ) => {
+      if (trackingListeners && type === 'keydown') {
+        keydownAdds += 1;
+      }
+      return originalAdd(type, listener, options);
+    }) as typeof window.addEventListener;
+
+    window.removeEventListener = ((
+      type: string,
+      listener: EventListenerOrEventListenerObject,
+      options?: boolean | EventListenerOptions,
+    ) => {
+      if (trackingListeners && type === 'keydown') {
+        keydownRemoves += 1;
+      }
+      return originalRemove(type, listener, options);
+    }) as typeof window.removeEventListener;
+
+    try {
+      const r944Rows = [
+        {
+          position: 1,
+          clubUid: 101,
+          clubName: 'Albion Rovers',
+          played: 3,
+          won: 2,
+          drawn: 1,
+          lost: 0,
+          goalsFor: 6,
+          goalsAgainst: 2,
+          goalDifference: 4,
+          points: 7,
+          form: ['W', 'W', 'D'] as Array<'W' | 'D' | 'L'>,
+        },
+        {
+          position: 2,
+          clubUid: 102,
+          clubName: 'Kingsport United',
+          played: 3,
+          won: 1,
+          drawn: 1,
+          lost: 1,
+          goalsFor: 4,
+          goalsAgainst: 4,
+          goalDifference: 0,
+          points: 4,
+          form: ['L', 'W', 'D'] as Array<'W' | 'D' | 'L'>,
+        },
+        {
+          position: 3,
+          clubUid: 103,
+          clubName: 'Northbridge City',
+          played: 3,
+          won: 1,
+          drawn: 0,
+          lost: 2,
+          goalsFor: 3,
+          goalsAgainst: 5,
+          goalDifference: -2,
+          points: 3,
+          form: ['W', 'L', 'L'] as Array<'W' | 'D' | 'L'>,
+        },
+      ];
+      const view = render(
+        <CurrencyProvider currencySymbol="€">
+          <LeagueReportPanel
+            clubName="Albion Rovers"
+            clubUid={101}
+            players={[]}
+            leagueStanding={{
+              competitionName: 'Premier League',
+              position: 1,
+              totalTeams: 3,
+              played: 3,
+              won: 2,
+              drawn: 1,
+              lost: 0,
+              goalsFor: 6,
+              goalsAgainst: 2,
+              goalDiff: 4,
+              points: 7,
+              top5: [],
+              nextOpponentStanding: null,
+              rows: r944Rows,
+              fixtures: [
+                {
+                  homeClubUid: 101,
+                  awayClubUid: 102,
+                  homeGoals: 2,
+                  awayGoals: 1,
+                  dateIso: '2026-12-10',
+                  played: true,
+                },
+                {
+                  homeClubUid: 102,
+                  awayClubUid: 103,
+                  homeGoals: 2,
+                  awayGoals: 1,
+                  dateIso: '2026-12-14',
+                  played: true,
+                },
+                {
+                  homeClubUid: 103,
+                  awayClubUid: 101,
+                  homeGoals: 1,
+                  awayGoals: 2,
+                  dateIso: '2026-12-18',
+                  played: true,
+                },
+              ],
+            }}
+            divisionBenchmarks={SAMPLE_BENCHMARKS}
+            competitionRules={SAMPLE_RULES}
+          />
+        </CurrencyProvider>,
+      );
+
+      // Open the match evidence tray
+      fireEvent.click(screen.getByRole('button', { name: '2 wins for Albion Rovers' }));
+      await waitFor(() => screen.getByTestId('league-match-evidence-tray'));
+      assert.equal(trayRenderCount, 1);
+
+      // Start tracking keydown listener churn and re-renders during 10 standings sorts
+      trackingListeners = true;
+      const sortBtn = screen.getByRole('button', { name: 'Pts' });
+      for (let i = 0; i < 10; i += 1) {
+        fireEvent.click(sortBtn);
+      }
+
+      assert.equal(
+        keydownAdds,
+        0,
+        `Expected 0 window keydown addEventListener calls during standings sorts, got ${keydownAdds}`,
+      );
+      assert.equal(
+        keydownRemoves,
+        0,
+        `Expected 0 window keydown removeEventListener calls during standings sorts, got ${keydownRemoves}`,
+      );
+      assert.equal(
+        trayRenderCount,
+        1,
+        `Expected LeagueMatchEvidenceTray to stay at 1 render during standings sorts, got ${trayRenderCount}`,
+      );
+
+      view.unmount();
+    } finally {
+      memoTray.type = originalTrayFn;
+      window.addEventListener = originalAdd;
+      window.removeEventListener = originalRemove;
+    }
+  });
+
+  test('R944: Bargain Markets windows 80 leagues to initial page, expands with Show more / Show all, and resets on filter or query change', () => {
+    harness.matchMedia.setMatches(() => false);
+    const leagues = Array.from({ length: 80 }, (_, idx) => ({
+      competitionId: 1000 + idx,
+      competitionName:
+        idx === 0 ? 'Managed Division' : `Scout League ${String(idx).padStart(2, '0')}`,
+      nationName: idx % 2 === 0 ? 'Belgium' : 'Portugal',
+      isManagedLeague: idx === 0,
+      pricedPlayers: 120 + idx,
+      medianValueRatio: 10_000 + idx * 500,
+      medianTransferValue: 500_000 + idx * 25_000,
+      medianWeeklyWage: 3_000 + idx * 100,
+      byPositionGroup: {
+        GK: {
+          pricedPlayers: 15,
+          medianValueRatio: 9_000 + idx * 400,
+          medianTransferValue: 400_000 + idx * 10_000,
+          medianWeeklyWage: 2_500 + idx * 50,
+        },
+        DEF: {
+          pricedPlayers: 35,
+          medianValueRatio: 10_000 + idx * 450,
+          medianTransferValue: 450_000 + idx * 15_000,
+          medianWeeklyWage: 2_800 + idx * 75,
+        },
+        MID: {
+          pricedPlayers: 40,
+          medianValueRatio: 11_000 + idx * 500,
+          medianTransferValue: 550_000 + idx * 20_000,
+          medianWeeklyWage: 3_200 + idx * 80,
+        },
+        FWD: {
+          pricedPlayers: 30,
+          medianValueRatio: 12_000 + idx * 550,
+          medianTransferValue: 650_000 + idx * 25_000,
+          medianWeeklyWage: 3_500 + idx * 90,
+        },
+      },
+    }));
+
+    const view = render(
+      <CurrencyProvider currencySymbol="€">
+        <LeagueReportPanel
+          clubName="Albion Rovers"
+          clubUid={101}
+          players={[]}
+          leagueStanding={{
+            competitionName: 'Managed Division',
+            position: 1,
+            totalTeams: 2,
+            played: 1,
+            won: 1,
+            drawn: 0,
+            lost: 0,
+            goalsFor: 2,
+            goalsAgainst: 0,
+            goalDiff: 2,
+            points: 3,
+            top5: [],
+            nextOpponentStanding: null,
+            rows: [
+              {
+                position: 1,
+                clubUid: 101,
+                clubName: 'Albion Rovers',
+                played: 1,
+                won: 1,
+                drawn: 0,
+                lost: 0,
+                goalsFor: 2,
+                goalsAgainst: 0,
+                goalDifference: 2,
+                points: 3,
+                form: ['W'],
+              },
+            ],
+          }}
+          divisionBenchmarks={null}
+          crossLeagueValueIndex={{
+            managedCompetitionId: 1000,
+            minPricedPlayers: 30,
+            totalQualifyingLeagues: 80,
+            totalPricedPlayers: 12_000,
+            leagues,
+          }}
+        />
+      </CurrencyProvider>,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Bargain Markets' }));
+    const tableWrap = screen.getByTestId('bargain-markets-table');
+    const getRowCount = () => tableWrap.querySelectorAll('tbody tr').length;
+
+    // Initial desktop window shows 25 of 80 leagues
+    assert.equal(getRowCount(), 25);
+    assert.ok(screen.getByTestId('bargain-markets-pagination'));
+    assert.ok(screen.getByText('Showing 25 of 80 qualifying leagues'));
+
+    // Click "Show 25 more" -> 50 rows
+    fireEvent.click(screen.getByRole('button', { name: 'Show 25 more' }));
+    assert.equal(getRowCount(), 50);
+
+    // Click "Show all (80)" -> 80 rows and footer disappears
+    fireEvent.click(screen.getByRole('button', { name: 'Show all (80)' }));
+    assert.equal(getRowCount(), 80);
+    assert.equal(screen.queryByTestId('bargain-markets-pagination'), null);
+
+    // Changing position filter resets window back to 25
+    fireEvent.click(screen.getByRole('button', { name: 'DEF' }));
+    assert.equal(getRowCount(), 25);
+
+    // Expand again, then change search query -> resets window
+    fireEvent.click(screen.getByRole('button', { name: 'Show 25 more' }));
+    assert.equal(getRowCount(), 50);
+    const searchInput = screen.getByRole('searchbox', { name: 'Filter leagues or nations' });
+    fireEvent.change(searchInput, { target: { value: 'Belgium' } });
+    // 40 Belgian leagues match, windowed back to 25
+    assert.equal(getRowCount(), 25);
+    assert.ok(screen.getByText('Showing 25 of 40 qualifying leagues'));
+
+    view.unmount();
+  });
 });

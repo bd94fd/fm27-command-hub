@@ -396,712 +396,771 @@ function resolveCornerCoords(
   }
 }
 
-export const InteractiveScatterExplorer: React.FC<InteractiveScatterExplorerProps> = ({
-  players,
-  recruitmentTargets = EMPTY_TARGETS,
-  selectedPlayerId = null,
-  onSelectPlayer,
-  scatterState,
-  onChangeScatterState,
-}) => {
-  const { currencySymbol } = useCurrency();
-  const isMobile = useCompactChartViewport();
-  const [viewMode, setViewMode] = useState<ChartViewMode>('chart');
-  const viewTogglePrefix = useId();
-  const xSelectId = useId();
-  const ySelectId = useId();
+export const InteractiveScatterExplorer: React.FC<InteractiveScatterExplorerProps> = React.memo(
+  ({
+    players,
+    recruitmentTargets = EMPTY_TARGETS,
+    selectedPlayerId = null,
+    onSelectPlayer,
+    scatterState,
+    onChangeScatterState,
+  }) => {
+    const { currencySymbol } = useCurrency();
+    const isMobile = useCompactChartViewport();
+    const [viewMode, setViewMode] = useState<ChartViewMode>('chart');
+    const viewTogglePrefix = useId();
+    const xSelectId = useId();
+    const ySelectId = useId();
 
-  const [localScatterState, setLocalScatterState] = useState<ScatterExplorerState>(
-    DEFAULT_SCATTER_EXPLORER_STATE,
-  );
-  const effectiveScatterState = scatterState ?? localScatterState;
-  const updateScatterState = onChangeScatterState ?? setLocalScatterState;
+    const [localScatterState, setLocalScatterState] = useState<ScatterExplorerState>(
+      DEFAULT_SCATTER_EXPLORER_STATE,
+    );
+    const effectiveScatterState = scatterState ?? localScatterState;
+    const updateScatterState = onChangeScatterState ?? setLocalScatterState;
 
-  const { xAxisId, yAxisId, posGroup, showTargetOverlay, benchmarkMode } = effectiveScatterState;
+    const { xAxisId, yAxisId, posGroup, showTargetOverlay, benchmarkMode } = effectiveScatterState;
 
-  const emitScatterInteraction = useCallback(
-    (
-      control: SquadScatterControlValue,
-      options?: {
-        viewMode?: ChartViewMode;
-        state?: ScatterExplorerState;
-        preset?: SquadScatterPresetValue;
-        targetKind?: SquadScatterTargetKindValue;
-        resultCount?: number;
+    const emitScatterInteraction = useCallback(
+      (
+        control: SquadScatterControlValue,
+        options?: {
+          viewMode?: ChartViewMode;
+          state?: ScatterExplorerState;
+          preset?: SquadScatterPresetValue;
+          targetKind?: SquadScatterTargetKindValue;
+          resultCount?: number;
+        },
+      ) => {
+        const nextState = options?.state ?? effectiveScatterState;
+        const nextXMetric = getScatterMetricDefinition(nextState.xAxisId);
+        const nextYMetric = getScatterMetricDefinition(nextState.yAxisId);
+        const resolvedPreset: SquadScatterPresetValue =
+          options?.preset ??
+          resolveScatterPresetForAxes(nextState.xAxisId, nextState.yAxisId) ??
+          'custom';
+        const resultCount =
+          options?.resultCount ??
+          countScatterEntriesForState(players, recruitmentTargets, nextState);
+        captureEvent('squad_scatter_interacted', {
+          control,
+          view_mode: options?.viewMode ?? viewMode,
+          preset: resolvedPreset,
+          position_group: nextState.posGroup,
+          x_group: nextXMetric.group,
+          y_group: nextYMetric.group,
+          benchmark_mode: nextState.benchmarkMode,
+          overlay_enabled: nextState.showTargetOverlay,
+          ...(options?.targetKind ? { target_kind: options.targetKind } : {}),
+          result_count: resultCount,
+        });
       },
-    ) => {
-      const nextState = options?.state ?? effectiveScatterState;
-      const nextXMetric = getScatterMetricDefinition(nextState.xAxisId);
-      const nextYMetric = getScatterMetricDefinition(nextState.yAxisId);
-      const resolvedPreset: SquadScatterPresetValue =
-        options?.preset ??
-        resolveScatterPresetForAxes(nextState.xAxisId, nextState.yAxisId) ??
-        'custom';
-      const resultCount =
-        options?.resultCount ?? countScatterEntriesForState(players, recruitmentTargets, nextState);
-      captureEvent('squad_scatter_interacted', {
-        control,
-        view_mode: options?.viewMode ?? viewMode,
-        preset: resolvedPreset,
-        position_group: nextState.posGroup,
-        x_group: nextXMetric.group,
-        y_group: nextYMetric.group,
-        benchmark_mode: nextState.benchmarkMode,
-        overlay_enabled: nextState.showTargetOverlay,
-        ...(options?.targetKind ? { target_kind: options.targetKind } : {}),
-        result_count: resultCount,
-      });
-    },
-    [effectiveScatterState, players, recruitmentTargets, viewMode],
-  );
-
-  const handleViewModeChange = (nextMode: ChartViewMode) => {
-    if (nextMode === viewMode) return;
-    setViewMode(nextMode);
-    emitScatterInteraction('view_mode', { viewMode: nextMode });
-  };
-
-  const setXAxisId = (next: ScatterMetricId) => {
-    if (next === xAxisId) return;
-    const nextState: ScatterExplorerState = { ...effectiveScatterState, xAxisId: next };
-    updateScatterState((prev) => ({ ...prev, xAxisId: next }));
-    emitScatterInteraction('x_axis', { state: nextState });
-  };
-  const setYAxisId = (next: ScatterMetricId) => {
-    if (next === yAxisId) return;
-    const nextState: ScatterExplorerState = { ...effectiveScatterState, yAxisId: next };
-    updateScatterState((prev) => ({ ...prev, yAxisId: next }));
-    emitScatterInteraction('y_axis', { state: nextState });
-  };
-  const setPosGroup = (next: PositionGroupFilter) => {
-    if (next === posGroup) return;
-    const nextState: ScatterExplorerState = { ...effectiveScatterState, posGroup: next };
-    updateScatterState((prev) => ({ ...prev, posGroup: next }));
-    emitScatterInteraction('position', { state: nextState });
-  };
-  const setShowTargetOverlay = (next: boolean | ((prev: boolean) => boolean)) => {
-    const resolved = typeof next === 'function' ? next(showTargetOverlay) : next;
-    const nextState: ScatterExplorerState = {
-      ...effectiveScatterState,
-      showTargetOverlay: resolved,
-    };
-    updateScatterState((prev) => ({
-      ...prev,
-      showTargetOverlay: typeof next === 'function' ? next(prev.showTargetOverlay) : next,
-    }));
-    emitScatterInteraction('target_overlay', { state: nextState });
-  };
-  const setBenchmarkMode = (next: ScatterBenchmarkMode) => {
-    if (next === benchmarkMode) return;
-    const nextState: ScatterExplorerState = { ...effectiveScatterState, benchmarkMode: next };
-    updateScatterState((prev) => ({ ...prev, benchmarkMode: next }));
-    emitScatterInteraction('benchmark', { state: nextState });
-  };
-
-  const [hoveredEntry, setHoveredEntry] = useState<ScatterPlotEntry | null>(null);
-  const [pinnedEntry, setPinnedEntry] = useState<ScatterPlotEntry | null>(null);
-  const pinnedEntryRef = useRef<ScatterPlotEntry | null>(null);
-  pinnedEntryRef.current = pinnedEntry;
-  const onSelectPlayerRef = useRef(onSelectPlayer);
-  onSelectPlayerRef.current = onSelectPlayer;
-  const rankedListRef = useRef<VListHandle | null>(null);
-  const rankedListWrapperRef = useRef<HTMLDivElement | null>(null);
-
-  useEffect(() => {
-    if (viewMode !== 'list') return;
-    rankedListRef.current?.scrollTo(0);
-    const scrollEl = rankedListWrapperRef.current?.firstElementChild as HTMLElement | null;
-    if (scrollEl && scrollEl.scrollTop !== 0) {
-      scrollEl.scrollTop = 0;
-    }
-  }, [viewMode, xAxisId, yAxisId, posGroup, showTargetOverlay, benchmarkMode]);
-
-  const handleHoverEntry = useCallback((entry: ScatterPlotEntry) => {
-    setHoveredEntry(entry);
-  }, []);
-
-  const handleLeaveEntry = useCallback((entryId: string) => {
-    setHoveredEntry((curr) => (curr?.id === entryId ? null : curr));
-  }, []);
-
-  const emitScatterInteractionRef = useRef(emitScatterInteraction);
-  emitScatterInteractionRef.current = emitScatterInteraction;
-
-  const handleClickSquadEntry = useCallback(
-    (entry: Extract<ScatterPlotEntry, { kind: 'squad' }>) => {
-      if (pinnedEntryRef.current?.id === entry.id) {
-        emitScatterInteractionRef.current('profile_opened', { targetKind: 'squad' });
-        onSelectPlayerRef.current?.(entry.player);
-      } else {
-        setPinnedEntry(entry);
-        emitScatterInteractionRef.current('point_selected', { targetKind: 'squad' });
-      }
-    },
-    [],
-  );
-
-  const handleClickTargetEntry = useCallback(
-    (entry: Extract<ScatterPlotEntry, { kind: 'target' }>) => {
-      setPinnedEntry(entry);
-      emitScatterInteractionRef.current('point_selected', { targetKind: 'target' });
-    },
-    [],
-  );
-
-  const handleResetFilters = () => {
-    updateScatterState(DEFAULT_SCATTER_EXPLORER_STATE);
-    setHoveredEntry(null);
-    setPinnedEntry(null);
-    emitScatterInteraction('reset', { state: DEFAULT_SCATTER_EXPLORER_STATE });
-  };
-
-  const xMetric = useMemo(() => getScatterMetricDefinition(xAxisId), [xAxisId]);
-  const yMetric = useMemo(() => getScatterMetricDefinition(yAxisId), [yAxisId]);
-
-  const byPosPlayers = useMemo(
-    () =>
-      players.filter((p) => matchesPositionGroup(p.position, posGroup, { multiPosition: true })),
-    [players, posGroup],
-  );
-
-  const dynamicScale = useMemo(
-    () =>
-      computeDynamicScatterScale(byPosPlayers.length > 0 ? byPosPlayers : players, currencySymbol),
-    [currencySymbol, byPosPlayers, players],
-  );
-
-  const activePreset = useMemo<ScatterPresetKey | null>(
-    () => resolveScatterPresetForAxes(xAxisId, yAxisId),
-    [xAxisId, yAxisId],
-  );
-
-  const applyPreset = (key: ScatterPresetKey) => {
-    const nextAxes =
-      key === 'ageValue'
-        ? { xAxisId: 'age' as ScatterMetricId, yAxisId: dynamicScale.metric }
-        : key === 'attackOutput'
-          ? { xAxisId: 'xGPer90' as ScatterMetricId, yAxisId: 'xAPer90' as ScatterMetricId }
-          : key === 'transitionEngine'
-            ? { xAxisId: 'pace' as ScatterMetricId, yAxisId: 'stamina' as ScatterMetricId }
-            : { xAxisId: 'wagePw' as ScatterMetricId, yAxisId: 'rating' as ScatterMetricId };
-    const nextState: ScatterExplorerState = {
-      ...effectiveScatterState,
-      ...nextAxes,
-    };
-    updateScatterState((prev) => ({
-      ...prev,
-      ...nextAxes,
-    }));
-    emitScatterInteraction('preset', { state: nextState, preset: key });
-  };
-
-  const handleSwapAxes = () => {
-    const nextState: ScatterExplorerState = {
-      ...effectiveScatterState,
-      xAxisId: effectiveScatterState.yAxisId,
-      yAxisId: effectiveScatterState.xAxisId,
-    };
-    updateScatterState((prev) => ({
-      ...prev,
-      xAxisId: prev.yAxisId,
-      yAxisId: prev.xAxisId,
-    }));
-    emitScatterInteraction('swap_axes', { state: nextState });
-  };
-
-  const squadEntries = useMemo<Extract<ScatterPlotEntry, { kind: 'squad' }>[]>(() => {
-    let pool = byPosPlayers;
-    const usesPer90 = xMetric.group === 'per90' || yMetric.group === 'per90';
-    if (usesPer90) {
-      const active = pool.filter((p) => (p.minutes || 0) >= 45);
-      if (active.length >= 3) pool = active;
-    }
-    const usesRatingOrWage =
-      xAxisId === 'rating' || yAxisId === 'rating' || xAxisId === 'wagePw' || yAxisId === 'wagePw';
-    if (usesRatingOrWage) {
-      pool = pool.filter((p) => !p.onTrial);
-    }
-
-    const entries: Extract<ScatterPlotEntry, { kind: 'squad' }>[] = [];
-    for (const player of pool) {
-      const xVal = extractPlayerScatterValue(player, xAxisId);
-      const yVal = extractPlayerScatterValue(player, yAxisId);
-      if (xVal === null || yVal === null) continue;
-      entries.push({
-        kind: 'squad',
-        id: `squad:${player.id}`,
-        player,
-        xVal,
-        yVal,
-      });
-    }
-    return entries;
-  }, [byPosPlayers, xAxisId, yAxisId, xMetric.group, yMetric.group]);
-
-  const matchingPositionTargets = useMemo(() => {
-    if (!showTargetOverlay || !recruitmentTargets || recruitmentTargets.length === 0) {
-      return EMPTY_TARGETS;
-    }
-    if (posGroup === 'ALL') {
-      return recruitmentTargets;
-    }
-    return recruitmentTargets.filter((target) => {
-      const combinedPos = [target.primaryPosition, ...(target.secondaryPositions ?? [])]
-        .filter(Boolean)
-        .join(', ');
-      return matchesPositionGroup(combinedPos, posGroup, { multiPosition: true });
-    });
-  }, [showTargetOverlay, recruitmentTargets, posGroup]);
-
-  const unsupportedTargetAxes = useMemo(() => {
-    const labels: string[] = [];
-    if (!xMetric.supportsTargets) labels.push(xMetric.label);
-    if (!yMetric.supportsTargets && yMetric.id !== xMetric.id) labels.push(yMetric.label);
-    return labels;
-  }, [xMetric, yMetric]);
-
-  const targetsSupportedOnAxes = unsupportedTargetAxes.length === 0;
-
-  const targetEntries = useMemo<Extract<ScatterPlotEntry, { kind: 'target' }>[]>(() => {
-    if (!showTargetOverlay || !targetsSupportedOnAxes || matchingPositionTargets.length === 0) {
-      return [];
-    }
-    const entries: Extract<ScatterPlotEntry, { kind: 'target' }>[] = [];
-    for (const target of matchingPositionTargets) {
-      const xVal = extractTargetScatterValue(target, xAxisId);
-      const yVal = extractTargetScatterValue(target, yAxisId);
-      if (xVal === null || yVal === null) continue;
-      entries.push({
-        kind: 'target',
-        id: `target:${target.uid}`,
-        target,
-        xVal,
-        yVal,
-      });
-    }
-    return entries;
-  }, [showTargetOverlay, targetsSupportedOnAxes, matchingPositionTargets, xAxisId, yAxisId]);
-
-  const allEntries = useMemo<ScatterPlotEntry[]>(
-    () => (targetEntries.length > 0 ? [...squadEntries, ...targetEntries] : squadEntries),
-    [squadEntries, targetEntries],
-  );
-
-  // Compute dashed crosshair baseline strictly from own-squad players (or starters only)
-  // so overlaid recruitment targets never skew the benchmark.
-  const { midX, midY, effectiveBenchmarkLabel } = useMemo(() => {
-    const starterEntries = squadEntries.filter((e) => e.player.status === 'Starter');
-    const useStarters = benchmarkMode === 'starters' && starterEntries.length > 0;
-    const baseline = useStarters ? starterEntries : squadEntries;
-
-    if (baseline.length === 0) {
-      return {
-        midX: 0,
-        midY: 0,
-        effectiveBenchmarkLabel: benchmarkMode === 'starters' ? 'starter average' : 'squad average',
-      };
-    }
-
-    const avgX = baseline.reduce((sum, e) => sum + e.xVal, 0) / baseline.length;
-    const avgY = baseline.reduce((sum, e) => sum + e.yVal, 0) / baseline.length;
-    return {
-      midX: avgX,
-      midY: avgY,
-      effectiveBenchmarkLabel: useStarters
-        ? 'starter average'
-        : benchmarkMode === 'starters'
-          ? 'squad average (no starters in group)'
-          : 'squad average',
-    };
-  }, [squadEntries, benchmarkMode]);
-
-  const { xBounds, yBounds } = useMemo(() => {
-    const xVals = allEntries.map((e) => e.xVal);
-    const yVals = allEntries.map((e) => e.yVal);
-    return {
-      xBounds: computeScatterAxisBounds(xMetric.formatKind, xVals),
-      yBounds: computeScatterAxisBounds(yMetric.formatKind, yVals),
-    };
-  }, [allEntries, xMetric.formatKind, yMetric.formatKind]);
-
-  const effectiveMidX = squadEntries.length > 0 ? midX : (xBounds.min + xBounds.max) / 2;
-  const effectiveMidY = squadEntries.length > 0 ? midY : (yBounds.min + yBounds.max) / 2;
-
-  const dotR = isMobile ? 5.5 : 4.5;
-  const selDotR = isMobile ? 7.5 : 6.5;
-  const hitR = isMobile ? 16 : 11;
-
-  const formatAxisVal = (val: number, axis: 'x' | 'y') =>
-    formatScatterMetricValue(
-      axis === 'x' ? xMetric.formatKind : yMetric.formatKind,
-      val,
-      currencySymbol,
+      [effectiveScatterState, players, recruitmentTargets, viewMode],
     );
 
-  const cornerLabels = useMemo(
-    () => getCustomQuadrantCornerLabels(xMetric, yMetric, activePreset),
-    [xMetric, yMetric, activePreset],
-  );
+    const handleViewModeChange = (nextMode: ChartViewMode) => {
+      if (nextMode === viewMode) return;
+      setViewMode(nextMode);
+      emitScatterInteraction('view_mode', { viewMode: nextMode });
+    };
 
-  const rankedRows = useMemo(
-    () =>
-      rankScatterExplorerEntries(
-        allEntries,
-        xMetric,
-        yMetric,
-        effectiveMidX,
-        effectiveMidY,
-        activePreset,
-      ),
-    [allEntries, xMetric, yMetric, effectiveMidX, effectiveMidY, activePreset],
-  );
+    const setXAxisId = (next: ScatterMetricId) => {
+      if (next === xAxisId) return;
+      const nextState: ScatterExplorerState = { ...effectiveScatterState, xAxisId: next };
+      updateScatterState((prev) => ({ ...prev, xAxisId: next }));
+      emitScatterInteraction('x_axis', { state: nextState });
+    };
+    const setYAxisId = (next: ScatterMetricId) => {
+      if (next === yAxisId) return;
+      const nextState: ScatterExplorerState = { ...effectiveScatterState, yAxisId: next };
+      updateScatterState((prev) => ({ ...prev, yAxisId: next }));
+      emitScatterInteraction('y_axis', { state: nextState });
+    };
+    const setPosGroup = (next: PositionGroupFilter) => {
+      if (next === posGroup) return;
+      const nextState: ScatterExplorerState = { ...effectiveScatterState, posGroup: next };
+      updateScatterState((prev) => ({ ...prev, posGroup: next }));
+      emitScatterInteraction('position', { state: nextState });
+    };
+    const setShowTargetOverlay = (next: boolean | ((prev: boolean) => boolean)) => {
+      const resolved = typeof next === 'function' ? next(showTargetOverlay) : next;
+      const nextState: ScatterExplorerState = {
+        ...effectiveScatterState,
+        showTargetOverlay: resolved,
+      };
+      updateScatterState((prev) => ({
+        ...prev,
+        showTargetOverlay: typeof next === 'function' ? next(prev.showTargetOverlay) : next,
+      }));
+      emitScatterInteraction('target_overlay', { state: nextState });
+    };
+    const setBenchmarkMode = (next: ScatterBenchmarkMode) => {
+      if (next === benchmarkMode) return;
+      const nextState: ScatterExplorerState = { ...effectiveScatterState, benchmarkMode: next };
+      updateScatterState((prev) => ({ ...prev, benchmarkMode: next }));
+      emitScatterInteraction('benchmark', { state: nextState });
+    };
 
-  const rankedIndexById = useMemo(() => {
-    const map = new Map<string, number>();
-    for (let i = 0; i < rankedRows.length; i += 1) {
-      map.set(rankedRows[i].entry.id, i);
-    }
-    return map;
-  }, [rankedRows]);
+    const [hoveredEntry, setHoveredEntry] = useState<ScatterPlotEntry | null>(null);
+    const [pinnedEntry, setPinnedEntry] = useState<ScatterPlotEntry | null>(null);
+    const pinnedEntryRef = useRef<ScatterPlotEntry | null>(null);
+    pinnedEntryRef.current = pinnedEntry;
+    const onSelectPlayerRef = useRef(onSelectPlayer);
+    onSelectPlayerRef.current = onSelectPlayer;
+    const rankedListRef = useRef<VListHandle | null>(null);
+    const rankedListWrapperRef = useRef<HTMLDivElement | null>(null);
 
-  const activeEntry = resolveTouchTooltipSelection(
-    pinnedEntry && rankedIndexById.has(pinnedEntry.id) ? pinnedEntry : null,
-    hoveredEntry,
-  );
+    useEffect(() => {
+      if (viewMode !== 'list') return;
+      rankedListRef.current?.scrollTo(0);
+      const scrollEl = rankedListWrapperRef.current?.firstElementChild as HTMLElement | null;
+      if (scrollEl && scrollEl.scrollTop !== 0) {
+        scrollEl.scrollTop = 0;
+      }
+    }, [viewMode, xAxisId, yAxisId, posGroup, showTargetOverlay, benchmarkMode]);
 
-  const activeRankedIndex = useMemo(() => {
-    if (!activeEntry) return -1;
-    return rankedIndexById.get(activeEntry.id) ?? -1;
-  }, [activeEntry, rankedIndexById]);
+    const handleHoverEntry = useCallback((entry: ScatterPlotEntry) => {
+      setHoveredEntry(entry);
+    }, []);
 
-  const plottedTargetEntries = useMemo<Extract<ScatterPlotEntry, { kind: 'target' }>[]>(() => {
-    if (targetEntries.length <= MAX_SCATTER_SVG_TARGETS) return targetEntries;
-    const capped: Extract<ScatterPlotEntry, { kind: 'target' }>[] = [];
-    for (let i = 0; i < rankedRows.length; i += 1) {
-      const entry = rankedRows[i].entry;
-      if (entry.kind !== 'target') continue;
-      capped.push(entry);
-      if (capped.length >= MAX_SCATTER_SVG_TARGETS) break;
-    }
-    return capped;
-  }, [targetEntries, rankedRows]);
+    const handleLeaveEntry = useCallback((entryId: string) => {
+      setHoveredEntry((curr) => (curr?.id === entryId ? null : curr));
+    }, []);
 
-  const quadrantSemanticTone = (tone: 'emerald' | 'sky' | 'amber' | 'rose'): SemanticTone => {
-    if (tone === 'emerald') return 'positive';
-    if (tone === 'sky') return 'info';
-    if (tone === 'amber') return 'warning';
-    return 'critical';
-  };
+    const emitScatterInteractionRef = useRef(emitScatterInteraction);
+    emitScatterInteractionRef.current = emitScatterInteraction;
 
-  const formatTargetEconomics = (target: RecruitmentTarget) => {
-    const parts: string[] = [];
-    if (typeof target.age === 'number' && target.age > 0) {
-      parts.push(`Age ${target.age}`);
-    }
-    const wage =
-      typeof target.currentWagePw === 'number' && target.currentWagePw > 0
-        ? target.currentWagePw
-        : typeof target.demandedWageEur === 'number' && target.demandedWageEur > 0
-          ? target.demandedWageEur
-          : 0;
-    if (wage > 0) {
-      parts.push(formatDynamicCurrency(wage, 'wagePw', currencySymbol));
-    }
-    if (typeof target.transferValue === 'number' && target.transferValue > 0) {
-      parts.push(formatDynamicCurrency(target.transferValue, 'marketValue', currencySymbol));
-    }
-    if (target.currentClub) {
-      parts.push(target.currentClub);
-    }
-    return parts.join(' · ');
-  };
+    const handleClickSquadEntry = useCallback(
+      (entry: Extract<ScatterPlotEntry, { kind: 'squad' }>) => {
+        if (pinnedEntryRef.current?.id === entry.id) {
+          emitScatterInteractionRef.current('profile_opened', { targetKind: 'squad' });
+          onSelectPlayerRef.current?.(entry.player);
+        } else {
+          setPinnedEntry(entry);
+          emitScatterInteractionRef.current('point_selected', { targetKind: 'squad' });
+        }
+      },
+      [],
+    );
 
-  const hasAnyTargets = recruitmentTargets.length > 0;
-  const activeFilterBadges = useMemo<FilteredEmptyStateBadge[]>(() => {
-    const badges: FilteredEmptyStateBadge[] = [];
-    if (posGroup !== 'ALL') {
-      badges.push({ label: `Position: ${posGroup}`, tone: 'emerald' });
-    }
-    badges.push({ label: `X: ${xMetric.label}`, tone: 'sky' });
-    badges.push({ label: `Y: ${yMetric.label}`, tone: 'sky' });
-    if (showTargetOverlay) {
-      badges.push({ label: 'Shortlist Overlay On', tone: 'amber' });
-    }
-    if (benchmarkMode === 'starters') {
-      badges.push({ label: 'Benchmark: Starters', tone: 'slate' });
-    }
-    return badges;
-  }, [posGroup, xMetric.label, yMetric.label, showTargetOverlay, benchmarkMode]);
+    const handleClickTargetEntry = useCallback(
+      (entry: Extract<ScatterPlotEntry, { kind: 'target' }>) => {
+        setPinnedEntry(entry);
+        emitScatterInteractionRef.current('point_selected', { targetKind: 'target' });
+      },
+      [],
+    );
 
-  const emptyStateDescription =
-    posGroup !== 'ALL'
-      ? `No squad players${showTargetOverlay ? ' or shortlist targets' : ''} in ${posGroup} have values for ${xMetric.label} and ${yMetric.label}.`
-      : `No players have recorded values for both ${xMetric.label} and ${yMetric.label}.`;
+    const handleResetFilters = () => {
+      updateScatterState(DEFAULT_SCATTER_EXPLORER_STATE);
+      setHoveredEntry(null);
+      setPinnedEntry(null);
+      emitScatterInteraction('reset', { state: DEFAULT_SCATTER_EXPLORER_STATE });
+    };
 
-  return (
-    <div className="rounded-xl border surface-elevated p-4 space-y-3 min-w-0">
-      <div className="flex flex-wrap items-start justify-between gap-2">
-        <div className="min-w-0">
-          <SectionHeading level={2} scale="section" className="text-white">
-            Interactive Squad Scatter Explorer
-          </SectionHeading>
-          <p className="type-body text-slate-400">
-            {squadEntries.length} squad players
-            {showTargetOverlay && targetEntries.length > 0
-              ? ` · ${targetEntries.length} shortlist targets`
-              : ''}
-            {' · '}Dashed crosshair marks {effectiveBenchmarkLabel}
-          </p>
-        </div>
+    const xMetric = useMemo(() => getScatterMetricDefinition(xAxisId), [xAxisId]);
+    const yMetric = useMemo(() => getScatterMetricDefinition(yAxisId), [yAxisId]);
 
-        <ChartRankedListToggle
-          idPrefix={viewTogglePrefix}
-          mode={viewMode}
-          onChange={handleViewModeChange}
-          ariaLabel="Switch squad scatter explorer between chart and ranked list"
-          count={allEntries.length}
-        />
-      </div>
+    const byPosPlayers = useMemo(
+      () =>
+        players.filter((p) => matchesPositionGroup(p.position, posGroup, { multiPosition: true })),
+      [players, posGroup],
+    );
 
-      {/* Control Row 1: Quick Presets + Position Filter */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
-        <div className="flex flex-wrap gap-1.5">
-          {SCATTER_PRESETS.map((p) => (
-            <ToggleButton
-              key={p.key}
-              pressed={activePreset === p.key}
-              onClick={() => applyPreset(p.key)}
-              className={`min-h-[44px] desktop-shell:min-h-[34px] px-3 rounded-lg text-xs font-semibold border transition-colors cursor-pointer whitespace-nowrap ${
-                activePreset === p.key
-                  ? 'bg-sky-500/20 text-sky-300 border-sky-500/40'
-                  : 'surface-recessed text-slate-400 hover:text-slate-200'
-              }`}
-            >
-              {p.label}
-            </ToggleButton>
-          ))}
-        </div>
+    const dynamicScale = useMemo(
+      () =>
+        computeDynamicScatterScale(
+          byPosPlayers.length > 0 ? byPosPlayers : players,
+          currencySymbol,
+        ),
+      [currencySymbol, byPosPlayers, players],
+    );
 
-        <div className="flex flex-wrap gap-1">
-          {(['ALL', 'GK', 'DEF', 'MID', 'FWD'] as const).map((g) => (
-            <ToggleButton
-              key={g}
-              pressed={posGroup === g}
-              onClick={() => setPosGroup(g)}
-              className={`min-h-[44px] desktop-shell:min-h-[32px] px-3 rounded-lg text-xs font-semibold border transition-colors cursor-pointer whitespace-nowrap ${
-                posGroup === g
-                  ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40'
-                  : 'bg-slate-900/95 text-slate-400 border-slate-800 hover:text-slate-200'
-              }`}
-            >
-              {g}
-            </ToggleButton>
-          ))}
-        </div>
-      </div>
+    const activePreset = useMemo<ScatterPresetKey | null>(
+      () => resolveScatterPresetForAxes(xAxisId, yAxisId),
+      [xAxisId, yAxisId],
+    );
 
-      {/* Control Row 2: Custom X/Y Axis Pickers + Swap + Shortlist Overlay & Benchmark Switch */}
-      <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-2 pt-2 border-t border-slate-800/80">
-        <div className="grid grid-cols-[minmax(0,1fr)_auto] sm:flex sm:flex-wrap sm:items-center gap-2 min-w-0">
-          <div className="col-start-1 row-start-1 flex items-center gap-1.5 min-w-0">
-            <label
-              htmlFor={xSelectId}
-              className="type-meta font-semibold text-slate-400 shrink-0 w-11 sm:w-auto"
-            >
-              X Axis
-            </label>
-            <select
-              id={xSelectId}
-              aria-label="Select X axis metric"
-              value={xAxisId}
-              onChange={(e) => setXAxisId(e.target.value as ScatterMetricId)}
-              className="min-h-[44px] desktop-shell:min-h-[34px] flex-1 sm:flex-initial min-w-0 w-full sm:w-auto max-w-full rounded-lg border border-slate-700 surface-recessed px-3 text-xs font-medium text-slate-100 focus:border-sky-400 focus:outline-none cursor-pointer"
-            >
-              {SCATTER_METRIC_GROUPS.map((group) => (
-                <optgroup key={group.id} label={group.label}>
-                  {group.metrics.map((metric) => (
-                    <option key={metric.id} value={metric.id}>
-                      {metric.label}
-                    </option>
-                  ))}
-                </optgroup>
-              ))}
-            </select>
-          </div>
+    const applyPreset = (key: ScatterPresetKey) => {
+      const nextAxes =
+        key === 'ageValue'
+          ? { xAxisId: 'age' as ScatterMetricId, yAxisId: dynamicScale.metric }
+          : key === 'attackOutput'
+            ? { xAxisId: 'xGPer90' as ScatterMetricId, yAxisId: 'xAPer90' as ScatterMetricId }
+            : key === 'transitionEngine'
+              ? { xAxisId: 'pace' as ScatterMetricId, yAxisId: 'stamina' as ScatterMetricId }
+              : { xAxisId: 'wagePw' as ScatterMetricId, yAxisId: 'rating' as ScatterMetricId };
+      const nextState: ScatterExplorerState = {
+        ...effectiveScatterState,
+        ...nextAxes,
+      };
+      updateScatterState((prev) => ({
+        ...prev,
+        ...nextAxes,
+      }));
+      emitScatterInteraction('preset', { state: nextState, preset: key });
+    };
 
-          <button
-            type="button"
-            onClick={handleSwapAxes}
-            aria-label="Swap X and Y axes"
-            title="Swap X and Y axes"
-            className="col-start-2 row-start-1 row-span-2 self-center sm:self-auto min-h-[44px] min-w-[44px] desktop-shell:min-h-[34px] desktop-shell:min-w-[34px] inline-flex items-center justify-center rounded-lg border border-slate-700 surface-recessed text-slate-300 hover:text-sky-300 hover:border-sky-500/50 transition-colors cursor-pointer shrink-0"
-          >
-            <ArrowLeftRight aria-hidden="true" className="w-4 h-4" />
-          </button>
+    const handleSwapAxes = () => {
+      const nextState: ScatterExplorerState = {
+        ...effectiveScatterState,
+        xAxisId: effectiveScatterState.yAxisId,
+        yAxisId: effectiveScatterState.xAxisId,
+      };
+      updateScatterState((prev) => ({
+        ...prev,
+        xAxisId: prev.yAxisId,
+        yAxisId: prev.xAxisId,
+      }));
+      emitScatterInteraction('swap_axes', { state: nextState });
+    };
 
-          <div className="col-start-1 row-start-2 flex items-center gap-1.5 min-w-0">
-            <label
-              htmlFor={ySelectId}
-              className="type-meta font-semibold text-slate-400 shrink-0 w-11 sm:w-auto"
-            >
-              Y Axis
-            </label>
-            <select
-              id={ySelectId}
-              aria-label="Select Y axis metric"
-              value={yAxisId}
-              onChange={(e) => setYAxisId(e.target.value as ScatterMetricId)}
-              className="min-h-[44px] desktop-shell:min-h-[34px] flex-1 sm:flex-initial min-w-0 w-full sm:w-auto max-w-full rounded-lg border border-slate-700 surface-recessed px-3 text-xs font-medium text-slate-100 focus:border-sky-400 focus:outline-none cursor-pointer"
-            >
-              {SCATTER_METRIC_GROUPS.map((group) => (
-                <optgroup key={group.id} label={group.label}>
-                  {group.metrics.map((metric) => (
-                    <option key={metric.id} value={metric.id}>
-                      {metric.label}
-                    </option>
-                  ))}
-                </optgroup>
-              ))}
-            </select>
-          </div>
-        </div>
+    const squadEntries = useMemo<Extract<ScatterPlotEntry, { kind: 'squad' }>[]>(() => {
+      let pool = byPosPlayers;
+      const usesPer90 = xMetric.group === 'per90' || yMetric.group === 'per90';
+      if (usesPer90) {
+        const active = pool.filter((p) => (p.minutes || 0) >= 45);
+        if (active.length >= 3) pool = active;
+      }
+      const usesRatingOrWage =
+        xAxisId === 'rating' ||
+        yAxisId === 'rating' ||
+        xAxisId === 'wagePw' ||
+        yAxisId === 'wagePw';
+      if (usesRatingOrWage) {
+        pool = pool.filter((p) => !p.onTrial);
+      }
 
-        <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            aria-pressed={showTargetOverlay}
-            onClick={() => setShowTargetOverlay((prev) => !prev)}
-            disabled={!hasAnyTargets}
-            className={`min-h-[44px] desktop-shell:min-h-[34px] inline-flex items-center gap-2 px-3 rounded-full text-xs font-semibold border transition-colors whitespace-nowrap ${
-              !hasAnyTargets
-                ? 'surface-recessed text-slate-500 border-slate-800 cursor-not-allowed'
-                : showTargetOverlay
-                  ? 'bg-sky-500/20 text-sky-200 border-sky-400/60 cursor-pointer'
-                  : 'surface-recessed text-slate-300 border-slate-700 hover:border-sky-400/50 cursor-pointer'
-            }`}
-          >
-            <span
-              aria-hidden="true"
-              className="w-2.5 h-2.5 rotate-45 inline-block shrink-0 bg-sky-400"
-            />
-            <span>
-              Overlay Shortlist Targets
-              {hasAnyTargets
-                ? ` (${showTargetOverlay ? matchingPositionTargets.length : recruitmentTargets.length})`
+      const entries: Extract<ScatterPlotEntry, { kind: 'squad' }>[] = [];
+      for (const player of pool) {
+        const xVal = extractPlayerScatterValue(player, xAxisId);
+        const yVal = extractPlayerScatterValue(player, yAxisId);
+        if (xVal === null || yVal === null) continue;
+        entries.push({
+          kind: 'squad',
+          id: `squad:${player.id}`,
+          player,
+          xVal,
+          yVal,
+        });
+      }
+      return entries;
+    }, [byPosPlayers, xAxisId, yAxisId, xMetric.group, yMetric.group]);
+
+    const matchingPositionTargets = useMemo(() => {
+      if (!showTargetOverlay || !recruitmentTargets || recruitmentTargets.length === 0) {
+        return EMPTY_TARGETS;
+      }
+      if (posGroup === 'ALL') {
+        return recruitmentTargets;
+      }
+      return recruitmentTargets.filter((target) => {
+        const combinedPos = [target.primaryPosition, ...(target.secondaryPositions ?? [])]
+          .filter(Boolean)
+          .join(', ');
+        return matchesPositionGroup(combinedPos, posGroup, { multiPosition: true });
+      });
+    }, [showTargetOverlay, recruitmentTargets, posGroup]);
+
+    const unsupportedTargetAxes = useMemo(() => {
+      const labels: string[] = [];
+      if (!xMetric.supportsTargets) labels.push(xMetric.label);
+      if (!yMetric.supportsTargets && yMetric.id !== xMetric.id) labels.push(yMetric.label);
+      return labels;
+    }, [xMetric, yMetric]);
+
+    const targetsSupportedOnAxes = unsupportedTargetAxes.length === 0;
+
+    const targetEntries = useMemo<Extract<ScatterPlotEntry, { kind: 'target' }>[]>(() => {
+      if (!showTargetOverlay || !targetsSupportedOnAxes || matchingPositionTargets.length === 0) {
+        return [];
+      }
+      const entries: Extract<ScatterPlotEntry, { kind: 'target' }>[] = [];
+      for (const target of matchingPositionTargets) {
+        const xVal = extractTargetScatterValue(target, xAxisId);
+        const yVal = extractTargetScatterValue(target, yAxisId);
+        if (xVal === null || yVal === null) continue;
+        entries.push({
+          kind: 'target',
+          id: `target:${target.uid}`,
+          target,
+          xVal,
+          yVal,
+        });
+      }
+      return entries;
+    }, [showTargetOverlay, targetsSupportedOnAxes, matchingPositionTargets, xAxisId, yAxisId]);
+
+    const allEntries = useMemo<ScatterPlotEntry[]>(
+      () => (targetEntries.length > 0 ? [...squadEntries, ...targetEntries] : squadEntries),
+      [squadEntries, targetEntries],
+    );
+
+    // Compute dashed crosshair baseline strictly from own-squad players (or starters only)
+    // so overlaid recruitment targets never skew the benchmark.
+    const { midX, midY, effectiveBenchmarkLabel } = useMemo(() => {
+      const starterEntries = squadEntries.filter((e) => e.player.status === 'Starter');
+      const useStarters = benchmarkMode === 'starters' && starterEntries.length > 0;
+      const baseline = useStarters ? starterEntries : squadEntries;
+
+      if (baseline.length === 0) {
+        return {
+          midX: 0,
+          midY: 0,
+          effectiveBenchmarkLabel:
+            benchmarkMode === 'starters' ? 'starter average' : 'squad average',
+        };
+      }
+
+      const avgX = baseline.reduce((sum, e) => sum + e.xVal, 0) / baseline.length;
+      const avgY = baseline.reduce((sum, e) => sum + e.yVal, 0) / baseline.length;
+      return {
+        midX: avgX,
+        midY: avgY,
+        effectiveBenchmarkLabel: useStarters
+          ? 'starter average'
+          : benchmarkMode === 'starters'
+            ? 'squad average (no starters in group)'
+            : 'squad average',
+      };
+    }, [squadEntries, benchmarkMode]);
+
+    const { xBounds, yBounds } = useMemo(() => {
+      const xVals = allEntries.map((e) => e.xVal);
+      const yVals = allEntries.map((e) => e.yVal);
+      return {
+        xBounds: computeScatterAxisBounds(xMetric.formatKind, xVals),
+        yBounds: computeScatterAxisBounds(yMetric.formatKind, yVals),
+      };
+    }, [allEntries, xMetric.formatKind, yMetric.formatKind]);
+
+    const effectiveMidX = squadEntries.length > 0 ? midX : (xBounds.min + xBounds.max) / 2;
+    const effectiveMidY = squadEntries.length > 0 ? midY : (yBounds.min + yBounds.max) / 2;
+
+    const dotR = isMobile ? 5.5 : 4.5;
+    const selDotR = isMobile ? 7.5 : 6.5;
+    const hitR = isMobile ? 16 : 11;
+
+    const formatAxisVal = (val: number, axis: 'x' | 'y') =>
+      formatScatterMetricValue(
+        axis === 'x' ? xMetric.formatKind : yMetric.formatKind,
+        val,
+        currencySymbol,
+      );
+
+    const cornerLabels = useMemo(
+      () => getCustomQuadrantCornerLabels(xMetric, yMetric, activePreset),
+      [xMetric, yMetric, activePreset],
+    );
+
+    const rankedRows = useMemo(
+      () =>
+        rankScatterExplorerEntries(
+          allEntries,
+          xMetric,
+          yMetric,
+          effectiveMidX,
+          effectiveMidY,
+          activePreset,
+        ),
+      [allEntries, xMetric, yMetric, effectiveMidX, effectiveMidY, activePreset],
+    );
+
+    const rankedIndexById = useMemo(() => {
+      const map = new Map<string, number>();
+      for (let i = 0; i < rankedRows.length; i += 1) {
+        map.set(rankedRows[i].entry.id, i);
+      }
+      return map;
+    }, [rankedRows]);
+
+    const activeEntry = resolveTouchTooltipSelection(
+      pinnedEntry && rankedIndexById.has(pinnedEntry.id) ? pinnedEntry : null,
+      hoveredEntry,
+    );
+
+    const activeRankedIndex = useMemo(() => {
+      if (!activeEntry) return -1;
+      return rankedIndexById.get(activeEntry.id) ?? -1;
+    }, [activeEntry, rankedIndexById]);
+
+    const plottedTargetEntries = useMemo<Extract<ScatterPlotEntry, { kind: 'target' }>[]>(() => {
+      if (targetEntries.length <= MAX_SCATTER_SVG_TARGETS) return targetEntries;
+      const capped: Extract<ScatterPlotEntry, { kind: 'target' }>[] = [];
+      for (let i = 0; i < rankedRows.length; i += 1) {
+        const entry = rankedRows[i].entry;
+        if (entry.kind !== 'target') continue;
+        capped.push(entry);
+        if (capped.length >= MAX_SCATTER_SVG_TARGETS) break;
+      }
+      return capped;
+    }, [targetEntries, rankedRows]);
+
+    const quadrantSemanticTone = (tone: 'emerald' | 'sky' | 'amber' | 'rose'): SemanticTone => {
+      if (tone === 'emerald') return 'positive';
+      if (tone === 'sky') return 'info';
+      if (tone === 'amber') return 'warning';
+      return 'critical';
+    };
+
+    const formatTargetEconomics = (target: RecruitmentTarget) => {
+      const parts: string[] = [];
+      if (typeof target.age === 'number' && target.age > 0) {
+        parts.push(`Age ${target.age}`);
+      }
+      const wage =
+        typeof target.currentWagePw === 'number' && target.currentWagePw > 0
+          ? target.currentWagePw
+          : typeof target.demandedWageEur === 'number' && target.demandedWageEur > 0
+            ? target.demandedWageEur
+            : 0;
+      if (wage > 0) {
+        parts.push(formatDynamicCurrency(wage, 'wagePw', currencySymbol));
+      }
+      if (typeof target.transferValue === 'number' && target.transferValue > 0) {
+        parts.push(formatDynamicCurrency(target.transferValue, 'marketValue', currencySymbol));
+      }
+      if (target.currentClub) {
+        parts.push(target.currentClub);
+      }
+      return parts.join(' · ');
+    };
+
+    const hasAnyTargets = recruitmentTargets.length > 0;
+    const activeFilterBadges = useMemo<FilteredEmptyStateBadge[]>(() => {
+      const badges: FilteredEmptyStateBadge[] = [];
+      if (posGroup !== 'ALL') {
+        badges.push({ label: `Position: ${posGroup}`, tone: 'emerald' });
+      }
+      badges.push({ label: `X: ${xMetric.label}`, tone: 'sky' });
+      badges.push({ label: `Y: ${yMetric.label}`, tone: 'sky' });
+      if (showTargetOverlay) {
+        badges.push({ label: 'Shortlist Overlay On', tone: 'amber' });
+      }
+      if (benchmarkMode === 'starters') {
+        badges.push({ label: 'Benchmark: Starters', tone: 'slate' });
+      }
+      return badges;
+    }, [posGroup, xMetric.label, yMetric.label, showTargetOverlay, benchmarkMode]);
+
+    const emptyStateDescription =
+      posGroup !== 'ALL'
+        ? `No squad players${showTargetOverlay ? ' or shortlist targets' : ''} in ${posGroup} have values for ${xMetric.label} and ${yMetric.label}.`
+        : `No players have recorded values for both ${xMetric.label} and ${yMetric.label}.`;
+
+    return (
+      <div className="rounded-xl border surface-elevated p-4 space-y-3 min-w-0">
+        <div className="flex flex-wrap items-start justify-between gap-2">
+          <div className="min-w-0">
+            <SectionHeading level={2} scale="section" className="text-white">
+              Interactive Squad Scatter Explorer
+            </SectionHeading>
+            <p className="type-body text-slate-400">
+              {squadEntries.length} squad players
+              {showTargetOverlay && targetEntries.length > 0
+                ? ` · ${targetEntries.length} shortlist targets`
                 : ''}
-            </span>
-          </button>
+              {' · '}Dashed crosshair marks {effectiveBenchmarkLabel}
+            </p>
+          </div>
 
-          <div
-            role="group"
-            aria-label="Scatter benchmark baseline"
-            className="inline-flex items-center rounded-lg border border-slate-800 surface-recessed p-0.5"
-          >
-            <span className="px-2 type-meta font-semibold text-slate-400">Benchmark:</span>
-            <button
-              type="button"
-              aria-pressed={benchmarkMode === 'starters'}
-              onClick={() => setBenchmarkMode('starters')}
-              className={`min-h-[44px] desktop-shell:min-h-[30px] px-3 rounded-md text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
-                benchmarkMode === 'starters'
-                  ? 'bg-emerald-500/20 text-emerald-300'
-                  : 'text-slate-400 hover:text-slate-200'
-              }`}
-            >
-              Starters
-            </button>
-            <button
-              type="button"
-              aria-pressed={benchmarkMode === 'squad'}
-              onClick={() => setBenchmarkMode('squad')}
-              className={`min-h-[44px] desktop-shell:min-h-[30px] px-3 rounded-md text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
-                benchmarkMode === 'squad'
-                  ? 'bg-emerald-500/20 text-emerald-300'
-                  : 'text-slate-400 hover:text-slate-200'
-              }`}
-            >
-              Squad Avg
-            </button>
+          <ChartRankedListToggle
+            idPrefix={viewTogglePrefix}
+            mode={viewMode}
+            onChange={handleViewModeChange}
+            ariaLabel="Switch squad scatter explorer between chart and ranked list"
+            count={allEntries.length}
+          />
+        </div>
+
+        {/* Control Row 1: Quick Presets + Position Filter */}
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+          <div className="flex flex-wrap gap-1.5">
+            {SCATTER_PRESETS.map((p) => (
+              <ToggleButton
+                key={p.key}
+                pressed={activePreset === p.key}
+                onClick={() => applyPreset(p.key)}
+                className={`min-h-[44px] desktop-shell:min-h-[34px] px-3 rounded-lg text-xs font-semibold border transition-colors cursor-pointer whitespace-nowrap ${
+                  activePreset === p.key
+                    ? 'bg-sky-500/20 text-sky-300 border-sky-500/40'
+                    : 'surface-recessed text-slate-400 hover:text-slate-200'
+                }`}
+              >
+                {p.label}
+              </ToggleButton>
+            ))}
+          </div>
+
+          <div className="flex flex-wrap gap-1">
+            {(['ALL', 'GK', 'DEF', 'MID', 'FWD'] as const).map((g) => (
+              <ToggleButton
+                key={g}
+                pressed={posGroup === g}
+                onClick={() => setPosGroup(g)}
+                className={`min-h-[44px] desktop-shell:min-h-[32px] px-3 rounded-lg text-xs font-semibold border transition-colors cursor-pointer whitespace-nowrap ${
+                  posGroup === g
+                    ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40'
+                    : 'bg-slate-900/95 text-slate-400 border-slate-800 hover:text-slate-200'
+                }`}
+              >
+                {g}
+              </ToggleButton>
+            ))}
           </div>
         </div>
-      </div>
 
-      {/* Inline non-blocking notice when match-only axes are chosen with target overlay enabled */}
-      {showTargetOverlay && !targetsSupportedOnAxes && (
-        <div
-          role="status"
-          className="rounded-lg border border-amber-500/35 bg-amber-500/10 px-3 py-2 text-xs text-amber-200"
-        >
-          Shortlist targets are hidden on{' '}
-          <span className="font-semibold">{unsupportedTargetAxes.join(' and ')}</span> because
-          decoded recruitment targets do not include season per-90 or match-rating stats. Squad
-          players remain plotted.
-        </div>
-      )}
-
-      {viewMode === 'list' ? (
-        <div {...getTabPanelProps(viewTogglePrefix, 'list')}>
-          {allEntries.length === 0 ? (
-            <FilteredEmptyState
-              title="No players match the current scatter filters"
-              description={emptyStateDescription}
-              activeFilters={activeFilterBadges}
-              onReset={handleResetFilters}
-              resetLabel="Reset Filters"
-            />
-          ) : (
-            <div
-              ref={rankedListWrapperRef}
-              style={{ height: `${Math.min(420, Math.max(72, rankedRows.length * 72))}px` }}
-            >
-              <VList
-                ref={rankedListRef}
-                className="h-full overscroll-contain pr-0.5"
-                style={{ height: '100%' }}
-                itemSize={64}
-                ssrCount={8}
-                item={VirtualScatterRowItem}
-                data={rankedRows}
-                data-testid="scatter-ranked-virtual-list"
+        {/* Control Row 2: Custom X/Y Axis Pickers + Swap + Shortlist Overlay & Benchmark Switch */}
+        <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-2 pt-2 border-t border-slate-800/80">
+          <div className="grid grid-cols-[minmax(0,1fr)_auto] sm:flex sm:flex-wrap sm:items-center gap-2 min-w-0">
+            <div className="col-start-1 row-start-1 flex items-center gap-1.5 min-w-0">
+              <label
+                htmlFor={xSelectId}
+                className="type-meta font-semibold text-slate-400 shrink-0 w-11 sm:w-auto"
               >
-                {(row, index) => {
-                  const { rank, entry, xVal, yVal, quadrantLabel, quadrantTone } = row;
-                  const rowGapClass = index < rankedRows.length - 1 ? 'pb-2' : undefined;
-                  if (entry.kind === 'target') {
-                    const target = entry.target;
-                    const econ = formatTargetEconomics(target);
+                X Axis
+              </label>
+              <select
+                id={xSelectId}
+                aria-label="Select X axis metric"
+                value={xAxisId}
+                onChange={(e) => setXAxisId(e.target.value as ScatterMetricId)}
+                className="min-h-[44px] desktop-shell:min-h-[34px] flex-1 sm:flex-initial min-w-0 w-full sm:w-auto max-w-full rounded-lg border border-slate-700 surface-recessed px-3 text-xs font-medium text-slate-100 focus:border-sky-400 focus:outline-none cursor-pointer"
+              >
+                {SCATTER_METRIC_GROUPS.map((group) => (
+                  <optgroup key={group.id} label={group.label}>
+                    {group.metrics.map((metric) => (
+                      <option key={metric.id} value={metric.id}>
+                        {metric.label}
+                      </option>
+                    ))}
+                  </optgroup>
+                ))}
+              </select>
+            </div>
+
+            <button
+              type="button"
+              onClick={handleSwapAxes}
+              aria-label="Swap X and Y axes"
+              title="Swap X and Y axes"
+              className="col-start-2 row-start-1 row-span-2 self-center sm:self-auto min-h-[44px] min-w-[44px] desktop-shell:min-h-[34px] desktop-shell:min-w-[34px] inline-flex items-center justify-center rounded-lg border border-slate-700 surface-recessed text-slate-300 hover:text-sky-300 hover:border-sky-500/50 transition-colors cursor-pointer shrink-0"
+            >
+              <ArrowLeftRight aria-hidden="true" className="w-4 h-4" />
+            </button>
+
+            <div className="col-start-1 row-start-2 flex items-center gap-1.5 min-w-0">
+              <label
+                htmlFor={ySelectId}
+                className="type-meta font-semibold text-slate-400 shrink-0 w-11 sm:w-auto"
+              >
+                Y Axis
+              </label>
+              <select
+                id={ySelectId}
+                aria-label="Select Y axis metric"
+                value={yAxisId}
+                onChange={(e) => setYAxisId(e.target.value as ScatterMetricId)}
+                className="min-h-[44px] desktop-shell:min-h-[34px] flex-1 sm:flex-initial min-w-0 w-full sm:w-auto max-w-full rounded-lg border border-slate-700 surface-recessed px-3 text-xs font-medium text-slate-100 focus:border-sky-400 focus:outline-none cursor-pointer"
+              >
+                {SCATTER_METRIC_GROUPS.map((group) => (
+                  <optgroup key={group.id} label={group.label}>
+                    {group.metrics.map((metric) => (
+                      <option key={metric.id} value={metric.id}>
+                        {metric.label}
+                      </option>
+                    ))}
+                  </optgroup>
+                ))}
+              </select>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              aria-pressed={showTargetOverlay}
+              onClick={() => setShowTargetOverlay((prev) => !prev)}
+              disabled={!hasAnyTargets}
+              className={`min-h-[44px] desktop-shell:min-h-[34px] inline-flex items-center gap-2 px-3 rounded-full text-xs font-semibold border transition-colors whitespace-nowrap ${
+                !hasAnyTargets
+                  ? 'surface-recessed text-slate-500 border-slate-800 cursor-not-allowed'
+                  : showTargetOverlay
+                    ? 'bg-sky-500/20 text-sky-200 border-sky-400/60 cursor-pointer'
+                    : 'surface-recessed text-slate-300 border-slate-700 hover:border-sky-400/50 cursor-pointer'
+              }`}
+            >
+              <span
+                aria-hidden="true"
+                className="w-2.5 h-2.5 rotate-45 inline-block shrink-0 bg-sky-400"
+              />
+              <span>
+                Overlay Shortlist Targets
+                {hasAnyTargets
+                  ? ` (${showTargetOverlay ? matchingPositionTargets.length : recruitmentTargets.length})`
+                  : ''}
+              </span>
+            </button>
+
+            <div
+              role="group"
+              aria-label="Scatter benchmark baseline"
+              className="inline-flex items-center rounded-lg border border-slate-800 surface-recessed p-0.5"
+            >
+              <span className="px-2 type-meta font-semibold text-slate-400">Benchmark:</span>
+              <button
+                type="button"
+                aria-pressed={benchmarkMode === 'starters'}
+                onClick={() => setBenchmarkMode('starters')}
+                className={`min-h-[44px] desktop-shell:min-h-[30px] px-3 rounded-md text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
+                  benchmarkMode === 'starters'
+                    ? 'bg-emerald-500/20 text-emerald-300'
+                    : 'text-slate-400 hover:text-slate-200'
+                }`}
+              >
+                Starters
+              </button>
+              <button
+                type="button"
+                aria-pressed={benchmarkMode === 'squad'}
+                onClick={() => setBenchmarkMode('squad')}
+                className={`min-h-[44px] desktop-shell:min-h-[30px] px-3 rounded-md text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
+                  benchmarkMode === 'squad'
+                    ? 'bg-emerald-500/20 text-emerald-300'
+                    : 'text-slate-400 hover:text-slate-200'
+                }`}
+              >
+                Squad Avg
+              </button>
+            </div>
+          </div>
+        </div>
+
+        {/* Inline non-blocking notice when match-only axes are chosen with target overlay enabled */}
+        {showTargetOverlay && !targetsSupportedOnAxes && (
+          <div
+            role="status"
+            className="rounded-lg border border-amber-500/35 bg-amber-500/10 px-3 py-2 text-xs text-amber-200"
+          >
+            Shortlist targets are hidden on{' '}
+            <span className="font-semibold">{unsupportedTargetAxes.join(' and ')}</span> because
+            decoded recruitment targets do not include season per-90 or match-rating stats. Squad
+            players remain plotted.
+          </div>
+        )}
+
+        {viewMode === 'list' ? (
+          <div {...getTabPanelProps(viewTogglePrefix, 'list')}>
+            {allEntries.length === 0 ? (
+              <FilteredEmptyState
+                title="No players match the current scatter filters"
+                description={emptyStateDescription}
+                activeFilters={activeFilterBadges}
+                onReset={handleResetFilters}
+                resetLabel="Reset Filters"
+              />
+            ) : (
+              <div
+                ref={rankedListWrapperRef}
+                style={{ height: `${Math.min(420, Math.max(72, rankedRows.length * 72))}px` }}
+              >
+                <VList
+                  ref={rankedListRef}
+                  className="h-full overscroll-contain pr-0.5"
+                  style={{ height: '100%' }}
+                  itemSize={64}
+                  ssrCount={8}
+                  item={VirtualScatterRowItem}
+                  data={rankedRows}
+                  data-testid="scatter-ranked-virtual-list"
+                >
+                  {(row, index) => {
+                    const { rank, entry, xVal, yVal, quadrantLabel, quadrantTone } = row;
+                    const rowGapClass = index < rankedRows.length - 1 ? 'pb-2' : undefined;
+                    if (entry.kind === 'target') {
+                      const target = entry.target;
+                      const econ = formatTargetEconomics(target);
+                      return (
+                        <div key={entry.id} className={rowGapClass}>
+                          <div className="w-full min-h-[52px] text-left rounded-xl border border-sky-500/35 surface-recessed px-3 py-2 flex items-center justify-between gap-2">
+                            <div className="flex items-center gap-2 min-w-0">
+                              <span className="w-6 font-mono type-meta font-bold text-slate-500 shrink-0">
+                                #{rank}
+                              </span>
+                              <div className="min-w-0 space-y-0.5">
+                                <div className="flex flex-wrap items-center gap-1.5 min-w-0">
+                                  <span
+                                    aria-hidden="true"
+                                    className="w-2 h-2 rotate-45 inline-block shrink-0 bg-sky-400"
+                                  />
+                                  <span className="text-xs font-semibold text-white truncate">
+                                    {target.name}
+                                  </span>
+                                  <span className="font-mono type-meta text-sky-300 shrink-0">
+                                    {target.primaryPosition}
+                                  </span>
+                                  <StatusBadge tone="info" className="shrink-0">
+                                    Shortlist Target
+                                  </StatusBadge>
+                                </div>
+                                <div className="flex flex-wrap items-center gap-1.5">
+                                  <StatusBadge tone={quadrantSemanticTone(quadrantTone)}>
+                                    {quadrantLabel}
+                                  </StatusBadge>
+                                  {econ && (
+                                    <span className="type-meta font-mono text-slate-400 truncate">
+                                      {econ}
+                                    </span>
+                                  )}
+                                </div>
+                              </div>
+                            </div>
+                            <div className="text-right font-mono tabular-nums shrink-0">
+                              <div className="type-meta font-bold text-white">
+                                {xMetric.shortLabel}: {formatAxisVal(xVal, 'x')}
+                              </div>
+                              <div className="type-meta text-sky-300">
+                                {yMetric.shortLabel}: {formatAxisVal(yVal, 'y')}
+                              </div>
+                            </div>
+                          </div>
+                        </div>
+                      );
+                    }
+
+                    const p = entry.player;
                     return (
                       <div key={entry.id} className={rowGapClass}>
-                        <div className="w-full min-h-[52px] text-left rounded-xl border border-sky-500/35 surface-recessed px-3 py-2 flex items-center justify-between gap-2">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            emitScatterInteraction('profile_opened', {
+                              targetKind: 'squad',
+                              resultCount: allEntries.length,
+                            });
+                            onSelectPlayer?.(p);
+                          }}
+                          className="w-full min-h-[52px] text-left rounded-xl border surface-recessed hover:border-emerald-500/40 px-3 py-2 flex items-center justify-between gap-2 transition cursor-pointer"
+                        >
                           <div className="flex items-center gap-2 min-w-0">
                             <span className="w-6 font-mono type-meta font-bold text-slate-500 shrink-0">
                               #{rank}
                             </span>
                             <div className="min-w-0 space-y-0.5">
-                              <div className="flex flex-wrap items-center gap-1.5 min-w-0">
-                                <span
-                                  aria-hidden="true"
-                                  className="w-2 h-2 rotate-45 inline-block shrink-0 bg-sky-400"
-                                />
+                              <div className="flex items-center gap-1.5 min-w-0">
                                 <span className="text-xs font-semibold text-white truncate">
-                                  {target.name}
+                                  {p.name}
                                 </span>
-                                <span className="font-mono type-meta text-sky-300 shrink-0">
-                                  {target.primaryPosition}
+                                <span className="font-mono type-meta text-emerald-300 shrink-0">
+                                  {p.position}
                                 </span>
-                                <StatusBadge tone="info" className="shrink-0">
-                                  Shortlist Target
-                                </StatusBadge>
                               </div>
                               <div className="flex flex-wrap items-center gap-1.5">
                                 <StatusBadge tone={quadrantSemanticTone(quadrantTone)}>
                                   {quadrantLabel}
                                 </StatusBadge>
-                                {econ && (
-                                  <span className="type-meta font-mono text-slate-400 truncate">
-                                    {econ}
-                                  </span>
-                                )}
+                                <span className="type-meta font-mono text-amber-300">
+                                  {p.ability.toFixed(1)}★
+                                </span>
                               </div>
                             </div>
                           </div>
@@ -1113,343 +1172,295 @@ export const InteractiveScatterExplorer: React.FC<InteractiveScatterExplorerProp
                               {yMetric.shortLabel}: {formatAxisVal(yVal, 'y')}
                             </div>
                           </div>
-                        </div>
+                        </button>
                       </div>
                     );
-                  }
+                  }}
+                </VList>
+              </div>
+            )}
+          </div>
+        ) : (
+          <div {...getTabPanelProps(viewTogglePrefix, 'chart')} className="space-y-3">
+            {allEntries.length === 0 ? (
+              <FilteredEmptyState
+                title="No players match the current scatter filters"
+                description={emptyStateDescription}
+                activeFilters={activeFilterBadges}
+                onReset={handleResetFilters}
+                resetLabel="Reset Filters"
+              />
+            ) : (
+              <>
+                <ResponsiveChartFrame
+                  fallbackWidth={isMobile ? 360 : 680}
+                  minWidth={260}
+                  height={(w) => (w < 480 ? 265 : 300)}
+                >
+                  {({ width, height }) => {
+                    const padL = isMobile ? 56 : 64;
+                    const padR = 20;
+                    const padT = 22;
+                    const padB = 38;
+                    const plotW = width - padL - padR;
+                    const plotH = height - padT - padB;
+                    const xSpan = Math.max(0.01, xBounds.max - xBounds.min);
+                    const ySpan = Math.max(0.01, yBounds.max - yBounds.min);
+                    const mapX = (v: number) =>
+                      padL +
+                      ((Math.min(xBounds.max, Math.max(xBounds.min, v)) - xBounds.min) / xSpan) *
+                        plotW;
+                    const mapY = (v: number) =>
+                      padT +
+                      plotH -
+                      ((Math.min(yBounds.max, Math.max(yBounds.min, v)) - yBounds.min) / ySpan) *
+                        plotH;
 
-                  const p = entry.player;
-                  return (
-                    <div key={entry.id} className={rowGapClass}>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          emitScatterInteraction('profile_opened', {
-                            targetKind: 'squad',
-                            resultCount: allEntries.length,
-                          });
-                          onSelectPlayer?.(p);
-                        }}
-                        className="w-full min-h-[52px] text-left rounded-xl border surface-recessed hover:border-emerald-500/40 px-3 py-2 flex items-center justify-between gap-2 transition cursor-pointer"
-                      >
-                        <div className="flex items-center gap-2 min-w-0">
-                          <span className="w-6 font-mono type-meta font-bold text-slate-500 shrink-0">
-                            #{rank}
-                          </span>
-                          <div className="min-w-0 space-y-0.5">
-                            <div className="flex items-center gap-1.5 min-w-0">
-                              <span className="text-xs font-semibold text-white truncate">
-                                {p.name}
-                              </span>
-                              <span className="font-mono type-meta text-emerald-300 shrink-0">
-                                {p.position}
-                              </span>
-                            </div>
-                            <div className="flex flex-wrap items-center gap-1.5">
-                              <StatusBadge tone={quadrantSemanticTone(quadrantTone)}>
-                                {quadrantLabel}
-                              </StatusBadge>
-                              <span className="type-meta font-mono text-amber-300">
-                                {p.ability.toFixed(1)}★
-                              </span>
-                            </div>
-                          </div>
-                        </div>
-                        <div className="text-right font-mono tabular-nums shrink-0">
-                          <div className="type-meta font-bold text-white">
-                            {xMetric.shortLabel}: {formatAxisVal(xVal, 'x')}
-                          </div>
-                          <div className="type-meta text-sky-300">
-                            {yMetric.shortLabel}: {formatAxisVal(yVal, 'y')}
-                          </div>
-                        </div>
-                      </button>
-                    </div>
-                  );
-                }}
-              </VList>
-            </div>
-          )}
-        </div>
-      ) : (
-        <div {...getTabPanelProps(viewTogglePrefix, 'chart')} className="space-y-3">
-          {allEntries.length === 0 ? (
-            <FilteredEmptyState
-              title="No players match the current scatter filters"
-              description={emptyStateDescription}
-              activeFilters={activeFilterBadges}
-              onReset={handleResetFilters}
-              resetLabel="Reset Filters"
-            />
-          ) : (
-            <>
-              <ResponsiveChartFrame
-                fallbackWidth={isMobile ? 360 : 680}
-                minWidth={260}
-                height={(w) => (w < 480 ? 265 : 300)}
-              >
-                {({ width, height }) => {
-                  const padL = isMobile ? 56 : 64;
-                  const padR = 20;
-                  const padT = 22;
-                  const padB = 38;
-                  const plotW = width - padL - padR;
-                  const plotH = height - padT - padB;
-                  const xSpan = Math.max(0.01, xBounds.max - xBounds.min);
-                  const ySpan = Math.max(0.01, yBounds.max - yBounds.min);
-                  const mapX = (v: number) =>
-                    padL +
-                    ((Math.min(xBounds.max, Math.max(xBounds.min, v)) - xBounds.min) / xSpan) *
-                      plotW;
-                  const mapY = (v: number) =>
-                    padT +
-                    plotH -
-                    ((Math.min(yBounds.max, Math.max(yBounds.min, v)) - yBounds.min) / ySpan) *
-                      plotH;
-
-                  return (
-                    <svg
-                      width={width}
-                      height={height}
-                      viewBox={`0 0 ${width} ${height}`}
-                      role="img"
-                      aria-label={`Interactive scatter plot: ${xMetric.label} vs ${yMetric.label}`}
-                      className="block w-full rounded-lg surface-recessed border select-none"
-                    >
-                      <ScatterStaticPlotLayer
+                    return (
+                      <svg
                         width={width}
                         height={height}
-                        padL={padL}
-                        padR={padR}
-                        padT={padT}
-                        plotW={plotW}
-                        plotH={plotH}
-                        xBounds={xBounds}
-                        yBounds={yBounds}
-                        effectiveMidX={effectiveMidX}
-                        effectiveMidY={effectiveMidY}
-                        cornerLabels={cornerLabels}
-                        xFormatKind={xMetric.formatKind}
-                        yFormatKind={yMetric.formatKind}
-                        currencySymbol={currencySymbol}
-                        squadEntries={squadEntries}
-                        plottedTargetEntries={plottedTargetEntries}
-                        selectedPlayerId={selectedPlayerId}
-                        dotR={dotR}
-                        selDotR={selDotR}
-                        hitR={hitR}
-                        onHoverEntry={handleHoverEntry}
-                        onLeaveEntry={handleLeaveEntry}
-                        onClickSquadEntry={handleClickSquadEntry}
-                        onClickTargetEntry={handleClickTargetEntry}
-                      />
+                        viewBox={`0 0 ${width} ${height}`}
+                        role="img"
+                        aria-label={`Interactive scatter plot: ${xMetric.label} vs ${yMetric.label}`}
+                        className="block w-full rounded-lg surface-recessed border select-none"
+                      >
+                        <ScatterStaticPlotLayer
+                          width={width}
+                          height={height}
+                          padL={padL}
+                          padR={padR}
+                          padT={padT}
+                          plotW={plotW}
+                          plotH={plotH}
+                          xBounds={xBounds}
+                          yBounds={yBounds}
+                          effectiveMidX={effectiveMidX}
+                          effectiveMidY={effectiveMidY}
+                          cornerLabels={cornerLabels}
+                          xFormatKind={xMetric.formatKind}
+                          yFormatKind={yMetric.formatKind}
+                          currencySymbol={currencySymbol}
+                          squadEntries={squadEntries}
+                          plottedTargetEntries={plottedTargetEntries}
+                          selectedPlayerId={selectedPlayerId}
+                          dotR={dotR}
+                          selDotR={selDotR}
+                          hitR={hitR}
+                          onHoverEntry={handleHoverEntry}
+                          onLeaveEntry={handleLeaveEntry}
+                          onClickSquadEntry={handleClickSquadEntry}
+                          onClickTargetEntry={handleClickTargetEntry}
+                        />
 
-                      {/* Active hover/pin highlight overlay (includes pinned targets beyond top-N cap) */}
-                      {activeEntry &&
-                        (activeEntry.kind === 'squad' ? (
-                          <circle
-                            data-scatter-active-highlight="squad"
-                            cx={mapX(activeEntry.xVal)}
-                            cy={mapY(activeEntry.yVal)}
-                            r={selDotR}
-                            fill={resolveSquadDotColor(activeEntry.player)}
-                            fillOpacity={0.96}
-                            stroke={CHART_COLORS.white}
-                            strokeWidth={2}
-                            pointerEvents="none"
-                          />
-                        ) : (
-                          (() => {
-                            const x = mapX(activeEntry.xVal);
-                            const y = mapY(activeEntry.yVal);
-                            const r = selDotR + 1.2;
-                            const points = `${x},${y - r} ${x + r},${y} ${x},${y + r} ${x - r},${y}`;
-                            return (
-                              <polygon
-                                data-scatter-active-highlight="target"
-                                points={points}
-                                fill={CHART_COLORS.sky[400]}
-                                fillOpacity={0.98}
-                                stroke={CHART_COLORS.white}
-                                strokeWidth={2}
-                                pointerEvents="none"
-                              />
-                            );
-                          })()
-                        ))}
-                    </svg>
-                  );
-                }}
-              </ResponsiveChartFrame>
+                        {/* Active hover/pin highlight overlay (includes pinned targets beyond top-N cap) */}
+                        {activeEntry &&
+                          (activeEntry.kind === 'squad' ? (
+                            <circle
+                              data-scatter-active-highlight="squad"
+                              cx={mapX(activeEntry.xVal)}
+                              cy={mapY(activeEntry.yVal)}
+                              r={selDotR}
+                              fill={resolveSquadDotColor(activeEntry.player)}
+                              fillOpacity={0.96}
+                              stroke={CHART_COLORS.white}
+                              strokeWidth={2}
+                              pointerEvents="none"
+                            />
+                          ) : (
+                            (() => {
+                              const x = mapX(activeEntry.xVal);
+                              const y = mapY(activeEntry.yVal);
+                              const r = selDotR + 1.2;
+                              const points = `${x},${y - r} ${x + r},${y} ${x},${y + r} ${x - r},${y}`;
+                              return (
+                                <polygon
+                                  data-scatter-active-highlight="target"
+                                  points={points}
+                                  fill={CHART_COLORS.sky[400]}
+                                  fillOpacity={0.98}
+                                  stroke={CHART_COLORS.white}
+                                  strokeWidth={2}
+                                  pointerEvents="none"
+                                />
+                              );
+                            })()
+                          ))}
+                      </svg>
+                    );
+                  }}
+                </ResponsiveChartFrame>
 
-              {showTargetOverlay &&
-                targetsSupportedOnAxes &&
-                targetEntries.length > MAX_SCATTER_SVG_TARGETS && (
-                  <div
-                    role="status"
-                    className="rounded-lg border border-sky-500/30 bg-sky-500/10 px-3 py-2 text-xs text-sky-200"
-                  >
-                    Showing top {MAX_SCATTER_SVG_TARGETS} of {targetEntries.length} matching
-                    shortlist targets on the chart for smooth interaction. Switch to{' '}
-                    <span className="font-semibold">Ranked List</span> to browse all{' '}
-                    {targetEntries.length} targets.
-                  </div>
-                )}
+                {showTargetOverlay &&
+                  targetsSupportedOnAxes &&
+                  targetEntries.length > MAX_SCATTER_SVG_TARGETS && (
+                    <div
+                      role="status"
+                      className="rounded-lg border border-sky-500/30 bg-sky-500/10 px-3 py-2 text-xs text-sky-200"
+                    >
+                      Showing top {MAX_SCATTER_SVG_TARGETS} of {targetEntries.length} matching
+                      shortlist targets on the chart for smooth interaction. Switch to{' '}
+                      <span className="font-semibold">Ranked List</span> to browse all{' '}
+                      {targetEntries.length} targets.
+                    </div>
+                  )}
 
-              {/* Compact Inline Legend */}
-              <div className="flex flex-wrap items-center justify-center gap-4 type-meta text-slate-400">
-                <span className="inline-flex items-center gap-1.5">
-                  <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 inline-block" />
-                  Starter
-                </span>
-                <span className="inline-flex items-center gap-1.5">
-                  <span className="w-2.5 h-2.5 rounded-full bg-sky-400 inline-block" />
-                  Youth
-                </span>
-                <span className="inline-flex items-center gap-1.5">
-                  <span className="w-2.5 h-2.5 rounded-full bg-amber-400 inline-block" />
-                  Rotation
-                </span>
-                <span className="inline-flex items-center gap-1.5">
-                  <span className="w-2.5 h-2.5 rounded-full bg-rose-500 inline-block" />
-                  Surplus
-                </span>
-                {showTargetOverlay && targetsSupportedOnAxes && (
-                  <span className="inline-flex items-center gap-1.5 text-sky-200 font-semibold">
-                    <span className="w-2.5 h-2.5 rotate-45 inline-block bg-sky-400" />
-                    Shortlist Target
+                {/* Compact Inline Legend */}
+                <div className="flex flex-wrap items-center justify-center gap-4 type-meta text-slate-400">
+                  <span className="inline-flex items-center gap-1.5">
+                    <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 inline-block" />
+                    Starter
                   </span>
-                )}
-              </div>
+                  <span className="inline-flex items-center gap-1.5">
+                    <span className="w-2.5 h-2.5 rounded-full bg-sky-400 inline-block" />
+                    Youth
+                  </span>
+                  <span className="inline-flex items-center gap-1.5">
+                    <span className="w-2.5 h-2.5 rounded-full bg-amber-400 inline-block" />
+                    Rotation
+                  </span>
+                  <span className="inline-flex items-center gap-1.5">
+                    <span className="w-2.5 h-2.5 rounded-full bg-rose-500 inline-block" />
+                    Surplus
+                  </span>
+                  {showTargetOverlay && targetsSupportedOnAxes && (
+                    <span className="inline-flex items-center gap-1.5 text-sky-200 font-semibold">
+                      <span className="w-2.5 h-2.5 rotate-45 inline-block bg-sky-400" />
+                      Shortlist Target
+                    </span>
+                  )}
+                </div>
 
-              {/* Companion Keyboard Stepper & Docked Inspection Strip */}
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div aria-live="polite" aria-atomic="true" className="min-w-0 flex-1">
-                  {activeEntry ? (
-                    (() => {
-                      const quad = classifyCustomScatterQuadrant(
-                        xMetric,
-                        yMetric,
-                        activeEntry.xVal,
-                        activeEntry.yVal,
-                        effectiveMidX,
-                        effectiveMidY,
-                        activePreset,
-                      );
+                {/* Companion Keyboard Stepper & Docked Inspection Strip */}
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div aria-live="polite" aria-atomic="true" className="min-w-0 flex-1">
+                    {activeEntry ? (
+                      (() => {
+                        const quad = classifyCustomScatterQuadrant(
+                          xMetric,
+                          yMetric,
+                          activeEntry.xVal,
+                          activeEntry.yVal,
+                          effectiveMidX,
+                          effectiveMidY,
+                          activePreset,
+                        );
 
-                      if (activeEntry.kind === 'target') {
-                        const target = activeEntry.target;
-                        const econ = formatTargetEconomics(target);
+                        if (activeEntry.kind === 'target') {
+                          const target = activeEntry.target;
+                          const econ = formatTargetEconomics(target);
+                          return (
+                            <div className="rounded-xl border border-sky-500/45 surface-recessed px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-xs">
+                              <div className="min-w-0 space-y-0.5">
+                                <div className="flex flex-wrap items-center gap-1.5">
+                                  <span
+                                    aria-hidden="true"
+                                    className="w-2.5 h-2.5 rotate-45 inline-block shrink-0 bg-sky-400"
+                                  />
+                                  <span className="font-semibold text-white truncate">
+                                    {target.name}
+                                  </span>
+                                  <span className="font-mono type-meta text-sky-300">
+                                    ({target.primaryPosition})
+                                  </span>
+                                  <StatusBadge tone="info">Shortlist Target</StatusBadge>
+                                  <StatusBadge tone={quadrantSemanticTone(quad.tone)}>
+                                    {quad.label}
+                                  </StatusBadge>
+                                </div>
+                                <div className="type-meta font-mono text-slate-300 tabular-nums">
+                                  {xMetric.label}: {formatAxisVal(activeEntry.xVal, 'x')} ·{' '}
+                                  {yMetric.label}: {formatAxisVal(activeEntry.yVal, 'y')}
+                                  {econ ? ` · ${econ}` : ''}
+                                </div>
+                              </div>
+                            </div>
+                          );
+                        }
+
+                        const activePlayer = activeEntry.player;
                         return (
-                          <div className="rounded-xl border border-sky-500/45 surface-recessed px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-xs">
+                          <div className="rounded-xl border border-emerald-500/35 surface-recessed px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-xs">
                             <div className="min-w-0 space-y-0.5">
                               <div className="flex flex-wrap items-center gap-1.5">
-                                <span
-                                  aria-hidden="true"
-                                  className="w-2.5 h-2.5 rotate-45 inline-block shrink-0 bg-sky-400"
-                                />
                                 <span className="font-semibold text-white truncate">
-                                  {target.name}
+                                  {activePlayer.name}
                                 </span>
-                                <span className="font-mono type-meta text-sky-300">
-                                  ({target.primaryPosition})
+                                <span className="font-mono type-meta text-emerald-300">
+                                  ({activePlayer.position})
                                 </span>
-                                <StatusBadge tone="info">Shortlist Target</StatusBadge>
                                 <StatusBadge tone={quadrantSemanticTone(quad.tone)}>
                                   {quad.label}
                                 </StatusBadge>
                               </div>
                               <div className="type-meta font-mono text-slate-300 tabular-nums">
                                 {xMetric.label}: {formatAxisVal(activeEntry.xVal, 'x')} ·{' '}
-                                {yMetric.label}: {formatAxisVal(activeEntry.yVal, 'y')}
-                                {econ ? ` · ${econ}` : ''}
+                                {yMetric.label}: {formatAxisVal(activeEntry.yVal, 'y')} ·{' '}
+                                {activePlayer.ability.toFixed(1)}★
                               </div>
                             </div>
+                            {onSelectPlayer && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  emitScatterInteraction('profile_opened', {
+                                    targetKind: 'squad',
+                                    resultCount: allEntries.length,
+                                  });
+                                  onSelectPlayer(activePlayer);
+                                }}
+                                className="min-h-[44px] desktop-shell:min-h-[32px] px-3 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-500/40 text-xs font-semibold text-emerald-300 cursor-pointer shrink-0 whitespace-nowrap"
+                              >
+                                Open Profile →
+                              </button>
+                            )}
                           </div>
                         );
-                      }
-
-                      const activePlayer = activeEntry.player;
-                      return (
-                        <div className="rounded-xl border border-emerald-500/35 surface-recessed px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-xs">
-                          <div className="min-w-0 space-y-0.5">
-                            <div className="flex flex-wrap items-center gap-1.5">
-                              <span className="font-semibold text-white truncate">
-                                {activePlayer.name}
-                              </span>
-                              <span className="font-mono type-meta text-emerald-300">
-                                ({activePlayer.position})
-                              </span>
-                              <StatusBadge tone={quadrantSemanticTone(quad.tone)}>
-                                {quad.label}
-                              </StatusBadge>
-                            </div>
-                            <div className="type-meta font-mono text-slate-300 tabular-nums">
-                              {xMetric.label}: {formatAxisVal(activeEntry.xVal, 'x')} ·{' '}
-                              {yMetric.label}: {formatAxisVal(activeEntry.yVal, 'y')} ·{' '}
-                              {activePlayer.ability.toFixed(1)}★
-                            </div>
-                          </div>
-                          {onSelectPlayer && (
-                            <button
-                              type="button"
-                              onClick={() => {
-                                emitScatterInteraction('profile_opened', {
-                                  targetKind: 'squad',
-                                  resultCount: allEntries.length,
-                                });
-                                onSelectPlayer(activePlayer);
-                              }}
-                              className="min-h-[44px] desktop-shell:min-h-[32px] px-3 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-500/40 text-xs font-semibold text-emerald-300 cursor-pointer shrink-0 whitespace-nowrap"
-                            >
-                              Open Profile →
-                            </button>
-                          )}
-                        </div>
-                      );
-                    })()
-                  ) : (
-                    <div className="rounded-lg border surface-recessed px-3 py-1.5 type-meta text-slate-400">
-                      Select any marker to inspect player or target details &amp; quadrant verdict,
-                      or switch to Ranked List.
-                    </div>
-                  )}
+                      })()
+                    ) : (
+                      <div className="rounded-lg border surface-recessed px-3 py-1.5 type-meta text-slate-400">
+                        Select any marker to inspect player or target details &amp; quadrant
+                        verdict, or switch to Ranked List.
+                      </div>
+                    )}
+                  </div>
+                  <ChartPointInspector
+                    mode="stepper"
+                    count={rankedRows.length}
+                    activeIndex={activeRankedIndex}
+                    onSelectIndex={(nextIndex) => {
+                      const row = rankedRows[nextIndex];
+                      if (!row) return;
+                      setHoveredEntry(null);
+                      setPinnedEntry(row.entry);
+                      emitScatterInteraction('stepper', {
+                        targetKind: row.entry.kind,
+                        resultCount: allEntries.length,
+                      });
+                    }}
+                    onClearPin={() => {
+                      setHoveredEntry(null);
+                      setPinnedEntry(null);
+                    }}
+                    previousLabel="Previous scatter entry"
+                    nextLabel="Next scatter entry"
+                    groupLabel="Step through scatter plot entries"
+                    statusLabel={
+                      activeRankedIndex >= 0
+                        ? `${activeRankedIndex + 1}/${rankedRows.length}`
+                        : `0/${rankedRows.length}`
+                    }
+                  />
                 </div>
-                <ChartPointInspector
-                  mode="stepper"
-                  count={rankedRows.length}
-                  activeIndex={activeRankedIndex}
-                  onSelectIndex={(nextIndex) => {
-                    const row = rankedRows[nextIndex];
-                    if (!row) return;
-                    setHoveredEntry(null);
-                    setPinnedEntry(row.entry);
-                    emitScatterInteraction('stepper', {
-                      targetKind: row.entry.kind,
-                      resultCount: allEntries.length,
-                    });
-                  }}
-                  onClearPin={() => {
-                    setHoveredEntry(null);
-                    setPinnedEntry(null);
-                  }}
-                  previousLabel="Previous scatter entry"
-                  nextLabel="Next scatter entry"
-                  groupLabel="Step through scatter plot entries"
-                  statusLabel={
-                    activeRankedIndex >= 0
-                      ? `${activeRankedIndex + 1}/${rankedRows.length}`
-                      : `0/${rankedRows.length}`
-                  }
-                />
-              </div>
-            </>
-          )}
-        </div>
-      )}
-    </div>
-  );
-};
+              </>
+            )}
+          </div>
+        )}
+      </div>
+    );
+  },
+);
+InteractiveScatterExplorer.displayName = 'InteractiveScatterExplorer';
 
 export interface SquadDepthAndPlannerChartProps {
   positionalNeeds: PositionalSigningNeed[];
@@ -1457,400 +1468,403 @@ export interface SquadDepthAndPlannerChartProps {
   lastMatchTactic?: LastMatchTacticBlueprint | null;
 }
 
-export const SquadDepthAndPlannerChart: React.FC<SquadDepthAndPlannerChartProps> = ({
-  positionalNeeds,
-  squadPlanner = null,
-  lastMatchTactic = null,
-}) => {
-  const plannerSlots = useMemo(
-    () => (Array.isArray(squadPlanner) ? squadPlanner : []),
-    [squadPlanner],
-  );
+export const SquadDepthAndPlannerChart: React.FC<SquadDepthAndPlannerChartProps> = React.memo(
+  ({ positionalNeeds, squadPlanner = null, lastMatchTactic = null }) => {
+    const plannerSlots = useMemo(
+      () => (Array.isArray(squadPlanner) ? squadPlanner : []),
+      [squadPlanner],
+    );
 
-  // Extract distinct season offsets (FM27 stores 0 = Current, 1 = Next, 2 = +2)
-  const availableSeasons = useMemo(() => {
-    const set = new Set<number>();
-    for (const s of plannerSlots) {
-      set.add(typeof s.seasonOffset === 'number' ? s.seasonOffset : 0);
-    }
-    return Array.from(set).sort((a, b) => a - b);
-  }, [plannerSlots]);
-
-  const [selectedSeason, setSelectedSeason] = useState<number>(0);
-  const activeSeason = availableSeasons.includes(selectedSeason)
-    ? selectedSeason
-    : (availableSeasons[0] ?? 0);
-
-  // Active XI position codes from the last-match/active tactic blueprint
-  const activeXiCodes = useMemo(() => {
-    const codes = new Set<string>();
-    const starters = lastMatchTactic?.starters || [];
-    for (const st of starters) {
-      const ipCode = normalizeTacticPositionToPlannerCode(st.position);
-      if (ipCode) codes.add(ipCode);
-      const oopCode = normalizeTacticPositionToPlannerCode(st.outOfPossessionPosition);
-      if (oopCode) codes.add(oopCode);
-    }
-    return codes;
-  }, [lastMatchTactic]);
-
-  const [plannerScope, setPlannerScope] = useState<'xi' | 'all'>(() =>
-    activeXiCodes.size > 0 ? 'xi' : 'all',
-  );
-
-  // Lookup map for Next Season (+1) depth per slot index so Current Season cards
-  // can flag expiring-contract drop-offs immediately.
-  const nextSeasonCountBySlot = useMemo(() => {
-    const map = new Map<number, number>();
-    for (const s of plannerSlots) {
-      if ((s.seasonOffset ?? 0) === 1) {
-        map.set(s.slot, s.playerNames.length);
+    // Extract distinct season offsets (FM27 stores 0 = Current, 1 = Next, 2 = +2)
+    const availableSeasons = useMemo(() => {
+      const set = new Set<number>();
+      for (const s of plannerSlots) {
+        set.add(typeof s.seasonOffset === 'number' ? s.seasonOffset : 0);
       }
+      return Array.from(set).sort((a, b) => a - b);
+    }, [plannerSlots]);
+
+    const [selectedSeason, setSelectedSeason] = useState<number>(0);
+    const activeSeason = availableSeasons.includes(selectedSeason)
+      ? selectedSeason
+      : (availableSeasons[0] ?? 0);
+
+    // Active XI position codes from the last-match/active tactic blueprint
+    const activeXiCodes = useMemo(() => {
+      const codes = new Set<string>();
+      const starters = lastMatchTactic?.starters || [];
+      for (const st of starters) {
+        const ipCode = normalizeTacticPositionToPlannerCode(st.position);
+        if (ipCode) codes.add(ipCode);
+        const oopCode = normalizeTacticPositionToPlannerCode(st.outOfPossessionPosition);
+        if (oopCode) codes.add(oopCode);
+      }
+      return codes;
+    }, [lastMatchTactic]);
+
+    const [plannerScope, setPlannerScope] = useState<'xi' | 'all'>(() =>
+      activeXiCodes.size > 0 ? 'xi' : 'all',
+    );
+
+    // Lookup map for Next Season (+1) depth per slot index so Current Season cards
+    // can flag expiring-contract drop-offs immediately.
+    const nextSeasonCountBySlot = useMemo(() => {
+      const map = new Map<number, number>();
+      for (const s of plannerSlots) {
+        if ((s.seasonOffset ?? 0) === 1) {
+          map.set(s.slot, s.playerNames.length);
+        }
+      }
+      return map;
+    }, [plannerSlots]);
+
+    const seasonSlots = useMemo(() => {
+      return plannerSlots
+        .filter((s) => (s.seasonOffset ?? 0) === activeSeason && s.playerNames.length > 0)
+        .map((s) => ({
+          raw: s,
+          meta: resolveSquadPlannerSlotMeta(s),
+        }))
+        .sort((a, b) => a.meta.sortOrder - b.meta.sortOrder);
+    }, [plannerSlots, activeSeason]);
+
+    const xiFilteredSlots = useMemo(() => {
+      if (activeXiCodes.size === 0) return [];
+      return seasonSlots.filter(({ meta }) => {
+        if (activeXiCodes.has(meta.code)) return true;
+        // Treat DC <-> DCR/DCL, MC <-> MCR/MCL, STC <-> STCR/STCL as matching central roles
+        if (meta.code === 'DC' && (activeXiCodes.has('DCR') || activeXiCodes.has('DCL')))
+          return true;
+        if ((meta.code === 'DCR' || meta.code === 'DCL') && activeXiCodes.has('DC')) return true;
+        if (meta.code === 'MC' && (activeXiCodes.has('MCR') || activeXiCodes.has('MCL')))
+          return true;
+        if ((meta.code === 'MCR' || meta.code === 'MCL') && activeXiCodes.has('MC')) return true;
+        if (meta.code === 'DM' && (activeXiCodes.has('DMR') || activeXiCodes.has('DML')))
+          return true;
+        if ((meta.code === 'DMR' || meta.code === 'DML') && activeXiCodes.has('DM')) return true;
+        if (meta.code === 'STC' && (activeXiCodes.has('STCR') || activeXiCodes.has('STCL')))
+          return true;
+        if ((meta.code === 'STCR' || meta.code === 'STCL') && activeXiCodes.has('STC')) return true;
+        return false;
+      });
+    }, [seasonSlots, activeXiCodes]);
+
+    const canFilterXi = xiFilteredSlots.length > 0;
+    const effectiveScope: 'xi' | 'all' = canFilterXi ? plannerScope : 'all';
+    const visiblePlannerSlots = effectiveScope === 'xi' ? xiFilteredSlots : seasonSlots;
+
+    const seasonCountMap = useMemo(() => {
+      const map = new Map<number, number>();
+      for (const s of plannerSlots) {
+        if (s.playerNames.length === 0) continue;
+        const off = s.seasonOffset ?? 0;
+        map.set(off, (map.get(off) || 0) + 1);
+      }
+      return map;
+    }, [plannerSlots]);
+
+    const handlePlannerScopeChange = (nextScope: 'xi' | 'all') => {
+      if (nextScope === effectiveScope) return;
+      setPlannerScope(nextScope);
+      captureEvent('squad_planner_interacted', {
+        control: 'scope',
+        scope: nextScope,
+        season_offset: Math.max(0, activeSeason),
+        slot_count: nextScope === 'xi' ? xiFilteredSlots.length : seasonSlots.length,
+      });
+    };
+
+    const handlePlannerSeasonChange = (nextSeason: number) => {
+      if (nextSeason === activeSeason) return;
+      setSelectedSeason(nextSeason);
+      const nextSeasonSlots = plannerSlots
+        .filter((s) => (s.seasonOffset ?? 0) === nextSeason && s.playerNames.length > 0)
+        .map((s) => ({
+          raw: s,
+          meta: resolveSquadPlannerSlotMeta(s),
+        }));
+      const nextXiSlots =
+        activeXiCodes.size > 0
+          ? nextSeasonSlots.filter(({ meta }) => {
+              if (activeXiCodes.has(meta.code)) return true;
+              if (meta.code === 'DC' && (activeXiCodes.has('DCR') || activeXiCodes.has('DCL')))
+                return true;
+              if ((meta.code === 'DCR' || meta.code === 'DCL') && activeXiCodes.has('DC'))
+                return true;
+              if (meta.code === 'MC' && (activeXiCodes.has('MCR') || activeXiCodes.has('MCL')))
+                return true;
+              if ((meta.code === 'MCR' || meta.code === 'MCL') && activeXiCodes.has('MC'))
+                return true;
+              if (meta.code === 'DM' && (activeXiCodes.has('DMR') || activeXiCodes.has('DML')))
+                return true;
+              if ((meta.code === 'DMR' || meta.code === 'DML') && activeXiCodes.has('DM'))
+                return true;
+              if (meta.code === 'STC' && (activeXiCodes.has('STCR') || activeXiCodes.has('STCL')))
+                return true;
+              if ((meta.code === 'STCR' || meta.code === 'STCL') && activeXiCodes.has('STC'))
+                return true;
+              return false;
+            })
+          : [];
+      const nextScope: 'xi' | 'all' = nextXiSlots.length > 0 ? plannerScope : 'all';
+      captureEvent('squad_planner_interacted', {
+        control: 'season',
+        scope: nextScope,
+        season_offset: Math.max(0, nextSeason),
+        slot_count: nextScope === 'xi' ? nextXiSlots.length : nextSeasonSlots.length,
+      });
+    };
+
+    if (positionalNeeds.length === 0 && plannerSlots.length === 0) {
+      return null;
     }
-    return map;
-  }, [plannerSlots]);
 
-  const seasonSlots = useMemo(() => {
-    return plannerSlots
-      .filter((s) => (s.seasonOffset ?? 0) === activeSeason && s.playerNames.length > 0)
-      .map((s) => ({
-        raw: s,
-        meta: resolveSquadPlannerSlotMeta(s),
-      }))
-      .sort((a, b) => a.meta.sortOrder - b.meta.sortOrder);
-  }, [plannerSlots, activeSeason]);
-
-  const xiFilteredSlots = useMemo(() => {
-    if (activeXiCodes.size === 0) return [];
-    return seasonSlots.filter(({ meta }) => {
-      if (activeXiCodes.has(meta.code)) return true;
-      // Treat DC <-> DCR/DCL, MC <-> MCR/MCL, STC <-> STCR/STCL as matching central roles
-      if (meta.code === 'DC' && (activeXiCodes.has('DCR') || activeXiCodes.has('DCL'))) return true;
-      if ((meta.code === 'DCR' || meta.code === 'DCL') && activeXiCodes.has('DC')) return true;
-      if (meta.code === 'MC' && (activeXiCodes.has('MCR') || activeXiCodes.has('MCL'))) return true;
-      if ((meta.code === 'MCR' || meta.code === 'MCL') && activeXiCodes.has('MC')) return true;
-      if (meta.code === 'DM' && (activeXiCodes.has('DMR') || activeXiCodes.has('DML'))) return true;
-      if ((meta.code === 'DMR' || meta.code === 'DML') && activeXiCodes.has('DM')) return true;
-      if (meta.code === 'STC' && (activeXiCodes.has('STCR') || activeXiCodes.has('STCL')))
-        return true;
-      if ((meta.code === 'STCR' || meta.code === 'STCL') && activeXiCodes.has('STC')) return true;
-      return false;
-    });
-  }, [seasonSlots, activeXiCodes]);
-
-  const canFilterXi = xiFilteredSlots.length > 0;
-  const effectiveScope: 'xi' | 'all' = canFilterXi ? plannerScope : 'all';
-  const visiblePlannerSlots = effectiveScope === 'xi' ? xiFilteredSlots : seasonSlots;
-
-  const seasonCountMap = useMemo(() => {
-    const map = new Map<number, number>();
-    for (const s of plannerSlots) {
-      if (s.playerNames.length === 0) continue;
-      const off = s.seasonOffset ?? 0;
-      map.set(off, (map.get(off) || 0) + 1);
-    }
-    return map;
-  }, [plannerSlots]);
-
-  const handlePlannerScopeChange = (nextScope: 'xi' | 'all') => {
-    if (nextScope === effectiveScope) return;
-    setPlannerScope(nextScope);
-    captureEvent('squad_planner_interacted', {
-      control: 'scope',
-      scope: nextScope,
-      season_offset: Math.max(0, activeSeason),
-      slot_count: nextScope === 'xi' ? xiFilteredSlots.length : seasonSlots.length,
-    });
-  };
-
-  const handlePlannerSeasonChange = (nextSeason: number) => {
-    if (nextSeason === activeSeason) return;
-    setSelectedSeason(nextSeason);
-    const nextSeasonSlots = plannerSlots
-      .filter((s) => (s.seasonOffset ?? 0) === nextSeason && s.playerNames.length > 0)
-      .map((s) => ({
-        raw: s,
-        meta: resolveSquadPlannerSlotMeta(s),
-      }));
-    const nextXiSlots =
-      activeXiCodes.size > 0
-        ? nextSeasonSlots.filter(({ meta }) => {
-            if (activeXiCodes.has(meta.code)) return true;
-            if (meta.code === 'DC' && (activeXiCodes.has('DCR') || activeXiCodes.has('DCL')))
-              return true;
-            if ((meta.code === 'DCR' || meta.code === 'DCL') && activeXiCodes.has('DC'))
-              return true;
-            if (meta.code === 'MC' && (activeXiCodes.has('MCR') || activeXiCodes.has('MCL')))
-              return true;
-            if ((meta.code === 'MCR' || meta.code === 'MCL') && activeXiCodes.has('MC'))
-              return true;
-            if (meta.code === 'DM' && (activeXiCodes.has('DMR') || activeXiCodes.has('DML')))
-              return true;
-            if ((meta.code === 'DMR' || meta.code === 'DML') && activeXiCodes.has('DM'))
-              return true;
-            if (meta.code === 'STC' && (activeXiCodes.has('STCR') || activeXiCodes.has('STCL')))
-              return true;
-            if ((meta.code === 'STCR' || meta.code === 'STCL') && activeXiCodes.has('STC'))
-              return true;
-            return false;
-          })
-        : [];
-    const nextScope: 'xi' | 'all' = nextXiSlots.length > 0 ? plannerScope : 'all';
-    captureEvent('squad_planner_interacted', {
-      control: 'season',
-      scope: nextScope,
-      season_offset: Math.max(0, nextSeason),
-      slot_count: nextScope === 'xi' ? nextXiSlots.length : nextSeasonSlots.length,
-    });
-  };
-
-  if (positionalNeeds.length === 0 && plannerSlots.length === 0) {
-    return null;
-  }
-
-  return (
-    <div className="rounded-xl border border-slate-800 bg-slate-900/70 p-4 space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div>
-          <SectionHeading level={2} scale="section" className="text-white">
-            Primary Positional Depth &amp; FM27 Squad Planner
-          </SectionHeading>
-          <p className="type-body text-slate-400">
-            Senior primary depth separated from First-Team Ready U21s, raw Academy prospects, and
-            secondary cover
-          </p>
-        </div>
-        <div className="flex flex-wrap items-center gap-3 type-meta text-slate-400">
-          <span className="inline-flex items-center gap-1">
-            <span className="h-2 w-2 rounded-md bg-emerald-500" /> Senior
-          </span>
-          <span className="inline-flex items-center gap-1">
-            <span className="h-2 w-2 rounded-md bg-emerald-400" /> Ready U21
-          </span>
-          <span className="inline-flex items-center gap-1">
-            <span className="h-2 w-2 rounded-md bg-sky-500/80" /> Academy
-          </span>
-          <span className="inline-flex items-center gap-1">
-            <span className="h-2 w-2 rounded-md bg-slate-500" /> Cover
-          </span>
-        </div>
-      </div>
-
-      {positionalNeeds.length > 0 && (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-          {positionalNeeds.map((n) => {
-            const seniorCount = n.seniorPrimaryPlayers.length;
-            const readyYouthCount = n.firstTeamReadyYouthPlayers?.length ?? 0;
-            const academyCount =
-              n.academyProspectPlayers?.length ??
-              Math.max(0, n.youthReservePlayers.length - readyYouthCount);
-            const coverCount = n.secondaryCoverPlayers.length;
-            const maxBar = Math.max(
-              5,
-              n.idealMax + 1,
-              seniorCount + readyYouthCount + academyCount + coverCount,
-            );
-            const statusTone =
-              n.status === 'Need Signing'
-                ? 'text-rose-400'
-                : n.status === 'Promote Internal'
-                  ? 'text-emerald-300'
-                  : n.hasSuccessionGap
-                    ? 'text-amber-300'
-                    : n.status === 'Overstocked'
-                      ? 'text-sky-300'
-                      : 'text-emerald-400';
-            return (
-              <div key={n.code} className="rounded-lg border surface-recessed p-3 space-y-1.5">
-                <div className="flex items-center justify-between text-xs">
-                  <span className="font-semibold text-white">
-                    {n.code}{' '}
-                    <span className="type-meta font-normal text-slate-400">
-                      ({n.idealMin}–{n.idealMax} target)
-                    </span>
-                  </span>
-                  <span className={`type-meta font-semibold ${statusTone}`}>
-                    {n.status === 'Need Signing'
-                      ? 'Need'
-                      : n.status === 'Promote Internal'
-                        ? 'Promote U21'
-                        : n.hasSuccessionGap
-                          ? 'Succession'
-                          : n.status}
-                  </span>
-                </div>
-                <div className="h-2 w-full rounded-full bg-slate-800 overflow-hidden flex">
-                  {seniorCount > 0 && (
-                    <div
-                      className="h-full bg-emerald-500"
-                      style={{ width: `${(seniorCount / maxBar) * 100}%` }}
-                    />
-                  )}
-                  {readyYouthCount > 0 && (
-                    <div
-                      className="h-full bg-emerald-400"
-                      style={{ width: `${(readyYouthCount / maxBar) * 100}%` }}
-                    />
-                  )}
-                  {academyCount > 0 && (
-                    <div
-                      className="h-full bg-sky-500/80"
-                      style={{ width: `${(academyCount / maxBar) * 100}%` }}
-                    />
-                  )}
-                  {coverCount > 0 && (
-                    <div
-                      className="h-full bg-slate-500"
-                      style={{ width: `${(coverCount / maxBar) * 100}%` }}
-                    />
-                  )}
-                </div>
-                <div className="type-meta font-mono text-slate-400">
-                  {seniorCount} senior
-                  {readyYouthCount > 0 ? ` · ${readyYouthCount} ready U21` : ''}
-                  {academyCount > 0 ? ` · ${academyCount} academy` : ''}
-                  {coverCount > 0 ? ` · ${coverCount} cover` : ''}
-                </div>
-              </div>
-            );
-          })}
-        </div>
-      )}
-
-      {plannerSlots.length > 0 && (
-        <div className="space-y-3 pt-3 border-t border-slate-800">
-          <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-2">
-            <div>
-              <div className="heading-card text-white">
-                In-Game FM27 Squad Planner
-                <span className="ml-2 type-meta font-mono font-normal text-slate-400">
-                  ({visiblePlannerSlots.length} {effectiveScope === 'xi' ? 'tactic' : 'pitch'}{' '}
-                  positions)
-                </span>
-              </div>
-              <p className="mt-0.5 type-body leading-relaxed text-slate-400">
-                Your in-game FM27 pecking order (1st → 2nd → 3rd choice) per pitch position across 3
-                seasons. Switch seasons to spot where expiring contracts thin your depth next year.
-              </p>
-            </div>
-
-            {canFilterXi && (
-              <div className="flex flex-wrap max-w-full gap-1 sm:inline-flex sm:shrink-0 rounded-lg border surface-recessed p-0.5 self-start">
-                {(
-                  [
-                    ['xi', `Active XI (${xiFilteredSlots.length})`],
-                    ['all', `All Positions (${seasonSlots.length})`],
-                  ] as const
-                ).map(([scopeKey, label]) => (
-                  <ToggleButton
-                    key={scopeKey}
-                    pressed={effectiveScope === scopeKey}
-                    onClick={() => handlePlannerScopeChange(scopeKey)}
-                    className={`min-h-[44px] desktop-shell:min-h-[30px] inline-flex items-center justify-center max-w-full px-3 py-1 rounded-md type-meta font-semibold transition-colors ${
-                      effectiveScope === scopeKey
-                        ? 'bg-emerald-500/15 border border-emerald-500/40 text-emerald-300'
-                        : 'border border-transparent text-slate-400 hover:text-slate-200'
-                    }`}
-                  >
-                    {label}
-                  </ToggleButton>
-                ))}
-              </div>
-            )}
+    return (
+      <div className="rounded-xl border border-slate-800 bg-slate-900/70 p-4 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <SectionHeading level={2} scale="section" className="text-white">
+              Primary Positional Depth &amp; FM27 Squad Planner
+            </SectionHeading>
+            <p className="type-body text-slate-400">
+              Senior primary depth separated from First-Team Ready U21s, raw Academy prospects, and
+              secondary cover
+            </p>
           </div>
+          <div className="flex flex-wrap items-center gap-3 type-meta text-slate-400">
+            <span className="inline-flex items-center gap-1">
+              <span className="h-2 w-2 rounded-md bg-emerald-500" /> Senior
+            </span>
+            <span className="inline-flex items-center gap-1">
+              <span className="h-2 w-2 rounded-md bg-emerald-400" /> Ready U21
+            </span>
+            <span className="inline-flex items-center gap-1">
+              <span className="h-2 w-2 rounded-md bg-sky-500/80" /> Academy
+            </span>
+            <span className="inline-flex items-center gap-1">
+              <span className="h-2 w-2 rounded-md bg-slate-500" /> Cover
+            </span>
+          </div>
+        </div>
 
-          {/* 3-Season Planner Selector */}
-          {availableSeasons.length > 1 && (
-            <div className="flex flex-wrap items-center gap-1.5">
-              {availableSeasons.map((offset) => {
-                const isSelected = activeSeason === offset;
-                const count = seasonCountMap.get(offset) || 0;
-                return (
-                  <ToggleButton
-                    key={offset}
-                    pressed={isSelected}
-                    onClick={() => handlePlannerSeasonChange(offset)}
-                    className={`min-h-[44px] desktop-shell:min-h-[32px] inline-flex items-center justify-center max-w-full rounded-md border px-3 py-1 type-meta font-medium transition-colors ${
-                      isSelected
-                        ? 'border-emerald-500/60 bg-emerald-500/15 text-emerald-300'
-                        : 'surface-recessed text-slate-400 hover:border-slate-700 hover:text-slate-200'
-                    }`}
-                  >
-                    {formatSquadPlannerSeasonLabel(offset)}{' '}
-                    <span className="font-mono type-meta">({count})</span>
-                  </ToggleButton>
-                );
-              })}
-            </div>
-          )}
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
-            {visiblePlannerSlots.map(({ raw: slot, meta }, idx) => {
-              const nextYrCount =
-                activeSeason === 0 && nextSeasonCountBySlot.size > 0
-                  ? (nextSeasonCountBySlot.get(slot.slot) ?? 0)
-                  : null;
-              const isThinNextYear =
-                nextYrCount !== null && nextYrCount <= 1 && nextYrCount < slot.playerNames.length;
-              const topChoices = slot.playerNames.slice(0, 3);
-              const extraCount = Math.max(0, slot.playerNames.length - 3);
-
+        {positionalNeeds.length > 0 && (
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+            {positionalNeeds.map((n) => {
+              const seniorCount = n.seniorPrimaryPlayers.length;
+              const readyYouthCount = n.firstTeamReadyYouthPlayers?.length ?? 0;
+              const academyCount =
+                n.academyProspectPlayers?.length ??
+                Math.max(0, n.youthReservePlayers.length - readyYouthCount);
+              const coverCount = n.secondaryCoverPlayers.length;
+              const maxBar = Math.max(
+                5,
+                n.idealMax + 1,
+                seniorCount + readyYouthCount + academyCount + coverCount,
+              );
+              const statusTone =
+                n.status === 'Need Signing'
+                  ? 'text-rose-400'
+                  : n.status === 'Promote Internal'
+                    ? 'text-emerald-300'
+                    : n.hasSuccessionGap
+                      ? 'text-amber-300'
+                      : n.status === 'Overstocked'
+                        ? 'text-sky-300'
+                        : 'text-emerald-400';
               return (
-                <div
-                  key={`${slot.seasonOffset}-${slot.slot}-${idx}`}
-                  className="rounded-lg border surface-recessed p-3 space-y-1.5"
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <div className="flex items-center gap-1.5 min-w-0">
-                      <StatusBadge tone="positive" className="font-mono shrink-0">
-                        {meta.code}
-                      </StatusBadge>
-                      <span className="type-meta font-semibold text-slate-200 truncate">
-                        {meta.label}
+                <div key={n.code} className="rounded-lg border surface-recessed p-3 space-y-1.5">
+                  <div className="flex items-center justify-between text-xs">
+                    <span className="font-semibold text-white">
+                      {n.code}{' '}
+                      <span className="type-meta font-normal text-slate-400">
+                        ({n.idealMin}–{n.idealMax} target)
                       </span>
-                    </div>
-                    {isThinNextYear ? (
-                      <StatusBadge tone="warning" className="font-mono shrink-0">
-                        Next yr: {nextYrCount}
-                      </StatusBadge>
-                    ) : (
-                      <span className="font-mono type-meta text-slate-500 shrink-0">
-                        {slot.playerNames.length} deep
-                      </span>
+                    </span>
+                    <span className={`type-meta font-semibold ${statusTone}`}>
+                      {n.status === 'Need Signing'
+                        ? 'Need'
+                        : n.status === 'Promote Internal'
+                          ? 'Promote U21'
+                          : n.hasSuccessionGap
+                            ? 'Succession'
+                            : n.status}
+                    </span>
+                  </div>
+                  <div className="h-2 w-full rounded-full bg-slate-800 overflow-hidden flex">
+                    {seniorCount > 0 && (
+                      <div
+                        className="h-full bg-emerald-500"
+                        style={{ width: `${(seniorCount / maxBar) * 100}%` }}
+                      />
+                    )}
+                    {readyYouthCount > 0 && (
+                      <div
+                        className="h-full bg-emerald-400"
+                        style={{ width: `${(readyYouthCount / maxBar) * 100}%` }}
+                      />
+                    )}
+                    {academyCount > 0 && (
+                      <div
+                        className="h-full bg-sky-500/80"
+                        style={{ width: `${(academyCount / maxBar) * 100}%` }}
+                      />
+                    )}
+                    {coverCount > 0 && (
+                      <div
+                        className="h-full bg-slate-500"
+                        style={{ width: `${(coverCount / maxBar) * 100}%` }}
+                      />
                     )}
                   </div>
-
-                  <ol className="space-y-0.5 type-meta leading-snug">
-                    {topChoices.map((name, i) => (
-                      <li
-                        key={`${name}-${i}`}
-                        className="flex items-baseline gap-1.5 text-slate-300"
-                      >
-                        <span
-                          className={`font-mono type-meta shrink-0 ${
-                            i === 0 ? 'font-bold text-emerald-400' : 'text-slate-500'
-                          }`}
-                        >
-                          {i + 1}.
-                        </span>
-                        <span className={i === 0 ? 'font-medium text-white' : 'text-slate-300'}>
-                          {name}
-                        </span>
-                      </li>
-                    ))}
-                  </ol>
-
-                  {extraCount > 0 && (
-                    <div className="type-meta font-mono text-slate-500">
-                      +{extraCount} more in planner
-                    </div>
-                  )}
+                  <div className="type-meta font-mono text-slate-400">
+                    {seniorCount} senior
+                    {readyYouthCount > 0 ? ` · ${readyYouthCount} ready U21` : ''}
+                    {academyCount > 0 ? ` · ${academyCount} academy` : ''}
+                    {coverCount > 0 ? ` · ${coverCount} cover` : ''}
+                  </div>
                 </div>
               );
             })}
           </div>
-        </div>
-      )}
-    </div>
-  );
-};
+        )}
+
+        {plannerSlots.length > 0 && (
+          <div className="space-y-3 pt-3 border-t border-slate-800">
+            <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-2">
+              <div>
+                <div className="heading-card text-white">
+                  In-Game FM27 Squad Planner
+                  <span className="ml-2 type-meta font-mono font-normal text-slate-400">
+                    ({visiblePlannerSlots.length} {effectiveScope === 'xi' ? 'tactic' : 'pitch'}{' '}
+                    positions)
+                  </span>
+                </div>
+                <p className="mt-0.5 type-body leading-relaxed text-slate-400">
+                  Your in-game FM27 pecking order (1st → 2nd → 3rd choice) per pitch position across
+                  3 seasons. Switch seasons to spot where expiring contracts thin your depth next
+                  year.
+                </p>
+              </div>
+
+              {canFilterXi && (
+                <div className="flex flex-wrap max-w-full gap-1 sm:inline-flex sm:shrink-0 rounded-lg border surface-recessed p-0.5 self-start">
+                  {(
+                    [
+                      ['xi', `Active XI (${xiFilteredSlots.length})`],
+                      ['all', `All Positions (${seasonSlots.length})`],
+                    ] as const
+                  ).map(([scopeKey, label]) => (
+                    <ToggleButton
+                      key={scopeKey}
+                      pressed={effectiveScope === scopeKey}
+                      onClick={() => handlePlannerScopeChange(scopeKey)}
+                      className={`min-h-[44px] desktop-shell:min-h-[30px] inline-flex items-center justify-center max-w-full px-3 py-1 rounded-md type-meta font-semibold transition-colors ${
+                        effectiveScope === scopeKey
+                          ? 'bg-emerald-500/15 border border-emerald-500/40 text-emerald-300'
+                          : 'border border-transparent text-slate-400 hover:text-slate-200'
+                      }`}
+                    >
+                      {label}
+                    </ToggleButton>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            {/* 3-Season Planner Selector */}
+            {availableSeasons.length > 1 && (
+              <div className="flex flex-wrap items-center gap-1.5">
+                {availableSeasons.map((offset) => {
+                  const isSelected = activeSeason === offset;
+                  const count = seasonCountMap.get(offset) || 0;
+                  return (
+                    <ToggleButton
+                      key={offset}
+                      pressed={isSelected}
+                      onClick={() => handlePlannerSeasonChange(offset)}
+                      className={`min-h-[44px] desktop-shell:min-h-[32px] inline-flex items-center justify-center max-w-full rounded-md border px-3 py-1 type-meta font-medium transition-colors ${
+                        isSelected
+                          ? 'border-emerald-500/60 bg-emerald-500/15 text-emerald-300'
+                          : 'surface-recessed text-slate-400 hover:border-slate-700 hover:text-slate-200'
+                      }`}
+                    >
+                      {formatSquadPlannerSeasonLabel(offset)}{' '}
+                      <span className="font-mono type-meta">({count})</span>
+                    </ToggleButton>
+                  );
+                })}
+              </div>
+            )}
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
+              {visiblePlannerSlots.map(({ raw: slot, meta }, idx) => {
+                const nextYrCount =
+                  activeSeason === 0 && nextSeasonCountBySlot.size > 0
+                    ? (nextSeasonCountBySlot.get(slot.slot) ?? 0)
+                    : null;
+                const isThinNextYear =
+                  nextYrCount !== null && nextYrCount <= 1 && nextYrCount < slot.playerNames.length;
+                const topChoices = slot.playerNames.slice(0, 3);
+                const extraCount = Math.max(0, slot.playerNames.length - 3);
+
+                return (
+                  <div
+                    key={`${slot.seasonOffset}-${slot.slot}-${idx}`}
+                    className="rounded-lg border surface-recessed p-3 space-y-1.5"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-1.5 min-w-0">
+                        <StatusBadge tone="positive" className="font-mono shrink-0">
+                          {meta.code}
+                        </StatusBadge>
+                        <span className="type-meta font-semibold text-slate-200 truncate">
+                          {meta.label}
+                        </span>
+                      </div>
+                      {isThinNextYear ? (
+                        <StatusBadge tone="warning" className="font-mono shrink-0">
+                          Next yr: {nextYrCount}
+                        </StatusBadge>
+                      ) : (
+                        <span className="font-mono type-meta text-slate-500 shrink-0">
+                          {slot.playerNames.length} deep
+                        </span>
+                      )}
+                    </div>
+
+                    <ol className="space-y-0.5 type-meta leading-snug">
+                      {topChoices.map((name, i) => (
+                        <li
+                          key={`${name}-${i}`}
+                          className="flex items-baseline gap-1.5 text-slate-300"
+                        >
+                          <span
+                            className={`font-mono type-meta shrink-0 ${
+                              i === 0 ? 'font-bold text-emerald-400' : 'text-slate-500'
+                            }`}
+                          >
+                            {i + 1}.
+                          </span>
+                          <span className={i === 0 ? 'font-medium text-white' : 'text-slate-300'}>
+                            {name}
+                          </span>
+                        </li>
+                      ))}
+                    </ol>
+
+                    {extraCount > 0 && (
+                      <div className="type-meta font-mono text-slate-500">
+                        +{extraCount} more in planner
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        )}
+      </div>
+    );
+  },
+);
+SquadDepthAndPlannerChart.displayName = 'SquadDepthAndPlannerChart';

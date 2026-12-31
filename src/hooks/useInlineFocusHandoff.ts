@@ -4,7 +4,7 @@
  */
 
 import type React from 'react';
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 
 const useIsomorphicLayoutEffect = typeof window !== 'undefined' ? useLayoutEffect : useEffect;
 
@@ -158,9 +158,12 @@ export function useInlineFocusHandoff({
     }
   });
 
-  return {
-    registerTarget,
-    requestFocus,
-    clearPendingFocus,
-  };
+  return useMemo(
+    () => ({
+      registerTarget,
+      requestFocus,
+      clearPendingFocus,
+    }),
+    [registerTarget, requestFocus, clearPendingFocus],
+  );
 }
