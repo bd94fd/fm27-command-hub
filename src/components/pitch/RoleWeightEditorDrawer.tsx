@@ -652,9 +652,9 @@ export const RoleWeightEditorDrawer: React.FC<RoleWeightEditorDrawerProps> = ({
       onClose={handleRequestClose}
       ariaLabel={`Role weight editor for ${activeRoleName}`}
       closeAriaLabel="Close role weight editor"
-      maxWidthClass="sm:max-w-xl"
+      maxWidthClass="sm:max-w-2xl lg:max-w-4xl"
       hideMobileDoneFooter
-      bodyClassName="p-4 space-y-4"
+      bodyClassName="p-4 space-y-3"
       header={
         <div className="min-w-0">
           <div className="type-label text-emerald-400 flex items-center gap-1.5">
@@ -826,224 +826,232 @@ export const RoleWeightEditorDrawer: React.FC<RoleWeightEditorDrawerProps> = ({
         </div>
       }
     >
-      {/* Phase Switcher (IP / OOP) */}
-      <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-700/80 bg-slate-800 p-3">
-        <div className="flex flex-wrap items-center gap-1.5">
-          <ToggleButton
-            pressed={selectedPhase === 'in'}
-            onClick={() => handleRequestPhaseChange('in')}
-            className={`min-h-[44px] desktop-shell:min-h-[32px] px-3 py-1 rounded-lg border text-xs font-semibold transition cursor-pointer ${
-              selectedPhase === 'in'
-                ? 'bg-emerald-500/20 border-emerald-500/50 text-emerald-200'
-                : 'border-slate-700 bg-slate-900 text-slate-300 hover:text-white'
-            }`}
-          >
-            IP: {ipRoleName}
-          </ToggleButton>
-          <ToggleButton
-            pressed={selectedPhase === 'out'}
-            onClick={() => handleRequestPhaseChange('out')}
-            className={`min-h-[44px] desktop-shell:min-h-[32px] px-3 py-1 rounded-lg border text-xs font-semibold transition cursor-pointer ${
-              selectedPhase === 'out'
-                ? 'bg-sky-500/20 border-sky-500/50 text-sky-200'
-                : 'border-slate-700 bg-slate-900 text-slate-300 hover:text-white'
-            }`}
-          >
-            OOP: {oopRoleName}
-          </ToggleButton>
-        </div>
-        <span className="type-meta text-slate-400">Visible 1-20 attributes only · Default 3:1</span>
-      </div>
-
-      {/* Profile Management Bar */}
-      <div className="rounded-xl border border-slate-700/80 bg-slate-800 p-3 space-y-2">
-        <div className="flex flex-wrap items-center gap-2">
-          <label
-            htmlFor="role-weight-profile-select"
-            className="type-label text-slate-300 shrink-0"
-          >
-            Profile
-          </label>
-          <select
-            id="role-weight-profile-select"
-            value={activeProfileId}
-            onChange={(e) => handleRequestProfileChange(e.target.value)}
-            className="flex-1 min-w-[140px] rounded-lg border border-slate-700 bg-slate-900 px-3 min-h-[44px] desktop-shell:min-h-[36px] text-xs font-medium text-white focus:outline-none focus:ring-2 focus:ring-emerald-400"
-          >
-            <option value={DEFAULT_ROLE_WEIGHT_PROFILE_ID}>FM27 Default (3:1)</option>
-            {profiles.map((profile) => {
-              const roleCount = Object.keys(profile.roles).length;
-              return (
-                <option key={profile.id} value={profile.id}>
-                  {profile.name} ({roleCount} {roleCount === 1 ? 'role' : 'roles'})
-                </option>
-              );
-            })}
-          </select>
-
-          <DisclosureButton
-            expanded={showNewProfileForm}
-            controlsId={newProfileFormId}
-            onClick={() => setShowNewProfileForm((prev) => !prev)}
-            className="inline-flex items-center gap-1 rounded-lg border border-slate-700 bg-slate-900 hover:bg-slate-800 px-3 min-h-[44px] desktop-shell:min-h-[36px] text-xs font-semibold text-slate-200 transition cursor-pointer"
-          >
-            <Plus aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
-            <span>New</span>
-          </DisclosureButton>
-
-          {activeProfile && (
-            <button
-              ref={deleteProfileConfirm.triggerRef}
-              type="button"
-              onClick={() => {
-                cancelDiscardConfirm({ restoreFocus: false, silent: true });
-                cancelResetAllConfirm({ restoreFocus: false, silent: true });
-                deleteProfileConfirm.arm(activeProfile.id);
-              }}
-              aria-label={`Delete profile ${activeProfile.name}`}
-              className="inline-flex items-center justify-center min-w-[44px] desktop-shell:min-w-[36px] shrink-0 rounded-lg border border-rose-500/40 bg-rose-950/30 hover:bg-rose-900/40 px-3 min-h-[44px] desktop-shell:min-h-[36px] text-xs font-semibold text-rose-300 transition cursor-pointer"
+      {/* Phase Switcher (IP / OOP) + Profile Management Bar */}
+      <div
+        data-testid="role-weight-controls-row"
+        className="grid grid-cols-1 lg:grid-cols-12 gap-3 items-start"
+      >
+        {/* Phase Switcher (IP / OOP) */}
+        <div className="lg:col-span-5 flex flex-col justify-center gap-2 rounded-xl border border-slate-700/80 bg-slate-800 p-3 min-w-0">
+          <div className="flex flex-wrap items-center gap-2 min-w-0">
+            <ToggleButton
+              pressed={selectedPhase === 'in'}
+              onClick={() => handleRequestPhaseChange('in')}
+              className={`min-h-[44px] desktop-shell:min-h-[36px] max-w-full px-3 lg:px-2 py-1 rounded-lg border text-xs font-semibold text-left break-words transition cursor-pointer ${
+                selectedPhase === 'in'
+                  ? 'bg-emerald-500/20 border-emerald-500/50 text-emerald-200'
+                  : 'border-slate-700 bg-slate-900 text-slate-300 hover:text-white'
+              }`}
             >
-              <Trash2 aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
-            </button>
-          )}
+              IP: {ipRoleName}
+            </ToggleButton>
+            <ToggleButton
+              pressed={selectedPhase === 'out'}
+              onClick={() => handleRequestPhaseChange('out')}
+              className={`min-h-[44px] desktop-shell:min-h-[36px] max-w-full px-3 lg:px-2 py-1 rounded-lg border text-xs font-semibold text-left break-words transition cursor-pointer ${
+                selectedPhase === 'out'
+                  ? 'bg-sky-500/20 border-sky-500/50 text-sky-200'
+                  : 'border-slate-700 bg-slate-900 text-slate-300 hover:text-white'
+              }`}
+            >
+              OOP: {oopRoleName}
+            </ToggleButton>
+          </div>
+          <span className="type-meta text-slate-400">
+            Visible 1-20 attributes only · Default 3:1
+          </span>
         </div>
 
-        {activeProfile && deleteProfileConfirm.isArmed(activeProfile.id) && (
-          <div
-            data-testid="role-weight-delete-profile-confirm"
-            className="rounded-xl border border-rose-500/45 bg-rose-500/10 px-3 py-2 flex flex-wrap items-center justify-between gap-2"
-          >
-            <span className="text-xs font-medium text-rose-200 min-w-0">
-              Delete profile &ldquo;{activeProfile.name}&rdquo;?
-            </span>
-            <div className="flex flex-wrap items-center gap-2 shrink-0">
-              <ActionButton
-                ref={deleteProfileConfirm.confirmRef}
+        {/* Profile Management Bar */}
+        <div className="lg:col-span-7 rounded-xl border border-slate-700/80 bg-slate-800 p-3 space-y-2 min-w-0">
+          <div className="flex flex-wrap lg:flex-nowrap items-center gap-2">
+            <label
+              htmlFor="role-weight-profile-select"
+              className="type-label text-slate-300 shrink-0"
+            >
+              Profile
+            </label>
+            <select
+              id="role-weight-profile-select"
+              value={activeProfileId}
+              onChange={(e) => handleRequestProfileChange(e.target.value)}
+              className="flex-1 min-w-[110px] lg:min-w-0 rounded-lg border border-slate-700 bg-slate-900 px-3 lg:px-2 min-h-[44px] desktop-shell:min-h-[36px] text-xs font-medium text-white focus:outline-none focus:ring-2 focus:ring-emerald-400"
+            >
+              <option value={DEFAULT_ROLE_WEIGHT_PROFILE_ID}>FM27 Default (3:1)</option>
+              {profiles.map((profile) => {
+                const roleCount = Object.keys(profile.roles).length;
+                return (
+                  <option key={profile.id} value={profile.id}>
+                    {profile.name} ({roleCount} {roleCount === 1 ? 'role' : 'roles'})
+                  </option>
+                );
+              })}
+            </select>
+
+            <DisclosureButton
+              expanded={showNewProfileForm}
+              controlsId={newProfileFormId}
+              onClick={() => setShowNewProfileForm((prev) => !prev)}
+              className="inline-flex items-center gap-1 rounded-lg border border-slate-700 bg-slate-900 hover:bg-slate-800 px-3 lg:px-2 min-h-[44px] desktop-shell:min-h-[36px] text-xs font-semibold text-slate-200 shrink-0 transition cursor-pointer"
+            >
+              <Plus aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
+              <span>New</span>
+            </DisclosureButton>
+
+            {activeProfile && (
+              <button
+                ref={deleteProfileConfirm.triggerRef}
                 type="button"
-                variant="danger"
-                size="sm"
-                onClick={handleConfirmDeleteProfile}
-                className="min-h-[44px] desktop-shell:min-h-[36px]"
+                onClick={() => {
+                  cancelDiscardConfirm({ restoreFocus: false, silent: true });
+                  cancelResetAllConfirm({ restoreFocus: false, silent: true });
+                  deleteProfileConfirm.arm(activeProfile.id);
+                }}
+                aria-label={`Delete profile ${activeProfile.name}`}
+                className="inline-flex items-center justify-center min-w-[44px] desktop-shell:min-w-[36px] shrink-0 rounded-lg border border-rose-500/40 bg-rose-950/30 hover:bg-rose-900/40 px-2 min-h-[44px] desktop-shell:min-h-[36px] text-xs font-semibold text-rose-300 transition cursor-pointer"
               >
-                Confirm Delete
-              </ActionButton>
+                <Trash2 aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
+              </button>
+            )}
+
+            <div className="flex flex-wrap items-center gap-2 w-full lg:w-auto shrink-0">
+              <DisclosureButton
+                expanded={showImportPanel}
+                controlsId={importPanelId}
+                onClick={() => setShowImportPanel((prev) => !prev)}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-900 hover:bg-slate-800 px-3 lg:px-2 min-h-[44px] desktop-shell:min-h-[36px] text-xs font-semibold text-slate-200 transition cursor-pointer"
+              >
+                <Upload aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
+                <span>Import JSON</span>
+              </DisclosureButton>
               <button
                 type="button"
-                onClick={() => deleteProfileConfirm.cancel()}
-                className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center justify-center rounded-lg border border-slate-700 bg-slate-800 hover:bg-slate-700 px-3 py-2 text-xs font-semibold text-slate-200 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400"
+                onClick={handleExportJson}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-900 hover:bg-slate-800 px-3 lg:px-2 min-h-[44px] desktop-shell:min-h-[36px] text-xs font-semibold text-slate-200 transition cursor-pointer"
               >
-                Cancel
+                <Download aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
+                <span>Export JSON</span>
               </button>
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept="application/json,.json"
+                onChange={handleImportFileChange}
+                className="hidden"
+                aria-label="Upload role weight profile JSON file"
+              />
             </div>
           </div>
-        )}
 
-        {showNewProfileForm && (
-          <form
-            id={newProfileFormId}
-            onSubmit={handleCreateProfileSubmit}
-            className="flex flex-wrap items-center gap-2 pt-1"
-          >
-            <input
-              type="text"
-              value={newProfileName}
-              onChange={(e) => setNewProfileName(e.target.value)}
-              placeholder="e.g. High-Press Meta"
-              maxLength={60}
-              aria-label="New profile name"
-              className="flex-1 min-w-0 w-full rounded-lg border border-slate-700 bg-slate-900 px-3 min-h-[44px] desktop-shell:min-h-[36px] text-xs text-white placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-400"
-            />
-            <button
-              type="submit"
-              disabled={!newProfileName.trim()}
-              className="shrink-0 inline-flex items-center justify-center min-h-[44px] desktop-shell:min-h-[36px] px-3 py-1.5 rounded-lg border border-emerald-500/45 bg-emerald-500/10 hover:bg-emerald-500/20 text-xs font-semibold text-emerald-300 hover:text-emerald-200 transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400"
+          {activeProfile && deleteProfileConfirm.isArmed(activeProfile.id) && (
+            <div
+              data-testid="role-weight-delete-profile-confirm"
+              className="rounded-xl border border-rose-500/45 bg-rose-500/10 px-3 py-2 flex flex-wrap items-center justify-between gap-2"
             >
-              Create
-            </button>
-          </form>
-        )}
+              <span className="text-xs font-medium text-rose-200 min-w-0">
+                Delete profile &ldquo;{activeProfile.name}&rdquo;?
+              </span>
+              <div className="flex flex-wrap items-center gap-2 shrink-0">
+                <ActionButton
+                  ref={deleteProfileConfirm.confirmRef}
+                  type="button"
+                  variant="danger"
+                  size="sm"
+                  onClick={handleConfirmDeleteProfile}
+                  className="min-h-[44px] desktop-shell:min-h-[36px]"
+                >
+                  Confirm Delete
+                </ActionButton>
+                <button
+                  type="button"
+                  onClick={() => deleteProfileConfirm.cancel()}
+                  className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center justify-center rounded-lg border border-slate-700 bg-slate-800 hover:bg-slate-700 px-3 py-2 text-xs font-semibold text-slate-200 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400"
+                >
+                  Cancel
+                </button>
+              </div>
+            </div>
+          )}
 
-        <div className="flex flex-wrap items-center gap-2 pt-1">
-          <DisclosureButton
-            expanded={showImportPanel}
-            controlsId={importPanelId}
-            onClick={() => setShowImportPanel((prev) => !prev)}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-900 hover:bg-slate-800 px-3 min-h-[44px] desktop-shell:min-h-[36px] text-xs font-semibold text-slate-200 transition cursor-pointer"
-          >
-            <Upload aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
-            <span>Import JSON</span>
-          </DisclosureButton>
-          <button
-            type="button"
-            onClick={handleExportJson}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-900 hover:bg-slate-800 px-3 min-h-[44px] desktop-shell:min-h-[36px] text-xs font-semibold text-slate-200 transition cursor-pointer"
-          >
-            <Download aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
-            <span>Export JSON</span>
-          </button>
-          <input
-            ref={fileInputRef}
-            type="file"
-            accept="application/json,.json"
-            onChange={handleImportFileChange}
-            className="hidden"
-            aria-label="Upload role weight profile JSON file"
+          {showNewProfileForm && (
+            <form
+              id={newProfileFormId}
+              onSubmit={handleCreateProfileSubmit}
+              className="flex flex-wrap items-center gap-2 pt-1"
+            >
+              <input
+                type="text"
+                value={newProfileName}
+                onChange={(e) => setNewProfileName(e.target.value)}
+                placeholder="e.g. High-Press Meta"
+                maxLength={60}
+                aria-label="New profile name"
+                className="flex-1 min-w-0 w-full rounded-lg border border-slate-700 bg-slate-900 px-3 min-h-[44px] desktop-shell:min-h-[36px] text-xs text-white placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-400"
+              />
+              <button
+                type="submit"
+                disabled={!newProfileName.trim()}
+                className="shrink-0 inline-flex items-center justify-center min-h-[44px] desktop-shell:min-h-[36px] px-3 py-2 rounded-lg border border-emerald-500/45 bg-emerald-500/10 hover:bg-emerald-500/20 text-xs font-semibold text-emerald-300 hover:text-emerald-200 transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400"
+              >
+                Create
+              </button>
+            </form>
+          )}
+
+          {showImportPanel && (
+            <div
+              id={importPanelId}
+              className="space-y-2 rounded-lg border border-slate-700 bg-slate-900 p-3"
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="type-meta text-slate-300">
+                  Paste exported JSON or choose a .json file
+                </span>
+                <button
+                  type="button"
+                  onClick={() => fileInputRef.current?.click()}
+                  className="inline-flex items-center justify-center shrink-0 min-h-[44px] desktop-shell:min-h-[36px] px-3 rounded-lg border border-emerald-500/40 bg-emerald-500/10 hover:bg-emerald-500/20 text-xs font-semibold text-emerald-300 hover:text-emerald-200 transition cursor-pointer"
+                >
+                  Choose File
+                </button>
+              </div>
+              <textarea
+                value={importJsonText}
+                onChange={(e) => setImportJsonText(e.target.value)}
+                rows={3}
+                placeholder='{"schema":"fm27_role_weight_profile_v1", ...}'
+                aria-label="Paste role weight profile JSON"
+                aria-invalid={isImportError ? 'true' : undefined}
+                aria-describedby={isImportError ? importErrorId : undefined}
+                className="w-full rounded-lg border border-slate-700 bg-slate-800 px-3 py-2 font-mono text-xs text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-400"
+              />
+              <div className="flex justify-end">
+                <button
+                  type="button"
+                  onClick={handleImportSubmit}
+                  disabled={!importJsonText.trim()}
+                  className="inline-flex items-center justify-center min-h-[44px] desktop-shell:min-h-[36px] px-3 py-2 rounded-lg border border-emerald-500/45 bg-emerald-500/10 hover:bg-emerald-500/20 text-xs font-semibold text-emerald-300 hover:text-emerald-200 transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400"
+                >
+                  Apply Import
+                </button>
+              </div>
+            </div>
+          )}
+
+          <StatusBanner
+            id={importErrorId}
+            severity="error"
+            persistent
+            message={isImportError ? importStatus?.message : null}
+            className="rounded-lg border border-rose-500/40 bg-rose-950/30 px-3 py-2 text-xs text-rose-200"
+          />
+          <StatusBanner
+            severity="status"
+            persistent
+            message={importStatus?.tone === 'positive' ? importStatus.message : null}
+            className="rounded-lg border border-emerald-500/40 bg-emerald-950/30 px-3 py-2 text-xs text-emerald-200"
           />
         </div>
-
-        {showImportPanel && (
-          <div
-            id={importPanelId}
-            className="space-y-2 rounded-lg border border-slate-700 bg-slate-900 p-3"
-          >
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="type-meta text-slate-300">
-                Paste exported JSON or choose a .json file
-              </span>
-              <button
-                type="button"
-                onClick={() => fileInputRef.current?.click()}
-                className="inline-flex items-center justify-center shrink-0 min-h-[44px] desktop-shell:min-h-[36px] px-3 rounded-lg border border-emerald-500/40 bg-emerald-500/10 hover:bg-emerald-500/20 text-xs font-semibold text-emerald-300 hover:text-emerald-200 transition cursor-pointer"
-              >
-                Choose File
-              </button>
-            </div>
-            <textarea
-              value={importJsonText}
-              onChange={(e) => setImportJsonText(e.target.value)}
-              rows={3}
-              placeholder='{"schema":"fm27_role_weight_profile_v1", ...}'
-              aria-label="Paste role weight profile JSON"
-              aria-invalid={isImportError ? 'true' : undefined}
-              aria-describedby={isImportError ? importErrorId : undefined}
-              className="w-full rounded-lg border border-slate-700 bg-slate-800 px-3 py-2 font-mono text-xs text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-400"
-            />
-            <div className="flex justify-end">
-              <button
-                type="button"
-                onClick={handleImportSubmit}
-                disabled={!importJsonText.trim()}
-                className="inline-flex items-center justify-center min-h-[44px] desktop-shell:min-h-[36px] px-3 py-1.5 rounded-lg border border-emerald-500/45 bg-emerald-500/10 hover:bg-emerald-500/20 text-xs font-semibold text-emerald-300 hover:text-emerald-200 transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400"
-              >
-                Apply Import
-              </button>
-            </div>
-          </div>
-        )}
-
-        <StatusBanner
-          id={importErrorId}
-          severity="error"
-          persistent
-          message={isImportError ? importStatus?.message : null}
-          className="rounded-lg border border-rose-500/40 bg-rose-950/30 px-3 py-2 text-xs text-rose-200"
-        />
-        <StatusBanner
-          severity="status"
-          persistent
-          message={importStatus?.tone === 'positive' ? importStatus.message : null}
-          className="rounded-lg border border-emerald-500/40 bg-emerald-950/30 px-3 py-2 text-xs text-emerald-200"
-        />
       </div>
 
       {/* Category Tabs (Physical / Mental / Technical / Goalkeeping) */}
@@ -1075,7 +1083,7 @@ export const RoleWeightEditorDrawer: React.FC<RoleWeightEditorDrawerProps> = ({
         {/* Sliders Panel */}
         <div
           {...categoryTablist.getPanelProps(activeCategory)}
-          className="space-y-2 rounded-xl border border-slate-700/80 bg-slate-800 p-3"
+          className="grid grid-cols-1 lg:grid-cols-2 gap-2 rounded-xl border border-slate-700/80 bg-slate-800 p-3"
         >
           {activeCategoryKeys.map((attrKey) => {
             const label = FM27_ATTRIBUTE_LABELS[attrKey];

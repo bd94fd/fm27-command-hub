@@ -1633,4 +1633,49 @@ describe('R605: Influence vs Personality Map & Sign a Mentor UI', () => {
     assert.equal(screen.queryByTestId('mentor-market-loading'), null);
     assert.ok(screen.getAllByTestId('mentor-market-card').length >= 1);
   });
+
+  test('R947: renders CaptaincyAuditPanel in right xl:col-span-5 column beneath MentoringMarketFinder beside MentoringInfluenceMap', () => {
+    const squad = makeTestSquad();
+    const { container } = render(
+      <CurrencyProvider currencySymbol="£">
+        <WorkspaceSessionProvider clubKey="club:test-fc" isDemoMode={false} sessionResetNonce={0}>
+          <MentoringOptimizerCard
+            players={squad}
+            recruitmentTargets={[]}
+            finances={SAMPLE_FINANCES}
+            trackedTargets={[]}
+          />
+        </WorkspaceSessionProvider>
+      </CurrencyProvider>,
+    );
+
+    const explorerPanel = container.querySelector('#mentoring-explorer-panel');
+    assert.ok(explorerPanel, 'Expected #mentoring-explorer-panel to render expanded by default');
+
+    const columns = Array.from(explorerPanel.children) as HTMLElement[];
+    assert.equal(columns.length, 2, 'Expected left and right explorer columns');
+
+    const [leftCol, rightCol] = columns;
+    assert.match(leftCol.className, /\bxl:col-span-7\b/);
+    assert.match(rightCol.className, /\bxl:col-span-5\b/);
+    assert.match(rightCol.className, /\bspace-y-4\b/);
+
+    const influenceMapHeading = screen.getByText('Influence vs Personality Map');
+    const marketHeading = screen.getByText('Sign a Mentor');
+    const captaincyPanel = screen.getByTestId('captaincy-audit-panel');
+
+    // Left column holds MentoringInfluenceMap alone; CaptaincyAuditPanel is not in left column
+    assert.equal(leftCol.contains(influenceMapHeading), true);
+    assert.equal(leftCol.contains(captaincyPanel), false);
+
+    // Right column holds MentoringMarketFinder above CaptaincyAuditPanel
+    assert.equal(rightCol.contains(marketHeading), true);
+    assert.equal(rightCol.contains(captaincyPanel), true);
+    assert.ok(
+      Boolean(
+        marketHeading.compareDocumentPosition(captaincyPanel) & Node.DOCUMENT_POSITION_FOLLOWING,
+      ),
+      'CaptaincyAuditPanel should render beneath MentoringMarketFinder in the right column',
+    );
+  });
 });
