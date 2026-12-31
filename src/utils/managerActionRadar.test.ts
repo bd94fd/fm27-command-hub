@@ -1250,3 +1250,92 @@ test('routes Squad Availability alert to squad medical panel for injured, suspen
   assert.equal(combinedAlert.ctaLabel, 'Open Medical');
   assert.equal(combinedAlert.detail, '1 injured · 1 suspended');
 });
+
+test('buildManagerActionRadar computes typed coverage across empty, squad_view, fast_sync, and full modes', () => {
+  const emptyRadar = buildManagerActionRadar({
+    hydrated: null,
+    players: [],
+    staff: [],
+    saveDate: '--',
+  });
+  assert.deepEqual(emptyRadar.coverage, {
+    mode: 'empty',
+    isComplete: false,
+    skippedDomains: [],
+    unverifiedPlayingTimePromiseCount: 0,
+  });
+
+  const squadViewRadar = buildManagerActionRadar({
+    hydrated: null,
+    players: [makePlayer({ id: 'sv-1', uid: 1001, name: 'Squad View Player' })],
+    staff: [],
+    saveDate: '2027-01-15',
+  });
+  assert.deepEqual(squadViewRadar.coverage, {
+    mode: 'squad_view',
+    isComplete: false,
+    skippedDomains: ['promises', 'mentoring', 'loans', 'finances', 'shortlist'],
+    unverifiedPlayingTimePromiseCount: 0,
+  });
+  assert.equal(squadViewRadar.isPartialSync, false);
+
+  const fastSyncHydrated = makeHydrated({
+    fastSync: true,
+    governance: {
+      clubPromises: [],
+      playerPromiseAudits: [
+        {
+          playerId: 'unv-1',
+          playerName: 'Unverified Starter',
+          position: 'MC',
+          promisedPlayingTime: 'Regular Starter',
+          actualMinutesSharePct: 0,
+          expectedMinMinutesSharePct: 60,
+          minutesPlayed: 0,
+          status: 'unverified',
+          note: 'Fast Sync skipped season stats',
+        },
+        {
+          playerId: 'unv-2',
+          playerName: 'Unverified Star',
+          position: 'ST',
+          promisedPlayingTime: 'Star Player',
+          actualMinutesSharePct: 0,
+          expectedMinMinutesSharePct: 75,
+          minutesPlayed: 0,
+          status: 'unverified',
+          note: 'Fast Sync skipped season stats',
+        },
+      ],
+      pendingContractRenewals: [],
+      agentContractDiscussions: [],
+    } as unknown as HydratedSaveState['governance'],
+  });
+  const fastSyncRadar = buildManagerActionRadar({
+    hydrated: fastSyncHydrated,
+    players: [makePlayer({ id: 'fs-1', uid: 1002, name: 'Fast Sync Player' })],
+    staff: [],
+    saveDate: '2027-01-15',
+  });
+  assert.deepEqual(fastSyncRadar.coverage, {
+    mode: 'fast_sync',
+    isComplete: false,
+    skippedDomains: ['promises', 'loans'],
+    unverifiedPlayingTimePromiseCount: 2,
+  });
+  assert.equal(fastSyncRadar.isPartialSync, true);
+
+  const fullHydrated = makeHydrated({ fastSync: false });
+  const fullRadar = buildManagerActionRadar({
+    hydrated: fullHydrated,
+    players: [makePlayer({ id: 'full-1', uid: 1003, name: 'Full Save Player' })],
+    staff: [],
+    saveDate: '2027-01-15',
+  });
+  assert.deepEqual(fullRadar.coverage, {
+    mode: 'full',
+    isComplete: true,
+    skippedDomains: [],
+    unverifiedPlayingTimePromiseCount: 0,
+  });
+});

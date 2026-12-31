@@ -574,4 +574,130 @@ describe('SquadTrainingView error reporting (R565)', () => {
       'Expected at least two fixture-dated columns to render compact dates',
     );
   });
+
+  test('renders inline PartialSaveNotice and removes green safety badges on Fast Sync and Squad View while preserving full-save and custom schedule behavior', () => {
+    const cleanPlayer = makeComponentPlayer({
+      id: 'tr-1',
+      name: 'Clean Midfielder',
+      position: 'MC',
+      status: 'Starter',
+    });
+
+    // 1. Fast Sync import -> amber PartialSaveNotice with Run Full Sync, no green zero-alert dot
+    let fullSyncCalls = 0;
+    const { container, rerender } = render(
+      <SquadTrainingView
+        players={[cleanPlayer]}
+        saveDate="2026-11-15"
+        upcomingFixtures={[
+          {
+            dateIso: '2026-11-22',
+            dateDmy: null,
+            opponent: 'AFC Riverton',
+            venue: 'H',
+            competition: 'Premier League',
+          },
+        ]}
+        isFastSync
+        importCoverage="full_save"
+        onRequestFullSync={() => {
+          fullSyncCalls += 1;
+        }}
+      />,
+    );
+
+    const fastSyncNotice = screen.getByTestId('squad-training-partial-save-notice');
+    assert.ok(fastSyncNotice.textContent?.includes('Fast Sync skips global injuries'));
+    const runFullSyncBtn = fastSyncNotice.querySelector('button');
+    assert.ok(runFullSyncBtn !== null);
+    assert.match(runFullSyncBtn.textContent ?? '', /Run Full Sync/);
+    fireEvent.click(runFullSyncBtn);
+    assert.equal(fullSyncCalls, 1);
+    assert.equal(screen.queryByText('0 Intensity Alerts'), null);
+    assert.ok(screen.getByText('Partial Intensity Check'));
+    assert.ok(screen.getByText('Partial Check'));
+
+    // 2. Squad View import with 0 fixtures -> Import Full Save notice + neutral planner fallback instead of green Optimal badge
+    let importCalls = 0;
+    rerender(
+      <SquadTrainingView
+        players={[cleanPlayer]}
+        saveDate="2026-11-15"
+        upcomingFixtures={[]}
+        isFastSync={false}
+        importCoverage="squad_view"
+        onRequestImport={() => {
+          importCalls += 1;
+        }}
+      />,
+    );
+
+    const squadViewNotice = screen.getByTestId('squad-training-partial-save-notice');
+    assert.ok(squadViewNotice.textContent?.includes('Partial training coverage from Squad View'));
+    const importFullBtn = squadViewNotice.querySelector('button');
+    assert.ok(importFullBtn !== null);
+    assert.match(importFullBtn.textContent ?? '', /Import Full Save/);
+    fireEvent.click(importFullBtn);
+    assert.equal(importCalls, 1);
+    assert.equal(screen.queryByText('0 Intensity Alerts'), null);
+    assert.ok(screen.getByText('Intensity Unverified'));
+    assert.equal(screen.queryByText(/Auto-periodised from 0 upcoming fixtures/i), null);
+    assert.equal(screen.queryByText(/Optimal \/ Low Injury Risk/i), null);
+    assert.ok(screen.getByTestId('training-planner-fallback-badge'));
+
+    // 3. Squad View with custom imported schedule -> custom schedule load summary renders normally while top notice remains
+    const csv = [
+      'Day,Session 1,Session 2,Session 3',
+      'Mon,Tactical Shadow Play,Attacking Movement,Recovery',
+      'Tue,High Pressing,Finishing,Rest',
+      'Wed,Match Preview,Attacking Corners,Rest',
+      'Thu,Matchday vs Test FC,Rest,Rest',
+      'Fri,Recovery,Match Review,Rest',
+      'Sat,Ball Retention,Defensive Shape,Rest',
+      'Sun,Rest,Rest,Rest',
+    ].join('\n');
+    const parsed = parseFm27TrainerSchedule(csv)!;
+    rerender(
+      <SquadTrainingView
+        players={[cleanPlayer]}
+        saveDate="2026-11-15"
+        upcomingFixtures={[]}
+        isFastSync={false}
+        importCoverage="squad_view"
+        importedSchedule={{
+          days: parsed.days,
+          sourceLabel: `${parsed.sourceLabel} (weekly.csv)`,
+        }}
+        onRequestImport={() => {
+          importCalls += 1;
+        }}
+      />,
+    );
+    assert.ok(screen.getByTestId('squad-training-partial-save-notice'));
+    assert.equal(screen.queryByTestId('training-planner-fallback-badge'), null);
+    assert.ok(screen.getByText(/Active Custom Schedule:/i));
+
+    // 4. Full .fm save with fixtures -> no PartialSaveNotice, green 0 Intensity Alerts and Optimal badge preserved
+    rerender(
+      <SquadTrainingView
+        players={[cleanPlayer]}
+        saveDate="2026-11-15"
+        upcomingFixtures={[
+          {
+            dateIso: '2026-11-22',
+            dateDmy: null,
+            opponent: 'AFC Riverton',
+            venue: 'H',
+            competition: 'Premier League',
+          },
+        ]}
+        isFastSync={false}
+        importCoverage="full_save"
+      />,
+    );
+    assert.equal(screen.queryByTestId('squad-training-partial-save-notice'), null);
+    assert.equal(screen.queryByTestId('training-planner-fallback-badge'), null);
+    assert.ok(screen.getByText('0 Intensity Alerts'));
+    assert.ok(container.querySelector('.bg-emerald-400') !== null);
+  });
 });

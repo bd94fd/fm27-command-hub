@@ -107,6 +107,15 @@ export interface ManagerActionRadarCounts {
   fyi: number;
 }
 
+export type ManagerActionRadarCoverageMode = 'full' | 'fast_sync' | 'squad_view' | 'empty';
+
+export interface ManagerActionRadarCoverage {
+  mode: ManagerActionRadarCoverageMode;
+  isComplete: boolean;
+  skippedDomains: ManagerActionRadarDomain[];
+  unverifiedPlayingTimePromiseCount: number;
+}
+
 export interface ManagerActionRadarResult {
   alerts: ManagerActionRadarAlert[];
   counts: ManagerActionRadarCounts;
@@ -115,6 +124,7 @@ export interface ManagerActionRadarResult {
   sinceLabel: string | null;
   isPartialSync: boolean;
   dismissedCount: number;
+  coverage: ManagerActionRadarCoverage;
 }
 
 export interface ManagerActionRadarInput {
@@ -891,8 +901,39 @@ export function buildManagerActionRadar(input: ManagerActionRadarInput): Manager
       sinceLabel,
       isPartialSync,
       dismissedCount: 0,
+      coverage: {
+        mode: 'empty',
+        isComplete: false,
+        skippedDomains: [],
+        unverifiedPlayingTimePromiseCount: 0,
+      },
     };
   }
+
+  const unverifiedPlayingTimePromiseCount = (
+    hydrated?.governance?.playerPromiseAudits ?? []
+  ).filter((audit) => audit.status === 'unverified').length;
+
+  const coverage: ManagerActionRadarCoverage = !hydrated
+    ? {
+        mode: 'squad_view',
+        isComplete: false,
+        skippedDomains: ['promises', 'mentoring', 'loans', 'finances', 'shortlist'],
+        unverifiedPlayingTimePromiseCount: 0,
+      }
+    : isPartialSync
+      ? {
+          mode: 'fast_sync',
+          isComplete: false,
+          skippedDomains: ['promises', 'loans'],
+          unverifiedPlayingTimePromiseCount,
+        }
+      : {
+          mode: 'full',
+          isComplete: true,
+          skippedDomains: [],
+          unverifiedPlayingTimePromiseCount,
+        };
 
   const currency =
     explicitCurrency ??
@@ -957,6 +998,7 @@ export function buildManagerActionRadar(input: ManagerActionRadarInput): Manager
     sinceLabel,
     isPartialSync,
     dismissedCount,
+    coverage,
   };
 }
 

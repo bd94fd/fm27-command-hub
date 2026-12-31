@@ -14,9 +14,10 @@ import { Activity, Calendar, ChevronLeft, ChevronRight, RotateCcw, Upload } from
 import { EmptyStatePanel } from '../EmptyStatePanel';
 import { StatusBanner } from '../StatusBanner';
 import { ToggleButton } from '../ToggleButton';
+import { PartialSaveNotice } from '../ui/PartialSaveNotice';
 import { SectionHeading } from '../ui/SectionHeading';
 import { StatusBadge } from '../ui/StatusBadge';
-import { EMPTY_STATES } from '../../utils/emptyStateCopy';
+import { EMPTY_STATES, type ImportCoverage } from '../../utils/emptyStateCopy';
 import { formatDisplayDate } from '../../utils/dateFormat';
 import { VERIFIED_FM27_PATCH_LABEL } from '../../data/fm27GuidanceRegistry';
 import type { PlayerRecord } from '../../types/fm27';
@@ -107,6 +108,9 @@ export interface SquadTrainingViewProps {
   importedSchedule?: PersistedImportedTrainingSchedule | null;
   onChangeImportedSchedule?: (schedule: PersistedImportedTrainingSchedule | null) => void;
   onSelectPlayer?: (player: PlayerRecord) => void;
+  isFastSync?: boolean;
+  importCoverage?: ImportCoverage;
+  onRequestFullSync?: () => void;
   onRequestImport?: () => void;
   onTrySampleClub?: () => void;
   isLoadingSampleClub?: boolean;
@@ -149,6 +153,9 @@ export const SquadTrainingView: React.FC<SquadTrainingViewProps> = ({
   importedSchedule: controlledImportedSchedule,
   onChangeImportedSchedule,
   onSelectPlayer,
+  isFastSync = false,
+  importCoverage,
+  onRequestFullSync,
   onRequestImport,
   onTrySampleClub,
   isLoadingSampleClub = false,
@@ -239,6 +246,10 @@ export const SquadTrainingView: React.FC<SquadTrainingViewProps> = ({
     }
   };
 
+  const isSquadViewImport = !isFastSync && importCoverage === 'squad_view';
+  const hasIncompleteCoverage = Boolean(isFastSync || isSquadViewImport);
+  const fullSyncAction = onRequestFullSync ?? onRequestImport;
+
   if (players.length === 0) {
     return (
       <div className="py-6">
@@ -254,8 +265,39 @@ export const SquadTrainingView: React.FC<SquadTrainingViewProps> = ({
     );
   }
 
+  const isMissingFixtureContext = !importedSchedule && upcomingFixtures.length === 0;
+  const zeroAlertDotClass = hasIncompleteCoverage
+    ? isFastSync
+      ? 'bg-amber-400'
+      : 'bg-slate-400'
+    : 'bg-emerald-400';
+
   return (
     <div className="mt-3 sm:mt-4 desktop-shell:mt-2 space-y-4 desktop-shell:space-y-3">
+      {isFastSync && (
+        <PartialSaveNotice
+          variant="inline"
+          tone="amber"
+          testId="squad-training-partial-save-notice"
+          title="Fast Sync skips global injuries"
+          description="Fast Sync skips the global injury list, so training intensity safety alerts may be incomplete. Run a Full Sync to verify injured players are not on heavy training."
+          actionLabel="Run Full Sync"
+          onAction={fullSyncAction}
+        />
+      )}
+
+      {isSquadViewImport && (
+        <PartialSaveNotice
+          variant="inline"
+          tone="amber"
+          testId="squad-training-partial-save-notice"
+          title="Partial training coverage from Squad View import"
+          description="Squad View imports omit active injuries, live training intensities, and upcoming fixtures. Import a full .fm save for verified safety alerts and fixture-based periodisation. Custom JSON/CSV schedule import remains available."
+          actionLabel="Import Full Save"
+          onAction={onRequestImport}
+        />
+      )}
+
       {/* Desktop Segmented Sub-View Switcher + Inline Audit Summary */}
       <div className="hidden desktop-shell:flex flex-wrap items-center justify-between gap-3">
         <div
@@ -286,12 +328,17 @@ export const SquadTrainingView: React.FC<SquadTrainingViewProps> = ({
           <span
             aria-hidden="true"
             className={`inline-block h-1.5 w-1.5 rounded-full ${
-              auditSummary.intensityAlertCount > 0 ? 'bg-amber-400' : 'bg-emerald-400'
+              auditSummary.intensityAlertCount > 0 ? 'bg-amber-400' : zeroAlertDotClass
             }`}
           />
           <span className="text-slate-100">
-            {auditSummary.intensityAlertCount} Intensity{' '}
-            {auditSummary.intensityAlertCount === 1 ? 'Alert' : 'Alerts'}
+            {auditSummary.intensityAlertCount > 0
+              ? `${auditSummary.intensityAlertCount} Intensity ${auditSummary.intensityAlertCount === 1 ? 'Alert' : 'Alerts'}`
+              : hasIncompleteCoverage
+                ? isFastSync
+                  ? 'Partial Intensity Check'
+                  : 'Intensity Unverified'
+                : '0 Intensity Alerts'}
           </span>
           <span aria-hidden="true" className="text-slate-400">
             ·
@@ -322,10 +369,18 @@ export const SquadTrainingView: React.FC<SquadTrainingViewProps> = ({
           <span
             aria-hidden="true"
             className={`inline-block h-1.5 w-1.5 rounded-full ${
-              auditSummary.intensityAlertCount > 0 ? 'bg-amber-400' : 'bg-emerald-400'
+              auditSummary.intensityAlertCount > 0 ? 'bg-amber-400' : zeroAlertDotClass
             }`}
           />
-          <span className="text-slate-100">{auditSummary.intensityAlertCount} Alerts</span>
+          <span className="text-slate-100">
+            {auditSummary.intensityAlertCount > 0
+              ? `${auditSummary.intensityAlertCount} Alerts`
+              : hasIncompleteCoverage
+                ? isFastSync
+                  ? 'Partial Check'
+                  : 'Unverified'
+                : '0 Alerts'}
+          </span>
           <span aria-hidden="true">·</span>
           <span className="text-slate-100">{auditSummary.traitActionCount} Traits</span>
           <span aria-hidden="true">·</span>
@@ -346,6 +401,8 @@ export const SquadTrainingView: React.FC<SquadTrainingViewProps> = ({
             <IndividualTrainingAuditPanel
               players={players}
               activeInjuries={activeInjuries}
+              isFastSync={isFastSync}
+              importCoverage={importCoverage}
               onSelectPlayer={onSelectPlayer}
             />
           </LazyBoundary>
@@ -385,7 +442,11 @@ export const SquadTrainingView: React.FC<SquadTrainingViewProps> = ({
                     <p className="text-xs text-slate-400 mt-0.5">
                       {importedSchedule
                         ? `Active Custom Schedule: ${importedSchedule.sourceLabel}`
-                        : `Auto-periodised from ${upcomingFixtures.length} upcoming fixtures · Mandatory Post-Match Rest`}
+                        : isMissingFixtureContext
+                          ? isSquadViewImport
+                            ? 'Generic baseline week · Squad View omits upcoming fixtures (import a full .fm save or custom JSON/CSV schedule)'
+                            : 'Generic baseline week · No upcoming fixtures in save for match-day periodisation'
+                          : `Auto-periodised from ${upcomingFixtures.length} upcoming fixtures · Mandatory Post-Match Rest`}
                     </p>
                   </div>
                 </div>
@@ -446,28 +507,40 @@ export const SquadTrainingView: React.FC<SquadTrainingViewProps> = ({
                     <Activity className="h-4 w-4 text-emerald-400" />
                     Weekly Intensity &amp; Fatigue Summary
                   </div>
-                  <StatusBadge
-                    tone={
-                      loadSummary.riskTier === 'Optimal / Low Injury Risk'
-                        ? 'positive'
-                        : loadSummary.riskTier === 'Moderate Load'
-                          ? 'warning'
-                          : 'critical'
-                    }
-                    size="sm"
-                  >
-                    {loadSummary.riskTier} · Fatigue {loadSummary.fatigueIndex}/100
-                  </StatusBadge>
+                  {isMissingFixtureContext ? (
+                    <StatusBadge
+                      tone="neutral"
+                      size="sm"
+                      data-testid="training-planner-fallback-badge"
+                    >
+                      Baseline Template · No Fixtures · Fatigue {loadSummary.fatigueIndex}/100
+                    </StatusBadge>
+                  ) : (
+                    <StatusBadge
+                      tone={
+                        loadSummary.riskTier === 'Optimal / Low Injury Risk'
+                          ? 'positive'
+                          : loadSummary.riskTier === 'Moderate Load'
+                            ? 'warning'
+                            : 'critical'
+                      }
+                      size="sm"
+                    >
+                      {loadSummary.riskTier} · Fatigue {loadSummary.fatigueIndex}/100
+                    </StatusBadge>
+                  )}
                 </div>
 
                 <div className="h-2 w-full rounded-full bg-slate-800 overflow-hidden">
                   <div
                     className={`h-full rounded-full transition-[width] ${
-                      loadSummary.fatigueIndex >= 72
-                        ? 'bg-rose-500'
-                        : loadSummary.fatigueIndex >= 52
-                          ? 'bg-amber-400'
-                          : 'bg-emerald-400'
+                      isMissingFixtureContext
+                        ? 'bg-slate-500'
+                        : loadSummary.fatigueIndex >= 72
+                          ? 'bg-rose-500'
+                          : loadSummary.fatigueIndex >= 52
+                            ? 'bg-amber-400'
+                            : 'bg-emerald-400'
                     }`}
                     style={{ width: `${loadSummary.fatigueIndex}%` }}
                   />

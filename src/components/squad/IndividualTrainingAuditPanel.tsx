@@ -10,6 +10,7 @@
 import React, { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import { AlertTriangle, Search } from 'lucide-react';
 import type { PlayerRecord } from '../../types/fm27';
+import type { ImportCoverage } from '../../utils/emptyStateCopy';
 import {
   auditSquadIndividualTraining,
   type ActiveInjuryLike,
@@ -33,6 +34,8 @@ export type AuditUnitFilter = 'all' | 'first' | 'u21';
 export interface IndividualTrainingAuditPanelProps {
   players: readonly PlayerRecord[];
   activeInjuries?: readonly ActiveInjuryLike[];
+  isFastSync?: boolean;
+  importCoverage?: ImportCoverage;
   onSelectPlayer?: (player: PlayerRecord) => void;
 }
 
@@ -159,8 +162,12 @@ function renderTraitPopover(
 export const IndividualTrainingAuditPanel: React.FC<IndividualTrainingAuditPanelProps> = ({
   players,
   activeInjuries = [],
+  isFastSync = false,
+  importCoverage,
   onSelectPlayer,
 }) => {
+  const isSquadViewImport = !isFastSync && importCoverage === 'squad_view';
+  const hasIncompleteCoverage = Boolean(isFastSync || isSquadViewImport);
   const isMobileViewport = useIsMobileViewport('md');
   const [unitFilter, setUnitFilter] = useState<AuditUnitFilter>('all');
   const [flaggedOnly, setFlaggedOnly] = useState<boolean>(false);
@@ -545,6 +552,18 @@ export const IndividualTrainingAuditPanel: React.FC<IndividualTrainingAuditPanel
 
   return (
     <div className="space-y-4 desktop-shell:space-y-3">
+      {hasIncompleteCoverage && (
+        <div
+          data-testid="individual-training-coverage-note"
+          role="status"
+          className="rounded-xl border border-amber-500/35 bg-amber-500/10 px-3 py-2 text-xs text-amber-100"
+        >
+          {isFastSync
+            ? 'Partial intensity audit: Fast Sync skips global injuries, so injured players may not be flagged.'
+            : 'Partial intensity audit: Squad View omits active injuries and live training intensities. Focus and trait recommendations remain available.'}
+        </div>
+      )}
+
       {/* Filter Bar */}
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-800 surface-elevated px-4 py-2 desktop-shell:px-3 desktop-shell:py-1.5">
         <div className="flex flex-wrap items-center gap-2 min-w-0 max-w-full">
@@ -619,7 +638,11 @@ export const IndividualTrainingAuditPanel: React.FC<IndividualTrainingAuditPanel
           </p>
           <p className="text-xs text-slate-400">
             {flaggedOnly
-              ? 'No players in this unit currently have an unsafe training intensity mismatch.'
+              ? isFastSync
+                ? 'No flagged intensity mismatches in Fast Sync, but global injuries were skipped. Run Full Sync to verify injured players are not on heavy training.'
+                : isSquadViewImport
+                  ? 'Intensity mismatch checks require active injuries and live training intensities from a full .fm save.'
+                  : 'No players in this unit currently have an unsafe training intensity mismatch.'
               : 'Try broadening your unit filter or clearing your search text.'}
           </p>
           <button

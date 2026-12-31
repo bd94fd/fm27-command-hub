@@ -1163,4 +1163,140 @@ describe('ManagerActionRadarCard interactive component tests', () => {
       }
     }
   });
+
+  test('renders All Clear only on full save with zero alerts and zero dismissals, and shows honest badges and recovery actions for dismissed, Fast Sync, and Squad View', () => {
+    const cleanPlayers = makeComponentSquad().map((p) => ({
+      ...p,
+      status: 'Starter' as const,
+      expires: '30/06/2030',
+    }));
+    const fullCleanHydrated = {
+      ...makeComponentHydratedSave({ updatedSquad: cleanPlayers }),
+      fastSync: false,
+      activeSuspensions: [],
+      loansOut: [],
+      governance: {
+        clubPromises: [],
+        playerPromiseAudits: [],
+        pendingContractRenewals: [],
+        agentContractDiscussions: [],
+      },
+    } as unknown as ReturnType<typeof makeComponentHydratedSave>;
+
+    // 1. Full save with 0 active alerts and 0 dismissals -> positive All Clear
+    const { rerender } = render(
+      <ManagerActionRadarCard
+        clubName="Brighton"
+        hydrated={fullCleanHydrated}
+        players={cleanPlayers}
+        staff={[]}
+        saveDate="2027-01-15"
+      />,
+    );
+    assert.ok(screen.getByText('All Clear'));
+    assert.ok(screen.getByText('No urgent club risks detected on this save.'));
+
+    // 2. Full save with all active alerts dismissed -> neutral dismissed badge + Restore button, never All Clear
+    const singleAlertHydrated = {
+      ...fullCleanHydrated,
+      governance: {
+        ...fullCleanHydrated.governance,
+        clubPromises: [
+          {
+            id: 'cp-dismiss',
+            subject: 'Play Attacking Football',
+            targetName: 'Board',
+            status: 'breached',
+            dueDate: '2027-01-20',
+            source: 'board',
+          },
+        ],
+      },
+    } as unknown as ReturnType<typeof makeComponentHydratedSave>;
+
+    rerender(
+      <ManagerActionRadarCard
+        clubName="Brighton"
+        hydrated={singleAlertHydrated}
+        players={cleanPlayers}
+        staff={[]}
+        saveDate="2027-01-15"
+      />,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Expand Manager Action Radar' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Dismiss Club Promise Urgent' }));
+    assert.equal(screen.queryByText('All Clear'), null);
+    assert.ok(screen.getByTestId('radar-dismissed-badge').textContent?.includes('1 Dismissed'));
+    assert.ok(screen.getByRole('button', { name: /Restore 1 dismissed/i }));
+
+    // 3. Fast Sync with 0 alerts and sinceLabel set -> warning Partial Check badge, coverage visible with sinceLabel, and Run Full Sync recovery button
+    let fullSyncCalls = 0;
+    const fastSyncCleanHydrated = {
+      ...fullCleanHydrated,
+      fastSync: true,
+      governance: {
+        clubPromises: [],
+        playerPromiseAudits: [
+          {
+            playerName: 'Regular Starter',
+            promisedPlayingTime: 'Regular Starter',
+            actualMinutesSharePct: 0,
+            expectedMinMinutesSharePct: 60,
+            status: 'unverified',
+          },
+        ],
+        pendingContractRenewals: [],
+        agentContractDiscussions: [],
+      },
+    } as unknown as ReturnType<typeof makeComponentHydratedSave>;
+    const journey = {
+      fromDate: '2026-12-01',
+    } as unknown as DeepJourneyReport;
+
+    rerender(
+      <ManagerActionRadarCard
+        clubName="Brighton"
+        hydrated={fastSyncCleanHydrated}
+        players={cleanPlayers}
+        staff={[]}
+        saveDate="2027-01-20"
+        latestJourneyReport={journey}
+        onRequestFullSync={() => {
+          fullSyncCalls += 1;
+        }}
+      />,
+    );
+    assert.equal(screen.queryByText('All Clear'), null);
+    assert.equal(screen.getByTestId('radar-coverage-badge').textContent?.trim(), 'Partial Check');
+    assert.ok(
+      screen.getByText(/Compared with 2026-12-01 · Fast Sync partial check/i),
+      'Expected Fast Sync coverage text to remain visible alongside sinceLabel',
+    );
+    assert.ok(screen.getByText(/loan minutes and 1 playing-time promise audit/i));
+    const fastSyncRecoveryBtn = screen.getByTestId('radar-recovery-action');
+    assert.match(fastSyncRecoveryBtn.textContent ?? '', /Run Full Sync/);
+    fireEvent.click(fastSyncRecoveryBtn);
+    assert.equal(fullSyncCalls, 1);
+
+    // 4. Squad View import (hydrated === null with players loaded) -> neutral Squad View Only badge, unchecked domains listed, Import Full Save button
+    rerender(
+      <ManagerActionRadarCard
+        clubName="Brighton"
+        hydrated={null}
+        players={cleanPlayers}
+        staff={[]}
+        saveDate="2027-01-20"
+        onRequestFullSync={() => {
+          fullSyncCalls += 1;
+        }}
+      />,
+    );
+    assert.equal(screen.queryByText('All Clear'), null);
+    assert.equal(screen.getByTestId('radar-coverage-badge').textContent?.trim(), 'Squad View Only');
+    assert.ok(screen.getByText(/Promises, mentoring, loans, finances, and shortlist targets/i));
+    const squadViewRecoveryBtn = screen.getByTestId('radar-recovery-action');
+    assert.match(squadViewRecoveryBtn.textContent ?? '', /Import Full Save/);
+    fireEvent.click(squadViewRecoveryBtn);
+    assert.equal(fullSyncCalls, 2);
+  });
 });

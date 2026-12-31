@@ -557,19 +557,168 @@ describe('R448 MatchPrepCard fixture run-in & opponent scouting', () => {
     assert.equal(importCalls, 1);
   });
 
-  test('R511: renders empty save states for none and squad_view import coverage', () => {
-    const { rerender } = render(<MatchPrepCard players={[]} hydratedFmSave={null} clubName="--" />);
-    assert.ok(screen.getByText(EMPTY_STATES.matchPrep.title));
-
-    rerender(
+  test('R511: renders empty save state for none and inline PartialSaveNotice for realistic squad_view with players', () => {
+    let importCalls = 0;
+    const { rerender } = render(
       <MatchPrepCard
         players={[]}
         hydratedFmSave={null}
-        importCoverage="squad_view"
         clubName="--"
+        onRequestImport={() => {
+          importCalls += 1;
+        }}
       />,
     );
-    assert.ok(screen.getByText(PARTIAL_IMPORT_EMPTY_STATES.matchPrep.title));
+    assert.ok(screen.getByText(EMPTY_STATES.matchPrep.title));
+
+    const squadViewPlayers = makeComponentHydratedSave().updatedSquad;
+    rerender(
+      <MatchPrepCard
+        players={squadViewPlayers}
+        hydratedFmSave={null}
+        importCoverage="squad_view"
+        clubName="Brighton"
+        onRequestImport={() => {
+          importCalls += 1;
+        }}
+      />,
+    );
+
+    const notice = screen.getByTestId('match-prep-partial-save-notice');
+    assert.ok(notice.textContent?.includes(PARTIAL_IMPORT_EMPTY_STATES.matchPrep.title));
+    assert.ok(notice.textContent?.includes(PARTIAL_IMPORT_EMPTY_STATES.matchPrep.detail));
+    assert.equal(screen.queryByText('Next Fixture: -- (No upcoming fixture in save)'), null);
+    assert.ok(screen.getByText('Squad View Matchday Prep'));
+
+    // Emerald all-11-starters clearance must never render on Squad View
+    assert.equal(
+      screen.queryByText(/All 11 starters are uninjured, eligible for this match/i),
+      null,
+    );
+    const xiSquadView = screen.getByTestId('xi-readiness-squad-view');
+    assert.ok(xiSquadView.textContent?.includes('unavailable in Squad View'));
+
+    // Squad-derived cards stay visible
+    assert.ok(screen.getByText(/62' & 75' Stamina Sub Script/));
+    assert.ok(screen.getByText(/Set-Piece Takers \(Active XI\)/));
+    assert.ok(screen.getByText(/Match Cues/));
+
+    const noticeBtn = notice.querySelector('button');
+    assert.ok(noticeBtn !== null);
+    assert.match(noticeBtn.textContent ?? '', /Import Full Save/);
+    fireEvent.click(noticeBtn);
+    assert.equal(importCalls, 1);
+
+    const xiImportBtn = xiSquadView.querySelector('button');
+    assert.ok(xiImportBtn !== null);
+    fireEvent.click(xiImportBtn);
+    assert.equal(importCalls, 2);
+  });
+
+  test('renders coverage-aware and starter-count-aware Active XI readiness states across Fast Sync, incomplete lineup, and full 11-starter saves', () => {
+    const base = makeComponentHydratedSave();
+    const elevenCleanStarters = Array.from({ length: 11 }, (_, idx) =>
+      makeComponentPlayer({
+        id: `clean-${idx + 1}`,
+        uid: 8000 + idx,
+        name: `Starter ${idx + 1}`,
+        position: idx === 0 ? 'GK' : idx <= 4 ? 'DC' : idx <= 8 ? 'MC' : 'ST',
+        status: 'Starter',
+        sharpness: 88,
+        scoutBadges: [],
+      }),
+    );
+
+    // 1. Fast Sync with 0 xiWarnings -> amber partial-check notice with Run Full Sync, never emerald clearance
+    let fullSyncCalls = 0;
+    const fastSyncSave = {
+      ...base,
+      fastSync: true,
+      updatedSquad: elevenCleanStarters,
+      decodedPayload: {
+        ...base.decodedPayload!,
+        fastSync: true,
+        upcomingFixtures: [EIGHT_FIXTURES[0]],
+      },
+    };
+    const { rerender } = render(
+      <MatchPrepCard
+        players={elevenCleanStarters}
+        hydratedFmSave={fastSyncSave}
+        clubName="Brighton"
+        onRequestFullSync={() => {
+          fullSyncCalls += 1;
+        }}
+      />,
+    );
+    assert.equal(
+      screen.queryByText(/All 11 starters are uninjured, eligible for this match/i),
+      null,
+    );
+    const fastSyncXi = screen.getByTestId('xi-readiness-fast-sync');
+    assert.ok(fastSyncXi.textContent?.includes('Fast Sync skips global injuries'));
+    const runFullSyncBtn = fastSyncXi.querySelector('button');
+    assert.ok(runFullSyncBtn !== null);
+    assert.match(runFullSyncBtn.textContent ?? '', /Run Full Sync/);
+    fireEvent.click(runFullSyncBtn);
+    assert.equal(fullSyncCalls, 1);
+
+    // 2. Fast Sync with > 0 xiWarnings -> warning list + short Fast Sync caveat
+    const fastSyncWithWarning = elevenCleanStarters.map((p, idx) =>
+      idx === 1 ? { ...p, sharpness: 50 } : p,
+    );
+    rerender(
+      <MatchPrepCard
+        players={fastSyncWithWarning}
+        hydratedFmSave={{ ...fastSyncSave, updatedSquad: fastSyncWithWarning }}
+        clubName="Brighton"
+        onRequestFullSync={() => {
+          fullSyncCalls += 1;
+        }}
+      />,
+    );
+    assert.ok(screen.getByTestId('xi-warnings-fast-sync-caveat'));
+    assert.ok(screen.getByText(/SHARP 50%/));
+
+    // 3. Full non-Fast-Sync save with fewer than 11 starters -> neutral incomplete count
+    const nineStarters = elevenCleanStarters.slice(0, 9);
+    const fullSaveBase = {
+      ...base,
+      fastSync: false,
+      decodedPayload: {
+        ...base.decodedPayload!,
+        fastSync: false,
+        meta: { ...base.decodedPayload!.meta, fastSync: false },
+        upcomingFixtures: [EIGHT_FIXTURES[0]],
+      },
+    };
+    rerender(
+      <MatchPrepCard
+        players={nineStarters}
+        hydratedFmSave={{ ...fullSaveBase, updatedSquad: nineStarters }}
+        clubName="Brighton"
+      />,
+    );
+    assert.equal(
+      screen.queryByText(/All 11 starters are uninjured, eligible for this match/i),
+      null,
+    );
+    const incompleteNotice = screen.getByTestId('xi-readiness-incomplete');
+    assert.ok(incompleteNotice.textContent?.includes('9 of 11 starters checked'));
+
+    // 4. Full non-Fast-Sync save with 11 starters and 0 xiWarnings -> emerald all-11-starters clearance
+    rerender(
+      <MatchPrepCard
+        players={elevenCleanStarters}
+        hydratedFmSave={{ ...fullSaveBase, updatedSquad: elevenCleanStarters }}
+        clubName="Brighton"
+      />,
+    );
+    assert.ok(
+      screen.getByText(
+        /All 11 starters are uninjured, eligible for this match, and carry no durability or sharpness warnings\./,
+      ),
+    );
   });
 
   test('R511: renders missing fixtures fallback, baseline tactical cue, and GK-only set-piece fallback', () => {

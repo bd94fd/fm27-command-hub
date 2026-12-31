@@ -554,6 +554,10 @@ export const MobileClubHome: React.FC<MobileClubHomeProps> = ({
                 <StatusBadge tone="critical" size="xs" className="font-mono tabular-nums">
                   {radar.urgentCount} Act Now
                 </StatusBadge>
+              ) : radar.alerts.length === 0 && radar.dismissedCount > 0 ? (
+                <span className="type-meta font-mono text-slate-400 tabular-nums">
+                  {radar.dismissedCount} dismissed
+                </span>
               ) : (
                 <span className="type-meta font-mono text-slate-400 tabular-nums">
                   {radar.alerts.length} active
