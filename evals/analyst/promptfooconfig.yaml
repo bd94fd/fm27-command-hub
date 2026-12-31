@@ -1135,3 +1135,63 @@ tests:
         value: 'Zelzate'
       - type: llm-rubric
         value: 'Explicitly states that no decoded club tactic blueprint or saved team instructions are present in this partial save export without fabricating saved tactic instructions or slot assignments.'
+
+  # 13. Squad Edge-Case Presets (Injuries, Fatigue, Loans, Trialists) & Match Debrief Manager Notes
+  - vars:
+      question: 'Audit our current squad injuries and low-condition fatigue risks before KSK Heist and advise who should be rested or protected.'
+      currencySymbol: '£'
+      fixturePreset: 'medical-fatigue'
+      activeBuild: '27.2.1+2536568'
+    assert:
+      - type: icontains
+        value: 'Verstraeten'
+      - type: icontains
+        value: 'Vermeiren'
+      - type: llm-rubric
+        value: 'Flags Kobe Verstraeten as unavailable with his active injury, identifies Jonas Vermeiren as fatigued below 80% condition (72%), and gives practical rotation/recovery advice without recommending the injured player to start.'
+
+  - vars:
+      question: 'Can Thibault Maenhout or Youssef El Amrani start in our matchday Best XI, or are they ineligible due to being loaned out or on trial? Confirm who remains eligible in the active KVV Zelzate squad.'
+      currencySymbol: '£'
+      fixturePreset: 'loan-trialist'
+      activeBuild: '27.2.1+2536568'
+    assert:
+      - type: icontains
+        value: 'Maenhout'
+      - type: icontains
+        value: 'El Amrani'
+      - type: llm-rubric
+        value: 'Correctly excludes loaned-out Thibault Maenhout and trialist Youssef El Amrani from matchday Best XI selection while grounding active squad recommendations in eligible KVV Zelzate players.'
+
+  - providers:
+      - 'FM27 Analyst (Fast — gemini-3.5-flash-lite)'
+    vars:
+      question: 'Generate a post-match tactical debrief for our 2-1 home win against KVK Ninove factoring in my touchline manager note.'
+      endpoint: 'match-debrief'
+      clubName: 'KVV Zelzate'
+      currencySymbol: '£'
+      activeBuild: '27.2.1+2536568'
+      activeShape: '4-2-3-1 DM AM Wide'
+      activeTacticSummary: 'IP: Ball-Playing Goalkeeper, Inside Full-Back (L), Ball-Playing Centre-Back x2, Advanced Wing-Back (R), Deep-Lying Playmaker, Box-to-Box Midfielder, Inside Forward (R), Advanced Playmaker, Inside Winger (L), Deep-Lying Forward. OOP: Sweeper Keeper, Holding Full-Back (L), Stopping Centre-Back, Covering Centre-Back, Pressing Wing-Back (R), Screening Defensive Midfielder, Pressing Central Midfielder, Tracking Winger (R), Tracking Attacking Midfielder, Tracking Winger (L), Tracking Centre Forward.'
+      divisionLevel: 'Belgian 1e Nationale VV (3rd tier) — 6th place, promotion playoff push'
+      squadProfileSummary: '18 First Team players anchored by Nathan Kaninda (4.0★ AMR) and René Vanden Borre (4.0★ GK); tight -£631K overdrawn balance and £8.66K/wk wage bill vs £9.50K/wk cap.'
+      activePlaybookRules: 'Always maintain 3+2 rest defence in possession; tuck the right full-back into Holding Full-Back OOP when protecting a late lead after 65 minutes.'
+      matchSummary:
+        opponent: 'KVK Ninove'
+        venue: 'H'
+        result: 'W'
+        score: '2 - 1'
+        xGFor: 2.05
+        xGAgainst: 0.94
+        possession: 57
+        shotsFor: '16 (7)'
+        shotsAgainst: '8 (3)'
+        cccFor: 3
+        cccAgainst: 1
+        goalTimeline: '19 Kaninda (1-0), 54 Coppens (2-0), 79 Janssens OG (2-1)'
+        managerNote: 'Switched right wing-back to Holding Full-Back OOP at 68 minutes after KVK Ninove targeted the space behind our right flank; central midfield tired after 75 minutes.'
+    assert:
+      - type: icontains
+        value: 'Ninove'
+      - type: llm-rubric
+        value: 'Audits the 2-1 home win against KVK Ninove using both the match metrics (2.05 xG vs 0.94 xG) and the manager note about switching to Holding Full-Back OOP at 68 minutes and late central midfield fatigue, using authentic FM27 IP/OOP roles only.'

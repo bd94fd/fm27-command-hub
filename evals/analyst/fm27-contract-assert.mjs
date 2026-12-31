@@ -58,6 +58,13 @@ function validateMatchMetricFields(record, prefix, violations) {
   if (typeof record.result !== 'string' || !VALID_MATCH_RESULTS.has(record.result)) {
     violations.push(`${prefix}.result must be "W", "D", or "L".`);
   }
+  if (
+    record.formation !== undefined &&
+    record.formation !== null &&
+    !isNonEmptyString(record.formation)
+  ) {
+    violations.push(`${prefix}.formation must be a non-empty string when provided.`);
+  }
 
   validateNumericBound(record.xGFor, `${prefix}.xGFor`, 0, undefined, violations);
   validateNumericBound(record.xGAgainst, `${prefix}.xGAgainst`, 0, undefined, violations);
@@ -206,7 +213,7 @@ export default function assertFm27AnalystContract(_output, context) {
       } else {
         validateMatchMetricFields(metadata.matchFields, 'metadata.matchFields', violations);
       }
-    } else if (metadata.matchFields !== undefined) {
+    } else if (metadata.matchFields !== undefined && metadata.matchFields !== null) {
       violations.push(
         'Unexpected metadata.matchFields emitted when metadata.isMatchResult is false.',
       );

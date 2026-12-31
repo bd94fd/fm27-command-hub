@@ -102,6 +102,10 @@ function makePlayer(config) {
     ipRole: config.ipRole,
     oopRole: config.oopRole,
     notes: config.notes ?? '',
+    ...(config.onLoan !== undefined ? { onLoan: config.onLoan } : {}),
+    ...(config.isLoanedOut !== undefined ? { isLoanedOut: config.isLoanedOut } : {}),
+    ...(config.loanDetails !== undefined ? { loanDetails: config.loanDetails } : {}),
+    ...(config.onTrial !== undefined ? { onTrial: config.onTrial } : {}),
   };
 }
 
@@ -921,16 +925,175 @@ const DEFAULT_ZELZATE_TACTICS = [
   },
 ];
 
+const OPT_IN_INJURED_PLAYER = makePlayer({
+  id: 'p-19',
+  uid: 91019,
+  number: 19,
+  name: 'Kobe Verstraeten',
+  position: 'D (C)',
+  positionRatings: { DC: 20 },
+  age: 24,
+  ability: 3.0,
+  potential: 3.5,
+  wagePw: 320,
+  apps: '5',
+  minutes: 420,
+  rating: 7.04,
+  condition: 68,
+  sharpness: 60,
+  status: 'Injured',
+  playingTime: 'Squad Player',
+  attributes: makeVisibleAttrs(11, {
+    tackling: 13,
+    marking: 13,
+    positioning: 13,
+    jumpingReach: 13,
+    heading: 13,
+  }),
+});
+
+const OPT_IN_INJURY_RECORD = Object.freeze({
+  playerUid: 91019,
+  playerName: 'Kobe Verstraeten',
+  typeName: 'Hamstring Strain',
+  date: '11/09/2027',
+  expectedReturn: '04/10/2027',
+  severity: 'Moderate',
+  cause: 'Training',
+  kind: 'injury',
+});
+
+const OPT_IN_FATIGUED_PLAYER = makePlayer({
+  id: 'p-20',
+  uid: 91020,
+  number: 20,
+  name: 'Jonas Vermeiren',
+  position: 'M (C), DM',
+  positionRatings: { MC: 19, DM: 17 },
+  age: 23,
+  ability: 3.0,
+  potential: 3.5,
+  wagePw: 310,
+  apps: '8',
+  minutes: 690,
+  rating: 7.08,
+  condition: 72,
+  sharpness: 86,
+  status: 'Rotation',
+  playingTime: 'Squad Player',
+  attributes: makeVisibleAttrs(11, {
+    passing: 13,
+    stamina: 12,
+    workRate: 13,
+    decisions: 12,
+    tackling: 12,
+  }),
+});
+
+const OPT_IN_LOANED_OUT_PLAYER = makePlayer({
+  id: 'p-21',
+  uid: 91021,
+  number: 21,
+  name: 'Thibault Maenhout',
+  position: 'ST (C)',
+  positionRatings: { STC: 19 },
+  age: 20,
+  ability: 2.5,
+  potential: 3.5,
+  wagePw: 220,
+  apps: '6',
+  minutes: 495,
+  rating: 7.12,
+  goals: 3,
+  status: 'Youth',
+  playingTime: 'Breakthrough Prospect',
+  onLoan: true,
+  isLoanedOut: true,
+  loanDetails: {
+    loanClub: 'KFC Merelbeke',
+    borrowerWagePw: 180,
+    loanMonthsLeft: 8,
+  },
+  attributes: makeVisibleAttrs(10, {
+    pace: 13,
+    finishing: 12,
+    offTheBall: 12,
+    composure: 11,
+  }),
+});
+
+const OPT_IN_LOANED_OUT_RECORD = Object.freeze({
+  uid: 91021,
+  name: 'Thibault Maenhout',
+  position: 'ST (C)',
+  primaryPosition: 'ST (C)',
+  age: 20,
+  abilityStars: 2.5,
+  potentialStars: 3.5,
+  loanClub: 'KFC Merelbeke',
+  loanClubUid: 98021,
+  loanStart: '01/07/2027',
+  loanEnd: '30/06/2028',
+  loanMonthsLeft: 9,
+  parentContractEnd: '30/06/2029',
+  parentContractMonthsLeft: 21,
+  parentWagePw: 220,
+  borrowerWagePw: 180,
+  wageSharePct: 82,
+  apps: '6',
+  starts: 5,
+  subApps: 1,
+  minutes: 495,
+  rating: 7.12,
+  goals: 3,
+  assists: 1,
+  statsSource: 'Season Stats',
+});
+
+const OPT_IN_TRIALIST_PLAYER = makePlayer({
+  id: 'p-22',
+  uid: 91022,
+  number: 22,
+  name: 'Youssef El Amrani',
+  position: 'AM (L), ST (C)',
+  positionRatings: { AML: 18, STC: 17 },
+  age: 21,
+  ability: 3.0,
+  potential: 3.5,
+  wagePw: 0,
+  expires: 'Trial',
+  apps: '0',
+  minutes: 0,
+  rating: 6.8,
+  status: 'Youth',
+  playingTime: 'Squad Player',
+  onTrial: true,
+  attributes: makeVisibleAttrs(11, {
+    pace: 14,
+    acceleration: 14,
+    dribbling: 13,
+    crossing: 12,
+  }),
+});
+
 export const ZELZATE_FIXTURE_PRESETS = Object.freeze({
   default: Object.freeze({
     includeFinances: true,
     includeUpcomingFixtures: true,
     includeTactics: true,
+    includeInjured: false,
+    includeFatigued: false,
+    includeLoanedOut: false,
+    includeTrialist: false,
   }),
   full: Object.freeze({
     includeFinances: true,
     includeUpcomingFixtures: true,
     includeTactics: true,
+    includeInjured: false,
+    includeFatigued: false,
+    includeLoanedOut: false,
+    includeTrialist: false,
   }),
   'no-finances': Object.freeze({
     includeFinances: false,
@@ -941,6 +1104,32 @@ export const ZELZATE_FIXTURE_PRESETS = Object.freeze({
   'no-tactics': Object.freeze({
     includeTactics: false,
   }),
+  'with-injured': Object.freeze({
+    includeInjured: true,
+  }),
+  'with-fatigued': Object.freeze({
+    includeFatigued: true,
+  }),
+  'with-loaned-out': Object.freeze({
+    includeLoanedOut: true,
+  }),
+  'with-trialist': Object.freeze({
+    includeTrialist: true,
+  }),
+  'medical-fatigue': Object.freeze({
+    includeInjured: true,
+    includeFatigued: true,
+  }),
+  'loan-trialist': Object.freeze({
+    includeLoanedOut: true,
+    includeTrialist: true,
+  }),
+  'squad-edge-cases': Object.freeze({
+    includeInjured: true,
+    includeFatigued: true,
+    includeLoanedOut: true,
+    includeTrialist: true,
+  }),
 });
 
 function resolveFixtureSectionFlags(options = {}) {
@@ -948,6 +1137,10 @@ function resolveFixtureSectionFlags(options = {}) {
     includeFinances: true,
     includeUpcomingFixtures: true,
     includeTactics: true,
+    includeInjured: false,
+    includeFatigued: false,
+    includeLoanedOut: false,
+    includeTrialist: false,
   };
   const rawPresets = Array.isArray(options.fixturePreset)
     ? options.fixturePreset
@@ -976,6 +1169,18 @@ function resolveFixtureSectionFlags(options = {}) {
   if (typeof options.includeTactics === 'boolean') {
     flags.includeTactics = options.includeTactics;
   }
+  if (typeof options.includeInjured === 'boolean') {
+    flags.includeInjured = options.includeInjured;
+  }
+  if (typeof options.includeFatigued === 'boolean') {
+    flags.includeFatigued = options.includeFatigued;
+  }
+  if (typeof options.includeLoanedOut === 'boolean') {
+    flags.includeLoanedOut = options.includeLoanedOut;
+  }
+  if (typeof options.includeTrialist === 'boolean') {
+    flags.includeTrialist = options.includeTrialist;
+  }
 
   return flags;
 }
@@ -995,8 +1200,15 @@ export function buildZelzateEvalSaveState(options = {}) {
   const activeBuild = options.activeBuild ?? '27.2.1+2536568';
   const fmsaveVersion = options.fmsaveVersion ?? DEFAULT_FMSAVE_VERSION;
   const storage = options.storage ?? createInMemoryStorage();
-  const { includeFinances, includeUpcomingFixtures, includeTactics } =
-    resolveFixtureSectionFlags(options);
+  const {
+    includeFinances,
+    includeUpcomingFixtures,
+    includeTactics,
+    includeInjured,
+    includeFatigued,
+    includeLoanedOut,
+    includeTrialist,
+  } = resolveFixtureSectionFlags(options);
   const { currencySymbol, currency } = resolveFixtureCurrency(
     options.currencySymbol,
     options.currency,
@@ -1004,6 +1216,17 @@ export function buildZelzateEvalSaveState(options = {}) {
   const recruitmentTargets = DEFAULT_ZELZATE_SHORTLIST.map((target) => ({
     ...target,
   }));
+  const hasSquadEdgeOverrides =
+    includeInjured || includeFatigued || includeLoanedOut || includeTrialist;
+  const players = hasSquadEdgeOverrides
+    ? [
+        ...DEFAULT_ZELZATE_PLAYERS,
+        ...(includeInjured ? [structuredClone(OPT_IN_INJURED_PLAYER)] : []),
+        ...(includeFatigued ? [structuredClone(OPT_IN_FATIGUED_PLAYER)] : []),
+        ...(includeLoanedOut ? [structuredClone(OPT_IN_LOANED_OUT_PLAYER)] : []),
+        ...(includeTrialist ? [structuredClone(OPT_IN_TRIALIST_PLAYER)] : []),
+      ]
+    : DEFAULT_ZELZATE_PLAYERS;
 
   const decodedPayload = {
     meta: {
@@ -1048,12 +1271,21 @@ export function buildZelzateEvalSaveState(options = {}) {
     decodedPayload.tactics = structuredClone(DEFAULT_ZELZATE_TACTICS);
   }
 
+  if (includeInjured) {
+    decodedPayload.activeInjuries = [{ ...OPT_IN_INJURY_RECORD }];
+  }
+
+  if (includeLoanedOut) {
+    decodedPayload.loansOut = [{ ...OPT_IN_LOANED_OUT_RECORD }];
+  }
+
   const hydratedFmSave = {
     clubName,
     saveDateLabel: saveDate,
     recruitmentTargets,
     governance: DEFAULT_ZELZATE_GOVERNANCE,
     decodedPayload,
+    ...(includeLoanedOut ? { loansOut: [{ ...OPT_IN_LOANED_OUT_RECORD }] } : {}),
   };
 
   if (includeFinances) {
@@ -1078,7 +1310,7 @@ export function buildZelzateEvalSaveState(options = {}) {
     leagueStandingSub: '6th · 14 pts (8P 4W 2D 2L)',
     wageSpend: includeFinances ? `${currencySymbol}8.66K/wk (Cap ${currencySymbol}9.50K/wk)` : '--',
     balance: includeFinances ? `-${currencySymbol}631K` : '--',
-    players: DEFAULT_ZELZATE_PLAYERS,
+    players,
     matches: DEFAULT_ZELZATE_MATCHES,
     trackedTargets: [],
     activeShape: '4-2-3-1 DM AM Wide',

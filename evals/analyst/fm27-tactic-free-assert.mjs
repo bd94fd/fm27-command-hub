@@ -28,23 +28,35 @@ export const FM27_CANONICAL_ROLE_NAMES = Object.freeze(
   ).sort((a, b) => b.length - a.length || a.localeCompare(b)),
 );
 
+function buildRolePatternSource(name) {
+  return `${escapeRegExp(name).replace(/-/g, '[- ]')}s?`;
+}
+
+const GENERIC_POSITION_ALLOWLIST = new Set([
+  'Goalkeeper',
+  'Centre-Back',
+  'Full-Back',
+  'Wing-Back',
+  'Winger',
+]);
+
 export const FM27_MULTI_WORD_ROLE_NAMES = Object.freeze(
-  FM27_CANONICAL_ROLE_NAMES.filter((name) => /\s/.test(name)),
+  FM27_CANONICAL_ROLE_NAMES.filter((name) => !GENERIC_POSITION_ALLOWLIST.has(name)),
 );
 
 export const FM27_GENERIC_POSITION_ROLE_NAMES = Object.freeze(
-  FM27_CANONICAL_ROLE_NAMES.filter((name) => !/\s/.test(name)),
+  FM27_CANONICAL_ROLE_NAMES.filter((name) => GENERIC_POSITION_ALLOWLIST.has(name)),
 );
 
 export const FORMATION_PATTERN = /\b[345]-\d(?:-\d){1,2}\b/;
 
 export const MULTI_WORD_ROLE_PATTERN = new RegExp(
-  `\\b(?:${FM27_MULTI_WORD_ROLE_NAMES.map(escapeRegExp).join('|')})\\b`,
+  `\\b(?:${FM27_MULTI_WORD_ROLE_NAMES.map(buildRolePatternSource).join('|')})\\b`,
   'i',
 );
 
 export const GENERIC_POSITION_TITLE_CASE_PATTERN = new RegExp(
-  `\\b(?:${FM27_GENERIC_POSITION_ROLE_NAMES.map(escapeRegExp).join('|')})\\b`,
+  `\\b(?:${FM27_GENERIC_POSITION_ROLE_NAMES.map(buildRolePatternSource).join('|')})\\b`,
 );
 
 export const PARENTHESIZED_PHASE_TAG_PATTERN = /\((?:IP|OOP)\)/i;
