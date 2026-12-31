@@ -8,6 +8,7 @@ import type { SemanticTone } from '../../design/statusTokens';
 import type { LoanWatchItem, LoanWatchSummary, LoanWatchTone } from '../../utils/loanWatch';
 import { formatDisplayDate } from '../../utils/dateFormat';
 import { formatPlayedMinutes } from '../../utils/formatting';
+import { captureEvent } from '../../utils/telemetry';
 import { PartialSaveNotice } from '../ui/PartialSaveNotice';
 import { SectionHeading } from '../ui/SectionHeading';
 import { StatusBadge } from '../ui/StatusBadge';
@@ -105,11 +106,12 @@ export const LoanWatchSection: React.FC<LoanWatchSectionProps> = ({
         {onAskAnalyst && summary.totalActive > 0 && (
           <button
             type="button"
-            onClick={() =>
+            onClick={() => {
+              captureEvent('analyst_handoff_clicked', { surface: 'loan_watch' });
               onAskAnalyst(
                 'Review every active loan in Loan Watch. For each one, should I keep it, recall the player, or cut the loan short — and why?',
-              )
-            }
+              );
+            }}
             className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center gap-1.5 rounded-lg border border-sky-500/40 bg-sky-500/15 hover:bg-sky-500/25 px-3 py-1.5 text-xs font-semibold text-sky-200 transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400"
           >
             <Sparkles aria-hidden="true" className="h-3.5 w-3.5" />

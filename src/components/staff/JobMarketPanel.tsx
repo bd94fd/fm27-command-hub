@@ -425,9 +425,10 @@ export const JobMarketPanel: React.FC<JobMarketPanelProps> = ({
             <ActionButton
               variant="info"
               size="sm"
-              onClick={() =>
-                onAskAnalyst(buildJobMarketAnalystPrompt(null, rows, currentClub, currencySymbol))
-              }
+              onClick={() => {
+                captureEvent('analyst_handoff_clicked', { surface: 'job_market_overview' });
+                onAskAnalyst(buildJobMarketAnalystPrompt(null, rows, currentClub, currencySymbol));
+              }}
             >
               <Sparkles className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
               <span>Ask Analyst</span>
@@ -740,11 +741,12 @@ export const JobMarketPanel: React.FC<JobMarketPanelProps> = ({
             {onAskAnalyst && (
               <ActionButton
                 variant="info"
-                onClick={() =>
+                onClick={() => {
+                  captureEvent('analyst_handoff_clicked', { surface: 'job_market_vacancy' });
                   onAskAnalyst(
                     buildJobMarketAnalystPrompt(selectedJob, rows, currentClub, currencySymbol),
-                  )
-                }
+                  );
+                }}
                 className="w-full gap-2"
               >
                 <Sparkles className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />

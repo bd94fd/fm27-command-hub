@@ -207,6 +207,13 @@ export type SquadScatterBenchmarkModeValue = 'squad' | 'starters';
 export type SquadScatterTargetKindValue = 'squad' | 'target';
 export type SquadPlannerControlValue = 'scope' | 'season';
 export type SquadPlannerScopeValue = 'xi' | 'all';
+export type SquadMedicalScopeValue = 'first_team' | 'full_pool';
+export type SquadMedicalCardValue =
+  | 'active_injuries'
+  | 'active_suspensions'
+  | 'injury_prone_starters'
+  | 'low_condition'
+  | 'low_sharpness';
 export type PlayerChartKindValue =
   'attribute_radar' | 'role_pizza' | 'progression_sparkline' | 'percentile_pizza';
 export type PlayerChartInspectActionValue = 'pin' | 'unpin' | 'step';
@@ -244,6 +251,14 @@ export type AnalystPromptSourceValue =
   | 'squad_compare'
   | 'quick_compare'
   | 'other';
+export type AnalystHandoffSurfaceValue =
+  | 'next_match_briefing'
+  | 'club_governance'
+  | 'season_recap'
+  | 'loan_strategy'
+  | 'loan_watch'
+  | 'job_market_overview'
+  | 'job_market_vacancy';
 type JourneySnapshotSelectorValue = 'from' | 'to';
 type JourneyTimelineMetricValue = 'avgAbility' | 'totalWagePw' | 'xgDiff' | 'leaguePosition';
 type JourneyDiffTabValue =
@@ -823,7 +838,10 @@ CRP:user_confirmed|diff_calibrated
 CLDK:patch_report|agent_handoff
 CLDO:merged|invalid_json|read_error
 CLMA:reset|rule_deleted
-CLRK:role|team_instruction|governance_offset`;
+CLRK:role|team_instruction|governance_offset
+AHS:next_match_briefing|club_governance|season_recap|loan_strategy|loan_watch|job_market_overview|job_market_vacancy
+SMS:first_team|full_pool
+SMC:active_injuries|active_suspensions|injury_prone_starters|low_condition|low_sharpness`;
 
 const RULE_ENUMS: Record<string, readonly string[]> = {
   S: USAGE_SECTIONS,
@@ -1068,7 +1086,10 @@ calibration_rule_bound:kind=CRK,provenance=CRP
 calibration_comparison_save_loaded:tactic_count=i,has_forensics=b
 calibration_diagnostic_copied:kind=CLDK,succeeded=b
 calibration_dictionary_imported:outcome=CLDO,new_rule_count=i,conflict_count=i,overwrite_conflicts=b
-calibration_dictionary_mutated:action=CLMA,rule_kind=CLRK,remaining_count=i`;
+calibration_dictionary_mutated:action=CLMA,rule_kind=CLRK,remaining_count=i
+analyst_handoff_clicked:surface=AHS
+squad_medical_scope_changed:scope=SMS,is_partial_save=b
+squad_medical_player_selected:card=SMC,scope=SMS`;
 
 export type AnalyticsEventProperties = {
   section_viewed: { section: UsageSection; app_version?: string };
@@ -1914,6 +1935,17 @@ export type AnalyticsEventProperties = {
     action: CalibrationDictionaryMutationActionValue;
     rule_kind?: CalibrationDictionaryRuleKindValue;
     remaining_count: number;
+  };
+  analyst_handoff_clicked: {
+    surface: AnalystHandoffSurfaceValue;
+  };
+  squad_medical_scope_changed: {
+    scope: SquadMedicalScopeValue;
+    is_partial_save: boolean;
+  };
+  squad_medical_player_selected: {
+    card: SquadMedicalCardValue;
+    scope: SquadMedicalScopeValue;
   };
 };
 

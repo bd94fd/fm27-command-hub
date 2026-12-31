@@ -7352,4 +7352,120 @@ describe('telemetry', () => {
     });
     assert.equal(captured.length, 2, 'Opt-out must suppress recovery telemetry events');
   });
+
+  test('R940: allow-lists and sanitizes analyst_handoff_clicked, squad_medical_scope_changed, and squad_medical_player_selected without PII', async () => {
+    assert.equal(isAllowListedAnalyticsEvent('analyst_handoff_clicked'), true);
+    assert.equal(isAllowListedAnalyticsEvent('squad_medical_scope_changed'), true);
+    assert.equal(isAllowListedAnalyticsEvent('squad_medical_player_selected'), true);
+
+    const surfaces = [
+      'next_match_briefing',
+      'club_governance',
+      'season_recap',
+      'loan_strategy',
+      'loan_watch',
+      'job_market_overview',
+      'job_market_vacancy',
+    ] as const;
+
+    for (const surface of surfaces) {
+      assert.deepEqual(
+        sanitizeAnalyticsProperties('analyst_handoff_clicked', {
+          surface,
+          prompt: 'Build a match plan vs Secret FC',
+          clubName: 'Secret FC',
+          playerName: 'Bukayo Saka',
+          vacancyTitle: 'Manager at Aston Villa',
+        }),
+        { surface },
+      );
+    }
+
+    assert.equal(
+      sanitizeAnalyticsProperties('analyst_handoff_clicked', {
+        surface: 'unknown_surface',
+        prompt: 'secret',
+      }),
+      undefined,
+    );
+
+    for (const scope of ['first_team', 'full_pool'] as const) {
+      assert.deepEqual(
+        sanitizeAnalyticsProperties('squad_medical_scope_changed', {
+          scope,
+          is_partial_save: true,
+          playerName: 'Bukayo Saka',
+          clubName: 'Arsenal',
+        }),
+        { scope, is_partial_save: true },
+      );
+    }
+
+    assert.equal(
+      sanitizeAnalyticsProperties('squad_medical_scope_changed', {
+        scope: 'u18_only',
+        is_partial_save: 'yes',
+      }),
+      undefined,
+    );
+
+    const cards = [
+      'active_injuries',
+      'active_suspensions',
+      'injury_prone_starters',
+      'low_condition',
+      'low_sharpness',
+    ] as const;
+
+    for (const card of cards) {
+      assert.deepEqual(
+        sanitizeAnalyticsProperties('squad_medical_player_selected', {
+          card,
+          scope: 'first_team',
+          playerName: 'Bukayo Saka',
+          playerUid: 101,
+          injuryType: 'Hamstring Strain',
+        }),
+        { card, scope: 'first_team' },
+      );
+    }
+
+    assert.equal(
+      sanitizeAnalyticsProperties('squad_medical_player_selected', {
+        card: 'unknown_card',
+        scope: 'invalid_scope',
+      }),
+      undefined,
+    );
+
+    const captured: Array<{ event: string; properties?: Record<string, unknown> }> = [];
+    await initTelemetry(
+      { posthogKey: 'phc_r940_catalog_test' },
+      {
+        loadPostHog: async () => ({
+          init: () => {},
+          capture: (event, properties) => {
+            captured.push({ event, properties });
+          },
+        }),
+      },
+    );
+
+    captureEvent('analyst_handoff_clicked', { surface: 'next_match_briefing' });
+    captureEvent('squad_medical_scope_changed', { scope: 'full_pool', is_partial_save: false });
+    captureEvent('squad_medical_player_selected', {
+      card: 'active_injuries',
+      scope: 'full_pool',
+    });
+    assert.equal(captured.length, 3);
+
+    setUsageSignalsEnabled(false, storage);
+    captureEvent('analyst_handoff_clicked', { surface: 'club_governance' });
+    captureEvent('squad_medical_scope_changed', { scope: 'first_team', is_partial_save: true });
+    captureEvent('squad_medical_player_selected', {
+      card: 'low_sharpness',
+      scope: 'first_team',
+    });
+    assert.equal(captured.length, 3, 'Opt-out must suppress R940 telemetry events');
+  });
 });

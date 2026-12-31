@@ -19,6 +19,7 @@ import {
   LOW_SHARPNESS_THRESHOLD,
   type MedicalScope,
 } from '../../utils/squadMedicalFitness';
+import { captureEvent, type SquadMedicalCardValue } from '../../utils/telemetry';
 import { InlineMetricStrip } from '../shell/InlineMetricStrip';
 import { ToggleButton } from '../ToggleButton';
 import { FilterResultsStatus } from '../ui/FilterResultsStatus';
@@ -96,8 +97,26 @@ export const SquadMedicalFitnessView: React.FC<SquadMedicalFitnessViewProps> = (
   );
 
   const isSquadViewImport = !isFastSync && importCoverage === 'squad_view';
+  const isPartialSave = isFastSync || isSquadViewImport;
   const isConditionUnavailable = report.conditionDecodedCount === 0;
   const isSharpnessUnavailable = report.sharpnessDecodedCount === 0;
+
+  const handleScopeChange = (nextScope: MedicalScope) => {
+    if (nextScope === scope) return;
+    captureEvent('squad_medical_scope_changed', {
+      scope: nextScope,
+      is_partial_save: isPartialSave,
+    });
+    setScope(nextScope);
+  };
+
+  const handleSelectPlayer = (card: SquadMedicalCardValue, player: PlayerRecord) => {
+    captureEvent('squad_medical_player_selected', {
+      card,
+      scope,
+    });
+    onSelectPlayer?.(player);
+  };
 
   const conditionSummary = isConditionUnavailable
     ? 'Condition Unavailable'
@@ -158,6 +177,8 @@ export const SquadMedicalFitnessView: React.FC<SquadMedicalFitnessViewProps> = (
           description="Squad View imports do not include active injuries, suspensions, condition, or match sharpness. Import a full .fm save to unlock full medical readiness. Injury-Prone Starters below remain available."
           actionLabel="Import Full Save"
           onAction={onRequestImport}
+          telemetryEventName="full_sync_cta_clicked"
+          telemetrySource="squad_medical"
         />
       )}
       {/* Compact Toolbar Row */}
@@ -169,7 +190,7 @@ export const SquadMedicalFitnessView: React.FC<SquadMedicalFitnessViewProps> = (
         >
           <ToggleButton
             pressed={scope === 'first_team'}
-            onClick={() => setScope('first_team')}
+            onClick={() => handleScopeChange('first_team')}
             className={`px-3 py-2 min-h-[44px] desktop-shell:min-h-[36px] rounded-md text-xs font-semibold transition-colors ${
               scope === 'first_team'
                 ? 'bg-slate-800 text-slate-100'
@@ -180,7 +201,7 @@ export const SquadMedicalFitnessView: React.FC<SquadMedicalFitnessViewProps> = (
           </ToggleButton>
           <ToggleButton
             pressed={scope === 'full_pool'}
-            onClick={() => setScope('full_pool')}
+            onClick={() => handleScopeChange('full_pool')}
             className={`px-3 py-2 min-h-[44px] desktop-shell:min-h-[36px] rounded-md text-xs font-semibold transition-colors ${
               scope === 'full_pool'
                 ? 'bg-slate-800 text-slate-100'
@@ -328,7 +349,7 @@ export const SquadMedicalFitnessView: React.FC<SquadMedicalFitnessViewProps> = (
                       <button
                         key={item.key}
                         type="button"
-                        onClick={() => onSelectPlayer(matchedPlayer)}
+                        onClick={() => handleSelectPlayer('active_injuries', matchedPlayer)}
                         className="w-full text-left py-2 first:pt-1 last:pb-1 min-h-[44px] flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 sm:gap-3 hover:bg-slate-800/70 px-2 rounded-lg transition-colors"
                       >
                         {content}
@@ -411,7 +432,7 @@ export const SquadMedicalFitnessView: React.FC<SquadMedicalFitnessViewProps> = (
                       <button
                         key={item.key}
                         type="button"
-                        onClick={() => onSelectPlayer(matchedPlayer)}
+                        onClick={() => handleSelectPlayer('active_suspensions', matchedPlayer)}
                         className="w-full text-left py-2 first:pt-1 last:pb-1 min-h-[44px] flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 sm:gap-3 hover:bg-slate-800/70 px-2 rounded-lg transition-colors"
                       >
                         {content}
@@ -494,7 +515,7 @@ export const SquadMedicalFitnessView: React.FC<SquadMedicalFitnessViewProps> = (
                       <button
                         key={item.key}
                         type="button"
-                        onClick={() => onSelectPlayer(item.player)}
+                        onClick={() => handleSelectPlayer('injury_prone_starters', item.player)}
                         className="w-full text-left py-2 first:pt-1 last:pb-1 min-h-[44px] flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 sm:gap-3 hover:bg-slate-800/70 px-2 rounded-lg transition-colors"
                       >
                         {content}
@@ -566,7 +587,7 @@ export const SquadMedicalFitnessView: React.FC<SquadMedicalFitnessViewProps> = (
                       <button
                         key={item.key}
                         type="button"
-                        onClick={() => onSelectPlayer(item.player)}
+                        onClick={() => handleSelectPlayer('low_condition', item.player)}
                         className="w-full text-left py-1 min-h-[44px] flex flex-col justify-center hover:bg-slate-800/70 px-2 rounded-lg transition-colors"
                       >
                         {content}
@@ -630,7 +651,7 @@ export const SquadMedicalFitnessView: React.FC<SquadMedicalFitnessViewProps> = (
                       <button
                         key={item.key}
                         type="button"
-                        onClick={() => onSelectPlayer(item.player)}
+                        onClick={() => handleSelectPlayer('low_sharpness', item.player)}
                         className="w-full text-left py-2 first:pt-0.5 last:pb-0.5 min-h-[44px] flex flex-wrap items-center justify-between gap-2 hover:bg-slate-800/70 px-2 rounded-lg transition-colors"
                       >
                         {content}

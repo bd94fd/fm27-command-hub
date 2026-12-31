@@ -3,6 +3,7 @@ import { Calendar, Sparkles } from 'lucide-react';
 import type { DecodedFmSavePayload } from '../../utils/fmSaveHydrator';
 import { buildNextMatchBriefing, type NextMatchBriefing } from '../../utils/nextMatchBriefing';
 import { computeNextMatchPoissonOdds } from '../../utils/leagueProjections';
+import { captureEvent } from '../../utils/telemetry';
 import { PoissonMatchOddsBlock } from '../PoissonMatchOddsBlock';
 import { ActionButton } from '../ui/PrimaryButton';
 import { SectionHeading } from '../ui/SectionHeading';
@@ -74,7 +75,10 @@ const NextMatchBriefingCardInner: React.FC<NextMatchBriefingCardProps> = ({
         <ActionButton
           variant="info"
           size="sm"
-          onClick={() => onAskAnalyst(briefing.suggestedPrompt)}
+          onClick={() => {
+            captureEvent('analyst_handoff_clicked', { surface: 'next_match_briefing' });
+            onAskAnalyst(briefing.suggestedPrompt);
+          }}
           className="desktop-shell:min-h-[38px] shrink-0"
         >
           <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />

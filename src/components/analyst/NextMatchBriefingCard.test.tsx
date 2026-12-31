@@ -49,4 +49,61 @@ describe('R877 NextMatchBriefingCard CTA hierarchy', () => {
     fireEvent.click(btn);
     assert.deepEqual(prompts, ['Build a match plan vs Arsenal']);
   });
+
+  test('R940: emits analyst_handoff_clicked with surface next_match_briefing before onAskAnalyst without prompt PII', async () => {
+    const { initTelemetry, resetTelemetryStateForTests } = await import('../../utils/telemetry');
+    const { resetUsageSignalStateForTests } = await import('../../utils/usageSignals');
+
+    const callOrder: string[] = [];
+    const captured: Array<{ event: string; properties?: Record<string, unknown> }> = [];
+    resetTelemetryStateForTests();
+    resetUsageSignalStateForTests();
+
+    try {
+      await initTelemetry(
+        { posthogKey: 'phc_r940_next_match_briefing_test' },
+        {
+          loadPostHog: async () => ({
+            init: () => {},
+            capture: (event, properties) => {
+              callOrder.push(`telemetry:${event}`);
+              captured.push({ event, properties });
+            },
+          }),
+        },
+      );
+
+      render(
+        <NextMatchBriefingCard
+          briefing={{
+            opponentName: 'Arsenal',
+            venueLabel: 'Home',
+            competition: 'Premier League',
+            dateLabel: '2027-04-24',
+            opponentStandingLabel: '2nd (68 pts)',
+            suggestedPrompt: 'Build a match plan vs Arsenal',
+          }}
+          onAskAnalyst={() => {
+            callOrder.push('onAskAnalyst');
+          }}
+        />,
+      );
+
+      fireEvent.click(screen.getByRole('button', { name: /Build Match Plan/i }));
+      assert.deepEqual(callOrder, ['telemetry:analyst_handoff_clicked', 'onAskAnalyst']);
+      assert.deepEqual(captured, [
+        {
+          event: 'analyst_handoff_clicked',
+          properties: {
+            app_version: '1.0.0',
+            surface: 'next_match_briefing',
+          },
+        },
+      ]);
+      assert.equal(JSON.stringify(captured).includes('Arsenal'), false);
+    } finally {
+      resetTelemetryStateForTests();
+      resetUsageSignalStateForTests();
+    }
+  });
 });
