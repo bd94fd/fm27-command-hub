@@ -11,6 +11,7 @@ import { useCurrency } from '../../context/CurrencyContext';
 import { getPositionalDepthTone } from '../../design/statusTokens';
 import { SectionHeading } from '../ui/SectionHeading';
 import { StatusBadge } from '../ui/StatusBadge';
+import { captureEvent, type PositionalDepthNeedStatusValue } from '../../utils/telemetry';
 
 interface PositionalDepthViewProps {
   audit: SquadAudit;
@@ -76,6 +77,15 @@ export const PositionalDepthView: React.FC<PositionalDepthViewProps> = ({
           const isPromoteInternal = b.status === 'Promote Internal';
           const isOver = b.status === 'Overstocked';
           const isSuccessionGap = b.hasSuccessionGap;
+          const needStatus: PositionalDepthNeedStatusValue = isThin
+            ? 'need_signing'
+            : isPromoteInternal
+              ? 'promote_internal'
+              : isSuccessionGap
+                ? 'succession_gap'
+                : isOver
+                  ? 'overstocked'
+                  : 'covered';
           const readyYouthCount = b.firstTeamReadyYouthPlayers.length;
           return (
             <div
@@ -208,7 +218,14 @@ export const PositionalDepthView: React.FC<PositionalDepthViewProps> = ({
                             <button
                               key={m.target.uid}
                               type="button"
-                              onClick={() => onOpenShortlistTarget?.(m.target)}
+                              onClick={() => {
+                                captureEvent('positional_depth_item_clicked', {
+                                  item_kind: 'shortlist_target',
+                                  need_status: needStatus,
+                                  is_actionable: Boolean(m.isActionable),
+                                });
+                                onOpenShortlistTarget?.(m.target);
+                              }}
                               className="w-full rounded-lg border border-slate-800 surface-recessed hover:border-emerald-500/50 px-3 py-2 text-left transition cursor-pointer"
                             >
                               <div className="flex items-center justify-between gap-1.5">
@@ -261,7 +278,13 @@ export const PositionalDepthView: React.FC<PositionalDepthViewProps> = ({
                         <button
                           key={p.id}
                           type="button"
-                          onClick={() => onSelectPlayer(p)}
+                          onClick={() => {
+                            captureEvent('positional_depth_item_clicked', {
+                              item_kind: 'senior_primary',
+                              need_status: needStatus,
+                            });
+                            onSelectPlayer(p);
+                          }}
                           className="w-full flex flex-wrap items-center justify-between gap-x-2 gap-y-1 min-h-[44px] desktop-shell:min-h-0 rounded-lg surface-recessed border border-slate-800/80 px-3 py-2 text-xs hover:border-emerald-500/40 transition text-left cursor-pointer"
                         >
                           <div className="min-w-0 flex-[1_1_8rem]">
@@ -304,7 +327,13 @@ export const PositionalDepthView: React.FC<PositionalDepthViewProps> = ({
                         <button
                           key={`rdy-${p.id}`}
                           type="button"
-                          onClick={() => onSelectPlayer(p)}
+                          onClick={() => {
+                            captureEvent('positional_depth_item_clicked', {
+                              item_kind: 'ready_youth',
+                              need_status: needStatus,
+                            });
+                            onSelectPlayer(p);
+                          }}
                           className="w-full flex flex-wrap items-center justify-between gap-x-2 gap-y-1 min-h-[44px] desktop-shell:min-h-0 rounded-lg bg-emerald-950/30 border border-emerald-500/35 px-3 py-2 type-meta hover:border-emerald-400/70 transition text-left cursor-pointer"
                         >
                           <div className="min-w-0 flex-[1_1_8rem]">
@@ -345,7 +374,13 @@ export const PositionalDepthView: React.FC<PositionalDepthViewProps> = ({
                       <button
                         key={`cov-${p.id}`}
                         type="button"
-                        onClick={() => onSelectPlayer(p)}
+                        onClick={() => {
+                          captureEvent('positional_depth_item_clicked', {
+                            item_kind: 'secondary_cover',
+                            need_status: needStatus,
+                          });
+                          onSelectPlayer(p);
+                        }}
                         className="inline-flex items-center justify-center gap-1.5 min-h-[44px] min-w-[44px] desktop-shell:min-h-0 desktop-shell:min-w-0 rounded-lg bg-sky-500/10 border border-sky-500/25 px-3 py-1 desktop-shell:px-2 type-meta text-sky-200 hover:border-sky-400 transition cursor-pointer"
                       >
                         <span className="font-medium">{p.name}</span>
@@ -375,7 +410,13 @@ export const PositionalDepthView: React.FC<PositionalDepthViewProps> = ({
                         <button
                           key={`yth-${p.id}`}
                           type="button"
-                          onClick={() => onSelectPlayer(p)}
+                          onClick={() => {
+                            captureEvent('positional_depth_item_clicked', {
+                              item_kind: 'academy_prospect',
+                              need_status: needStatus,
+                            });
+                            onSelectPlayer(p);
+                          }}
                           className="w-full flex flex-wrap items-center justify-between gap-x-2 gap-y-1 min-h-[44px] desktop-shell:min-h-0 rounded-lg surface-recessed border border-sky-500/25 px-3 py-2 type-meta hover:border-sky-400/50 transition text-left cursor-pointer"
                         >
                           <div className="min-w-0 flex-[1_1_8rem]">
@@ -416,7 +457,13 @@ export const PositionalDepthView: React.FC<PositionalDepthViewProps> = ({
                       <button
                         key={`loan-${p.id}`}
                         type="button"
-                        onClick={() => onSelectPlayer(p)}
+                        onClick={() => {
+                          captureEvent('positional_depth_item_clicked', {
+                            item_kind: 'on_loan_in',
+                            need_status: needStatus,
+                          });
+                          onSelectPlayer(p);
+                        }}
                         className="inline-flex items-center justify-center gap-1.5 min-h-[44px] min-w-[44px] desktop-shell:min-h-0 desktop-shell:min-w-0 rounded-lg bg-sky-500/10 border border-sky-500/30 px-3 py-1 desktop-shell:px-2 type-meta text-sky-200 hover:border-sky-400 transition cursor-pointer"
                       >
                         <span>{p.name}</span>

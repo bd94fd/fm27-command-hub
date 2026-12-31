@@ -47,6 +47,7 @@ import { useCurrency } from '../../context/CurrencyContext';
 import { InlineLazyFallback, LazyBoundary } from '../LazyBoundary';
 import { createRetryableLazy } from '../../utils/lazyModuleCache';
 import type { DecisionsFocusSection, SectionFocusRequest } from '../../utils/managerActionRadar';
+import { captureEvent } from '../../utils/telemetry';
 
 const prefersReducedMotion = (): boolean =>
   typeof window !== 'undefined' &&
@@ -191,28 +192,54 @@ const TransferDecisionsViewInner: React.FC<TransferDecisionsViewProps> = ({
     onConsumeFocusRequest?.(focusRequest.requestId);
   }, [focusRequest, onLoansQueueOpenChange, onConsumeFocusRequest]);
 
-  const toggleQueue = (id: DecisionQueueId) => {
-    const controlled = id === 'gaps' ? gapsQueueOpen : id === 'loans' ? loansQueueOpen : undefined;
-    const notify =
-      id === 'gaps' ? onGapsQueueOpenChange : id === 'loans' ? onLoansQueueOpenChange : undefined;
-    if (controlled !== undefined) {
-      const nextOpen = !controlled;
-      setOpenQueues((prev) => ({ ...prev, [id]: nextOpen }));
-      notify?.(nextOpen);
-      return;
-    }
-    setOpenQueues((prev) => {
-      const nextOpen = !prev[id];
-      notify?.(nextOpen);
-      return { ...prev, [id]: nextOpen };
-    });
-  };
-
   const sellHighAllCandidates = sellHighReport?.candidates ?? [];
   const sellHighMultiCandidates = sellHighReport?.multiSaveCandidates ?? [];
   const sellHighVisibleCandidates: SellHighCandidate[] =
     sellHighFilter === 'multi' ? sellHighMultiCandidates : sellHighAllCandidates;
   const sellHighTotalSignals = sellHighReport?.totalSignalsEvaluated ?? 4;
+  const hasMultiSaveHistory = Boolean(sellHighReport?.hasMultiSaveHistory);
+
+  const getQueueItemCount = (id: DecisionQueueId): number => {
+    switch (id) {
+      case 'expiring':
+        return decisions.expiringCount;
+      case 'sell_high':
+        return sellHighAllCandidates.length;
+      case 'move_on':
+        return decisions.moveOnItems.length;
+      case 'loans':
+        return decisions.loansCount;
+      case 'gaps':
+        return decisions.gapsCount;
+    }
+  };
+
+  const toggleQueue = (id: DecisionQueueId) => {
+    const controlled = id === 'gaps' ? gapsQueueOpen : id === 'loans' ? loansQueueOpen : undefined;
+    const notify =
+      id === 'gaps' ? onGapsQueueOpenChange : id === 'loans' ? onLoansQueueOpenChange : undefined;
+    const currentlyOpen = controlled !== undefined ? controlled : openQueues[id];
+    const nextOpen = !currentlyOpen;
+    captureEvent('transfer_decision_queue_toggled', {
+      queue: id,
+      expanded: nextOpen,
+      item_count: getQueueItemCount(id),
+    });
+    setOpenQueues((prev) => ({ ...prev, [id]: nextOpen }));
+    notify?.(nextOpen);
+  };
+
+  const handleSellHighFilterChange = (nextFilter: 'all' | 'multi') => {
+    if (sellHighFilter === nextFilter) return;
+    setSellHighFilter(nextFilter);
+    captureEvent('transfer_decision_action_clicked', {
+      queue: 'sell_high',
+      action: nextFilter === 'multi' ? 'filter_multi' : 'filter_all',
+      has_multi_save_history: hasMultiSaveHistory,
+      visible_count:
+        nextFilter === 'multi' ? sellHighMultiCandidates.length : sellHighAllCandidates.length,
+    });
+  };
 
   const queues: readonly {
     id: DecisionQueueId;
@@ -296,7 +323,7 @@ const TransferDecisionsViewInner: React.FC<TransferDecisionsViewProps> = ({
               <button
                 type="button"
                 aria-pressed={sellHighFilter === 'all'}
-                onClick={() => setSellHighFilter('all')}
+                onClick={() => handleSellHighFilterChange('all')}
                 className={`min-h-[44px] desktop-shell:min-h-[36px] rounded-md px-3 text-xs font-medium transition cursor-pointer ${
                   sellHighFilter === 'all'
                     ? 'bg-sky-500/20 text-sky-300 border border-sky-500/40'
@@ -308,7 +335,7 @@ const TransferDecisionsViewInner: React.FC<TransferDecisionsViewProps> = ({
               <button
                 type="button"
                 aria-pressed={sellHighFilter === 'multi'}
-                onClick={() => setSellHighFilter('multi')}
+                onClick={() => handleSellHighFilterChange('multi')}
                 className={`min-h-[44px] desktop-shell:min-h-[36px] rounded-md px-3 text-xs font-medium transition cursor-pointer ${
                   sellHighFilter === 'multi'
                     ? 'bg-sky-500/20 text-sky-300 border border-sky-500/40'
@@ -322,7 +349,15 @@ const TransferDecisionsViewInner: React.FC<TransferDecisionsViewProps> = ({
             {onViewSaveDiff && (
               <button
                 type="button"
-                onClick={onViewSaveDiff}
+                onClick={() => {
+                  captureEvent('transfer_decision_action_clicked', {
+                    queue: 'sell_high',
+                    action: 'view_save_diff',
+                    has_multi_save_history: hasMultiSaveHistory,
+                    visible_count: sellHighVisibleCandidates.length,
+                  });
+                  onViewSaveDiff();
+                }}
                 className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center gap-1 rounded-lg px-3 text-xs font-medium text-sky-300 hover:bg-sky-500/10 transition cursor-pointer"
               >
                 <span>View in Save Diff</span>
@@ -360,7 +395,15 @@ const TransferDecisionsViewInner: React.FC<TransferDecisionsViewProps> = ({
                       <div className="min-w-0">
                         <button
                           type="button"
-                          onClick={() => onSelectPlayer(candidate.player)}
+                          onClick={() => {
+                            captureEvent('transfer_decision_action_clicked', {
+                              queue: 'sell_high',
+                              action: 'inspect_player',
+                              has_multi_save_history: hasMultiSaveHistory,
+                              visible_count: sellHighVisibleCandidates.length,
+                            });
+                            onSelectPlayer(candidate.player);
+                          }}
                           className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center text-left text-sm font-semibold text-white hover:text-sky-300 truncate max-w-full cursor-pointer"
                         >
                           {candidate.player.name}
@@ -432,7 +475,15 @@ const TransferDecisionsViewInner: React.FC<TransferDecisionsViewProps> = ({
                       {onFindSimilar && (
                         <button
                           type="button"
-                          onClick={() => onFindSimilar(candidate.player)}
+                          onClick={() => {
+                            captureEvent('transfer_decision_action_clicked', {
+                              queue: 'sell_high',
+                              action: 'find_similar',
+                              has_multi_save_history: hasMultiSaveHistory,
+                              visible_count: sellHighVisibleCandidates.length,
+                            });
+                            onFindSimilar(candidate.player);
+                          }}
                           className="min-h-[44px] desktop-shell:min-h-[36px] px-3 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-medium text-slate-100 transition whitespace-normal text-center cursor-pointer"
                         >
                           Find Similar
@@ -477,8 +528,26 @@ const TransferDecisionsViewInner: React.FC<TransferDecisionsViewProps> = ({
                       : 'slate'
                 }
                 monthsLeft={item.monthsLeft}
-                onSelect={onSelectPlayer}
-                onFindSimilar={onFindSimilar}
+                onSelect={(player) => {
+                  captureEvent('transfer_decision_action_clicked', {
+                    queue: 'move_on',
+                    action: 'inspect_player',
+                    visible_count: decisions.moveOnItems.length,
+                  });
+                  onSelectPlayer(player);
+                }}
+                onFindSimilar={
+                  onFindSimilar
+                    ? (player) => {
+                        captureEvent('transfer_decision_action_clicked', {
+                          queue: 'move_on',
+                          action: 'find_similar',
+                          visible_count: decisions.moveOnItems.length,
+                        });
+                        onFindSimilar(player);
+                      }
+                    : undefined
+                }
               />
             ))}
           </div>

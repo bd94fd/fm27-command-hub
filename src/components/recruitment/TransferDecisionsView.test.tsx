@@ -30,6 +30,9 @@ import {
   type ContractDecision,
 } from '../../utils/contractExpiryCentre';
 import { injectLazyModuleFault, resetLazyModuleFaults } from '../../utils/lazyModuleCache';
+import { initTelemetry, resetTelemetryStateForTests } from '../../utils/telemetry';
+import { resetUsageSignalStateForTests } from '../../utils/usageSignals';
+import type { SellHighTimingReport } from '../../utils/sellHighTiming';
 
 function makePlayerAdvice(player: PlayerRecord, monthsLeft: number): PlayerAdviceItem {
   return {
@@ -729,5 +732,241 @@ describe('TransferDecisionsView R857 LazyBoundary contract panel isolation', () 
     await act(async () => {
       await harness.flushMicrotasks(10);
     });
+  });
+
+  test('R942: emits transfer_decision_queue_toggled for all 5 queues and transfer_decision_action_clicked for Sell-High and Move On actions', async () => {
+    resetTelemetryStateForTests();
+    resetUsageSignalStateForTests();
+    const captured: Array<{ event: string; properties?: Record<string, unknown> }> = [];
+    await initTelemetry(
+      { posthogKey: 'phc_r942_transfer_decisions' },
+      {
+        loadPostHog: async () => ({
+          init: () => {},
+          capture: (event, properties) => {
+            captured.push({ event, properties });
+          },
+        }),
+      },
+    );
+    const stripAppVersion = (props?: Record<string, unknown>) => {
+      const { app_version: _v, ...rest } = props ?? {};
+      return rest;
+    };
+
+    try {
+      const sellHighPlayer = makePlayer({ id: 'sh-1', uid: 2001, name: 'Bram Peeters' });
+      const moveOnPlayer = makePlayer({
+        id: 'mo-1',
+        uid: 2002,
+        name: 'Lars Verhoeven',
+        status: 'Surplus',
+      });
+      const sellHighReport: SellHighTimingReport = {
+        candidates: [
+          {
+            player: sellHighPlayer,
+            currentValue: 4_500_000,
+            peakValue: 5_200_000,
+            drawdownPct: 13,
+            stalledDays: null,
+            stalledValueRisePct: null,
+            contractMonthsLeft: 10,
+            signalCount: 2,
+            signals: [
+              { id: 'value_drawdown', label: 'Value Drawdown', tone: 'warning' },
+              { id: 'age_peak', label: 'Peak Window', tone: 'info' },
+            ],
+            isMultiSave: true,
+          },
+        ],
+        multiSaveCandidates: [
+          {
+            player: sellHighPlayer,
+            currentValue: 4_500_000,
+            peakValue: 5_200_000,
+            drawdownPct: 13,
+            stalledDays: null,
+            stalledValueRisePct: null,
+            contractMonthsLeft: 10,
+            signalCount: 2,
+            signals: [{ id: 'value_drawdown', label: 'Value Drawdown', tone: 'warning' }],
+            isMultiSave: true,
+          },
+        ],
+        hasMultiSaveHistory: true,
+        totalSignalsEvaluated: 6,
+      } as unknown as SellHighTimingReport;
+
+      const auditWithMoveOn = {
+        ...emptyAudit,
+        playerAdvice: [
+          {
+            player: moveOnPlayer,
+            verdict: 'Sell / Transfer List',
+            reason: 'Surplus high earner',
+            monthsLeft: 14,
+            priorityScore: 80,
+          },
+        ],
+      } as unknown as SquadAudit;
+
+      const contractCentre = buildContractExpiryCentre({
+        players: [],
+        staff: [],
+        saveDate: '2027-01-01',
+        decisions: {},
+      });
+      const decisions = buildTransferDecisionsSummary({
+        scopedPlayerAdvice: auditWithMoveOn.playerAdvice,
+        audit: auditWithMoveOn,
+        expiringPlayerCount: 0,
+        expiringStaffCount: 0,
+        thinPositions: [],
+        successionGapPositions: [],
+      });
+      const horizonSummary: ContractHorizonSummary = {
+        critical6m: [],
+        warning12m: [],
+        watch18m: [],
+        secure18mPlus: [],
+        wageAtRisk12m: 0,
+        keyAssetsAtRisk: [],
+        projectedWageFreed: 0,
+        activeList: [],
+      };
+
+      let saveDiffClicks = 0;
+      const selectedPlayers: string[] = [];
+      const similarPlayers: string[] = [];
+
+      render(
+        <CurrencyProvider currencySymbol="€">
+          <TransferDecisionsView
+            decisions={decisions}
+            audit={auditWithMoveOn}
+            contractCentre={contractCentre}
+            contractHorizonSummary={horizonSummary}
+            contractHorizonTier="ALL"
+            setContractHorizonTier={() => {}}
+            thinPositions={[]}
+            promoteInternalPositions={[]}
+            successionGapPositions={[]}
+            overstockedPositions={[]}
+            shortlistByBucketCode={{}}
+            scoutedTargets={[]}
+            onSetContractDecision={() => {}}
+            onClearContractPlan={() => {}}
+            onSelectPlayerById={() => {}}
+            onSelectPlayer={(p) => selectedPlayers.push(p.id)}
+            onFindSimilar={(p) => similarPlayers.push(p.id)}
+            onOpenShortlistTarget={() => {}}
+            onJumpToLoanTargets={() => {}}
+            sellHighReport={sellHighReport}
+            onViewSaveDiff={() => {
+              saveDiffClicks += 1;
+            }}
+          />
+        </CurrencyProvider>,
+      );
+
+      captured.length = 0;
+
+      // Toggle all 5 queue headers
+      fireEvent.click(screen.getByRole('button', { name: /Contracts Expiring/i }));
+      fireEvent.click(screen.getByRole('button', { name: /Sell-High Timing/i }));
+      fireEvent.click(screen.getByRole('button', { name: /Loan Decisions/i }));
+      fireEvent.click(screen.getByRole('button', { name: /Position Gaps & Succession/i }));
+      // Move On starts open as first non-empty queue, collapse and re-open it
+      fireEvent.click(screen.getByRole('button', { name: /Move On & Wage Relief/i }));
+      fireEvent.click(screen.getByRole('button', { name: /Move On & Wage Relief/i }));
+
+      const queueToggles = captured
+        .filter((e) => e.event === 'transfer_decision_queue_toggled')
+        .map((e) => stripAppVersion(e.properties));
+      assert.deepEqual(queueToggles, [
+        { queue: 'expiring', expanded: true, item_count: 0 },
+        { queue: 'sell_high', expanded: true, item_count: 1 },
+        { queue: 'loans', expanded: true, item_count: 0 },
+        { queue: 'gaps', expanded: true, item_count: 0 },
+        { queue: 'move_on', expanded: false, item_count: 1 },
+        { queue: 'move_on', expanded: true, item_count: 1 },
+      ]);
+
+      captured.length = 0;
+
+      // Sell-High filter switch (no-op click on active 'all' is skipped)
+      fireEvent.click(screen.getByRole('button', { name: /All 6 Signals/i }));
+      fireEvent.click(screen.getByRole('button', { name: 'Multi-Save Only' }));
+      fireEvent.click(screen.getByRole('button', { name: /All 6 Signals/i }));
+      fireEvent.click(screen.getByRole('button', { name: /View in Save Diff/i }));
+      fireEvent.click(screen.getByRole('button', { name: 'Bram Peeters' }));
+
+      const findSimilarButtons = screen.getAllByRole('button', { name: /Find Similar/i });
+      // First Find Similar is in Sell-High, second is in Move On card
+      fireEvent.click(findSimilarButtons[0]);
+      const moveOnCardBtn = screen.getByText('Lars Verhoeven').closest('button');
+      assert.ok(moveOnCardBtn, 'Expected Lars Verhoeven Move On card button');
+      fireEvent.click(moveOnCardBtn);
+      if (findSimilarButtons[1]) {
+        fireEvent.click(findSimilarButtons[1]);
+      }
+
+      assert.equal(saveDiffClicks, 1);
+      assert.deepEqual(selectedPlayers, ['sh-1', 'mo-1']);
+      assert.ok(similarPlayers.includes('sh-1'));
+
+      const actionEvents = captured
+        .filter((e) => e.event === 'transfer_decision_action_clicked')
+        .map((e) => stripAppVersion(e.properties));
+      assert.deepEqual(actionEvents.slice(0, 6), [
+        {
+          queue: 'sell_high',
+          action: 'filter_multi',
+          has_multi_save_history: true,
+          visible_count: 1,
+        },
+        {
+          queue: 'sell_high',
+          action: 'filter_all',
+          has_multi_save_history: true,
+          visible_count: 1,
+        },
+        {
+          queue: 'sell_high',
+          action: 'view_save_diff',
+          has_multi_save_history: true,
+          visible_count: 1,
+        },
+        {
+          queue: 'sell_high',
+          action: 'inspect_player',
+          has_multi_save_history: true,
+          visible_count: 1,
+        },
+        {
+          queue: 'sell_high',
+          action: 'find_similar',
+          has_multi_save_history: true,
+          visible_count: 1,
+        },
+        {
+          queue: 'move_on',
+          action: 'inspect_player',
+          visible_count: 1,
+        },
+      ]);
+
+      // Verify zero player names or wages leaked
+      const serialized = JSON.stringify(captured);
+      assert.doesNotMatch(serialized, /Bram Peeters|Lars Verhoeven|12000/);
+
+      await act(async () => {
+        await harness.flushMicrotasks(10);
+      });
+    } finally {
+      resetTelemetryStateForTests();
+      resetUsageSignalStateForTests();
+    }
   });
 });

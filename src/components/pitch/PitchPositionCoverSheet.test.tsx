@@ -19,6 +19,8 @@ import type { RecruitmentTarget } from '../../types/fmSave';
 import type { SolvedSlot } from '../../utils/bestXiSolver';
 import type { PositionCoverCandidate } from '../../utils/pitchLensHelpers';
 import { findShortlistCoverTargets } from '../../utils/pitchShortlistCover';
+import { initTelemetry, resetTelemetryStateForTests } from '../../utils/telemetry';
+import { resetUsageSignalStateForTests } from '../../utils/usageSignals';
 import { PitchPositionCoverSheet } from './PitchPositionCoverSheet';
 
 function makeSlot(withPlayer = true): SolvedSlot {
@@ -387,5 +389,124 @@ describe('R723 PitchPositionCoverSheet interactions', () => {
       screen.getByText(new RegExp(`\\+${expectedDelta}% vs Starter`)),
       `Expected custom-weighted +${expectedDelta}% vs Starter delta to render`,
     );
+  });
+
+  test('R942: emits tactics_cover_sheet_action for swap, squad compare, shortlist compare, player card select, and full shortlist drilldown', async () => {
+    resetTelemetryStateForTests();
+    resetUsageSignalStateForTests();
+    const captured: Array<{ event: string; properties?: Record<string, unknown> }> = [];
+    await initTelemetry(
+      { posthogKey: 'phc_r942_cover_sheet' },
+      {
+        loadPostHog: async () => ({
+          init: () => {},
+          capture: (event, properties) => {
+            captured.push({ event, properties });
+          },
+        }),
+      },
+    );
+    const stripAppVersion = (props?: Record<string, unknown>) => {
+      const { app_version: _v, ...rest } = props ?? {};
+      return rest;
+    };
+
+    try {
+      const slot: SolvedSlot = {
+        ...makeSlot(true),
+        positionGroup: 'Striker',
+        combinedFitPct: 70,
+      };
+      const naturalCover = makeComponentPlayer({
+        id: 'st-2',
+        uid: 3002,
+        name: 'Bram Verhoeven',
+        position: 'ST (C)',
+      });
+      const candidates: PositionCoverCandidate[] = [
+        {
+          player: naturalCover,
+          isNaturalPosition: true,
+          combinedFitPct: 79,
+        } as PositionCoverCandidate,
+      ];
+      const recruitmentTargets: RecruitmentTarget[] = [
+        {
+          uid: 9001,
+          name: 'Kobe De Smet',
+          age: 21,
+          nationality: 'BEL',
+          primaryPosition: 'ST (C)',
+          currentClub: 'KSC Lokeren',
+          shortlistOrigin: 'in_game_shortlist',
+          currentWagePw: 1800,
+          transferValue: 400_000,
+          isFreeAgent: false,
+          contractExpiryMonths: 14,
+          demandedWageEur: 1800,
+          attributes: {
+            pace: 17,
+            acceleration: 17,
+            finishing: 17,
+            offTheBall: 17,
+            composure: 16,
+            firstTouch: 16,
+            decisions: 16,
+            workRate: 16,
+            stamina: 16,
+            anticipation: 16,
+            dribbling: 16,
+            agility: 16,
+          },
+        },
+      ];
+
+      render(
+        <PitchPositionCoverSheet
+          isOpen={true}
+          onClose={() => {}}
+          slot={slot}
+          candidates={candidates}
+          recruitmentTargets={recruitmentTargets}
+          onSwapIntoSlot={() => {}}
+          onSelectPlayer={() => {}}
+          onOpenFullShortlistForSlot={() => {}}
+        />,
+      );
+
+      captured.length = 0;
+
+      // 1. Select player card
+      const playerCardBtn = screen.getByText('Bram Verhoeven').closest('button');
+      assert.ok(playerCardBtn, 'Expected Bram Verhoeven player card button');
+      fireEvent.click(playerCardBtn);
+      // 2. Compare squad cover (VS button on MobilePlayerCard)
+      fireEvent.click(screen.getByRole('button', { name: /VS — Compare Bram Verhoeven/i }));
+      // 3. Swap into slot
+      fireEvent.click(screen.getByRole('button', { name: /Swap into ST/i }));
+      // 4. Compare shortlist target against starter
+      fireEvent.click(
+        screen.getByRole('button', { name: /VS Starter: compare Kobe De Smet with Sam Peeters/i }),
+      );
+      // 5. Open Full Shortlist for slot
+      fireEvent.click(screen.getByRole('button', { name: /Open Full Shortlist for ST/i }));
+
+      const actions = captured
+        .filter((e) => e.event === 'tactics_cover_sheet_action')
+        .map((e) => stripAppVersion(e.properties));
+      assert.deepEqual(actions, [
+        { action: 'select_player_card', is_natural_position: true },
+        { action: 'compare_squad_cover', is_natural_position: true },
+        { action: 'swap_into_slot', is_natural_position: true },
+        { action: 'compare_shortlist_target', is_natural_position: true },
+        { action: 'open_full_shortlist', shortlist_candidate_count: 1 },
+      ]);
+
+      const serialized = JSON.stringify(captured);
+      assert.doesNotMatch(serialized, /Bram Verhoeven|Kobe De Smet|Sam Peeters|KSC Lokeren/);
+    } finally {
+      resetTelemetryStateForTests();
+      resetUsageSignalStateForTests();
+    }
   });
 });

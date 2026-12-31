@@ -109,7 +109,15 @@ optional third-party telemetry in `src/utils/telemetry.ts` only while
   engagement signals such as `season_recap_turning_points_interacted`
   (`action`, `active_flip_count`, optional `match_rank`, `zone_changed`) and
   `league_match_evidence_interacted` (`action`, `filter`, `club_role`,
-  `source`) with zero club, opponent, player, fixture, or scoreline fields,
+  `source`), transfer-decision and rival-scouting signals
+  (`transfer_decision_queue_toggled`, `transfer_decision_action_clicked`,
+  `positional_depth_item_clicked`, `rival_squad_filtered`,
+  `rival_squad_action_clicked`), and tactics sandbox, preset, cover-sheet, and
+  export signals (`tactics_sandbox_toggled`, `tactics_sandbox_draft_committed`,
+  `tactics_sandbox_draft_discarded`, `tactics_preset_renamed`,
+  `tactics_preset_duplicated`, `tactics_cover_sheet_opened`,
+  `tactics_cover_sheet_action`, `tactics_export_opened`) with zero club,
+  opponent, player, preset-name, search-text, fixture, or scoreline fields,
   all gated on
   `isUsageSignalsEnabled()` and suppressed completely when Usage signals are
   turned off, browser DNT/GPC is active, or a `?share=` read-only link is open),

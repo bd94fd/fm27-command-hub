@@ -18,6 +18,8 @@ import type { RecruitmentTarget } from '../../types/fmSave';
 import { buildSquadTransferAudit, type PositionBucketCode } from '../../utils/transferAudit';
 import type { ShortlistTargetAdvice } from '../../utils/shortlistAdviceEngine';
 import type { PositionalNeed, SquadAudit } from './recruitmentTypes';
+import { initTelemetry, resetTelemetryStateForTests } from '../../utils/telemetry';
+import { resetUsageSignalStateForTests } from '../../utils/usageSignals';
 import { PositionalDepthView } from './PositionalDepthView';
 
 function makeNeed(overrides: Partial<PositionalNeed> = {}): PositionalNeed {
@@ -509,5 +511,98 @@ describe('PositionalDepthView', () => {
     const surplusBadge = screen.getByText('Surplus');
     assert.match(surplusBadge.className, /\bwhitespace-normal\b/);
     assert.doesNotMatch(surplusBadge.className, /\bwhitespace-nowrap\b/);
+  });
+
+  test('R942: emits positional_depth_item_clicked for shortlist targets and all 5 squad depth groups', async () => {
+    resetTelemetryStateForTests();
+    resetUsageSignalStateForTests();
+    const captured: Array<{ event: string; properties?: Record<string, unknown> }> = [];
+    await initTelemetry(
+      { posthogKey: 'phc_r942_positional_depth' },
+      {
+        loadPostHog: async () => ({
+          init: () => {},
+          capture: (event, properties) => {
+            captured.push({ event, properties });
+          },
+        }),
+      },
+    );
+    const stripAppVersion = (props?: Record<string, unknown>) => {
+      const { app_version: _v, ...rest } = props ?? {};
+      return rest;
+    };
+
+    try {
+      const baseAudit = buildSquadTransferAudit(makeComponentSquad(), '14/03/2027');
+      const senior = makeComponentPlayer({ id: 'p-sen', name: 'Senior Striker', age: 27 });
+      const readyYouth = makeComponentPlayer({ id: 'p-rdy', name: 'Ready Youth', age: 19 });
+      const cover = makeComponentPlayer({ id: 'p-cov', name: 'Cover Forward', position: 'AM (C)' });
+      const academy = makeComponentPlayer({ id: 'p-aca', name: 'Academy Teen', age: 17 });
+      const loanIn = makeComponentPlayer({ id: 'p-lon', name: 'Loaned Striker', age: 22 });
+      const shortlistMatch = makeShortlistMatch({ isActionable: true });
+
+      const thinNeed = makeNeed({
+        code: 'ST',
+        label: 'Striker',
+        status: 'Need Signing',
+        hasSuccessionGap: false,
+        seniorPrimaryPlayers: [senior],
+        firstTeamReadyYouthPlayers: [readyYouth],
+        secondaryCoverPlayers: [cover],
+        academyProspectPlayers: [academy],
+        onLoanPlayers: [loanIn],
+      });
+
+      const audit: SquadAudit = {
+        ...baseAudit,
+        positionalNeeds: [thinNeed],
+      };
+
+      render(
+        <PositionalDepthView
+          audit={audit}
+          thinPositions={[thinNeed]}
+          promoteInternalPositions={[]}
+          successionGapPositions={[]}
+          overstockedPositions={[]}
+          shortlistByBucketCode={
+            { ST: [shortlistMatch] } as Record<PositionBucketCode, ShortlistTargetAdvice[]>
+          }
+          onSelectPlayer={() => {}}
+          onOpenShortlistTarget={() => {}}
+        />,
+      );
+
+      captured.length = 0;
+
+      fireEvent.click(screen.getByText(/Kieran Dewsbury/).closest('button') as HTMLButtonElement);
+      fireEvent.click(screen.getByText('Senior Striker').closest('button') as HTMLButtonElement);
+      fireEvent.click(screen.getByText(/Ready Youth/).closest('button') as HTMLButtonElement);
+      fireEvent.click(screen.getByText('Cover Forward').closest('button') as HTMLButtonElement);
+      fireEvent.click(screen.getByText(/Academy Teen/).closest('button') as HTMLButtonElement);
+      fireEvent.click(screen.getByText('Loaned Striker').closest('button') as HTMLButtonElement);
+
+      const events = captured
+        .filter((e) => e.event === 'positional_depth_item_clicked')
+        .map((e) => stripAppVersion(e.properties));
+      assert.deepEqual(events, [
+        { item_kind: 'shortlist_target', need_status: 'need_signing', is_actionable: true },
+        { item_kind: 'senior_primary', need_status: 'need_signing' },
+        { item_kind: 'ready_youth', need_status: 'need_signing' },
+        { item_kind: 'secondary_cover', need_status: 'need_signing' },
+        { item_kind: 'academy_prospect', need_status: 'need_signing' },
+        { item_kind: 'on_loan_in', need_status: 'need_signing' },
+      ]);
+
+      const serialized = JSON.stringify(captured);
+      assert.doesNotMatch(
+        serialized,
+        /Kieran Dewsbury|Senior Striker|Ready Youth|Cover Forward|Academy Teen|Loaned Striker/,
+      );
+    } finally {
+      resetTelemetryStateForTests();
+      resetUsageSignalStateForTests();
+    }
   });
 });
