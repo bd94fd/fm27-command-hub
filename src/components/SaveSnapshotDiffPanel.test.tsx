@@ -41,6 +41,7 @@ function installInMemoryIndexedDb(
     failDelete?: () => boolean;
     failClear?: () => boolean;
     onSnapshotStoreReady?: (snapshotStore: Map<string, unknown>) => void;
+    deferSaveCacheGet?: () => Promise<void>;
   } = {},
 ): () => void {
   const stores = new Map<string, Map<string, unknown>>([
@@ -53,14 +54,14 @@ function installInMemoryIndexedDb(
   }
   options.onSnapshotStoreReady?.(snapshotStore);
 
-  function makeRequest<T>(executor: () => T): IDBRequest<T> {
+  function makeRequest<T>(executor: () => T, defer?: () => Promise<void>): IDBRequest<T> {
     const req = {
       result: undefined as unknown as T,
       error: null as DOMException | null,
       onsuccess: null as ((ev: Event) => void) | null,
       onerror: null as ((ev: Event) => void) | null,
     };
-    queueMicrotask(() => {
+    const run = () => {
       try {
         req.result = executor();
         req.onsuccess?.({ target: req } as unknown as Event);
@@ -68,7 +69,12 @@ function installInMemoryIndexedDb(
         req.error = err as DOMException;
         req.onerror?.({ target: req } as unknown as Event);
       }
-    });
+    };
+    if (defer) {
+      void defer().then(run);
+    } else {
+      queueMicrotask(run);
+    }
     return req as unknown as IDBRequest<T>;
   }
 
@@ -92,7 +98,11 @@ function installInMemoryIndexedDb(
     return {
       indexNames: { contains: () => true },
       createIndex: () => ({}),
-      get: (key: string) => makeRequest(() => map.get(String(key))),
+      get: (key: string) =>
+        makeRequest(
+          () => map.get(String(key)),
+          name === SAVE_CACHE_STORE ? options.deferSaveCacheGet : undefined,
+        ),
       getAll: () => makeRequest(() => [...map.values()].map((v) => structuredClone(v))),
       put: (value: unknown) =>
         makeRequest(() => {
@@ -2033,5 +2043,37 @@ describe('SaveSnapshotDiffPanel interactive component tests', () => {
       unsubFeedback();
       __resetFeedbackBusForTests();
     }
+  });
+
+  test('ignores a stale IndexedDB cache miss that resolves after manual Generate AI Briefing completes', async () => {
+    const [older, newer] = makeComponentSaveHistoryPoints();
+    let releaseCacheLookup: (() => void) | null = null;
+    const cacheLookupGate = new Promise<void>((resolve) => {
+      releaseCacheLookup = resolve;
+    });
+    restoreIdb = installInMemoryIndexedDb([newer, older], {
+      deferSaveCacheGet: () => cacheLookupGate,
+    });
+
+    render(
+      <CurrencyProvider currencySymbol="€">
+        <SaveSnapshotDiffPanel refreshToken="late-cache-miss-race" />
+      </CurrencyProvider>,
+    );
+
+    await screen.findByLabelText('Baseline snapshot');
+    fireEvent.click(screen.getByRole('button', { name: /Generate AI Briefing/i }));
+    await screen.findByText('Strong promotion push');
+
+    // Now let the earlier getCachedJourneyBriefing IndexedDB miss settle — it must not clear the briefing
+    await act(async () => {
+      releaseCacheLookup?.();
+      await harness.flushMicrotasks(10);
+    });
+
+    assert.ok(
+      screen.getByText('Strong promotion push'),
+      'Late IndexedDB cache miss must not overwrite a freshly generated AI Journey Briefing',
+    );
   });
 });
