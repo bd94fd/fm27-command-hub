@@ -2691,15 +2691,24 @@ test('R908: shortlistAdviceEngine defers budget formatting and comparison until 
   assert.equal(compDesc.enumerable, true);
   assert.equal(compDesc.configurable, true);
 
-  // budget string fields are configurable, enumerable lazy own getters
+  // budget string fields are shared configurable, enumerable lazy prototype getters
+  const budgetProto = Object.getPrototypeOf(item.budget);
   for (const key of [
     'feeLabel',
     'budgetSummary',
     'whenViableNote',
     'pendingBidsWarning',
   ] as const) {
-    const desc = Object.getOwnPropertyDescriptor(item.budget, key);
-    assert.ok(desc && typeof desc.get === 'function', `Expected lazy getter for budget.${key}`);
+    assert.equal(
+      Object.hasOwn(item.budget, key),
+      false,
+      `Expected prototype getter for budget.${key}`,
+    );
+    const desc = Object.getOwnPropertyDescriptor(budgetProto, key);
+    assert.ok(
+      desc && typeof desc.get === 'function',
+      `Expected lazy prototype getter for budget.${key}`,
+    );
     assert.equal(desc.enumerable, true, `Expected enumerable budget.${key}`);
     assert.equal(desc.configurable, true, `Expected configurable budget.${key}`);
   }
@@ -2707,7 +2716,7 @@ test('R908: shortlistAdviceEngine defers budget formatting and comparison until 
 
   // Reading headline via search haystack does not trigger budget string getters
   let feeLabelReads = 0;
-  const origFeeDesc = Object.getOwnPropertyDescriptor(item.budget, 'feeLabel')!;
+  const origFeeDesc = Object.getOwnPropertyDescriptor(budgetProto, 'feeLabel')!;
   Object.defineProperty(item.budget, 'feeLabel', {
     configurable: true,
     enumerable: true,
@@ -2728,14 +2737,15 @@ test('R908: shortlistAdviceEngine defers budget formatting and comparison until 
   assert.ok(comp1.radarAxes.length > 0);
   assert.ok(item.howFitsNow.includes(item.targetIncumbent!.name));
 
-  // Budget getters and spread / JSON.stringify preserve every public field
+  // Budget prototype getters and JSON.stringify preserve every public field
   assert.match(item.budget.feeLabel, /Est\./);
   assert.ok(item.budget.pendingBidsWarning && item.budget.pendingBidsWarning.includes('Open bids'));
-  const spreadBudget = { ...item.budget };
-  assert.equal(spreadBudget.feeLabel, item.budget.feeLabel);
-  assert.equal(spreadBudget.budgetSummary, item.budget.budgetSummary);
-  assert.equal(spreadBudget.whenViableNote, item.budget.whenViableNote);
-  assert.equal(spreadBudget.pendingBidsWarning, item.budget.pendingBidsWarning);
+  const serializedBudget = JSON.parse(JSON.stringify(item.budget)) as typeof item.budget;
+  assert.equal(serializedBudget.feeLabel, item.budget.feeLabel);
+  assert.equal(serializedBudget.budgetSummary, item.budget.budgetSummary);
+  assert.equal(serializedBudget.whenViableNote, item.budget.whenViableNote);
+  assert.equal(serializedBudget.pendingBidsExhaustBudget, true);
+  assert.equal(serializedBudget.pendingBidsWarning, item.budget.pendingBidsWarning);
 
   const parsed = JSON.parse(JSON.stringify(item)) as typeof item;
   assert.deepEqual(parsed.comparison, item.comparison);
@@ -2745,4 +2755,27 @@ test('R908: shortlistAdviceEngine defers budget formatting and comparison until 
   assert.equal(parsed.headline, item.headline);
   assert.equal(parsed.howFitsNow, item.howFitsNow);
   assert.equal(parsed.dealStructureAdvice, item.dealStructureAdvice);
+
+  // When pendingBidsExhaustBudget is false, pendingBidsWarning returns undefined and JSON.stringify omits both keys
+  const nonExhaustedSummary = evaluateInGameShortlist({
+    shortlistTargets: [item.target],
+    squadPlayers: squad,
+    audit,
+    transferBudgetRemaining: 2_000_000,
+    pendingBidsTransferBudgetRemaining: 2_000_000,
+    managedClubCountry: 'England',
+  });
+  const nonExhaustedBudget = nonExhaustedSummary.items[0]!.budget;
+  assert.equal(Object.getPrototypeOf(nonExhaustedBudget), budgetProto);
+  assert.equal(nonExhaustedBudget.pendingBidsExhaustBudget, undefined);
+  assert.equal(nonExhaustedBudget.pendingBidsWarning, undefined);
+  const nonExhaustedJson = JSON.parse(JSON.stringify(nonExhaustedBudget)) as Record<
+    string,
+    unknown
+  >;
+  assert.equal('pendingBidsExhaustBudget' in nonExhaustedJson, false);
+  assert.equal('pendingBidsWarning' in nonExhaustedJson, false);
+  assert.equal(nonExhaustedJson.feeLabel, nonExhaustedBudget.feeLabel);
+  assert.equal(nonExhaustedJson.budgetSummary, nonExhaustedBudget.budgetSummary);
+  assert.equal(nonExhaustedJson.whenViableNote, nonExhaustedBudget.whenViableNote);
 });

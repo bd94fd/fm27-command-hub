@@ -815,13 +815,138 @@ function formatBudgetWhenViableNote(
   return null;
 }
 
+const SHORTLIST_BUDGET_STATE = Symbol('shortlistBudgetState');
+
+interface ShortlistBudgetLazyState {
+  readonly profile: TargetBudgetProfile;
+  readonly incumbent: PlayerRecord | null;
+  readonly probe: BudgetGateNumericProbe;
+  readonly cashAfterPending: number;
+  feeLabel: string | typeof UNCOMPUTED;
+  budgetSummary: string | typeof UNCOMPUTED;
+  whenViableNote: string | null | typeof UNCOMPUTED;
+  pendingBidsWarning: string | null | typeof UNCOMPUTED;
+}
+
+class LazyShortlistBudgetEvaluation implements ShortlistBudgetEvaluation {
+  readonly passesBudgetGate: boolean;
+  readonly dealRoute: ShortlistBudgetEvaluation['dealRoute'];
+  estimatedFee: number | null;
+  readonly expectedWagePw: number;
+  readonly netWeeklyWageDelta: number | null;
+  readonly pendingBidsExhaustBudget?: boolean;
+  readonly [SHORTLIST_BUDGET_STATE]: ShortlistBudgetLazyState;
+
+  // Prototype getter type declarations (defined as configurable, enumerable on prototype below)
+  declare readonly feeLabel: string;
+  declare readonly budgetSummary: string;
+  declare readonly whenViableNote: string | null;
+  declare readonly pendingBidsWarning: string | null | undefined;
+
+  constructor(
+    passesBudgetGate: boolean,
+    dealRoute: ShortlistBudgetEvaluation['dealRoute'],
+    estimatedFee: number | null,
+    expectedWagePw: number,
+    netWeeklyWageDelta: number | null,
+    pendingBidsExhaustBudget: boolean,
+    lazyState: ShortlistBudgetLazyState,
+  ) {
+    this.passesBudgetGate = passesBudgetGate;
+    this.dealRoute = dealRoute;
+    this.estimatedFee = estimatedFee;
+    this.expectedWagePw = expectedWagePw;
+    this.netWeeklyWageDelta = netWeeklyWageDelta;
+    if (pendingBidsExhaustBudget) {
+      this.pendingBidsExhaustBudget = true;
+    }
+    this[SHORTLIST_BUDGET_STATE] = lazyState;
+  }
+
+  toJSON(): ShortlistBudgetEvaluation {
+    const result: ShortlistBudgetEvaluation = {
+      passesBudgetGate: this.passesBudgetGate,
+      dealRoute: this.dealRoute,
+      estimatedFee: this.estimatedFee,
+      feeLabel: this.feeLabel,
+      expectedWagePw: this.expectedWagePw,
+      netWeeklyWageDelta: this.netWeeklyWageDelta,
+      budgetSummary: this.budgetSummary,
+      whenViableNote: this.whenViableNote,
+    };
+    if (this.pendingBidsExhaustBudget) {
+      result.pendingBidsExhaustBudget = true;
+      result.pendingBidsWarning = this.pendingBidsWarning;
+    }
+    return result;
+  }
+}
+
+Object.defineProperties(LazyShortlistBudgetEvaluation.prototype, {
+  feeLabel: {
+    configurable: true,
+    enumerable: true,
+    get(this: LazyShortlistBudgetEvaluation): string {
+      const state = this[SHORTLIST_BUDGET_STATE];
+      if (state.feeLabel === UNCOMPUTED) {
+        state.feeLabel = formatBudgetFeeLabel(state.profile);
+      }
+      return state.feeLabel;
+    },
+  },
+  budgetSummary: {
+    configurable: true,
+    enumerable: true,
+    get(this: LazyShortlistBudgetEvaluation): string {
+      const state = this[SHORTLIST_BUDGET_STATE];
+      if (state.budgetSummary === UNCOMPUTED) {
+        state.budgetSummary = formatBudgetSummaryText(
+          state.profile,
+          state.incumbent,
+          state.probe,
+          this.feeLabel,
+          this.pendingBidsExhaustBudget ? (this.pendingBidsWarning ?? null) : null,
+        );
+      }
+      return state.budgetSummary;
+    },
+  },
+  whenViableNote: {
+    configurable: true,
+    enumerable: true,
+    get(this: LazyShortlistBudgetEvaluation): string | null {
+      const state = this[SHORTLIST_BUDGET_STATE];
+      if (state.whenViableNote === UNCOMPUTED) {
+        state.whenViableNote = formatBudgetWhenViableNote(
+          state.profile,
+          state.incumbent,
+          state.probe,
+        );
+      }
+      return state.whenViableNote;
+    },
+  },
+  pendingBidsWarning: {
+    configurable: true,
+    enumerable: true,
+    get(this: LazyShortlistBudgetEvaluation): string | null | undefined {
+      if (!this.pendingBidsExhaustBudget) return undefined;
+      const state = this[SHORTLIST_BUDGET_STATE];
+      if (state.pendingBidsWarning === UNCOMPUTED) {
+        state.pendingBidsWarning = `Open bids leave ${formatClubMoney(state.cashAfterPending, state.profile.currencySymbol)} — this signing would exceed budget if pending bids complete`;
+      }
+      return state.pendingBidsWarning;
+    },
+  },
+});
+
 function finalizeBudgetEvaluation(
   profile: TargetBudgetProfile,
   incumbent: PlayerRecord | null,
   probe: BudgetGateNumericProbe,
   pendingBidsTransferBudgetRemaining?: number | null,
 ): ShortlistBudgetEvaluation {
-  const { currencySymbol, isInDebt, estimatedFee, dealRoute, expectedWagePw } = profile;
+  const { isInDebt, estimatedFee, dealRoute, expectedWagePw } = profile;
   const { passesBudgetGate, netWeeklyWageDelta, incumbentMarketVal } = probe;
 
   let pendingBidsExhaustBudget = false;
@@ -842,82 +967,24 @@ function finalizeBudgetEvaluation(
     }
   }
 
-  let cachedFeeLabel: string | typeof UNCOMPUTED = UNCOMPUTED;
-  let cachedBudgetSummary: string | typeof UNCOMPUTED = UNCOMPUTED;
-  let cachedWhenViableNote: string | null | typeof UNCOMPUTED = UNCOMPUTED;
-  let cachedPendingBidsWarning: string | null | typeof UNCOMPUTED = UNCOMPUTED;
-
-  const getFeeLabel = (): string => {
-    if (cachedFeeLabel === UNCOMPUTED) {
-      cachedFeeLabel = formatBudgetFeeLabel(profile);
-    }
-    return cachedFeeLabel;
-  };
-
-  const getPendingBidsWarning = (): string | null => {
-    if (!pendingBidsExhaustBudget) return null;
-    if (cachedPendingBidsWarning === UNCOMPUTED) {
-      cachedPendingBidsWarning = `Open bids leave ${formatClubMoney(cashAfterPending, currencySymbol)} — this signing would exceed budget if pending bids complete`;
-    }
-    return cachedPendingBidsWarning;
-  };
-
-  const budget: ShortlistBudgetEvaluation = {
+  return new LazyShortlistBudgetEvaluation(
     passesBudgetGate,
     dealRoute,
     estimatedFee,
-    feeLabel: '',
     expectedWagePw,
     netWeeklyWageDelta,
-    budgetSummary: '',
-    whenViableNote: null,
-  };
-
-  const descriptors: PropertyDescriptorMap = {
-    feeLabel: {
-      configurable: true,
-      enumerable: true,
-      get: getFeeLabel,
+    pendingBidsExhaustBudget,
+    {
+      profile,
+      incumbent,
+      probe,
+      cashAfterPending,
+      feeLabel: UNCOMPUTED,
+      budgetSummary: UNCOMPUTED,
+      whenViableNote: UNCOMPUTED,
+      pendingBidsWarning: UNCOMPUTED,
     },
-    budgetSummary: {
-      configurable: true,
-      enumerable: true,
-      get(): string {
-        if (cachedBudgetSummary === UNCOMPUTED) {
-          cachedBudgetSummary = formatBudgetSummaryText(
-            profile,
-            incumbent,
-            probe,
-            getFeeLabel(),
-            getPendingBidsWarning(),
-          );
-        }
-        return cachedBudgetSummary;
-      },
-    },
-    whenViableNote: {
-      configurable: true,
-      enumerable: true,
-      get(): string | null {
-        if (cachedWhenViableNote === UNCOMPUTED) {
-          cachedWhenViableNote = formatBudgetWhenViableNote(profile, incumbent, probe);
-        }
-        return cachedWhenViableNote;
-      },
-    },
-  };
-
-  if (pendingBidsExhaustBudget) {
-    budget.pendingBidsExhaustBudget = true;
-    descriptors.pendingBidsWarning = {
-      configurable: true,
-      enumerable: true,
-      get: getPendingBidsWarning,
-    };
-  }
-
-  Object.defineProperties(budget, descriptors);
-  return budget;
+  );
 }
 
 interface BucketPlayersEntry {

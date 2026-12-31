@@ -697,3 +697,145 @@ test('R805: countActiveShortlistAdvancedFilters and findShortlistNearMisses incl
   });
   assert.ok(second.missedReasons.some((r) => /future contract entry/i.test(r)));
 });
+
+test('R945: findShortlistNearMisses honors limit <= 0, preserves exact tie-breaking and input order, handles single-filter search overlap, and discards dual eligibility misses', () => {
+  const tiedFirst = makeAdvice({
+    targetOverrides: { uid: 9451, name: 'Alpha Tie', age: 25 },
+    priorityScore: 70,
+    ipRoleFitPct: 80,
+    isActionable: true,
+  });
+  const tiedSecond = makeAdvice({
+    targetOverrides: { uid: 9452, name: 'Beta Tie', age: 25 },
+    priorityScore: 70,
+    ipRoleFitPct: 80,
+    isActionable: true,
+  });
+  const higherIpFit = makeAdvice({
+    targetOverrides: { uid: 9453, name: 'Gamma Higher Fit', age: 25 },
+    priorityScore: 70,
+    ipRoleFitPct: 82,
+    isActionable: true,
+  });
+  const tiedThird = makeAdvice({
+    targetOverrides: { uid: 9454, name: 'Delta Tie', age: 25 },
+    priorityScore: 70,
+    ipRoleFitPct: 80,
+    isActionable: true,
+  });
+
+  const ageOnlyFilters = {
+    ...EMPTY_SHORTLIST_ADVANCED_FILTERS,
+    ranges: {
+      ...EMPTY_SHORTLIST_ADVANCED_FILTERS.ranges,
+      age: { min: 18, max: 23 },
+    },
+  };
+
+  // limit <= 0 returns empty immediately
+  assert.deepEqual(
+    findShortlistNearMisses({
+      allItems: [tiedFirst, tiedSecond, higherIpFit, tiedThird],
+      matchedItems: [],
+      tierFilter: 'ALL',
+      posFilter: 'ALL',
+      search: '',
+      trackedTargets: [],
+      advancedFilters: ageOnlyFilters,
+      limit: 0,
+    }),
+    [],
+  );
+  assert.deepEqual(
+    findShortlistNearMisses({
+      allItems: [tiedFirst, tiedSecond, higherIpFit, tiedThird],
+      matchedItems: [],
+      tierFilter: 'ALL',
+      posFilter: 'ALL',
+      search: '',
+      trackedTargets: [],
+      advancedFilters: ageOnlyFilters,
+      limit: -2,
+    }),
+    [],
+  );
+
+  // Bounded top-3 ranks by closenessScore -> ipRoleFitPct -> input order on ties
+  const top3 = findShortlistNearMisses({
+    allItems: [tiedFirst, tiedSecond, higherIpFit, tiedThird],
+    matchedItems: [],
+    tierFilter: 'ALL',
+    posFilter: 'ALL',
+    search: '',
+    trackedTargets: [],
+    advancedFilters: ageOnlyFilters,
+    limit: 3,
+  });
+  assert.deepEqual(
+    top3.map((nm) => nm.item.target.name),
+    ['Gamma Higher Fit', 'Alpha Tie', 'Beta Tie'],
+  );
+
+  // Single-filter search only surfaces players with partial token overlap
+  const partialOverlap = makeAdvice({
+    targetOverrides: { uid: 9455, name: 'Lucas Silva', currentClub: 'Porto' },
+  });
+  const unrelatedPlayer = makeAdvice({
+    targetOverrides: { uid: 9456, name: 'Jan Peeters', currentClub: 'Genk' },
+  });
+  const searchNearMisses = findShortlistNearMisses({
+    allItems: [partialOverlap, unrelatedPlayer],
+    matchedItems: [],
+    tierFilter: 'ALL',
+    posFilter: 'ALL',
+    search: 'Lucas Sporting',
+    trackedTargets: [],
+    limit: 3,
+  });
+  assert.deepEqual(
+    searchNearMisses.map((nm) => nm.item.target.name),
+    ['Lucas Silva'],
+  );
+  assert.deepEqual(searchNearMisses[0]!.relaxAction, {
+    kind: 'clear_search',
+    label: 'Clear Search',
+  });
+
+  // Failing both passportFilter and hideForeignU18 counts as 2 misses and discards immediately
+  const dualEligibilityMiss = makeAdvice({
+    targetOverrides: {
+      uid: 9457,
+      name: 'Foreign U18 Prospect',
+      age: 17,
+      nationality: 'Brazil',
+    },
+  });
+  const passportOnlyMiss = makeAdvice({
+    targetOverrides: {
+      uid: 9458,
+      name: 'Senior Non-EU Player',
+      age: 22,
+      nationality: 'Brazil',
+    },
+  });
+  const eligibilityNearMisses = findShortlistNearMisses({
+    allItems: [dualEligibilityMiss, passportOnlyMiss],
+    matchedItems: [],
+    tierFilter: 'ALL',
+    posFilter: 'ALL',
+    search: '',
+    trackedTargets: [],
+    advancedFilters: {
+      ...EMPTY_SHORTLIST_ADVANCED_FILTERS,
+      passportFilter: 'EU_EEA',
+      hideForeignU18: true,
+    },
+    eligibilityContext: { managedClubCountry: 'England' },
+    limit: 3,
+  });
+  assert.deepEqual(
+    eligibilityNearMisses.map((nm) => nm.item.target.name),
+    ['Senior Non-EU Player'],
+  );
+  assert.equal(eligibilityNearMisses[0]!.relaxAction?.kind, 'clear_passport_filter');
+});

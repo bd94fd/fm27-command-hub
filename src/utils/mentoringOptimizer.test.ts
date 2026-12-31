@@ -2194,3 +2194,128 @@ test('R908: precomputed mentor pair masks maintain 100% parity across 30/50/80/1
     }
   }
 });
+
+test('R945: pre-resolved local search and dirty-trio tracking preserve exact parity across existing groups, GK isolation, and unassigned swaps', () => {
+  const squad: PlayerRecord[] = [
+    mkPlayer({
+      id: 'gk-m1',
+      name: 'Keeper Veteran',
+      position: 'GK',
+      age: 32,
+      ability: 3.5,
+      potential: 3.5,
+      personality: 'Model Citizen',
+      attributes: { ...mkPlayer().attributes, determination: 18, leadership: 17 },
+    }),
+    mkPlayer({
+      id: 'gk-y1',
+      name: 'Keeper Kid A',
+      position: 'GK',
+      age: 18,
+      ability: 1.5,
+      potential: 4.5,
+      personality: 'Balanced',
+      attributes: { ...mkPlayer().attributes, determination: 11, leadership: 6 },
+    }),
+    mkPlayer({
+      id: 'gk-y2',
+      name: 'Keeper Kid B',
+      position: 'GK',
+      age: 19,
+      ability: 1.5,
+      potential: 4.0,
+      personality: 'Balanced',
+      attributes: { ...mkPlayer().attributes, determination: 10, leadership: 6 },
+    }),
+  ];
+  const outfieldUnits = ['DC', 'MC', 'ST'] as const;
+  for (let i = 0; i < 12; i += 1) {
+    squad.push(
+      mkPlayer({
+        id: `r945-m-${i}`,
+        name: `Mentor ${i}`,
+        position: outfieldUnits[i % outfieldUnits.length]!,
+        age: 26 + (i % 7),
+        ability: 3.5,
+        potential: 3.5,
+        personality: i % 2 === 0 ? 'Model Citizen' : 'Professional',
+        attributes: {
+          ...mkPlayer().attributes,
+          determination: 14 + (i % 6),
+          leadership: 12 + (i % 7),
+        },
+      }),
+    );
+  }
+  for (let i = 0; i < 16; i += 1) {
+    squad.push(
+      mkPlayer({
+        id: `r945-y-${i}`,
+        name: `Prospect ${i}`,
+        position: outfieldUnits[i % outfieldUnits.length]!,
+        age: 18 + (i % 3),
+        ability: 1.5 + (i % 2) * 0.5,
+        potential: 4.0 + (i % 2) * 0.5,
+        personality: 'Balanced',
+        attributes: {
+          ...mkPlayer().attributes,
+          determination: 9 + (i % 7),
+          leadership: 5 + (i % 4),
+        },
+      }),
+    );
+  }
+
+  const existingGroups = [
+    { groupNumber: 1, label: 'Group 1', members: ['Mentor 0', 'Prospect 0', 'Prospect 3'] },
+  ];
+  const planA = buildMentoringOptimizationPlan(squad, existingGroups);
+  const planB = buildMentoringOptimizationPlan(squad, existingGroups);
+
+  // Deterministic across repeated runs
+  assert.deepEqual(
+    planA.recommendedGroups.map((g) => ({
+      unitLabel: g.unitLabel,
+      mentors: g.mentors.map((m) => m.playerId),
+      mentees: g.mentees.map((y) => y.playerId),
+    })),
+    planB.recommendedGroups.map((g) => ({
+      unitLabel: g.unitLabel,
+      mentors: g.mentors.map((m) => m.playerId),
+      mentees: g.mentees.map((y) => y.playerId),
+    })),
+  );
+
+  // GK isolation preserved and clean existing group kept
+  assert.ok(planA.recommendedGroups.length >= 6);
+  const gkGroup = planA.recommendedGroups.find((g) => g.unitLabel === 'Goalkeepers Unit');
+  assert.ok(gkGroup, 'Expected isolated Goalkeepers Unit trio');
+  for (const member of [...gkGroup.mentors, ...gkGroup.mentees]) {
+    assert.equal(member.position, 'GK');
+  }
+  for (const group of planA.recommendedGroups) {
+    assert.equal(group.health.isValid, true);
+    assert.equal(group.health.determinationSlipRisks.length, 0);
+  }
+
+  // simulateMentorMarketCandidate matches full buildMentoringOptimizationPlan with candidate added
+  const candidate = mkPlayer({
+    id: 'r945-cand-1',
+    name: 'Elite Signing Mentor',
+    position: 'MC',
+    age: 30,
+    ability: 4.0,
+    potential: 4.0,
+    personality: 'Model Citizen',
+    attributes: { ...mkPlayer().attributes, determination: 19, leadership: 19 },
+  });
+  const ctx = prepareMentoringSolverContext(squad, existingGroups);
+  const sim = simulateMentorMarketCandidate(ctx, candidate);
+  const fullWithCand = buildMentoringOptimizationPlan([...squad, candidate], existingGroups);
+  assert.equal(sim.groupCount, fullWithCand.recommendedGroups.length);
+  assert.ok(sim.assignedGroup !== null);
+  assert.equal(
+    fullWithCand.recommendedGroups[sim.assignedGroup.groupIndex - 1]?.unitLabel,
+    sim.assignedGroup.unitLabel,
+  );
+});

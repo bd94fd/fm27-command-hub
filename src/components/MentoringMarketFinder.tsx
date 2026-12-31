@@ -15,9 +15,14 @@ import type { RecruitmentTarget } from '../types/fmSave';
 import type { ClubFinancialInput } from '../utils/transferAudit';
 import type { DecodedMentoringGroup } from '../utils/mentoringOptimizer';
 import {
+  countUncachedMentorMarketCandidates,
   DEFAULT_MENTOR_MARKET_MAX_AGE,
+  MENTOR_MARKET_ASYNC_SLICE_BUDGET_MS,
+  MENTOR_MARKET_SYNC_SIMULATION_THRESHOLD,
   prepareMentorMarketIndex,
   queryMentorMarketIndex,
+  queryMentorMarketIndexAsync,
+  type MentorMarketSearchResult,
   type MentorMarketSigningCandidate,
 } from '../utils/mentoringMapAndMarket';
 import { useCurrency } from '../context/CurrencyContext';
@@ -166,15 +171,60 @@ export const MentoringMarketFinder: React.FC<MentoringMarketFinderProps> = ({
     [players, recruitmentTargets, existingGroups, saveDate],
   );
 
-  const searchResult = useMemo(
-    () =>
-      queryMentorMarketIndex(marketIndex, {
-        maxFee: deferredFilters.maxFee,
-        maxWageWeekly: deferredFilters.maxWageWeekly,
-        maxAge: deferredFilters.maxAge,
-      }),
-    [marketIndex, deferredFilters.maxFee, deferredFilters.maxWageWeekly, deferredFilters.maxAge],
+  const filterQueryOptions = useMemo(
+    () => ({
+      maxFee: deferredFilters.maxFee,
+      maxWageWeekly: deferredFilters.maxWageWeekly,
+      maxAge: deferredFilters.maxAge,
+    }),
+    [deferredFilters.maxFee, deferredFilters.maxWageWeekly, deferredFilters.maxAge],
   );
+
+  const syncSearchResult = useMemo<MentorMarketSearchResult | null>(() => {
+    if (
+      typeof window === 'undefined' ||
+      countUncachedMentorMarketCandidates(marketIndex, filterQueryOptions) <=
+        MENTOR_MARKET_SYNC_SIMULATION_THRESHOLD
+    ) {
+      return queryMentorMarketIndex(marketIndex, filterQueryOptions);
+    }
+    return null;
+  }, [marketIndex, filterQueryOptions]);
+
+  const [asyncSearchState, setAsyncSearchState] = useState<{
+    index: typeof marketIndex;
+    options: typeof filterQueryOptions;
+    result: MentorMarketSearchResult;
+  } | null>(null);
+
+  useEffect(() => {
+    if (syncSearchResult !== null) return;
+    const controller = new AbortController();
+    void (async () => {
+      const nextResult = await queryMentorMarketIndexAsync(marketIndex, filterQueryOptions, {
+        signal: controller.signal,
+        sliceBudgetMs: MENTOR_MARKET_ASYNC_SLICE_BUDGET_MS,
+      });
+      if (!controller.signal.aborted && nextResult) {
+        setAsyncSearchState({
+          index: marketIndex,
+          options: filterQueryOptions,
+          result: nextResult,
+        });
+      }
+    })();
+    return () => {
+      controller.abort();
+    };
+  }, [syncSearchResult, marketIndex, filterQueryOptions]);
+
+  const isCurrentAsyncResult =
+    asyncSearchState !== null &&
+    asyncSearchState.index === marketIndex &&
+    asyncSearchState.options === filterQueryOptions;
+  const searchResult: MentorMarketSearchResult | null =
+    syncSearchResult ?? (isCurrentAsyncResult ? asyncSearchState.result : null);
+  const isSearching = searchResult === null;
 
   const hasCustomFilter =
     maxFeeInput.trim() !== '' ||
@@ -199,15 +249,19 @@ export const MentoringMarketFinder: React.FC<MentoringMarketFinderProps> = ({
   const filterStatusMessage =
     recruitmentTargets.length === 0
       ? '0 external targets loaded.'
-      : searchResult.candidates.length === 0
-        ? searchResult.missingAttributeCount === searchResult.totalTargetsCount
-          ? 'Imported targets are missing visible personality and Determination.'
-          : '0 external mentors match the current filters.'
-        : `${searchResult.candidates.length} external ${
-            searchResult.candidates.length === 1 ? 'mentor' : 'mentors'
-          } match the current filters.`;
+      : isSearching
+        ? 'Ranking external mentors…'
+        : searchResult.candidates.length === 0
+          ? searchResult.missingAttributeCount === searchResult.totalTargetsCount
+            ? 'Imported targets are missing visible personality and Determination.'
+            : '0 external mentors match the current filters.'
+          : `${searchResult.candidates.length} external ${
+              searchResult.candidates.length === 1 ? 'mentor' : 'mentors'
+            } match the current filters.`;
 
-  const filterStatusKey = `${recruitmentTargets.length}|${searchResult.candidates.length}|${searchResult.missingAttributeCount}|${deferredFilters.maxFee ?? 'any'}|${deferredFilters.maxWageWeekly ?? 'any'}|${deferredFilters.maxAge}`;
+  const filterStatusKey = isSearching
+    ? 'searching'
+    : `${recruitmentTargets.length}|${searchResult.candidates.length}|${searchResult.missingAttributeCount}|${deferredFilters.maxFee ?? 'any'}|${deferredFilters.maxWageWeekly ?? 'any'}|${deferredFilters.maxAge}`;
 
   const formatCostSummary = (candidate: MentorMarketSigningCandidate): string => {
     const feePart = candidate.isFreeAgent
@@ -331,6 +385,14 @@ export const MentoringMarketFinder: React.FC<MentoringMarketFinderProps> = ({
             Import a full FM27 save or scouting shortlist to rank affordable senior mentors by
             marginal mentoring plan gain.
           </p>
+        </div>
+      ) : isSearching ? (
+        <div
+          aria-busy="true"
+          data-testid="mentor-market-loading"
+          className="rounded-lg border border-slate-800 surface-recessed p-4 text-xs text-slate-300"
+        >
+          <p className="type-body">Ranking external mentors…</p>
         </div>
       ) : searchResult.candidates.length === 0 ? (
         <div className="rounded-lg border border-slate-800 surface-recessed p-4 text-xs space-y-2 text-slate-300">

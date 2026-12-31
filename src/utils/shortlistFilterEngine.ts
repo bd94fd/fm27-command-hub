@@ -1112,6 +1112,40 @@ function computeRangeProximityBonus(
   return 0;
 }
 
+type NearMissKind =
+  | 'tier'
+  | 'pos'
+  | 'age'
+  | 'wage'
+  | 'fee'
+  | 'expiryMonths'
+  | 'heightCm'
+  | 'releaseClause'
+  | 'minutes'
+  | 'averageRating'
+  | 'signing_realism'
+  | 'loan_realism'
+  | 'preferred_foot'
+  | 'nationality'
+  | 'future_transfer'
+  | 'has_release_clause'
+  | 'ip_role'
+  | 'oop_role'
+  | 'attribute_rule'
+  | 'search'
+  | 'passport'
+  | 'foreign_u18';
+
+function compareNearMissRank(a: ShortlistNearMiss, b: ShortlistNearMiss): number {
+  if (a.hasSecondaryPositionCover !== b.hasSecondaryPositionCover) {
+    return a.hasSecondaryPositionCover ? -1 : 1;
+  }
+  if (a.closenessScore !== b.closenessScore) {
+    return b.closenessScore - a.closenessScore;
+  }
+  return b.item.ipRoleFitPct - a.item.ipRoleFitPct;
+}
+
 export function findShortlistNearMisses(
   options: FindShortlistNearMissesOptions,
 ): ShortlistNearMiss[] {
@@ -1131,6 +1165,10 @@ export function findShortlistNearMisses(
     limit = 3,
   } = options;
 
+  if (limit <= 0) {
+    return [];
+  }
+
   const trimmedSearch = search.trim();
   const normalizedSearch = trimmedSearch.toLowerCase();
   const hasTier = tierFilter !== 'ALL';
@@ -1148,43 +1186,73 @@ export function findShortlistNearMisses(
     hasTier && tierFilter === 'PINNED'
       ? (trackedTargetKeys ?? buildTrackedTargetKeySet(trackedTargets))
       : trackedTargetKeys;
-  const searchTokens =
-    hasSearch && activeFilterCount === 1
-      ? normalizedSearch.split(/\s+/).filter((t) => t.length >= 2)
-      : [];
+  const hasSingleSearchOnly = hasSearch && activeFilterCount === 1;
+  const searchTokens = hasSingleSearchOnly
+    ? normalizedSearch.split(/\s+/).filter((t) => t.length >= 2)
+    : [];
 
   const matchedIds = new Set(matchedItems.map((m) => String(m.target.uid || m.target.name)));
 
   const ranges = advancedFilters?.ranges;
+  const hasAgeRange = Boolean(ranges && hasActiveNumericRange(ranges.age));
+  const hasWageRange = Boolean(ranges && hasActiveNumericRange(ranges.wage));
+  const wageNear =
+    hasWageRange && isFiniteFilterNumber(ranges!.wage?.max)
+      ? Math.max(1000, Math.round(ranges!.wage!.max! * 0.2))
+      : 2500;
+  const hasFeeRange = Boolean(ranges && hasActiveNumericRange(ranges.fee));
+  const feeNear =
+    hasFeeRange && isFiniteFilterNumber(ranges!.fee?.max)
+      ? Math.max(250_000, Math.round(ranges!.fee!.max! * 0.25))
+      : 1_000_000;
+  const hasExpiryRange = Boolean(ranges && hasActiveNumericRange(ranges.expiryMonths));
+  const hasHeightRange = Boolean(ranges && hasActiveNumericRange(ranges.heightCm));
+  const hasClauseRange = Boolean(ranges && hasActiveNumericRange(ranges.releaseClause));
+  const clauseNear =
+    hasClauseRange && isFiniteFilterNumber(ranges!.releaseClause?.max)
+      ? Math.max(250_000, Math.round(ranges!.releaseClause!.max! * 0.25))
+      : 1_000_000;
+  const hasMinutesRange = Boolean(ranges && hasActiveNumericRange(ranges.minutes));
+  const hasRatingRange = Boolean(ranges && hasActiveNumericRange(ranges.averageRating));
+
   const activeIp =
     advancedFilters?.ipRole && advancedFilters.ipRole !== 'ALL'
       ? advancedFilters.ipRole.trim()
       : '';
+  const activeIpLower = activeIp.toLowerCase();
   const activeOop =
     advancedFilters?.oopRole && advancedFilters.oopRole !== 'ALL'
       ? advancedFilters.oopRole.trim()
       : '';
+  const activeOopLower = activeOop.toLowerCase();
   const roleMatchMode: RoleMatchMode = advancedFilters?.roleMatchMode ?? 'fit';
   const roleFitMinPct = isFiniteFilterNumber(advancedFilters?.roleFitMinPct)
     ? advancedFilters!.roleFitMinPct
     : 75;
   const activePreferredFoot = normalizePreferredFootFilter(advancedFilters?.preferredFoot);
+  const hasPreferredFoot = activePreferredFoot !== 'ALL';
   const trimmedNationality =
     typeof advancedFilters?.nationality === 'string' ? advancedFilters.nationality.trim() : '';
   const activeNationality = trimmedNationality.toLowerCase();
   const activePassportFilter = normalizePassportFilter(advancedFilters?.passportFilter);
+  const hasPassport = activePassportFilter !== 'ALL';
   const hideForeignU18 = advancedFilters?.hideForeignU18 === true;
+  const needsEligibility = hasPassport || hideForeignU18;
   const hideAgreedFutureTransfers = advancedFilters?.hideAgreedFutureTransfers === true;
   const requireReleaseClause = advancedFilters?.hasReleaseClause === true;
   const activeSigningRealism = normalizeSigningRealismFilter(advancedFilters?.signingRealism);
+  const hasSigningRealism = activeSigningRealism !== 'ALL';
   const activeLoanRealism = normalizeLoanRealismFilter(advancedFilters?.loanRealism);
+  const hasLoanRealism = activeLoanRealism !== 'ALL';
   const activeAttributeRules = (advancedFilters?.attributeRules ?? []).filter((rule) =>
     hasActiveNumericRange(rule),
   );
+  const hasAttributeRules = activeAttributeRules.length > 0;
 
-  const candidates: Array<ShortlistNearMiss & { missedCount: number }> = [];
+  const topCandidates: ShortlistNearMiss[] = [];
 
-  for (const item of allItems) {
+  for (let i = 0; i < allItems.length; i += 1) {
+    const item = allItems[i]!;
     const key = String(item.target.uid || item.target.name);
     if (matchedIds.has(key)) continue;
 
@@ -1192,266 +1260,150 @@ export function findShortlistNearMisses(
     const quote = agentQuotes[String(item.target.uid)];
     if (isShortlistTargetUnavailableOrDismissed(item.target, quote)) continue;
 
-    const missedReasons: string[] = [];
-    let relaxAction: ShortlistRelaxAction | null = null;
-    let hasSecondaryPositionCover = false;
-    let proximityBonus = 0;
+    let missCount = 0;
+    let missKind: NearMissKind | null = null;
+    let missNumeric: number | null = null;
+    let missText: string | null = null;
+    let missRule: (typeof activeAttributeRules)[number] | null = null;
 
     if (
       hasTier &&
       !matchesShortlistTierFilter(item, tierFilter, trackedTargets, resolvedTrackedKeys)
     ) {
-      missedReasons.push(describeMissedTierFilter(item, tierFilter));
-      relaxAction = { kind: 'clear_tier', label: 'Show All Tiers' };
-      if (
-        tierFilter === 'BOSMAN_6M' &&
-        !isShortlistFreeAgent(item) &&
-        Number.isFinite(item.target.contractExpiryMonths) &&
-        item.target.contractExpiryMonths > 6 &&
-        item.target.contractExpiryMonths <= 12
-      ) {
-        proximityBonus += 18;
-      } else if (
-        tierFilter === 'EXPIRING_12M' &&
-        !isShortlistFreeAgent(item) &&
-        Number.isFinite(item.target.contractExpiryMonths) &&
-        item.target.contractExpiryMonths > 12 &&
-        item.target.contractExpiryMonths <= 24
-      ) {
-        proximityBonus += 18;
-      } else if (tierFilter === 'FREE_AGENT' && isShortlistExpiring12m(item)) {
-        proximityBonus += 18;
-      } else if (
-        tierFilter === 'direct_xi_upgrade' &&
-        (item.tier === 'fills_gap_now' || item.tier === 'cheaper_squad_upgrade')
-      ) {
-        proximityBonus += 16;
-      }
+      missCount = 1;
+      missKind = 'tier';
     }
 
     if (hasPos && item.bucketCode !== posFilter) {
-      hasSecondaryPositionCover = hasSecondaryCoverForBucket(item.target, posFilter);
-      if (hasSecondaryPositionCover) {
-        missedReasons.push(`Position: ${item.bucketCode} (can cover ${posFilter})`);
-        proximityBonus += 25;
-      } else {
-        missedReasons.push(`Position: ${item.bucketCode} (filter: ${posFilter})`);
-        const adj = ADJACENT_BUCKETS[item.bucketCode] ?? [];
-        if (adj.includes(posFilter as PositionBucketCode)) {
-          proximityBonus += 10;
-        }
-      }
-      relaxAction = { kind: 'clear_pos', label: 'All Pos' };
+      missCount += 1;
+      if (missCount > 1) continue;
+      missKind = 'pos';
     }
 
-    if (hasSearch) {
-      const haystack = buildShortlistSearchHaystack(item);
-      if (!haystack.includes(normalizedSearch)) {
-        if (activeFilterCount === 1 && !hasPartialSearchOverlapInHaystack(haystack, searchTokens)) {
-          // Avoid dumping unrelated players when only a text search returned 0 hits.
-          continue;
-        }
-        missedReasons.push(`Search: no match for "${trimmedSearch}"`);
-        relaxAction = { kind: 'clear_search', label: 'Clear Search' };
+    if (hasAgeRange) {
+      const age = readShortlistAge(item);
+      if (!matchesNumericRange(age, ranges!.age)) {
+        missCount += 1;
+        if (missCount > 1) continue;
+        missKind = 'age';
+        missNumeric = age;
       }
     }
 
-    if (ranges) {
-      if (hasActiveNumericRange(ranges.age)) {
-        const age = readShortlistAge(item);
-        if (!matchesNumericRange(age, ranges.age)) {
-          missedReasons.push(describeRangeMiss('Age', age, ranges.age!, (v) => `${v}y`));
-          relaxAction = { kind: 'clear_range', field: 'age', label: 'Clear Age' };
-          proximityBonus += computeRangeProximityBonus(age, ranges.age!, 2);
-        }
-      }
-      if (hasActiveNumericRange(ranges.wage)) {
-        const wage = readShortlistWagePw(item);
-        if (!matchesNumericRange(wage, ranges.wage)) {
-          missedReasons.push(
-            describeRangeMiss('Wage', wage, ranges.wage!, (v) =>
-              formatWeeklyWage(v, currencySymbol),
-            ),
-          );
-          relaxAction = { kind: 'clear_range', field: 'wage', label: 'Clear Wage' };
-          const wageNear = isFiniteFilterNumber(ranges.wage?.max)
-            ? Math.max(1000, Math.round(ranges.wage!.max! * 0.2))
-            : 2500;
-          proximityBonus += computeRangeProximityBonus(wage, ranges.wage!, wageNear);
-        }
-      }
-      if (hasActiveNumericRange(ranges.fee)) {
-        const fee = readShortlistEstimatedFee(item);
-        if (!matchesNumericRange(fee, ranges.fee)) {
-          missedReasons.push(
-            describeRangeMiss('Est. Fee', fee, ranges.fee!, (v) =>
-              v === 0 ? `${currencySymbol}0` : formatClubMoney(v, currencySymbol),
-            ),
-          );
-          relaxAction = { kind: 'clear_range', field: 'fee', label: 'Clear Fee' };
-          const feeNear = isFiniteFilterNumber(ranges.fee?.max)
-            ? Math.max(250_000, Math.round(ranges.fee!.max! * 0.25))
-            : 1_000_000;
-          proximityBonus += computeRangeProximityBonus(fee, ranges.fee!, feeNear);
-        }
-      }
-      if (hasActiveNumericRange(ranges.expiryMonths)) {
-        const months = readShortlistExpiryMonths(item);
-        if (!matchesNumericRange(months, ranges.expiryMonths)) {
-          missedReasons.push(
-            describeRangeMiss('Expiry', months, ranges.expiryMonths!, (v) => `${v}m`),
-          );
-          relaxAction = { kind: 'clear_range', field: 'expiryMonths', label: 'Clear Expiry' };
-          proximityBonus += computeRangeProximityBonus(months, ranges.expiryMonths!, 6);
-        }
-      }
-      if (hasActiveNumericRange(ranges.heightCm)) {
-        const height = readShortlistHeightCm(item);
-        if (!matchesNumericRange(height, ranges.heightCm)) {
-          missedReasons.push(
-            describeRangeMiss('Height', height, ranges.heightCm!, (v) => `${v}cm`),
-          );
-          relaxAction = { kind: 'clear_range', field: 'heightCm', label: 'Clear Height' };
-          proximityBonus += computeRangeProximityBonus(height, ranges.heightCm!, 5);
-        }
-      }
-      if (hasActiveNumericRange(ranges.releaseClause)) {
-        const clause = readShortlistReleaseClause(item);
-        if (!matchesNumericRange(clause, ranges.releaseClause)) {
-          missedReasons.push(
-            describeRangeMiss('Release Clause', clause, ranges.releaseClause!, (v) =>
-              formatClubMoney(v, currencySymbol),
-            ),
-          );
-          relaxAction = {
-            kind: 'clear_range',
-            field: 'releaseClause',
-            label: 'Clear Release Clause',
-          };
-          const clauseNear = isFiniteFilterNumber(ranges.releaseClause?.max)
-            ? Math.max(250_000, Math.round(ranges.releaseClause!.max! * 0.25))
-            : 1_000_000;
-          proximityBonus += computeRangeProximityBonus(clause, ranges.releaseClause!, clauseNear);
-        }
-      }
-      if (hasActiveNumericRange(ranges.minutes)) {
-        const mins = readShortlistMinutes(item);
-        if (!matchesNumericRange(mins, ranges.minutes)) {
-          missedReasons.push(
-            describeRangeMiss('Minutes', mins, ranges.minutes!, (v) => `${v.toLocaleString()}m`),
-          );
-          relaxAction = { kind: 'clear_range', field: 'minutes', label: 'Clear Minutes' };
-          proximityBonus += computeRangeProximityBonus(mins, ranges.minutes!, 250);
-        }
-      }
-      if (hasActiveNumericRange(ranges.averageRating)) {
-        const rating = readShortlistAverageRating(item);
-        if (!matchesNumericRange(rating, ranges.averageRating)) {
-          missedReasons.push(
-            describeRangeMiss('Avg Rating', rating, ranges.averageRating!, (v) => v.toFixed(2)),
-          );
-          relaxAction = {
-            kind: 'clear_range',
-            field: 'averageRating',
-            label: 'Clear Avg Rating',
-          };
-          proximityBonus += computeRangeProximityBonus(rating, ranges.averageRating!, 0.25);
-        }
+    if (hasWageRange) {
+      const wage = readShortlistWagePw(item);
+      if (!matchesNumericRange(wage, ranges!.wage)) {
+        missCount += 1;
+        if (missCount > 1) continue;
+        missKind = 'wage';
+        missNumeric = wage;
       }
     }
 
-    if (activeSigningRealism !== 'ALL') {
-      if (!matchesSigningRealismFilter(item, activeSigningRealism)) {
-        const actualVerdict = item.willingness?.verdict ?? 'Unknown';
-        missedReasons.push(
-          `Signing Realism: ${actualVerdict} (filter: ${formatSigningRealismFilterLabel(activeSigningRealism)})`,
-        );
-        relaxAction = { kind: 'clear_signing_realism', label: 'Clear Signing Realism' };
-        if (activeSigningRealism === 'LIKELY' && actualVerdict === 'Possible') {
-          proximityBonus += 18;
-        }
+    if (hasFeeRange) {
+      const fee = readShortlistEstimatedFee(item);
+      if (!matchesNumericRange(fee, ranges!.fee)) {
+        missCount += 1;
+        if (missCount > 1) continue;
+        missKind = 'fee';
+        missNumeric = fee;
       }
     }
 
-    if (activeLoanRealism !== 'ALL') {
-      if (!matchesLoanRealismFilter(item, activeLoanRealism)) {
-        const actualVerdict = item.loanRealism?.verdict ?? 'Unverified';
-        missedReasons.push(
-          `Loan Realism: ${actualVerdict} (filter: ${formatLoanRealismFilterLabel(activeLoanRealism)})`,
-        );
-        relaxAction = { kind: 'clear_loan_realism', label: 'Clear Loan Realism' };
-        if (activeLoanRealism === 'REALISTIC' && actualVerdict === 'Stretch') {
-          proximityBonus += 18;
-        }
+    if (hasExpiryRange) {
+      const months = readShortlistExpiryMonths(item);
+      if (!matchesNumericRange(months, ranges!.expiryMonths)) {
+        missCount += 1;
+        if (missCount > 1) continue;
+        missKind = 'expiryMonths';
+        missNumeric = months;
       }
     }
 
-    if (activePreferredFoot !== 'ALL') {
+    if (hasHeightRange) {
+      const height = readShortlistHeightCm(item);
+      if (!matchesNumericRange(height, ranges!.heightCm)) {
+        missCount += 1;
+        if (missCount > 1) continue;
+        missKind = 'heightCm';
+        missNumeric = height;
+      }
+    }
+
+    if (hasClauseRange) {
+      const clause = readShortlistReleaseClause(item);
+      if (!matchesNumericRange(clause, ranges!.releaseClause)) {
+        missCount += 1;
+        if (missCount > 1) continue;
+        missKind = 'releaseClause';
+        missNumeric = clause;
+      }
+    }
+
+    if (hasMinutesRange) {
+      const mins = readShortlistMinutes(item);
+      if (!matchesNumericRange(mins, ranges!.minutes)) {
+        missCount += 1;
+        if (missCount > 1) continue;
+        missKind = 'minutes';
+        missNumeric = mins;
+      }
+    }
+
+    if (hasRatingRange) {
+      const rating = readShortlistAverageRating(item);
+      if (!matchesNumericRange(rating, ranges!.averageRating)) {
+        missCount += 1;
+        if (missCount > 1) continue;
+        missKind = 'averageRating';
+        missNumeric = rating;
+      }
+    }
+
+    if (hasSigningRealism && !matchesSigningRealismFilter(item, activeSigningRealism)) {
+      missCount += 1;
+      if (missCount > 1) continue;
+      missKind = 'signing_realism';
+    }
+
+    if (hasLoanRealism && !matchesLoanRealismFilter(item, activeLoanRealism)) {
+      missCount += 1;
+      if (missCount > 1) continue;
+      missKind = 'loan_realism';
+    }
+
+    if (hasPreferredFoot) {
       const foot = readShortlistPreferredFoot(item);
       if (!matchesPreferredFoot(foot, activePreferredFoot)) {
-        missedReasons.push(
-          foot === null
-            ? `Preferred Foot: unset (filter: ${activePreferredFoot})`
-            : `Preferred Foot: ${foot} (filter: ${activePreferredFoot})`,
-        );
-        relaxAction = { kind: 'clear_preferred_foot', label: 'Clear Foot' };
-        if (foot === 'Either') proximityBonus += 18;
+        missCount += 1;
+        if (missCount > 1) continue;
+        missKind = 'preferred_foot';
+        missText = foot;
       }
     }
 
     if (activeNationality) {
       const nation = readShortlistNationality(item);
       if (!matchesNationalityFilter(nation, activeNationality, item.target.secondNationality)) {
-        missedReasons.push(
-          nation === null
-            ? `Nationality: unset (filter: "${trimmedNationality}")`
-            : `Nationality: ${nation} (filter: "${trimmedNationality}")`,
-        );
-        relaxAction = { kind: 'clear_nationality', label: 'Clear Nationality' };
-      }
-    }
-
-    if (activePassportFilter !== 'ALL' || hideForeignU18) {
-      const eligibility = evaluateTargetEligibility(item.target, options.eligibilityContext);
-      if (
-        activePassportFilter !== 'ALL' &&
-        !matchesPassportFilter(eligibility, activePassportFilter)
-      ) {
-        missedReasons.push(
-          `Passport: does not match ${formatPassportFilterLabel(activePassportFilter)}`,
-        );
-        relaxAction = { kind: 'clear_passport_filter', label: 'Clear Passport Filter' };
-      }
-      if (hideForeignU18 && eligibility.isBlockedForeignU18) {
-        missedReasons.push(
-          eligibility.eligibleFromLabel
-            ? `Foreign U18: joins ${eligibility.eligibleFromLabel}`
-            : 'Foreign U18: blocked until age 18',
-        );
-        relaxAction = { kind: 'clear_hide_foreign_u18', label: 'Show Foreign U18' };
+        missCount += 1;
+        if (missCount > 1) continue;
+        missKind = 'nationality';
+        missText = nation;
       }
     }
 
     if (hideAgreedFutureTransfers && item.target.hasAgreedFutureTransfer === true) {
-      const agreedClub = item.target.agreedTransferClub?.trim();
-      const agreedDate = item.target.agreedTransferDate?.trim();
-      const agreedDetail = agreedClub
-        ? agreedDate
-          ? `${agreedClub} (${agreedDate})`
-          : agreedClub
-        : agreedDate || 'future contract entry recorded';
-      missedReasons.push(`Future Contract Entry: ${agreedDetail}`);
-      relaxAction = {
-        kind: 'clear_hide_agreed_transfers',
-        label: 'Show Future Contract Entries',
-      };
+      missCount += 1;
+      if (missCount > 1) continue;
+      missKind = 'future_transfer';
     }
 
     if (requireReleaseClause) {
       const clause = readShortlistReleaseClause(item);
       if (clause === null) {
-        missedReasons.push('Release Clause: none recorded');
-        relaxAction = { kind: 'clear_has_release_clause', label: 'Clear Clause Filter' };
+        missCount += 1;
+        if (missCount > 1) continue;
+        missKind = 'has_release_clause';
       }
     }
 
@@ -1459,17 +1411,15 @@ export function findShortlistNearMisses(
       if (roleMatchMode === 'fit') {
         const fit = getTargetRoleFit(item, activeIp, 'in', ipRoleFitByKey);
         if (fit === null || fit < roleFitMinPct) {
-          missedReasons.push(
-            fit === null
-              ? `IP Role (${activeIp}): unrated (filter: ≥${roleFitMinPct}%)`
-              : `IP Role (${activeIp}): ${Math.round(fit)}% fit (filter: ≥${roleFitMinPct}%)`,
-          );
-          relaxAction = { kind: 'clear_ip_role', label: 'Clear IP Role' };
-          if (fit !== null && roleFitMinPct - fit <= 8) proximityBonus += 20;
+          missCount += 1;
+          if (missCount > 1) continue;
+          missKind = 'ip_role';
+          missNumeric = fit;
         }
-      } else if (item.bestIpRole.trim().toLowerCase() !== activeIp.toLowerCase()) {
-        missedReasons.push(`IP Role: ${item.bestIpRole} (filter: ${activeIp})`);
-        relaxAction = { kind: 'clear_ip_role', label: 'Clear IP Role' };
+      } else if (item.bestIpRole.trim().toLowerCase() !== activeIpLower) {
+        missCount += 1;
+        if (missCount > 1) continue;
+        missKind = 'ip_role';
       }
     }
 
@@ -1477,38 +1427,170 @@ export function findShortlistNearMisses(
       if (roleMatchMode === 'fit') {
         const fit = getTargetRoleFit(item, activeOop, 'out', oopRoleFitByKey);
         if (fit === null || fit < roleFitMinPct) {
-          missedReasons.push(
-            fit === null
-              ? `OOP Role (${activeOop}): unrated (filter: ≥${roleFitMinPct}%)`
-              : `OOP Role (${activeOop}): ${Math.round(fit)}% fit (filter: ≥${roleFitMinPct}%)`,
-          );
-          relaxAction = { kind: 'clear_oop_role', label: 'Clear OOP Role' };
-          if (fit !== null && roleFitMinPct - fit <= 8) proximityBonus += 20;
+          missCount += 1;
+          if (missCount > 1) continue;
+          missKind = 'oop_role';
+          missNumeric = fit;
         }
-      } else if (item.bestOopRole.trim().toLowerCase() !== activeOop.toLowerCase()) {
-        missedReasons.push(`OOP Role: ${item.bestOopRole} (filter: ${activeOop})`);
-        relaxAction = { kind: 'clear_oop_role', label: 'Clear OOP Role' };
+      } else if (item.bestOopRole.trim().toLowerCase() !== activeOopLower) {
+        missCount += 1;
+        if (missCount > 1) continue;
+        missKind = 'oop_role';
       }
     }
 
-    for (const rule of activeAttributeRules) {
-      const val = readShortlistTargetAttribute(item, rule.key);
-      if (!matchesNumericRange(val, rule)) {
-        const label = getAttributeFilterLabel(rule.key);
-        missedReasons.push(describeRangeMiss(label, val, rule, (v) => String(v)));
-        relaxAction = {
-          kind: 'clear_attribute_rule',
-          ruleId: rule.id,
-          label: `Clear ${label}`,
-        };
-        proximityBonus += computeRangeProximityBonus(val, rule, 2);
+    if (hasAttributeRules) {
+      let multiRuleMiss = false;
+      for (let r = 0; r < activeAttributeRules.length; r += 1) {
+        const rule = activeAttributeRules[r]!;
+        const val = readShortlistTargetAttribute(item, rule.key);
+        if (!matchesNumericRange(val, rule)) {
+          missCount += 1;
+          if (missCount > 1) {
+            multiRuleMiss = true;
+            break;
+          }
+          missKind = 'attribute_rule';
+          missNumeric = val;
+          missRule = rule;
+        }
+      }
+      if (multiRuleMiss) continue;
+    }
+
+    if (hasSearch) {
+      const haystack = buildShortlistSearchHaystack(item);
+      if (!haystack.includes(normalizedSearch)) {
+        if (hasSingleSearchOnly && !hasPartialSearchOverlapInHaystack(haystack, searchTokens)) {
+          // Avoid dumping unrelated players when only a text search returned 0 hits.
+          continue;
+        }
+        missCount += 1;
+        if (missCount > 1) continue;
+        missKind = 'search';
       }
     }
 
-    if (missedReasons.length === 0) continue;
+    if (needsEligibility) {
+      const eligibility = evaluateTargetEligibility(item.target, options.eligibilityContext);
+      if (hasPassport && !matchesPassportFilter(eligibility, activePassportFilter)) {
+        missCount += 1;
+        if (missCount > 1) continue;
+        missKind = 'passport';
+      }
+      if (hideForeignU18 && eligibility.isBlockedForeignU18) {
+        missCount += 1;
+        if (missCount > 1) continue;
+        missKind = 'foreign_u18';
+        missText = eligibility.eligibleFromLabel ?? null;
+      }
+    }
 
     // Strict near-miss rule: require missing exactly 1 active filter.
-    if (missedReasons.length > 1) continue;
+    if (missCount !== 1 || missKind === null) continue;
+
+    let hasSecondaryPositionCover = false;
+    let proximityBonus = 0;
+
+    switch (missKind) {
+      case 'tier': {
+        if (
+          tierFilter === 'BOSMAN_6M' &&
+          !isShortlistFreeAgent(item) &&
+          Number.isFinite(item.target.contractExpiryMonths) &&
+          item.target.contractExpiryMonths > 6 &&
+          item.target.contractExpiryMonths <= 12
+        ) {
+          proximityBonus = 18;
+        } else if (
+          tierFilter === 'EXPIRING_12M' &&
+          !isShortlistFreeAgent(item) &&
+          Number.isFinite(item.target.contractExpiryMonths) &&
+          item.target.contractExpiryMonths > 12 &&
+          item.target.contractExpiryMonths <= 24
+        ) {
+          proximityBonus = 18;
+        } else if (tierFilter === 'FREE_AGENT' && isShortlistExpiring12m(item)) {
+          proximityBonus = 18;
+        } else if (
+          tierFilter === 'direct_xi_upgrade' &&
+          (item.tier === 'fills_gap_now' || item.tier === 'cheaper_squad_upgrade')
+        ) {
+          proximityBonus = 16;
+        }
+        break;
+      }
+      case 'pos': {
+        hasSecondaryPositionCover = hasSecondaryCoverForBucket(item.target, posFilter);
+        if (hasSecondaryPositionCover) {
+          proximityBonus = 25;
+        } else {
+          const adj = ADJACENT_BUCKETS[item.bucketCode] ?? [];
+          if (adj.includes(posFilter as PositionBucketCode)) {
+            proximityBonus = 10;
+          }
+        }
+        break;
+      }
+      case 'age':
+        proximityBonus = computeRangeProximityBonus(missNumeric, ranges!.age!, 2);
+        break;
+      case 'wage':
+        proximityBonus = computeRangeProximityBonus(missNumeric, ranges!.wage!, wageNear);
+        break;
+      case 'fee':
+        proximityBonus = computeRangeProximityBonus(missNumeric, ranges!.fee!, feeNear);
+        break;
+      case 'expiryMonths':
+        proximityBonus = computeRangeProximityBonus(missNumeric, ranges!.expiryMonths!, 6);
+        break;
+      case 'heightCm':
+        proximityBonus = computeRangeProximityBonus(missNumeric, ranges!.heightCm!, 5);
+        break;
+      case 'releaseClause':
+        proximityBonus = computeRangeProximityBonus(
+          missNumeric,
+          ranges!.releaseClause!,
+          clauseNear,
+        );
+        break;
+      case 'minutes':
+        proximityBonus = computeRangeProximityBonus(missNumeric, ranges!.minutes!, 250);
+        break;
+      case 'averageRating':
+        proximityBonus = computeRangeProximityBonus(missNumeric, ranges!.averageRating!, 0.25);
+        break;
+      case 'signing_realism':
+        if (
+          activeSigningRealism === 'LIKELY' &&
+          (item.willingness?.verdict ?? 'Unknown') === 'Possible'
+        ) {
+          proximityBonus = 18;
+        }
+        break;
+      case 'loan_realism':
+        if (
+          activeLoanRealism === 'REALISTIC' &&
+          (item.loanRealism?.verdict ?? 'Unverified') === 'Stretch'
+        ) {
+          proximityBonus = 18;
+        }
+        break;
+      case 'preferred_foot':
+        if (missText === 'Either') proximityBonus = 18;
+        break;
+      case 'ip_role':
+      case 'oop_role':
+        if (roleMatchMode === 'fit' && missNumeric !== null && roleFitMinPct - missNumeric <= 8) {
+          proximityBonus = 20;
+        }
+        break;
+      case 'attribute_rule':
+        proximityBonus = computeRangeProximityBonus(missNumeric, missRule!, 2);
+        break;
+      default:
+        break;
+    }
 
     const closenessScore =
       proximityBonus +
@@ -1516,28 +1598,204 @@ export function findShortlistNearMisses(
       Math.round(item.priorityScore * 0.4) +
       Math.round(item.ipRoleFitPct * 0.2);
 
-    candidates.push({
+    // Skip formatting if this candidate cannot enter the bounded top-limit list.
+    if (topCandidates.length >= limit) {
+      const worst = topCandidates[limit - 1]!;
+      if (hasSecondaryPositionCover !== worst.hasSecondaryPositionCover) {
+        if (!hasSecondaryPositionCover) continue;
+      } else if (closenessScore !== worst.closenessScore) {
+        if (closenessScore < worst.closenessScore) continue;
+      } else if (item.ipRoleFitPct <= worst.item.ipRoleFitPct) {
+        continue;
+      }
+    }
+
+    let missedReason: string;
+    let relaxAction: ShortlistRelaxAction;
+
+    switch (missKind) {
+      case 'tier':
+        missedReason = describeMissedTierFilter(item, tierFilter);
+        relaxAction = { kind: 'clear_tier', label: 'Show All Tiers' };
+        break;
+      case 'pos':
+        missedReason = hasSecondaryPositionCover
+          ? `Position: ${item.bucketCode} (can cover ${posFilter})`
+          : `Position: ${item.bucketCode} (filter: ${posFilter})`;
+        relaxAction = { kind: 'clear_pos', label: 'All Pos' };
+        break;
+      case 'search':
+        missedReason = `Search: no match for "${trimmedSearch}"`;
+        relaxAction = { kind: 'clear_search', label: 'Clear Search' };
+        break;
+      case 'age':
+        missedReason = describeRangeMiss('Age', missNumeric, ranges!.age!, (v) => `${v}y`);
+        relaxAction = { kind: 'clear_range', field: 'age', label: 'Clear Age' };
+        break;
+      case 'wage':
+        missedReason = describeRangeMiss('Wage', missNumeric, ranges!.wage!, (v) =>
+          formatWeeklyWage(v, currencySymbol),
+        );
+        relaxAction = { kind: 'clear_range', field: 'wage', label: 'Clear Wage' };
+        break;
+      case 'fee':
+        missedReason = describeRangeMiss('Est. Fee', missNumeric, ranges!.fee!, (v) =>
+          v === 0 ? `${currencySymbol}0` : formatClubMoney(v, currencySymbol),
+        );
+        relaxAction = { kind: 'clear_range', field: 'fee', label: 'Clear Fee' };
+        break;
+      case 'expiryMonths':
+        missedReason = describeRangeMiss(
+          'Expiry',
+          missNumeric,
+          ranges!.expiryMonths!,
+          (v) => `${v}m`,
+        );
+        relaxAction = { kind: 'clear_range', field: 'expiryMonths', label: 'Clear Expiry' };
+        break;
+      case 'heightCm':
+        missedReason = describeRangeMiss('Height', missNumeric, ranges!.heightCm!, (v) => `${v}cm`);
+        relaxAction = { kind: 'clear_range', field: 'heightCm', label: 'Clear Height' };
+        break;
+      case 'releaseClause':
+        missedReason = describeRangeMiss(
+          'Release Clause',
+          missNumeric,
+          ranges!.releaseClause!,
+          (v) => formatClubMoney(v, currencySymbol),
+        );
+        relaxAction = {
+          kind: 'clear_range',
+          field: 'releaseClause',
+          label: 'Clear Release Clause',
+        };
+        break;
+      case 'minutes':
+        missedReason = describeRangeMiss(
+          'Minutes',
+          missNumeric,
+          ranges!.minutes!,
+          (v) => `${v.toLocaleString()}m`,
+        );
+        relaxAction = { kind: 'clear_range', field: 'minutes', label: 'Clear Minutes' };
+        break;
+      case 'averageRating':
+        missedReason = describeRangeMiss('Avg Rating', missNumeric, ranges!.averageRating!, (v) =>
+          v.toFixed(2),
+        );
+        relaxAction = {
+          kind: 'clear_range',
+          field: 'averageRating',
+          label: 'Clear Avg Rating',
+        };
+        break;
+      case 'signing_realism': {
+        const actualVerdict = item.willingness?.verdict ?? 'Unknown';
+        missedReason = `Signing Realism: ${actualVerdict} (filter: ${formatSigningRealismFilterLabel(activeSigningRealism)})`;
+        relaxAction = { kind: 'clear_signing_realism', label: 'Clear Signing Realism' };
+        break;
+      }
+      case 'loan_realism': {
+        const actualVerdict = item.loanRealism?.verdict ?? 'Unverified';
+        missedReason = `Loan Realism: ${actualVerdict} (filter: ${formatLoanRealismFilterLabel(activeLoanRealism)})`;
+        relaxAction = { kind: 'clear_loan_realism', label: 'Clear Loan Realism' };
+        break;
+      }
+      case 'preferred_foot':
+        missedReason =
+          missText === null
+            ? `Preferred Foot: unset (filter: ${activePreferredFoot})`
+            : `Preferred Foot: ${missText} (filter: ${activePreferredFoot})`;
+        relaxAction = { kind: 'clear_preferred_foot', label: 'Clear Foot' };
+        break;
+      case 'nationality':
+        missedReason =
+          missText === null
+            ? `Nationality: unset (filter: "${trimmedNationality}")`
+            : `Nationality: ${missText} (filter: "${trimmedNationality}")`;
+        relaxAction = { kind: 'clear_nationality', label: 'Clear Nationality' };
+        break;
+      case 'passport':
+        missedReason = `Passport: does not match ${formatPassportFilterLabel(activePassportFilter)}`;
+        relaxAction = { kind: 'clear_passport_filter', label: 'Clear Passport Filter' };
+        break;
+      case 'foreign_u18':
+        missedReason = missText
+          ? `Foreign U18: joins ${missText}`
+          : 'Foreign U18: blocked until age 18';
+        relaxAction = { kind: 'clear_hide_foreign_u18', label: 'Show Foreign U18' };
+        break;
+      case 'future_transfer': {
+        const agreedClub = item.target.agreedTransferClub?.trim();
+        const agreedDate = item.target.agreedTransferDate?.trim();
+        const agreedDetail = agreedClub
+          ? agreedDate
+            ? `${agreedClub} (${agreedDate})`
+            : agreedClub
+          : agreedDate || 'future contract entry recorded';
+        missedReason = `Future Contract Entry: ${agreedDetail}`;
+        relaxAction = {
+          kind: 'clear_hide_agreed_transfers',
+          label: 'Show Future Contract Entries',
+        };
+        break;
+      }
+      case 'has_release_clause':
+        missedReason = 'Release Clause: none recorded';
+        relaxAction = { kind: 'clear_has_release_clause', label: 'Clear Clause Filter' };
+        break;
+      case 'ip_role':
+        missedReason =
+          roleMatchMode === 'fit'
+            ? missNumeric === null
+              ? `IP Role (${activeIp}): unrated (filter: ≥${roleFitMinPct}%)`
+              : `IP Role (${activeIp}): ${Math.round(missNumeric)}% fit (filter: ≥${roleFitMinPct}%)`
+            : `IP Role: ${item.bestIpRole} (filter: ${activeIp})`;
+        relaxAction = { kind: 'clear_ip_role', label: 'Clear IP Role' };
+        break;
+      case 'oop_role':
+        missedReason =
+          roleMatchMode === 'fit'
+            ? missNumeric === null
+              ? `OOP Role (${activeOop}): unrated (filter: ≥${roleFitMinPct}%)`
+              : `OOP Role (${activeOop}): ${Math.round(missNumeric)}% fit (filter: ≥${roleFitMinPct}%)`
+            : `OOP Role: ${item.bestOopRole} (filter: ${activeOop})`;
+        relaxAction = { kind: 'clear_oop_role', label: 'Clear OOP Role' };
+        break;
+      case 'attribute_rule': {
+        const label = getAttributeFilterLabel(missRule!.key);
+        missedReason = describeRangeMiss(label, missNumeric, missRule!, (v) => String(v));
+        relaxAction = {
+          kind: 'clear_attribute_rule',
+          ruleId: missRule!.id,
+          label: `Clear ${label}`,
+        };
+        break;
+      }
+    }
+
+    const candidate: ShortlistNearMiss = {
       item,
-      missedReasons,
+      missedReasons: [missedReason],
       relaxAction,
       hasSecondaryPositionCover,
       closenessScore,
-      missedCount: missedReasons.length,
-    });
+    };
+
+    // Insert into bounded sorted topCandidates preserving input order on ties.
+    let insertIdx = topCandidates.length;
+    while (insertIdx > 0 && compareNearMissRank(candidate, topCandidates[insertIdx - 1]!) < 0) {
+      insertIdx -= 1;
+    }
+    if (insertIdx < limit) {
+      topCandidates.splice(insertIdx, 0, candidate);
+      if (topCandidates.length > limit) {
+        topCandidates.pop();
+      }
+    }
   }
 
-  candidates.sort((a, b) => {
-    if (a.missedCount !== b.missedCount) return a.missedCount - b.missedCount;
-    if (a.hasSecondaryPositionCover !== b.hasSecondaryPositionCover) {
-      return a.hasSecondaryPositionCover ? -1 : 1;
-    }
-    if (a.closenessScore !== b.closenessScore) {
-      return b.closenessScore - a.closenessScore;
-    }
-    return b.item.ipRoleFitPct - a.item.ipRoleFitPct;
-  });
-
-  return candidates.slice(0, limit).map(({ missedCount: _m, ...rest }) => rest);
+  return topCandidates;
 }
 
 export interface ShortlistActiveFilterBadge {

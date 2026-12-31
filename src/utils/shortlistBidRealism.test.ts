@@ -494,23 +494,29 @@ test('R587: attachBidRealismToShortlistAudit formats loan_option, pre_contract U
 
   // Customize routes on synthetic copies to deterministically hit loan_option, pre_contract, and Clause cash_fee
   const patchedItems: ShortlistTargetAdvice[] = baseSummary.items.map((item) => {
+    const plainBudget = {
+      ...item.budget,
+      feeLabel: item.budget.feeLabel,
+      budgetSummary: item.budget.budgetSummary,
+      whenViableNote: item.budget.whenViableNote,
+    };
     if (item.target.uid === 9201) {
       return {
         ...item,
-        budget: { ...item.budget, dealRoute: 'loan_option', passesBudgetGate: false },
+        budget: { ...plainBudget, dealRoute: 'loan_option', passesBudgetGate: false },
         dealStructureAdvice: 'Keep original blocked advice',
       };
     }
     if (item.target.uid === 9202) {
       return {
         ...item,
-        budget: { ...item.budget, dealRoute: 'pre_contract', passesBudgetGate: true },
+        budget: { ...plainBudget, dealRoute: 'pre_contract', passesBudgetGate: true },
       };
     }
     return {
       ...item,
       budget: {
-        ...item.budget,
+        ...plainBudget,
         dealRoute: 'cash_fee',
         feeLabel: 'Clause £10k',
         passesBudgetGate: true,
