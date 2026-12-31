@@ -130,6 +130,8 @@
   --surface-strip: transparent;
   --surface-border-subtle: rgba(30, 41, 59, 0.75);
   --surface-border-elevated: rgba(30, 41, 59, 0.95);
+  --slider-track-bg: #64748b;
+  --slider-track-border: #94a3b8;
 }
 
 @utility surface-recessed {
@@ -477,7 +479,7 @@
 .role-weight-slider::-webkit-slider-runnable-track {
   height: 0.5rem;
   border-radius: 9999px;
-  background: rgb(51 65 85);
+  background: var(--slider-track-bg);
 }
 
 .role-weight-slider::-webkit-slider-thumb {
@@ -495,7 +497,7 @@
 .role-weight-slider::-moz-range-track {
   height: 0.5rem;
   border-radius: 9999px;
-  background: rgb(51 65 85);
+  background: var(--slider-track-bg);
   border: none;
 }
 
@@ -506,6 +508,28 @@
   background: rgb(52 211 153);
   border: 2px solid rgb(15 23 42);
   cursor: pointer;
+}
+
+@media (forced-colors: active) {
+  .role-weight-slider::-webkit-slider-runnable-track {
+    background: CanvasText;
+    border: 1px solid CanvasText;
+  }
+
+  .role-weight-slider::-webkit-slider-thumb {
+    background: Highlight;
+    border: 2px solid CanvasText;
+  }
+
+  .role-weight-slider::-moz-range-track {
+    background: CanvasText;
+    border: 1px solid CanvasText;
+  }
+
+  .role-weight-slider::-moz-range-thumb {
+    background: Highlight;
+    border: 2px solid CanvasText;
+  }
 }
 
 /* SquadDataTable pinned Player column shadow driven by horizontal scroll attribute (R872) */

@@ -7,6 +7,7 @@ import type {
 import { resolveTouchTooltipSelection } from '../../utils/mobileChartHelpers';
 import { MISSING_VALUE } from '../../utils/formatting';
 import { ChartPointInspector } from './ChartPointInspector';
+import { getSeriesEncoding, SeriesLegendSwatch, SeriesMarker } from './chartSeriesEncoding';
 import { ResponsiveChartFrame } from './ResponsiveChartFrame';
 
 export interface MultiPlayerComparisonChartProps {
@@ -78,17 +79,14 @@ export const MultiPlayerComparisonChart: React.FC<MultiPlayerComparisonChartProp
           </div>
         )}
 
-        {/* Player color legend */}
+        {/* Player series legend */}
         <div className="flex flex-wrap items-center gap-2 type-meta">
           {players.map((p, idx) => (
             <span
               key={p.id}
               className="inline-flex items-center gap-1.5 rounded-full border border-slate-800 bg-slate-900/70 px-3 py-1 text-slate-200"
             >
-              <span
-                className="h-2.5 w-2.5 rounded-full shrink-0"
-                style={{ backgroundColor: colors[idx] }}
-              />
+              <SeriesLegendSwatch seriesIndex={idx} color={colors[idx]} />
               <span className="font-medium truncate max-w-[120px]">{p.name}</span>
               <span className="type-meta text-slate-400 font-mono">{p.position}</span>
             </span>
@@ -202,6 +200,7 @@ export const MultiPlayerComparisonChart: React.FC<MultiPlayerComparisonChartProp
                       );
                     const polyPts = validCoords.map((entry) => entry.point.join(',')).join(' ');
                     const color = colors[pIdx];
+                    const encoding = getSeriesEncoding(pIdx);
                     return (
                       <g key={p.id}>
                         {validCoords.length >= 3 && (
@@ -211,13 +210,15 @@ export const MultiPlayerComparisonChart: React.FC<MultiPlayerComparisonChartProp
                             fillOpacity={0.16}
                             stroke={color}
                             strokeWidth={2}
+                            strokeDasharray={encoding.strokeDasharray}
                           />
                         )}
                         {validCoords.map(({ key, point: [x, y] }) => {
                           const isSelected = activeAxisKey === key;
                           return (
-                            <circle
+                            <SeriesMarker
                               key={key}
+                              shape={encoding.shape}
                               cx={x}
                               cy={y}
                               r={isSelected ? 4.5 : 3}

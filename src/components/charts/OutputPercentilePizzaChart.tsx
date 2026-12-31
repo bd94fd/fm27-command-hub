@@ -33,29 +33,33 @@ export interface OutputPercentilePizzaChartProps {
 
 const DOMAIN_COLORS: Record<
   OutputPizzaDomain,
-  { fill: string; stroke: string; tone: SemanticTone; dot: string }
+  { fill: string; stroke: string; labelFill: string; tone: SemanticTone; dot: string }
 > = {
   Attacking: {
     fill: '#10b981',
     stroke: '#34d399',
+    labelFill: '#6ee7b7',
     tone: 'positive',
     dot: 'bg-emerald-400',
   },
   Possession: {
     fill: '#0ea5e9',
     stroke: '#38bdf8',
+    labelFill: '#7dd3fc',
     tone: 'info',
     dot: 'bg-sky-400',
   },
   'Pressing & Defending': {
     fill: '#f59e0b',
     stroke: '#fbbf24',
+    labelFill: '#fcd34d',
     tone: 'warning',
     dot: 'bg-amber-400',
   },
   Goalkeeping: {
     fill: '#10b981',
     stroke: '#34d399',
+    labelFill: '#6ee7b7',
     tone: 'positive',
     dot: 'bg-emerald-400',
   },
@@ -170,7 +174,7 @@ export const OutputPercentilePizzaChart: React.FC<OutputPercentilePizzaChartProp
                 {({ width, height }) => {
                   const cx = width / 2;
                   const cy = height / 2;
-                  const maxR = Math.min(width, height) * 0.27;
+                  const maxR = Math.min(width * 0.24, height * 0.25);
                   return (
                     <svg
                       width={width}
@@ -199,9 +203,10 @@ export const OutputPercentilePizzaChart: React.FC<OutputPercentilePizzaChartProp
                           cy,
                           radius: maxR,
                           angle: midAngle,
-                          offsetX: 14,
-                          offsetY: 20,
-                          stacked: false,
+                          offsetX: 12,
+                          offsetY: 36,
+                          lineGap: 16,
+                          stacked: true,
                         });
 
                         return (
@@ -248,21 +253,14 @@ export const OutputPercentilePizzaChart: React.FC<OutputPercentilePizzaChartProp
                             </text>
                             {hasData && (
                               <text
-                                x={
-                                  cx +
-                                  Math.min(maxR - 12, Math.max(32, radius * 0.68)) *
-                                    Math.cos(midAngle)
-                                }
-                                y={
-                                  cy +
-                                  Math.min(maxR - 12, Math.max(32, radius * 0.68)) *
-                                    Math.sin(midAngle)
-                                }
-                                textAnchor="middle"
+                                x={labelLayout.x}
+                                y={labelLayout.valueY}
+                                textAnchor={labelLayout.textAnchor}
                                 dominantBaseline="middle"
-                                className="type-meta font-mono tabular-nums font-bold fill-slate-950"
+                                fill={colors.labelFill}
+                                className="type-meta font-mono tabular-nums font-semibold"
                               >
-                                {pct}
+                                {pct}p
                               </text>
                             )}
                           </g>
