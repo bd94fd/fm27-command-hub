@@ -431,8 +431,13 @@ export const SquadCompareView: React.FC<SquadCompareViewProps> = ({
                     className="flex-1 min-h-[44px] min-w-0 rounded-l-xl hover:bg-slate-800 px-3 py-2 desktop-shell:py-1 text-left transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400"
                   >
                     <div className="flex items-center justify-between gap-1">
-                      <span className="text-xs font-bold truncate text-amber-300">
-                        {comparePlayerC.name}
+                      <span className="min-w-0 flex items-center gap-1.5">
+                        <span className="type-label font-bold uppercase tracking-wider text-amber-400 shrink-0">
+                          3rd
+                        </span>{' '}
+                        <span className="text-xs font-bold truncate text-amber-300">
+                          {comparePlayerC.name}
+                        </span>
                       </span>
                       <ChevronDown
                         aria-hidden="true"
