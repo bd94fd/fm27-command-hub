@@ -9,12 +9,12 @@
  *  - Multi-save IndexedDB snapshots auto-detecting tactical + squad pivots with fairness & overlap badges
  */
 
-import { hasErrorBoundary, reloadAndWaitHydrated, seedAndReload } from './helpers.mjs';
+import { hasErrorBoundary } from './helpers.mjs';
 
 const SAVE_CACHE_DB_NAME = 'fm27_command_hub_save_cache_v1';
 const SNAPSHOT_HISTORY_STORE = 'snapshot_history';
 
-export async function runDecisionImpactScenario({ client, args, seedJson, check }) {
+export async function runDecisionImpactScenario({ client, args, check }) {
   const journeyUrl = new URL('?tab=sync&panel=journey', args.url).toString();
   await client.navigate(journeyUrl, 0);
 
@@ -194,7 +194,6 @@ export async function runDecisionImpactScenario({ client, args, seedJson, check 
 
   try {
     if (seededSnapshots) {
-      await reloadAndWaitHydrated(client);
       await client.navigate(journeyUrl, 0);
       const multiSaveReady = Boolean(
         await client
@@ -249,6 +248,5 @@ export async function runDecisionImpactScenario({ client, args, seedJson, check 
         };
       });
     })()`);
-    await seedAndReload(client, seedJson, 'R951 cleanup hydration');
   }
 }

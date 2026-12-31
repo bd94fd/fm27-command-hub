@@ -357,7 +357,7 @@ const DecisionImpactCard: React.FC<DecisionImpactCardProps> = React.memo(
           </div>
 
           <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center sm:justify-between gap-3 surface-recessed rounded-xl p-3">
-            <div className="flex flex-wrap items-center gap-3 min-w-0 w-full sm:w-auto sm:flex-1">
+            <div className="flex flex-wrap items-center gap-3 min-w-0 sm:min-w-[240px] w-full sm:w-auto sm:flex-1">
               {effectiveMode === 'auto' && autoPivots.length > 0 ? (
                 <label className="flex items-center gap-2 rounded-lg border border-slate-700 bg-slate-900 px-3 py-1.5 min-w-0 w-full sm:w-auto sm:max-w-full sm:flex-initial">
                   <Zap aria-hidden="true" className="h-3.5 w-3.5 text-sky-400 shrink-0" />
@@ -367,7 +367,7 @@ const DecisionImpactCard: React.FC<DecisionImpactCardProps> = React.memo(
                     data-testid="decision-impact-pivot-select"
                     value={resolvedAutoId}
                     onChange={(e) => setSelectedAutoId(e.target.value)}
-                    className="w-full min-w-0 flex-1 min-h-[36px] desktop-shell:min-h-[28px] bg-transparent border-0 p-0 pr-5 text-base sm:text-xs font-medium text-slate-100 focus:outline-none cursor-pointer"
+                    className="w-full min-w-[160px] flex-1 min-h-[36px] desktop-shell:min-h-[28px] bg-transparent border-0 p-0 pr-5 text-base sm:text-xs font-medium text-slate-100 focus:outline-none cursor-pointer"
                   >
                     {autoPivots.map((pivot) => (
                       <option
@@ -389,7 +389,7 @@ const DecisionImpactCard: React.FC<DecisionImpactCardProps> = React.memo(
                     data-testid="decision-impact-manual-select"
                     value={resolvedManualId}
                     onChange={(e) => setSelectedManualId(e.target.value)}
-                    className="w-full min-w-0 flex-1 min-h-[36px] desktop-shell:min-h-[28px] bg-transparent border-0 p-0 pr-5 text-base sm:text-xs font-medium text-slate-100 focus:outline-none cursor-pointer"
+                    className="w-full min-w-[160px] flex-1 min-h-[36px] desktop-shell:min-h-[28px] bg-transparent border-0 p-0 pr-5 text-base sm:text-xs font-medium text-slate-100 focus:outline-none cursor-pointer"
                   >
                     {manualOptions.map((option) => (
                       <option

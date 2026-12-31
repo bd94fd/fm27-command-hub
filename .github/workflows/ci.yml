@@ -137,7 +137,7 @@ jobs:
           set -euo pipefail
           case "$SUITE_NAME" in
             e2e-seeded)
-              node scripts/with-prod-server.mjs --port 12000 --ready-path /api/health --timeout 30 --log-file /tmp/fm27-browser-suite-server.log -- npm run e2e:seeded
+              RATE_LIMIT_MAX_REQUESTS=600 node scripts/with-prod-server.mjs --port 12000 --ready-path /api/health --timeout 30 --log-file /tmp/fm27-browser-suite-server.log -- npm run e2e:seeded
               ;;
             a11y-audit)
               node scripts/with-prod-server.mjs --port 12000 --ready-path /api/health --timeout 30 --log-file /tmp/fm27-browser-suite-server.log -- npm run a11y:audit -- --seed=builtin
