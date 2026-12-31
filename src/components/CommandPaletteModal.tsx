@@ -82,6 +82,7 @@ export interface CommandPaletteModalProps {
   scoutTargets: RecruitmentTarget[];
   activeShape: FormationPresetKey;
   onSelectTab: SelectTabHandler;
+  onOpenMatchdayCompanion?: () => void;
   onSelectPlayer: (player: PlayerRecord) => void;
   onSelectStaff: (staffMember: StaffRecord) => void;
   onOpenShortlistTarget?: (target: RecruitmentTarget) => void;
@@ -104,6 +105,7 @@ export interface BuildCommandPaletteNavItemsParams {
   staffCount: number;
   scoutTargetsCount: number;
   onSelectTab: SelectTabHandler;
+  onOpenMatchdayCompanion?: () => void;
   onOpenKnowledgeBase: () => void;
   onOpenShare?: () => void;
   onOpenSaveLibrary?: () => void;
@@ -117,6 +119,7 @@ export function buildCommandPaletteNavItems({
   staffCount,
   scoutTargetsCount,
   onSelectTab,
+  onOpenMatchdayCompanion,
   onOpenKnowledgeBase,
   onOpenShare,
   onOpenSaveLibrary,
@@ -205,7 +208,11 @@ export function buildCommandPaletteNavItems({
       badge: 'Tactics',
       keywords: ['matchday', 'companion', 'prep', 'touchline', 'opposition', 'live'],
       onSelect: () => {
-        onSelectTab('tactics', 'prep');
+        if (onOpenMatchdayCompanion) {
+          onOpenMatchdayCompanion();
+        } else {
+          onSelectTab('tactics', 'prep');
+        }
         onClose();
       },
     },
@@ -586,6 +593,7 @@ const CommandPaletteModalInner: React.FC<CommandPaletteModalProps> = ({
   scoutTargets,
   activeShape,
   onSelectTab,
+  onOpenMatchdayCompanion,
   onSelectPlayer,
   onSelectStaff,
   onOpenShortlistTarget,
@@ -629,6 +637,7 @@ const CommandPaletteModalInner: React.FC<CommandPaletteModalProps> = ({
         staffCount: staff.length,
         scoutTargetsCount: scoutTargets.length,
         onSelectTab,
+        onOpenMatchdayCompanion,
         onOpenKnowledgeBase,
         onOpenShare,
         onOpenSaveLibrary,
@@ -763,6 +772,7 @@ const CommandPaletteModalInner: React.FC<CommandPaletteModalProps> = ({
     scoutTargets,
     activeShape,
     onSelectTab,
+    onOpenMatchdayCompanion,
     onSelectPlayer,
     onSelectStaff,
     onOpenShortlistTarget,

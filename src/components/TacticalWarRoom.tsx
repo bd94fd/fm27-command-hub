@@ -140,6 +140,8 @@ interface TacticalWarRoomProps {
   onCommitSandboxDraft?: () => void;
   onDiscardSandboxDraft?: () => void;
   initialSubTab?: TacticsSubTab;
+  matchdayCompanionRequest?: { requestId: number } | null;
+  onConsumeMatchdayCompanionRequest?: (requestId: number) => void;
   onSubTabChange?: (tab: TacticsSubTab) => void;
   onChangeShape?: (shape: FormationPresetKey) => void;
   onChangeCustomSlots?: (slots: PersistedCustomSlot[]) => void;
@@ -165,8 +167,31 @@ const TacticsCompanionModeContext = createContext<
   readonly [boolean, React.Dispatch<React.SetStateAction<boolean>>]
 >([false, () => {}]);
 
-const TacticsCompanionModeProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const [companionMode, setCompanionMode] = useState(false);
+interface TacticsCompanionModeProviderProps {
+  children: React.ReactNode;
+  matchdayCompanionRequest?: { requestId: number } | null;
+  onConsumeMatchdayCompanionRequest?: (requestId: number) => void;
+}
+
+const TacticsCompanionModeProvider: React.FC<TacticsCompanionModeProviderProps> = ({
+  children,
+  matchdayCompanionRequest = null,
+  onConsumeMatchdayCompanionRequest,
+}) => {
+  const [companionMode, setCompanionMode] = useState<boolean>(() =>
+    Boolean(matchdayCompanionRequest),
+  );
+  const lastHandledRequestIdRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    if (!matchdayCompanionRequest) return;
+    const { requestId } = matchdayCompanionRequest;
+    if (lastHandledRequestIdRef.current === requestId) return;
+    lastHandledRequestIdRef.current = requestId;
+    setCompanionMode(true);
+    onConsumeMatchdayCompanionRequest?.(requestId);
+  }, [matchdayCompanionRequest, onConsumeMatchdayCompanionRequest]);
+
   const value = useMemo(() => [companionMode, setCompanionMode] as const, [companionMode]);
   return <TacticsCompanionModeContext value={value}>{children}</TacticsCompanionModeContext>;
 };
@@ -376,6 +401,8 @@ const TacticalWarRoomInner: React.FC<TacticalWarRoomProps> = ({
   onCommitSandboxDraft,
   onDiscardSandboxDraft,
   initialSubTab = 'pitch',
+  matchdayCompanionRequest = null,
+  onConsumeMatchdayCompanionRequest,
   onSubTabChange,
   onChangeShape,
   onChangeCustomSlots,
@@ -680,7 +707,10 @@ const TacticalWarRoomInner: React.FC<TacticalWarRoomProps> = ({
   );
 
   return (
-    <TacticsCompanionModeProvider>
+    <TacticsCompanionModeProvider
+      matchdayCompanionRequest={matchdayCompanionRequest}
+      onConsumeMatchdayCompanionRequest={onConsumeMatchdayCompanionRequest}
+    >
       <div className="space-y-3">
         <WorkspaceViewShell header={tacticsShellHeader} bareContent>
           {/* SUB-TAB 1: INTERACTIVE PITCH XI */}

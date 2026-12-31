@@ -581,6 +581,10 @@ export function CommandHubApp({
   const handleTacticsSubTabChange = changeTacticsSubTab;
 
   const [fullSyncRecoveryNonce, setFullSyncRecoveryNonce] = useState(0);
+  const matchdayCompanionRequestIdRef = useRef(0);
+  const [matchdayCompanionRequest, setMatchdayCompanionRequest] = useState<{
+    requestId: number;
+  } | null>(null);
 
   // Choosing a section closes the quick-switcher drawer and exits mobile Club Home.
   const handleSelectTab = useCallback<SelectTabHandler>(
@@ -595,6 +599,16 @@ export function CommandHubApp({
     setFullSyncRecoveryNonce((prev) => prev + 1);
     handleSelectTab('sync', 'analyst');
   }, [handleSelectTab]);
+
+  const handleOpenMatchdayCompanion = useCallback(() => {
+    matchdayCompanionRequestIdRef.current += 1;
+    setMatchdayCompanionRequest({ requestId: matchdayCompanionRequestIdRef.current });
+    handleSelectTab('tactics', 'prep');
+  }, [handleSelectTab]);
+
+  const handleConsumeMatchdayCompanionRequest = useCallback((requestId: number) => {
+    setMatchdayCompanionRequest((prev) => (prev?.requestId === requestId ? null : prev));
+  }, []);
 
   const handleOpenMobileSection = useCallback(
     (tab: ActiveTab, panel?: HubPanel | TacticsPanel) =>
@@ -1793,6 +1807,8 @@ export function CommandHubApp({
                   applyToAnalystOnly={applyToAnalystOnly}
                   sandboxDraftChangeCount={sandboxDraftChangeCount}
                   tacticsSubTab={tacticsSubTab}
+                  matchdayCompanionRequest={matchdayCompanionRequest}
+                  onConsumeMatchdayCompanionRequest={handleConsumeMatchdayCompanionRequest}
                   recruitmentPanelRequest={recruitmentPanelRequest}
                   squadPanelRequest={squadPanelRequest}
                   matchesPanelRequest={matchesPanelRequest}
@@ -1988,6 +2004,7 @@ export function CommandHubApp({
                       onSetSelectedPlayer={setSelectedPlayer}
                       onSetSelectedStaff={setSelectedStaff}
                       onSelectTab={handleSelectTab}
+                      onOpenMatchdayCompanion={handleOpenMatchdayCompanion}
                       onRequestFullSync={handleRequestFullSync}
                       onAskAnalyst={handleAskAnalystPrompt}
                       onOpenMobileHome={handleOpenMobileHome}
