@@ -107,6 +107,12 @@ export const MatchPrepCard: React.FC<MatchPrepCardProps> = ({
     hydratedFmSave?.fastSync ?? decoded?.fastSync ?? decoded?.meta?.fastSync,
   );
   const fullSyncAction = onRequestFullSync ?? onRequestImport;
+  const handleFullSyncClick = fullSyncAction
+    ? () => {
+        captureEvent('full_sync_cta_clicked', { source: 'match_prep' });
+        fullSyncAction();
+      }
+    : undefined;
 
   const fixtureRunIn = useMemo(
     () => buildFixtureRunInSummary(decoded?.upcomingFixtures, leagueStanding),
@@ -558,15 +564,9 @@ export const MatchPrepCard: React.FC<MatchPrepCardProps> = ({
                   ? 'Fast Sync skips opponent squad, recent form, and injury/suspension lookups to stay fast. Run Full Sync to load the next opponent’s last 5 results, unavailable players, and visible 1-20 outfield attribute matchups.'
                   : 'Table context and the 8-match fixture run-in remain available above. Run a Full Sync of a complete .fm save to populate opponent form, absences, and visible 1-20 outfield attribute comparisons.'}
               </p>
-              {(onRequestFullSync || onRequestImport) && (
+              {handleFullSyncClick && (
                 <div className="pt-1.5">
-                  <PrimaryButton
-                    size="sm"
-                    onClick={() => {
-                      captureEvent('full_sync_cta_clicked', { source: 'match_prep' });
-                      (onRequestFullSync ?? onRequestImport)?.();
-                    }}
-                  >
+                  <PrimaryButton size="sm" onClick={handleFullSyncClick}>
                     Run Full Sync
                   </PrimaryButton>
                 </div>
@@ -839,8 +839,8 @@ export const MatchPrepCard: React.FC<MatchPrepCardProps> = ({
                   Partial check: no suspension or sharpness warnings found, but Fast Sync skips
                   global injuries. Run Full Sync to verify all starters are fit.
                 </p>
-                {fullSyncAction && (
-                  <PrimaryButton size="sm" onClick={fullSyncAction}>
+                {handleFullSyncClick && (
+                  <PrimaryButton size="sm" onClick={handleFullSyncClick}>
                     Run Full Sync
                   </PrimaryButton>
                 )}

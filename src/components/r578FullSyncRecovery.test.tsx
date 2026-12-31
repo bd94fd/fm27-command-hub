@@ -10,6 +10,7 @@ import {
   fireEvent,
   render,
   screen,
+  within,
   type ComponentTestHarness,
 } from '../test/domTestHarness';
 import { makeComponentPlayer, makeComponentSquad } from '../test/componentFixtures';
@@ -146,9 +147,20 @@ describe('R578 Full Sync recovery flow and partial-mode status', () => {
       />,
     );
 
-    const runFullSyncBtn = screen.getByRole('button', { name: 'Run Full Sync' });
-    fireEvent.click(runFullSyncBtn);
+    const scoutRunFullSyncBtn = within(screen.getByTestId('opponent-scout-fallback')).getByRole(
+      'button',
+      { name: 'Run Full Sync' },
+    );
+    fireEvent.click(scoutRunFullSyncBtn);
     assert.equal(fullSyncCalls, 1);
+    assert.equal(genericImportCalls, 0);
+
+    const xiRunFullSyncBtn = within(screen.getByTestId('xi-readiness-fast-sync')).getByRole(
+      'button',
+      { name: 'Run Full Sync' },
+    );
+    fireEvent.click(xiRunFullSyncBtn);
+    assert.equal(fullSyncCalls, 2);
     assert.equal(genericImportCalls, 0);
   });
 
@@ -1086,7 +1098,11 @@ describe('R578 Full Sync recovery flow and partial-mode status', () => {
         }}
       />,
     );
-    fireEvent.click(screen.getByRole('button', { name: 'Run Full Sync' }));
+    fireEvent.click(
+      within(screen.getByTestId('opponent-scout-fallback')).getByRole('button', {
+        name: 'Run Full Sync',
+      }),
+    );
     assert.equal(importFallbackCalls, 1);
     matchPrep.unmount();
 
