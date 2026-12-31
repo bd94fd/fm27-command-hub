@@ -241,3 +241,22 @@ test('SavedMatchTablesBar supports apply, inline rename validation/Escape/submit
     harness.cleanup();
   }
 });
+
+test('R948: SavedMatchTablesBar honors defaultExpanded={false} even when saved tables exist', () => {
+  const harness = createComponentTestHarness();
+  try {
+    const summaries = [makeSummary('t1', 'Home Form'), makeSummary('t2', 'Cup Runs')];
+    render(<SavedMatchTablesBar {...makeProps({ summaries, defaultExpanded: false })} />);
+
+    const disclosure = screen.getByRole('button', { name: /Saved Record Tables \(2\)/i });
+    assert.equal(disclosure.getAttribute('aria-expanded'), 'false');
+    assert.equal(screen.queryByRole('button', { name: /^Home Form/i }), null);
+
+    fireEvent.click(disclosure);
+    assert.equal(disclosure.getAttribute('aria-expanded'), 'true');
+    assert.ok(screen.getByRole('button', { name: /^Home Form/i }));
+    assert.ok(screen.getByRole('button', { name: /^Cup Runs/i }));
+  } finally {
+    harness.cleanup();
+  }
+});

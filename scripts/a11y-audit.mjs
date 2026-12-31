@@ -1061,6 +1061,14 @@ async function runLoadedSaveChecks(
   } else {
     await sleep(400);
     const dexExpanded = await client.evaluate(`(() => {
+      const desktopToggle = document.querySelector('main [data-purpose="desktop-drawer-toggle-conquest-dex"]');
+      if (desktopToggle && desktopToggle.getClientRects().length > 0) {
+        if (desktopToggle.getAttribute('aria-expanded') !== 'true') {
+          desktopToggle.scrollIntoView({ block: 'center' });
+          desktopToggle.click();
+        }
+        return true;
+      }
       const panel = document.querySelector('main section[data-purpose="opponent-conquest-dex"]');
       if (!panel) return false;
       const toggle = [...panel.querySelectorAll('button[aria-expanded]')].find(
@@ -1080,7 +1088,13 @@ async function runLoadedSaveChecks(
     }
 
     // Audit SavedMatchTablesBar and verify polite live-region announcement on save mutation
-    const savedBarReady = await client.evaluate(`(() => {
+    const savedBarReady = await client.evaluate(`(async () => {
+      const desktopToggle = document.querySelector('main [data-purpose="desktop-drawer-toggle-saved-tables"]');
+      if (desktopToggle && desktopToggle.getClientRects().length > 0 && desktopToggle.getAttribute('aria-expanded') !== 'true') {
+        desktopToggle.scrollIntoView({ block: 'center' });
+        desktopToggle.click();
+        await new Promise((r) => setTimeout(r, 250));
+      }
       const bar = document.querySelector('main [data-purpose="saved-record-tables-bar"]');
       if (!bar) return false;
       const saveBtn = [...bar.querySelectorAll('button')].find(

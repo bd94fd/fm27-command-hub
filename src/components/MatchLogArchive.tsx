@@ -3,6 +3,7 @@ import { createRetryableLazy } from '../utils/lazyModuleCache';
 import type { MatchesFocusTarget, MatchesPanel } from '../utils/navigationUrl';
 import { Calendar, ChevronDown, ChevronUp, Filter, Trophy, X } from 'lucide-react';
 import { LazyBoundary } from './LazyBoundary';
+import { DisclosureButton } from './DisclosureButton';
 import { ToggleButton } from './ToggleButton';
 import { ChartStackSkeleton } from './WorkspaceSkeletons';
 import { hubAuthFetch } from '../utils/hubAuth';
@@ -428,33 +429,21 @@ const MatchLogArchiveInner: React.FC<MatchLogArchiveProps> = ({
   }, [cancelDebriefRequest]);
   const formationSelectId = useId();
   const [showMobileSummary, setShowMobileSummary] = useState(false);
-  const [showDesktopAnalytics, setShowDesktopAnalytics] = useState<boolean>(
-    () => readViewPreference(browserViewStorage(), 'matchesDesktopAnalytics') === 'expanded',
+  type DesktopUtilityDrawer = 'analytics' | 'runIn' | 'savedTables' | 'conquestDex';
+  const [activeDesktopDrawer, setActiveDesktopDrawer] = useState<DesktopUtilityDrawer | null>(() =>
+    externalViewRequest?.focus === 'conquest-dex' ? 'conquestDex' : null,
   );
-  const [showDesktopConquestDex, setShowDesktopConquestDex] = useState<boolean>(
-    () =>
-      externalViewRequest?.focus === 'conquest-dex' ||
-      readViewPreference(browserViewStorage(), 'matchesDesktopConquestDex') === 'expanded',
+  const [showMobileConquestDex, setShowMobileConquestDex] = useState<boolean>(
+    () => externalViewRequest?.focus === 'conquest-dex',
   );
+  const showDesktopAnalytics = activeDesktopDrawer === 'analytics';
 
-  const toggleDesktopPref = (
-    setter: React.Dispatch<React.SetStateAction<boolean>>,
-    key: 'matchesDesktopAnalytics' | 'matchesDesktopConquestDex',
-  ) => {
-    setter((prev) => {
-      const next = !prev;
-      writeViewPreference(browserViewStorage(), key, next ? 'expanded' : 'collapsed');
-      return next;
-    });
-  };
-  const handleToggleDesktopAnalytics = useCallback(
-    () => toggleDesktopPref(setShowDesktopAnalytics, 'matchesDesktopAnalytics'),
-    [],
-  );
-  const handleToggleDesktopConquestDex = useCallback(
-    () => toggleDesktopPref(setShowDesktopConquestDex, 'matchesDesktopConquestDex'),
-    [],
-  );
+  const handleToggleDesktopDrawer = useCallback((drawer: DesktopUtilityDrawer) => {
+    setActiveDesktopDrawer((prev) => (prev === drawer ? null : drawer));
+  }, []);
+  const handleToggleMobileConquestDex = useCallback(() => {
+    setShowMobileConquestDex((prev) => !prev);
+  }, []);
 
   const handleDismissAiDebriefError = useCallback((matchId: string) => {
     setAiDebriefErrorByMatchId((prev) => {
@@ -1051,7 +1040,8 @@ const MatchLogArchiveInner: React.FC<MatchLogArchiveProps> = ({
       const nextKey = isActivating ? normalizedKey : null;
       setOpponentFilter(nextKey);
       if (isActivating) {
-        setShowDesktopConquestDex(false);
+        setActiveDesktopDrawer((prev) => (prev === 'conquestDex' ? null : prev));
+        setShowMobileConquestDex(false);
       }
       emitOpponentFilterTelemetry(
         isActivating ? 'apply' : 'clear',
@@ -1085,7 +1075,8 @@ const MatchLogArchiveInner: React.FC<MatchLogArchiveProps> = ({
       return;
     }
     setMobileSection('matches');
-    setShowDesktopConquestDex(true);
+    setActiveDesktopDrawer('conquestDex');
+    setShowMobileConquestDex(true);
     if (matches.length === 0) {
       lastHandledConquestDexFocusRequestIdRef.current = externalViewRequest.requestId;
       return;
@@ -1280,21 +1271,174 @@ const MatchLogArchiveInner: React.FC<MatchLogArchiveProps> = ({
   );
 
   const desktopXgDiff = filteredXgStats.totalXgFor - filteredXgStats.totalXgAgainst;
-  const desktopAnalyticsPanelClass = `space-y-2 sm:space-y-3 ${
-    showMobileSummary
-      ? `rounded-xl border surface-recessed p-3 ${showDesktopAnalytics ? 'desktop-shell:p-0 desktop-shell:border-0 desktop-shell:bg-transparent' : 'desktop-shell:hidden'}`
-      : showDesktopAnalytics
-        ? 'hidden desktop-shell:block'
-        : 'hidden'
-  }`;
 
-  const matchAnalyticsOverview = matches.length > 0 && (
-    <div
-      data-surface="recessed"
-      className={`space-y-2 sm:space-y-3 desktop-shell:rounded-xl desktop-shell:border desktop-shell:surface-recessed ${
-        showDesktopAnalytics ? 'desktop-shell:p-4' : 'desktop-shell:px-4 desktop-shell:py-2'
-      }`}
-    >
+  const analyticsPanelContent = shouldMountAnalyticsPanel ? (
+    <>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <div className="flex flex-wrap items-center gap-2">
+            <SectionHeading level={2} scale="section" className="text-white">
+              Match Analytics
+            </SectionHeading>
+            <span className="desktop-shell:hidden rounded-md border border-slate-700 bg-slate-800/70 px-3 py-0.5 font-mono text-xs font-semibold text-slate-200">
+              {activeScopeLabel}
+            </span>
+          </div>
+          <p className="hidden sm:block type-body text-slate-400 mt-1">
+            Select League, Cup, or Friendlies below to filter the xG chart, momentum story, and
+            match log together.
+          </p>
+        </div>
+        {liveLeagueRecord && (
+          <span className="rounded-lg bg-slate-800 border border-slate-700 px-3 py-1 text-xs font-mono text-slate-200 font-semibold">
+            League Table Only: {liveLeagueRecord}
+          </span>
+        )}
+      </div>
+
+      {/* Clickable Competition Scope Cards (stacked below sm, 3-up from sm upward) */}
+      <div
+        role="group"
+        aria-label="Competition scope filter"
+        className="grid grid-cols-1 sm:grid-cols-3 gap-1.5 sm:gap-2 text-xs"
+      >
+        {(
+          [
+            {
+              id: 'league' as const,
+              label: 'League',
+              rec: seasonScopeBreakdown.league,
+              activeCls: 'border-emerald-500/60 bg-emerald-950/35',
+              idleCls: 'surface-elevated hover:border-emerald-500/35',
+              accent: 'text-emerald-300',
+            },
+            {
+              id: 'cup' as const,
+              label: 'Cup',
+              rec: seasonScopeBreakdown.cup,
+              activeCls: 'border-sky-500/60 bg-sky-950/35',
+              idleCls: 'surface-elevated hover:border-sky-500/35',
+              accent: 'text-sky-300',
+            },
+            {
+              id: 'friendly' as const,
+              label: 'Friendlies',
+              rec: seasonScopeBreakdown.friendly,
+              activeCls: 'border-amber-500/60 bg-amber-950/25',
+              idleCls: 'surface-elevated hover:border-amber-500/35',
+              accent: 'text-amber-300',
+            },
+          ] as const
+        ).map((card) => {
+          const isActive = activeCompFilter === card.id;
+          return (
+            <ToggleButton
+              key={card.id}
+              pressed={isActive}
+              onClick={() => setCompFilter((curr) => (curr === card.id ? 'competitive' : card.id))}
+              className={`min-h-[44px] rounded-lg border px-2 sm:px-3 py-1.5 sm:py-2 text-left transition cursor-pointer min-w-0 ${
+                isActive ? card.activeCls : card.idleCls
+              }`}
+            >
+              <div className="flex items-center justify-between gap-1 type-label">
+                <span className={`truncate ${card.accent}`}>{card.label}</span>
+                <span className="font-mono text-sm font-bold text-slate-200 shrink-0">
+                  {card.rec.played}
+                </span>
+              </div>
+              {card.rec.played === 0 ? (
+                <div className="mt-1 text-xs text-slate-400">0 GP</div>
+              ) : (
+                <div className="mt-1 flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5 font-mono tabular-nums text-xs sm:text-sm">
+                  <span className="text-white font-semibold">
+                    {card.rec.won}W-{card.rec.drawn}D-{card.rec.lost}L ({card.rec.goalsFor}:
+                    {card.rec.goalsAgainst})
+                  </span>
+                  <span className="type-meta text-slate-300">
+                    {card.rec.xgDiff !== null
+                      ? `xGD ${card.rec.xgDiff >= 0 ? '+' : ''}${card.rec.xgDiff.toFixed(2)}`
+                      : 'No xG'}
+                  </span>
+                </div>
+              )}
+            </ToggleButton>
+          );
+        })}
+      </div>
+
+      {/* 4-Card Synced KPI Strip */}
+      {filteredMatches.length > 0 && (
+        <KpiStrip columns={4}>
+          <KpiTile
+            label="Record & Pace"
+            value={`${wins}W-${draws}D-${losses}L`}
+            sublabel={`${ppg.toFixed(2)} PPG · ${winPct}% Win · ${ppgScopeLabel}`}
+            sublabelClassName="font-mono tabular-nums text-emerald-300"
+          />
+          <KpiTile
+            label="Goals & Clean Sheets"
+            value={
+              <>
+                {filteredXgStats.goalsFor} : {filteredXgStats.goalsAgainst}{' '}
+                <span className="text-sm font-semibold text-slate-400">
+                  ({filteredXgStats.goalsFor - filteredXgStats.goalsAgainst >= 0 ? '+' : ''}
+                  {filteredXgStats.goalsFor - filteredXgStats.goalsAgainst})
+                </span>
+              </>
+            }
+            sublabel={`${filteredXgStats.cleanSheets} Clean Sheet${filteredXgStats.cleanSheets === 1 ? '' : 's'}`}
+            sublabelClassName="font-mono tabular-nums text-sky-300"
+          />
+          <KpiTile
+            label="xG & Finishing"
+            value={
+              filteredXgStats.count > 0
+                ? `${filteredXgStats.totalXgFor.toFixed(2)} – ${filteredXgStats.totalXgAgainst.toFixed(2)}`
+                : '--'
+            }
+            valueClassName={filteredXgStats.count > 0 ? undefined : 'text-slate-400'}
+            sublabel={
+              filteredXgStats.count > 0
+                ? `xGD ${desktopXgDiff >= 0 ? '+' : ''}${desktopXgDiff.toFixed(2)} · Fin ${filteredXgStats.xgGoalsFor - filteredXgStats.totalXgFor >= 0 ? '+' : ''}${(filteredXgStats.xgGoalsFor - filteredXgStats.totalXgFor).toFixed(2)}`
+                : 'No xG tracked'
+            }
+            sublabelClassName={
+              filteredXgStats.count > 0
+                ? `font-mono tabular-nums ${
+                    desktopXgDiff >= 0 ? 'text-emerald-300' : 'text-rose-300'
+                  }`
+                : 'text-slate-400'
+            }
+          />
+          <KpiTile
+            label="Home vs Away"
+            value={`H: ${filteredXgStats.homeRecord}`}
+            sublabel={`A: ${filteredXgStats.awayRecord}`}
+            sublabelClassName="font-mono tabular-nums text-slate-300"
+          />
+        </KpiStrip>
+      )}
+
+      {/* Venue & Formation Breakdown Panel */}
+      {seasonAndCompMatches.length > 0 && (
+        <MatchSplitsBreakdown
+          venueSplits={venueSplits}
+          formationSplits={formationSplits}
+          activeVenueFilter={venueFilter}
+          activeFormationFilter={effectiveFormationFilter}
+          onToggleVenueFilter={(v) =>
+            handleSelectVenueFilter(venueFilter === v ? 'all' : v, 'splits_panel')
+          }
+          onToggleFormationFilter={(f) =>
+            handleSelectFormationFilter(effectiveFormationFilter === f ? 'all' : f, 'splits_panel')
+          }
+        />
+      )}
+    </>
+  ) : null;
+
+  const mobileAnalyticsOverview = matches.length > 0 && (
+    <div className="desktop-shell:hidden space-y-2">
       <MobileSummaryBar
         hideAt="desktop-shell"
         expanded={showMobileSummary}
@@ -1313,247 +1457,41 @@ const MatchLogArchiveInner: React.FC<MatchLogArchiveProps> = ({
         }
       />
 
-      {/* Desktop one-row Match Analytics summary strip (collapsed by default so match rows appear above the fold) */}
-      <div
-        data-purpose="match-analytics-desktop-strip"
-        className="hidden desktop-shell:flex items-center justify-between gap-3 text-xs"
-      >
-        <div className="flex items-center gap-2 min-w-0 flex-wrap">
-          <SectionHeading level={2} scale="section" className="text-white shrink-0">
-            Match Analytics
-          </SectionHeading>
-          <span aria-hidden="true" className="text-slate-700 shrink-0">
-            ·
-          </span>
-          <span className="font-mono tabular-nums font-semibold text-emerald-300 shrink-0">
-            {wins}W-{draws}D-{losses}L
-          </span>
-          <span className="font-mono tabular-nums text-slate-300 shrink-0">
-            {ppg.toFixed(2)} PPG
-          </span>
-          <span aria-hidden="true" className="text-slate-700 shrink-0">
-            ·
-          </span>
-          <span className="font-mono tabular-nums text-slate-300 shrink-0">
-            Goals {filteredXgStats.goalsFor}:{filteredXgStats.goalsAgainst}
-          </span>
-          <span aria-hidden="true" className="text-slate-700 shrink-0">
-            ·
-          </span>
-          <span
-            className={`font-mono tabular-nums font-semibold shrink-0 ${
-              filteredXgStats.count > 0
-                ? desktopXgDiff >= 0
-                  ? 'text-emerald-300'
-                  : 'text-rose-300'
-                : 'text-slate-400'
-            }`}
-          >
-            {filteredXgStats.count > 0
-              ? `xGD ${desktopXgDiff >= 0 ? '+' : ''}${desktopXgDiff.toFixed(2)}`
-              : 'No xG'}
-          </span>
-          <span aria-hidden="true" className="text-slate-700 shrink-0">
-            ·
-          </span>
-          <span className="font-mono type-meta text-slate-400 truncate">{activeScopeLabel}</span>
-        </div>
-        <button
-          type="button"
-          aria-expanded={showDesktopAnalytics}
-          aria-controls={showDesktopAnalytics ? 'match-analytics-desktop-panel' : undefined}
-          onClick={handleToggleDesktopAnalytics}
-          className="inline-flex items-center gap-1.5 min-h-[32px] [@media(pointer:coarse)]:min-h-[44px] px-3 py-1 rounded-lg border border-slate-700 bg-slate-900 text-xs font-semibold text-slate-200 hover:bg-slate-800 hover:text-white transition cursor-pointer shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+      {showMobileSummary && (
+        <div
+          id="match-analytics-mobile-panel"
+          className="rounded-xl border surface-recessed p-3 space-y-2 sm:space-y-3"
         >
-          <span>{showDesktopAnalytics ? 'Hide Analytics' : 'Expand Analytics'}</span>
-          {showDesktopAnalytics ? (
-            <ChevronUp aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
-          ) : (
-            <ChevronDown aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
-          )}
-        </button>
-      </div>
-
-      {shouldMountAnalyticsPanel && (
-        <div id="match-analytics-desktop-panel" className={desktopAnalyticsPanelClass}>
-          <div className="flex flex-wrap items-center justify-between gap-1.5 sm:gap-2">
-            <div>
-              <div className="flex flex-wrap items-center gap-2">
-                <SectionHeading
-                  level={2}
-                  scale="section"
-                  className="desktop-shell:hidden text-white"
-                >
-                  Match Analytics
-                </SectionHeading>
-                <span className="desktop-shell:hidden rounded-md border border-slate-700 bg-slate-800/70 px-3 py-0.5 font-mono text-xs font-semibold text-slate-200">
-                  {activeScopeLabel}
-                </span>
-              </div>
-              <p className="hidden sm:block type-body text-slate-400 mt-1">
-                Select League, Cup, or Friendlies below to filter the xG chart, momentum story, and
-                match log together.
-              </p>
-            </div>
-            {liveLeagueRecord && (
-              <span className="rounded-lg bg-slate-800 border border-slate-700 px-3 py-1 text-xs font-mono text-slate-200 font-semibold">
-                {liveLeagueRecord}
-              </span>
-            )}
-          </div>
-
-          {/* Clickable Competition Scope Cards (stacked below sm, 3-up from sm upward) */}
-          <div
-            role="group"
-            aria-label="Competition scope filter"
-            className="grid grid-cols-1 sm:grid-cols-3 gap-1.5 sm:gap-2 text-xs"
-          >
-            {(
-              [
-                {
-                  id: 'league' as const,
-                  label: 'League',
-                  rec: seasonScopeBreakdown.league,
-                  activeCls: 'border-emerald-500/60 bg-emerald-950/35',
-                  idleCls: 'surface-elevated hover:border-emerald-500/35',
-                  accent: 'text-emerald-300',
-                },
-                {
-                  id: 'cup' as const,
-                  label: 'Cup',
-                  rec: seasonScopeBreakdown.cup,
-                  activeCls: 'border-sky-500/60 bg-sky-950/35',
-                  idleCls: 'surface-elevated hover:border-sky-500/35',
-                  accent: 'text-sky-300',
-                },
-                {
-                  id: 'friendly' as const,
-                  label: 'Friendlies',
-                  rec: seasonScopeBreakdown.friendly,
-                  activeCls: 'border-amber-500/60 bg-amber-950/25',
-                  idleCls: 'surface-elevated hover:border-amber-500/35',
-                  accent: 'text-amber-300',
-                },
-              ] as const
-            ).map((card) => {
-              const isActive = activeCompFilter === card.id;
-              return (
-                <ToggleButton
-                  key={card.id}
-                  pressed={isActive}
-                  onClick={() =>
-                    setCompFilter((curr) => (curr === card.id ? 'competitive' : card.id))
-                  }
-                  className={`min-h-[44px] rounded-lg border px-2 sm:px-3 py-1.5 sm:py-2 text-left transition cursor-pointer min-w-0 ${
-                    isActive ? card.activeCls : card.idleCls
-                  }`}
-                >
-                  <div className="flex items-center justify-between gap-1 type-label">
-                    <span className={`truncate ${card.accent}`}>{card.label}</span>
-                    <span className="font-mono text-sm font-bold text-slate-200 shrink-0">
-                      {card.rec.played}
-                    </span>
-                  </div>
-                  {card.rec.played === 0 ? (
-                    <div className="mt-1 text-xs text-slate-400">0 GP</div>
-                  ) : (
-                    <div className="mt-1 flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5 font-mono tabular-nums text-xs sm:text-sm">
-                      <span className="text-white font-semibold">
-                        {card.rec.won}W-{card.rec.drawn}D-{card.rec.lost}L ({card.rec.goalsFor}:
-                        {card.rec.goalsAgainst})
-                      </span>
-                      <span className="type-meta text-slate-300">
-                        {card.rec.xgDiff !== null
-                          ? `xGD ${card.rec.xgDiff >= 0 ? '+' : ''}${card.rec.xgDiff.toFixed(2)}`
-                          : 'No xG'}
-                      </span>
-                    </div>
-                  )}
-                </ToggleButton>
-              );
-            })}
-          </div>
-
-          {/* 4-Card Synced KPI Strip */}
-          {filteredMatches.length > 0 && (
-            <KpiStrip columns={4}>
-              <KpiTile
-                label="Record & Pace"
-                value={`${wins}W-${draws}D-${losses}L`}
-                sublabel={`${ppg.toFixed(2)} PPG · ${winPct}% Win · ${ppgScopeLabel}`}
-                sublabelClassName="font-mono tabular-nums text-emerald-300"
-              />
-              <KpiTile
-                label="Goals & Clean Sheets"
-                value={
-                  <>
-                    {filteredXgStats.goalsFor} : {filteredXgStats.goalsAgainst}{' '}
-                    <span className="text-sm font-semibold text-slate-400">
-                      ({filteredXgStats.goalsFor - filteredXgStats.goalsAgainst >= 0 ? '+' : ''}
-                      {filteredXgStats.goalsFor - filteredXgStats.goalsAgainst})
-                    </span>
-                  </>
-                }
-                sublabel={`${filteredXgStats.cleanSheets} Clean Sheet${filteredXgStats.cleanSheets === 1 ? '' : 's'}`}
-                sublabelClassName="font-mono tabular-nums text-sky-300"
-              />
-              <KpiTile
-                label="xG & Finishing"
-                value={
-                  filteredXgStats.count > 0
-                    ? `${filteredXgStats.totalXgFor.toFixed(2)} – ${filteredXgStats.totalXgAgainst.toFixed(2)}`
-                    : '--'
-                }
-                valueClassName={filteredXgStats.count > 0 ? undefined : 'text-slate-400'}
-                sublabel={
-                  filteredXgStats.count > 0
-                    ? `xGD ${desktopXgDiff >= 0 ? '+' : ''}${desktopXgDiff.toFixed(2)} · Fin ${filteredXgStats.xgGoalsFor - filteredXgStats.totalXgFor >= 0 ? '+' : ''}${(filteredXgStats.xgGoalsFor - filteredXgStats.totalXgFor).toFixed(2)}`
-                    : 'No xG tracked'
-                }
-                sublabelClassName={
-                  filteredXgStats.count > 0
-                    ? `font-mono tabular-nums ${
-                        desktopXgDiff >= 0 ? 'text-emerald-300' : 'text-rose-300'
-                      }`
-                    : 'text-slate-400'
-                }
-              />
-              <KpiTile
-                label="Home vs Away"
-                value={`H: ${filteredXgStats.homeRecord}`}
-                sublabel={`A: ${filteredXgStats.awayRecord}`}
-                sublabelClassName="font-mono tabular-nums text-slate-300"
-              />
-            </KpiStrip>
-          )}
-
-          {/* Venue & Formation Breakdown Panel */}
-          {seasonAndCompMatches.length > 0 && (
-            <MatchSplitsBreakdown
-              venueSplits={venueSplits}
-              formationSplits={formationSplits}
-              activeVenueFilter={venueFilter}
-              activeFormationFilter={effectiveFormationFilter}
-              onToggleVenueFilter={(v) =>
-                handleSelectVenueFilter(venueFilter === v ? 'all' : v, 'splits_panel')
-              }
-              onToggleFormationFilter={(f) =>
-                handleSelectFormationFilter(
-                  effectiveFormationFilter === f ? 'all' : f,
-                  'splits_panel',
-                )
-              }
-            />
-          )}
+          {analyticsPanelContent}
         </div>
       )}
     </div>
   );
 
+  const desktopCommandToggleBaseClass =
+    'inline-flex items-center gap-1 min-h-[32px] [@media(pointer:coarse)]:min-h-[44px] px-3 py-1 text-xs font-semibold transition cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500';
+  const desktopCommandToggleActiveClass =
+    'bg-emerald-500/15 border-emerald-500/40 text-emerald-300';
+  const desktopCommandToggleIdleClass = 'text-slate-300 hover:bg-slate-800 hover:text-white';
+
+  const desktopSourceLabel = liveSaveFileName
+    ? liveSaveFileName
+    : isDemoMode
+      ? `${clubName && clubName !== '--' ? `${clubName} sample` : 'Sample Club'} match log`
+      : `${matches.length} loaded ${matches.length === 1 ? 'match' : 'matches'}`;
+
   return (
     <div className="space-y-3">
       <WorkspaceViewShell header={matchesHeader} bareContent contentClassName="space-y-3">
-        {matchAnalyticsOverview}
+        {mobileAnalyticsOverview}
+        {shouldMountTrends && !shouldMountMatchList && showDesktopAnalytics && (
+          <div
+            id="match-analytics-desktop-panel"
+            className="hidden desktop-shell:block rounded-xl border surface-recessed p-4 space-y-3"
+          >
+            {analyticsPanelContent}
+          </div>
+        )}
         {shouldMountTrends && (
           <div
             {...(matches.length >= 2 ? getTabPanelProps('matches-views', 'trends') : {})}
@@ -1729,57 +1667,192 @@ const MatchLogArchiveInner: React.FC<MatchLogArchiveProps> = ({
               changeKey={`${filteredMatches.length}|${activeSeason}|${activeCompFilter}|${venueFilter}|${effectiveFormationFilter}|${effectiveOpponentFilter ?? 'none'}`}
               testId="match-log-filter-status"
             />
-            <div className="hidden desktop-shell:flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3 pb-3 border-b border-slate-800">
-              <div className="min-w-0">
-                <SectionHeading level={2} scale="section" className="text-slate-100">
-                  {clubName && clubName !== '--'
-                    ? `${clubName} · Match Log by Season & Competition`
-                    : 'Match Log by Season & Competition'}
-                </SectionHeading>
-                <p className="text-xs text-slate-400 mt-0.5">
-                  {liveSaveFileName || matches.length > 0
-                    ? `${
-                        liveSaveFileName
-                          ? `Synced from ${liveSaveFileName}`
-                          : isDemoMode
-                            ? `${clubName && clubName !== '--' ? `${clubName} sample` : 'Sample Club'} match log`
-                            : `${matches.length} loaded ${matches.length === 1 ? 'match' : 'matches'}`
-                      } · Separated by season (Jul–Jun) and competition`
-                    : importCoverage === 'squad_view'
-                      ? 'Squad view loaded. Import a full .fm save to fill in results, scorers, and fixture history.'
-                      : 'No save loaded yet. Import your save to fill in results and scorers.'}
-                </p>
-              </div>
-              <div className="flex flex-wrap items-center gap-2 text-xs font-mono tabular-nums text-slate-300">
-                {liveLeagueRecord && (
-                  <span className="rounded-lg bg-slate-800 border border-slate-700 px-3 py-1 text-slate-200 font-semibold">
-                    League Table Only: {liveLeagueRecord}
-                  </span>
-                )}
-                {filteredMatches.length > 0 && (
-                  <span className="rounded-lg bg-slate-800 border border-slate-700 px-3 py-1 text-slate-200">
-                    {`${formatCompetitionFilterLabel(activeCompFilter)} (${filteredMatches.length} GP${
-                      activeCompFilter === 'all' &&
-                      seasonScopeBreakdown.league.played > 0 &&
-                      seasonScopeBreakdown.league.played !== filteredMatches.length
-                        ? ` · ${seasonScopeBreakdown.league.played} League`
-                        : ''
-                    })`}
-                    {`: ${wins}W-${draws}D-${losses}L`}
-                    {filteredXgStats.count > 0
-                      ? ` · xG ${filteredXgStats.totalXgFor.toFixed(2)}-${filteredXgStats.totalXgAgainst.toFixed(2)}${
-                          filteredXgStats.count < filteredMatches.length
-                            ? ` (${filteredXgStats.count}/${filteredMatches.length} tracked)`
-                            : ''
-                        }`
-                      : ''}
-                  </span>
-                )}
-              </div>
-            </div>
+            {/* Unified Desktop Command Bar & Mutually Exclusive Utility Drawer */}
+            {!isMobileViewport && matches.length > 0 && (
+              <>
+                <div
+                  data-purpose="match-log-desktop-command-bar"
+                  className="hidden desktop-shell:flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-3"
+                >
+                  <div className="flex flex-wrap items-center gap-2 min-w-0 text-xs">
+                    <div className="flex items-center gap-2 font-mono tabular-nums shrink-0">
+                      <span className="font-semibold text-emerald-300">
+                        {wins}W-{draws}D-{losses}L
+                      </span>
+                      <span aria-hidden="true" className="text-slate-600">
+                        ·
+                      </span>
+                      <span className="font-medium text-slate-200">{ppg.toFixed(2)} PPG</span>
+                      <span aria-hidden="true" className="text-slate-600">
+                        ·
+                      </span>
+                      <span className="text-slate-300">
+                        Goals{' '}
+                        <span className="font-semibold text-white">
+                          {filteredXgStats.goalsFor}:{filteredXgStats.goalsAgainst}
+                        </span>
+                      </span>
+                      <span aria-hidden="true" className="text-slate-600">
+                        ·
+                      </span>
+                      <span
+                        className={`font-semibold ${
+                          filteredXgStats.count > 0
+                            ? desktopXgDiff >= 0
+                              ? 'text-emerald-300'
+                              : 'text-rose-300'
+                            : 'text-slate-400'
+                        }`}
+                      >
+                        {filteredXgStats.count > 0
+                          ? `xGD ${desktopXgDiff >= 0 ? '+' : ''}${desktopXgDiff.toFixed(2)}`
+                          : 'No xG'}
+                      </span>
+                    </div>
+                    <span className="type-meta text-slate-400 truncate">{desktopSourceLabel}</span>
+                  </div>
 
-            {/* Compact Upcoming Run-In strip alongside played match history */}
-            {upcomingRunInSummary.items.length > 0 && (
+                  <div
+                    role="group"
+                    aria-label="Match Log tools"
+                    className="inline-flex items-center divide-x divide-slate-800 overflow-hidden rounded-lg border border-slate-700 surface-recessed shrink-0"
+                  >
+                    <DisclosureButton
+                      expanded={activeDesktopDrawer === 'analytics'}
+                      controlsId="match-analytics-desktop-panel"
+                      data-purpose="desktop-drawer-toggle-analytics"
+                      onClick={() => handleToggleDesktopDrawer('analytics')}
+                      className={`${desktopCommandToggleBaseClass} ${
+                        activeDesktopDrawer === 'analytics'
+                          ? desktopCommandToggleActiveClass
+                          : desktopCommandToggleIdleClass
+                      }`}
+                    >
+                      <span>Analytics</span>
+                      {activeDesktopDrawer === 'analytics' ? (
+                        <ChevronUp aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
+                      ) : (
+                        <ChevronDown aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
+                      )}
+                    </DisclosureButton>
+                    <DisclosureButton
+                      expanded={activeDesktopDrawer === 'runIn'}
+                      controlsId="match-run-in-desktop-panel"
+                      data-purpose="desktop-drawer-toggle-run-in"
+                      onClick={() => handleToggleDesktopDrawer('runIn')}
+                      className={`${desktopCommandToggleBaseClass} ${
+                        activeDesktopDrawer === 'runIn'
+                          ? desktopCommandToggleActiveClass
+                          : desktopCommandToggleIdleClass
+                      }`}
+                    >
+                      <span>Run-In ({upcomingRunInSummary.items.length})</span>
+                      {activeDesktopDrawer === 'runIn' ? (
+                        <ChevronUp aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
+                      ) : (
+                        <ChevronDown aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
+                      )}
+                    </DisclosureButton>
+                    <DisclosureButton
+                      expanded={activeDesktopDrawer === 'savedTables'}
+                      controlsId="match-saved-tables-desktop-panel"
+                      data-purpose="desktop-drawer-toggle-saved-tables"
+                      onClick={() => handleToggleDesktopDrawer('savedTables')}
+                      className={`${desktopCommandToggleBaseClass} ${
+                        activeDesktopDrawer === 'savedTables'
+                          ? desktopCommandToggleActiveClass
+                          : desktopCommandToggleIdleClass
+                      }`}
+                    >
+                      <span>Saved Tables ({savedTableSummaries.length})</span>
+                      {activeDesktopDrawer === 'savedTables' ? (
+                        <ChevronUp aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
+                      ) : (
+                        <ChevronDown aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
+                      )}
+                    </DisclosureButton>
+                    <DisclosureButton
+                      ref={conquestDexToggleRef}
+                      expanded={activeDesktopDrawer === 'conquestDex'}
+                      controlsId="match-conquest-dex-desktop-panel"
+                      data-purpose="desktop-drawer-toggle-conquest-dex"
+                      onClick={() => handleToggleDesktopDrawer('conquestDex')}
+                      className={`${desktopCommandToggleBaseClass} ${
+                        activeDesktopDrawer === 'conquestDex'
+                          ? desktopCommandToggleActiveClass
+                          : desktopCommandToggleIdleClass
+                      }`}
+                    >
+                      <span>
+                        Conquest Dex ({opponentConquestSummary.beatenCount}/
+                        {opponentConquestSummary.totalOpponents})
+                      </span>
+                      {activeDesktopDrawer === 'conquestDex' ? (
+                        <ChevronUp aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
+                      ) : (
+                        <ChevronDown aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
+                      )}
+                    </DisclosureButton>
+                  </div>
+                </div>
+
+                {activeDesktopDrawer === 'analytics' && (
+                  <div
+                    id="match-analytics-desktop-panel"
+                    className="hidden desktop-shell:block rounded-xl border surface-recessed p-4 space-y-3"
+                  >
+                    {analyticsPanelContent}
+                  </div>
+                )}
+
+                {activeDesktopDrawer === 'runIn' && (
+                  <div
+                    id="match-run-in-desktop-panel"
+                    data-purpose="match-log-upcoming-run-in"
+                    className="hidden desktop-shell:block"
+                  >
+                    {upcomingRunInSummary.items.length > 0 ? (
+                      <FixtureRunInStrip summary={upcomingRunInSummary} compact headingLevel={2} />
+                    ) : (
+                      <div className="rounded-xl border border-slate-800 surface-recessed p-4 text-xs text-slate-400">
+                        No upcoming fixtures loaded for this save.
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                {activeDesktopDrawer === 'savedTables' && (
+                  <div id="match-saved-tables-desktop-panel" className="hidden desktop-shell:block">
+                    <SavedMatchTablesBar
+                      summaries={savedTableSummaries}
+                      activeFilters={activeSavedTableFilters}
+                      activeOpponentLabel={activeOpponentRow?.opponent ?? null}
+                      defaultExpanded={true}
+                      onSaveCurrentView={handleSaveCurrentView}
+                      onApplyTable={handleApplySavedTable}
+                      onRenameTable={handleRenameSavedTable}
+                      onDeleteTable={handleDeleteSavedTable}
+                    />
+                  </div>
+                )}
+
+                {activeDesktopDrawer === 'conquestDex' && (
+                  <div id="match-conquest-dex-desktop-panel" className="hidden desktop-shell:block">
+                    <OpponentConquestDexPanel
+                      summary={opponentConquestSummary}
+                      activeOpponentKey={effectiveOpponentFilter}
+                      onToggleOpponentFilter={handleToggleOpponentFilter}
+                      expanded={true}
+                      onToggleExpanded={() => handleToggleDesktopDrawer('conquestDex')}
+                      sectionRef={conquestDexSectionRef}
+                    />
+                  </div>
+                )}
+              </>
+            )}
+
+            {/* Mobile stacked Run-In and Saved Record Tables bars */}
+            {isMobileViewport && upcomingRunInSummary.items.length > 0 && (
               <FixtureRunInStrip
                 summary={upcomingRunInSummary}
                 compact
@@ -1788,8 +1861,7 @@ const MatchLogArchiveInner: React.FC<MatchLogArchiveProps> = ({
               />
             )}
 
-            {/* Collapsible Saved Record Tables Bar above the filter row */}
-            {matches.length > 0 && (
+            {isMobileViewport && matches.length > 0 && (
               <SavedMatchTablesBar
                 summaries={savedTableSummaries}
                 activeFilters={activeSavedTableFilters}
@@ -1987,14 +2059,14 @@ const MatchLogArchiveInner: React.FC<MatchLogArchiveProps> = ({
               </div>
             )}
 
-            {/* Opponent Conquest Dex & Nemesis Panel */}
-            {matches.length > 0 && (
+            {/* Mobile Opponent Conquest Dex & Nemesis Panel */}
+            {isMobileViewport && matches.length > 0 && (
               <OpponentConquestDexPanel
                 summary={opponentConquestSummary}
                 activeOpponentKey={effectiveOpponentFilter}
                 onToggleOpponentFilter={handleToggleOpponentFilter}
-                expanded={showDesktopConquestDex}
-                onToggleExpanded={handleToggleDesktopConquestDex}
+                expanded={showMobileConquestDex}
+                onToggleExpanded={handleToggleMobileConquestDex}
                 toggleButtonRef={conquestDexToggleRef}
                 sectionRef={conquestDexSectionRef}
               />

@@ -885,3 +885,18 @@ test('SquadAdviceView renders compact mobile label for Promote to Backup (...) t
     'Desktop pill must preserve full Promote to Backup tag',
   );
 });
+
+test('R948: RecruitmentWorkspace desktop strategy rail uses sticky positioning with --app-header-offset clearance and viewport-bounded vertical scroll', () => {
+  const src = readSrc('src/components/RecruitmentWorkspace.tsx');
+  assert.match(
+    src,
+    /railClassName="hidden lg:block lg:sticky lg:top-\[calc\(var\(--app-header-offset,61px\)\+1rem\)\] lg:max-h-\[calc\(100vh-var\(--app-header-offset,61px\)-2rem\)\] lg:overflow-y-auto"/,
+    'RecruitmentWorkspace must pin the desktop strategy rail below AppHeader with bounded internal scrolling',
+  );
+  const shellSrc = readSrc('src/components/shell/WorkspaceViewShell.tsx');
+  assert.match(
+    shellSrc,
+    /items-start/,
+    'WorkspaceViewShell rail grid must keep items-start so the sticky rail preserves intrinsic height',
+  );
+});

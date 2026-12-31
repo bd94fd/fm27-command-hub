@@ -851,6 +851,11 @@ const CommandPaletteModalInner: React.FC<CommandPaletteModalProps> = ({
         result_index: resultIndex,
       });
     }
+    if (item.id === 'nav-matches' && /\b(?:conquest|nemesis)\b/i.test(query)) {
+      onSelectTab({ tab: 'matches', panel: 'matches', focus: 'conquest-dex' });
+      onClose();
+      return;
+    }
     item.onSelect();
   };
 

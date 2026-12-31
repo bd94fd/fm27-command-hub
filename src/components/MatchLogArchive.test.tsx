@@ -27,6 +27,7 @@ import {
   writeViewPreference,
 } from '../utils/viewPreferences';
 import { MatchLogArchive, buildDeterministicPostMatchDebrief } from './MatchLogArchive';
+import { createSavedMatchTable, writeSavedMatchTables } from '../utils/savedMatchTables';
 import type { MatchLogEntry } from '../types/fm27';
 import { injectLazyModuleFault, resetLazyModuleFaults } from '../utils/lazyModuleCache';
 
@@ -327,17 +328,19 @@ describe('MatchLogArchive R329 tablist-to-tabpanel contract', () => {
       />,
     );
 
+    const runInToggle = screen.getByRole('button', { name: /Run-In \(2\)/i });
+    assert.equal(runInToggle.getAttribute('aria-expanded'), 'false');
+    assert.equal(runInToggle.getAttribute('aria-controls'), null);
+    fireEvent.click(runInToggle);
+    assert.equal(runInToggle.getAttribute('aria-expanded'), 'true');
+    assert.equal(runInToggle.getAttribute('aria-controls'), 'match-run-in-desktop-panel');
+
     const runIn = screen.getByTestId('match-log-upcoming-run-in');
     assert.ok(runIn);
-    assert.match(runIn.textContent ?? '', /Upcoming Run-In \(2\)/);
+    assert.match(runIn.textContent ?? '', /Upcoming Run-In \(Next 2 Matches\)/);
     assert.match(runIn.textContent ?? '', /Arsenal/);
     assert.match(runIn.textContent ?? '', /Newcastle/);
     assert.match(runIn.textContent ?? '', /1 Congested Turnaround/);
-
-    const expandRunInBtn = within(runIn).getByRole('button', { name: /Expand Run-In/i });
-    assert.equal(expandRunInBtn.getAttribute('aria-expanded'), 'false');
-    fireEvent.click(expandRunInBtn);
-    assert.equal(expandRunInBtn.getAttribute('aria-expanded'), 'true');
     assert.match(runIn.textContent ?? '', /3d rest/);
 
     // Desktop Formation compact select filters match log cleanly
@@ -400,20 +403,17 @@ describe('MatchLogArchive R329 tablist-to-tabpanel contract', () => {
       />,
     );
 
-    const strip = firstRender.container.querySelector(
-      '[data-purpose="match-analytics-desktop-strip"]',
+    const commandBar = firstRender.container.querySelector(
+      '[data-purpose="match-log-desktop-command-bar"]',
     );
-    assert.ok(strip, 'Expected desktop Match Analytics summary strip');
-    assert.equal(strip.className.includes('desktop-shell:flex'), true);
-    const stripHeading = strip.querySelector('h2');
-    assert.ok(stripHeading, 'Expected desktop Match Analytics summary strip to use semantic h2');
-    assert.equal(stripHeading.textContent?.trim(), 'Match Analytics');
-    assert.match(strip.textContent ?? '', /1W-1D-0L/);
-    assert.match(strip.textContent ?? '', /2\.00 PPG/);
-    assert.match(strip.textContent ?? '', /Goals 3:2/);
-    assert.match(strip.textContent ?? '', /xGD \+1\.50/);
+    assert.ok(commandBar, 'Expected unified desktop command bar');
+    assert.equal(commandBar.className.includes('desktop-shell:flex'), true);
+    assert.match(commandBar.textContent ?? '', /1W-1D-0L/);
+    assert.match(commandBar.textContent ?? '', /2\.00 PPG/);
+    assert.match(commandBar.textContent ?? '', /Goals 3:2/);
+    assert.match(commandBar.textContent ?? '', /xGD \+1\.50/);
 
-    const toggleBtn = screen.getByRole('button', { name: /Expand Analytics/i });
+    const toggleBtn = screen.getByRole('button', { name: /^Analytics$/i });
     assert.equal(toggleBtn.getAttribute('aria-expanded'), 'false');
     assert.equal(toggleBtn.getAttribute('aria-controls'), null);
     assert.equal(toggleBtn.className.includes('min-h-[32px]'), true);
@@ -425,28 +425,18 @@ describe('MatchLogArchive R329 tablist-to-tabpanel contract', () => {
     assert.doesNotMatch(firstRender.container.textContent ?? '', /No save loaded yet/i);
     assert.match(firstRender.container.textContent ?? '', /Arsenal sample match log/i);
 
-    // Clicking toggles to expanded and persists in localStorage
+    // Clicking toggles Analytics drawer open with valid aria-expanded and aria-controls
     fireEvent.click(toggleBtn);
-    const hideBtn = screen.getByRole('button', { name: /Hide Analytics/i });
-    assert.equal(hideBtn.getAttribute('aria-expanded'), 'true');
-    assert.equal(hideBtn.getAttribute('aria-controls'), 'match-analytics-desktop-panel');
+    assert.equal(toggleBtn.getAttribute('aria-expanded'), 'true');
+    assert.equal(toggleBtn.getAttribute('aria-controls'), 'match-analytics-desktop-panel');
     const detailsPanel = harness.document.getElementById('match-analytics-desktop-panel');
     assert.ok(detailsPanel);
     assert.equal(detailsPanel.className.includes('desktop-shell:block'), true);
     const innerHeading = detailsPanel.querySelector('h2');
-    assert.ok(innerHeading, 'Expected inner Match Analytics h2 for mobile viewports');
+    assert.ok(innerHeading, 'Expected Match Analytics h2 inside expanded analytics panel');
     assert.equal(innerHeading.textContent?.trim(), 'Match Analytics');
-    assert.equal(
-      innerHeading.className.includes('desktop-shell:hidden'),
-      true,
-      'Inner Match Analytics heading must hide on desktop to avoid duplicating the desktop strip h2',
-    );
-    assert.match(
-      harness.window.localStorage.getItem('fm27_view_prefs_v1') ?? '',
-      /"matchesDesktopAnalytics":"expanded"/,
-    );
 
-    // Unmount and remount restores persisted expanded state
+    // Unmount and remount defaults collapsed on desktop load (R948)
     firstRender.unmount();
     const secondRender = render(
       <MatchLogArchive
@@ -458,27 +448,22 @@ describe('MatchLogArchive R329 tablist-to-tabpanel contract', () => {
         importCoverage="none"
       />,
     );
-    const restoredHideBtn = screen.getByRole('button', { name: /Hide Analytics/i });
-    assert.equal(restoredHideBtn.getAttribute('aria-expanded'), 'true');
+    const remountedAnalyticsBtn = screen.getByRole('button', { name: /^Analytics$/i });
+    assert.equal(remountedAnalyticsBtn.getAttribute('aria-expanded'), 'false');
     assert.match(secondRender.container.textContent ?? '', /2 loaded matches/i);
 
-    // Collapse again and verify persistence
-    fireEvent.click(restoredHideBtn);
-    assert.equal(
-      screen.getByRole('button', { name: /Expand Analytics/i }).getAttribute('aria-expanded'),
-      'false',
-    );
-    assert.match(
-      harness.window.localStorage.getItem('fm27_view_prefs_v1') ?? '',
-      /"matchesDesktopAnalytics":"collapsed"/,
-    );
+    // Open and collapse cleanly
+    fireEvent.click(remountedAnalyticsBtn);
+    assert.equal(remountedAnalyticsBtn.getAttribute('aria-expanded'), 'true');
+    fireEvent.click(remountedAnalyticsBtn);
+    assert.equal(remountedAnalyticsBtn.getAttribute('aria-expanded'), 'false');
     secondRender.unmount();
 
-    // Empty matches with no liveSaveFileName still displays empty-save subtitle
+    // Empty matches renders EmptyStatePanel copy cleanly
     const emptyRender = render(
       <MatchLogArchive matches={[]} liveSaveFileName={null} importCoverage="none" />,
     );
-    assert.match(emptyRender.container.textContent ?? '', /No save loaded yet/i);
+    assert.match(emptyRender.container.textContent ?? '', /No matches loaded yet/i);
 
     await act(async () => {
       await harness.flushMicrotasks(10);
@@ -549,7 +534,7 @@ describe('MatchLogArchive R329 tablist-to-tabpanel contract', () => {
         externalViewRequest={{ view: 'trends', requestId: 1 }}
       />,
     );
-    assert.match(zeroRender.container.textContent ?? '', /No save loaded yet/i);
+    assert.match(zeroRender.container.textContent ?? '', /No matches loaded yet/i);
     zeroRender.unmount();
 
     const oneRender = render(
@@ -789,7 +774,10 @@ describe('MatchLogArchive R329 tablist-to-tabpanel contract', () => {
     assert.ok(remountedCards instanceof harness.window.HTMLElement);
     assert.ok(within(remountedCards).getByText(/Club B Opponent/));
     assert.ok(within(remountedCards).getByText(/Club B Away Opponent/));
-    assert.ok(screen.getByRole('button', { name: /Hide Analytics/i }));
+    assert.equal(
+      screen.getByRole('button', { name: /^Analytics$/i }).getAttribute('aria-expanded'),
+      'false',
+    );
     await act(async () => {
       await harness.flushMicrotasks(10);
     });
@@ -1042,8 +1030,8 @@ describe('MatchLogArchive R329 tablist-to-tabpanel contract', () => {
       />,
     );
 
-    // R872: Match Analytics panel mounts on demand when expanded
-    fireEvent.click(screen.getByRole('button', { name: /Expand Analytics/i }));
+    // R872/R948: Match Analytics panel mounts on demand when Analytics command toggle is clicked
+    fireEvent.click(screen.getByRole('button', { name: /^Analytics$/i }));
 
     const friendliesCard = screen.getByRole('button', { name: /Friendlies.*0 GP/i });
     const scopeGrid = friendliesCard.parentElement;
@@ -1181,7 +1169,7 @@ describe('MatchLogArchive R329 tablist-to-tabpanel contract', () => {
 
     // Desktop analytics panel starts unmounted and desktop toggle omits aria-controls
     assert.equal(harness.document.getElementById('match-analytics-desktop-panel'), null);
-    const analyticsToggle = view.getByRole('button', { name: /Expand Analytics/i });
+    const analyticsToggle = view.getByRole('button', { name: /^Analytics$/i });
     assert.equal(analyticsToggle.getAttribute('aria-controls'), null);
 
     // Expanding debrief on match 1 must not re-render unchanged sibling match 2
@@ -1196,9 +1184,13 @@ describe('MatchLogArchive R329 tablist-to-tabpanel contract', () => {
     );
 
     // Apply opponent filter via Conquest Dex, then switch to Trends -> match list unmounts while opponent scope stays intact
-    fireEvent.click(view.getByRole('button', { name: /Expand Conquest Dex/i }));
+    fireEvent.click(view.getByRole('button', { name: /Conquest Dex/i }));
     fireEvent.click(view.getByRole('button', { name: 'Club NXT' }));
-    assert.ok(view.getByText(/Filtered to Club NXT/i));
+    const activeOpponentBar = harness.document.querySelector(
+      '[data-purpose="opponent-filter-active-bar"]',
+    );
+    assert.ok(activeOpponentBar, 'Expected opponent-filter-active-bar after selecting opponent');
+    assert.match(activeOpponentBar.textContent ?? '', /filtered to\s+Club NXT/i);
 
     fireEvent.click(view.getByRole('tab', { name: /Trends/i }));
     assert.equal(harness.document.getElementById('matches-views-panel-matches'), null);
@@ -1282,31 +1274,21 @@ describe('MatchLogArchive R329 tablist-to-tabpanel contract', () => {
       </CurrencyProvider>,
     );
 
-    const dexSection = harness.document.querySelector('[data-purpose="opponent-conquest-dex"]');
-    assert.ok(dexSection, 'Expected Opponent Conquest Dex panel to render');
-
-    // R821: Starts collapsed by default as a single-row summary strip with key stats and disclosure button
-    const summaryStrip = harness.document.querySelector(
-      '[data-purpose="conquest-dex-summary-strip"]',
-    );
-    assert.ok(summaryStrip, 'Expected collapsed Conquest Dex summary strip');
-    assert.match(summaryStrip.textContent ?? '', /2 \/ 3 Clubs Beaten/);
-    assert.match(summaryStrip.textContent ?? '', /Nemesis: Club NXT/);
-    assert.match(summaryStrip.textContent ?? '', /Unbeaten 3 · Winless 2/);
+    // R948: Conquest Dex starts collapsed in the desktop command bar with live beaten/total badge
+    const dexCmdToggle = screen.getByRole('button', { name: /Conquest Dex \(2\/3\)/i });
+    assert.equal(dexCmdToggle.getAttribute('aria-expanded'), 'false');
     assert.equal(
       harness.document.querySelector('[data-purpose="nemesis-spotlight"]'),
       null,
       'Expanded Conquest Dex body should be hidden while collapsed',
     );
 
-    const expandDexBtn = screen.getByRole('button', { name: /Expand Conquest Dex/i });
-    assert.equal(expandDexBtn.getAttribute('aria-expanded'), 'false');
-    fireEvent.click(expandDexBtn);
-
-    const hideDexBtn = screen.getByRole('button', { name: /Hide Conquest Dex/i });
-    assert.equal(hideDexBtn.getAttribute('aria-expanded'), 'true');
-    const dexBodyId = hideDexBtn.getAttribute('aria-controls');
+    fireEvent.click(dexCmdToggle);
+    assert.equal(dexCmdToggle.getAttribute('aria-expanded'), 'true');
+    const dexBodyId = dexCmdToggle.getAttribute('aria-controls');
     assert.ok(dexBodyId && harness.document.getElementById(dexBodyId));
+    const dexSection = harness.document.querySelector('[data-purpose="opponent-conquest-dex"]');
+    assert.ok(dexSection, 'Expected Opponent Conquest Dex panel to mount when toggled open');
 
     // Default competitive scope excludes Friendly XI -> 3 opponents (2 beaten, 1 unbeaten, 1 away conquered)
     assert.ok(screen.getByText(/1 Away Grounds Conquered/));
@@ -1368,12 +1350,12 @@ describe('MatchLogArchive R329 tablist-to-tabpanel contract', () => {
     );
     assert.deepEqual(descRows, ['royal knokke fc', 'kvk tienen', 'club nxt']);
 
-    // R821: Clicking an opponent row filters the match list, auto-collapses Conquest Dex,
+    // R821/R948: Clicking an opponent row filters the match list, auto-collapses Conquest Dex,
     // and displays the active filter bar outside the collapsed panel body
     const clubNxtBtn = screen.getByRole('button', { name: 'Club NXT' });
     fireEvent.click(clubNxtBtn);
     assert.equal(
-      screen.getByRole('button', { name: /Expand Conquest Dex/i }).getAttribute('aria-expanded'),
+      screen.getByRole('button', { name: /Conquest Dex \(2\/3\)/i }).getAttribute('aria-expanded'),
       'false',
       'Conquest Dex should auto-collapse after selecting an opponent filter',
     );
@@ -1387,15 +1369,15 @@ describe('MatchLogArchive R329 tablist-to-tabpanel contract', () => {
       harness.document.querySelector('[data-purpose="opponent-filter-active-bar"]') === null,
     );
     assert.equal(
-      screen.getByRole('button', { name: /Expand Conquest Dex/i }).getAttribute('aria-expanded'),
+      screen.getByRole('button', { name: /Conquest Dex \(2\/3\)/i }).getAttribute('aria-expanded'),
       'false',
       'Clearing opponent filter should keep Conquest Dex collapsed',
     );
 
     // Re-expanding Conquest Dex, toggling an opponent row on and then off clears the filter
-    fireEvent.click(screen.getByRole('button', { name: /Expand Conquest Dex/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Conquest Dex \(2\/3\)/i }));
     fireEvent.click(screen.getByRole('button', { name: 'Club NXT' }));
-    fireEvent.click(screen.getByRole('button', { name: /Expand Conquest Dex/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Conquest Dex \(2\/3\)/i }));
     const clubNxtBtn2 = screen.getByRole('button', { name: 'Club NXT' });
     assert.equal(clubNxtBtn2.getAttribute('aria-pressed'), 'true');
     fireEvent.click(clubNxtBtn2);
@@ -1440,15 +1422,12 @@ describe('MatchLogArchive R329 tablist-to-tabpanel contract', () => {
       </CurrencyProvider>,
     );
 
-    assert.equal(
-      screen.getByRole('button', { name: /Expand Conquest Dex/i }).getAttribute('aria-expanded'),
-      'false',
-    );
-    fireEvent.click(screen.getByRole('button', { name: /Expand Conquest Dex/i }));
-    assert.equal(
-      screen.getByRole('button', { name: /Hide Conquest Dex/i }).getAttribute('aria-expanded'),
-      'true',
-    );
+    const firstDexToggle = screen.getByRole('button', { name: /Conquest Dex \(1\/1\)/i });
+    assert.equal(firstDexToggle.getAttribute('aria-expanded'), 'false');
+    fireEvent.click(firstDexToggle);
+    assert.equal(firstDexToggle.getAttribute('aria-expanded'), 'true');
+    const expandedBodyId = firstDexToggle.getAttribute('aria-controls');
+    assert.ok(expandedBodyId && harness.document.getElementById(expandedBodyId));
     first.unmount();
 
     render(
@@ -1462,14 +1441,10 @@ describe('MatchLogArchive R329 tablist-to-tabpanel contract', () => {
       </CurrencyProvider>,
     );
 
-    const persistedHideBtn = screen.getByRole('button', { name: /Hide Conquest Dex/i });
-    assert.equal(
-      persistedHideBtn.getAttribute('aria-expanded'),
-      'true',
-      'Expected expanded Conquest Dex preference to persist across remount',
-    );
-    const persistedBodyId = persistedHideBtn.getAttribute('aria-controls');
-    assert.ok(persistedBodyId && harness.document.getElementById(persistedBodyId));
+    // R948: Desktop utility drawers default to collapsed on load so MatchLogCard stays above the fold
+    const remountedDexToggle = screen.getByRole('button', { name: /Conquest Dex \(1\/1\)/i });
+    assert.equal(remountedDexToggle.getAttribute('aria-expanded'), 'false');
+    assert.equal(remountedDexToggle.getAttribute('aria-controls'), null);
   });
 
   test('R800: renders neutral Nemesis state when no opponent meets the 2-meeting winless threshold', () => {
@@ -1499,7 +1474,7 @@ describe('MatchLogArchive R329 tablist-to-tabpanel contract', () => {
       </CurrencyProvider>,
     );
 
-    fireEvent.click(screen.getByRole('button', { name: /Expand Conquest Dex/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Conquest Dex/i }));
 
     assert.ok(
       harness.document.querySelector('[data-purpose="nemesis-spotlight"]') === null,
@@ -1636,7 +1611,7 @@ describe('MatchLogArchive R329 tablist-to-tabpanel contract', () => {
       </CurrencyProvider>,
     );
 
-    fireEvent.click(screen.getByRole('button', { name: /Expand Conquest Dex/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Conquest Dex \(8\/9\)/i }));
 
     // Confirm Nemesis is not in the default first 8 table rows
     assert.equal(harness.document.querySelectorAll('[data-opponent-row]').length, 8);
@@ -1659,7 +1634,7 @@ describe('MatchLogArchive R329 tablist-to-tabpanel contract', () => {
     assert.match(activeBar.textContent ?? '', /Hidden Nemesis FC/);
 
     // Re-expand Conquest Dex -> Nemesis Spotlight reflects pressed & active highlight state
-    fireEvent.click(screen.getByRole('button', { name: /Expand Conquest Dex/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Conquest Dex \(8\/9\)/i }));
     const activeNemesisBtn = harness.document.querySelector(
       '[data-purpose="nemesis-spotlight"]',
     ) as HTMLElement | null;
@@ -1754,7 +1729,7 @@ describe('MatchLogArchive R329 tablist-to-tabpanel contract', () => {
       </CurrencyProvider>,
     );
 
-    fireEvent.click(screen.getByRole('button', { name: /Expand Conquest Dex/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Conquest Dex \(8\/9\)/i }));
     const dexSection = harness.document.querySelector(
       '[data-purpose="opponent-conquest-dex"]',
     ) as HTMLElement;
@@ -1841,7 +1816,7 @@ describe('MatchLogArchive R329 tablist-to-tabpanel contract', () => {
     });
 
     // 6. Cross-filter via Nemesis Spotlight apply + clear via empty-state badge when Away venue produces 0 matches
-    fireEvent.click(screen.getByRole('button', { name: /Expand Conquest Dex/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Conquest Dex \(8\/9\)/i }));
     const nemesisBtn = harness.document.querySelector(
       '[data-purpose="nemesis-spotlight"]',
     ) as HTMLElement;
@@ -1851,7 +1826,7 @@ describe('MatchLogArchive R329 tablist-to-tabpanel contract', () => {
     fireEvent.click(removeOpponentBadge);
 
     // 7. Re-apply Nemesis Spotlight with Away venue still active -> clear via empty-state Reset Filters
-    fireEvent.click(screen.getByRole('button', { name: /Expand Conquest Dex/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Conquest Dex \(8\/9\)/i }));
     fireEvent.click(
       harness.document.querySelector('[data-purpose="nemesis-spotlight"]') as HTMLElement,
     );
@@ -2256,7 +2231,8 @@ describe('MatchLogArchive R882 Saved Record Tables bar & debrief managerNote', (
     ) as HTMLElement;
     fireEvent.click(within(formationGroup).getByRole('button', { name: '4-3-3 DM Wide' }));
 
-    // Open Save Current View form and save
+    // Open Saved Tables desktop drawer and Save Current View form
+    fireEvent.click(screen.getByRole('button', { name: /Saved Tables \(0\)/i }));
     fireEvent.click(screen.getByRole('button', { name: /Save Current View/i }));
     const nameInput = screen.getByLabelText('Saved record table name');
     fireEvent.change(nameInput, { target: { value: 'Home League 4-3-3' } });
@@ -2311,7 +2287,7 @@ describe('MatchLogArchive R882 Saved Record Tables bar & debrief managerNote', (
     assert.match(card.textContent ?? '', /2\.33 PPG/);
     assert.match(card.textContent ?? '', /xGD \+3\.21/);
 
-    // Unmount and remount to simulate browser reload -> filters reset, clicking saved card restores them
+    // Unmount and remount to simulate browser reload -> Saved Tables stays collapsed on desktop with count badge (R948)
     unmount();
     render(
       <MatchLogArchive
@@ -2321,6 +2297,11 @@ describe('MatchLogArchive R882 Saved Record Tables bar & debrief managerNote', (
         importCoverage="full_save"
       />,
     );
+    const savedTablesToggleAfterReload = screen.getByRole('button', {
+      name: /Saved Tables \(1\)/i,
+    });
+    assert.equal(savedTablesToggleAfterReload.getAttribute('aria-expanded'), 'false');
+    fireEvent.click(savedTablesToggleAfterReload);
     const restoredCardBtn = screen.getByRole('button', { name: /^Home League 4-3-3/i });
     assert.equal(restoredCardBtn.getAttribute('aria-pressed'), 'false');
     fireEvent.click(restoredCardBtn);
@@ -2389,7 +2370,8 @@ describe('MatchLogArchive R882 Saved Record Tables bar & debrief managerNote', (
       />,
     );
 
-    // Create two saved tables (newest appears first in the grid)
+    // Open Saved Tables desktop drawer and create two saved tables (newest appears first in the grid)
+    fireEvent.click(screen.getByRole('button', { name: /Saved Tables \(0\)/i }));
     for (const tableName of ['Table Alpha', 'Table Beta']) {
       fireEvent.click(screen.getByRole('button', { name: /Save Current View/i }));
       fireEvent.change(screen.getByLabelText('Saved record table name'), {
@@ -2429,6 +2411,7 @@ describe('MatchLogArchive R882 Saved Record Tables bar & debrief managerNote', (
   });
 
   test('stacks Save Current View form and saved table cards vertically on mobile with wrapping action rows and 44px touch targets', async () => {
+    harness.matchMedia.setMatches(() => true);
     const matches = buildSampleMatches();
     render(
       <MatchLogArchive
@@ -2520,6 +2503,7 @@ describe('MatchLogArchive R882 Saved Record Tables bar & debrief managerNote', (
       />,
     );
 
+    fireEvent.click(screen.getByRole('button', { name: /Saved Tables \(0\)/i }));
     fireEvent.click(screen.getByRole('button', { name: /Save Current View/i }));
     fireEvent.change(screen.getByLabelText('Saved record table name'), {
       target: { value: 'Away Cup Runs' },
@@ -2559,6 +2543,7 @@ describe('MatchLogArchive R882 Saved Record Tables bar & debrief managerNote', (
       />,
     );
 
+    fireEvent.click(screen.getByRole('button', { name: /Saved Tables \(0\)/i }));
     fireEvent.click(screen.getByRole('button', { name: /Save Current View/i }));
     const nameInput = screen.getByLabelText('Saved record table name');
     fireEvent.change(nameInput, { target: { value: 'Demo View' } });
@@ -2655,7 +2640,7 @@ describe('MatchLogArchive R882 Saved Record Tables bar & debrief managerNote', (
           externalViewRequest={{ view: 'matches', requestId: 1 }}
         />,
       );
-      const normalToggle = normalView.getByRole('button', { name: /Expand Conquest Dex/i });
+      const normalToggle = normalView.getByRole('button', { name: /Conquest Dex/i });
       assert.equal(normalToggle.getAttribute('aria-expanded'), 'false');
       assert.equal(scrollCalls.length, 0);
       normalView.unmount();
@@ -2682,7 +2667,7 @@ describe('MatchLogArchive R882 Saved Record Tables bar & debrief managerNote', (
         />,
       );
 
-      const expandedToggle = screen.getByRole('button', { name: /Hide Conquest Dex/i });
+      const expandedToggle = screen.getByRole('button', { name: /Conquest Dex \(1\/3\)/i });
       assert.equal(expandedToggle.getAttribute('aria-expanded'), 'true');
       assert.equal(harness.document.activeElement, expandedToggle);
       assert.equal(scrollCalls.length, 1);
@@ -2695,10 +2680,7 @@ describe('MatchLogArchive R882 Saved Record Tables bar & debrief managerNote', (
 
       // Collapse manually, switch to Trends, then re-navigate with reduced motion on -> switches to matches, expands, auto scrolls, focuses toggle
       fireEvent.click(expandedToggle);
-      assert.equal(
-        screen.getByRole('button', { name: /Expand Conquest Dex/i }).getAttribute('aria-expanded'),
-        'false',
-      );
+      assert.equal(expandedToggle.getAttribute('aria-expanded'), 'false');
       fireEvent.click(screen.getByRole('tab', { name: /Trends/i }));
 
       harness.window.matchMedia = ((query: string) => ({
@@ -2722,7 +2704,7 @@ describe('MatchLogArchive R882 Saved Record Tables bar & debrief managerNote', (
         />,
       );
 
-      const reExpandedToggle = screen.getByRole('button', { name: /Hide Conquest Dex/i });
+      const reExpandedToggle = screen.getByRole('button', { name: /Conquest Dex \(1\/3\)/i });
       assert.equal(reExpandedToggle.getAttribute('aria-expanded'), 'true');
       assert.equal(harness.document.activeElement, reExpandedToggle);
       assert.equal(scrollCalls.length, 2);
@@ -2884,7 +2866,8 @@ describe('MatchLogArchive R882 Saved Record Tables bar & debrief managerNote', (
       ) as HTMLElement;
       fireEvent.click(within(formationGroup).getByRole('button', { name: '4-3-3 DM Wide' }));
 
-      // Save
+      // Open Saved Tables desktop drawer and Save
+      fireEvent.click(screen.getByRole('button', { name: /Saved Tables \(0\)/i }));
       fireEvent.click(screen.getByRole('button', { name: /Save Current View/i }));
       fireEvent.change(screen.getByLabelText('Saved record table name'), {
         target: { value: 'Secret Fortress Table' },
@@ -2976,6 +2959,7 @@ describe('MatchLogArchive R882 Saved Record Tables bar & debrief managerNote', (
           />
         </WorkspaceSessionProvider>,
       );
+      fireEvent.click(screen.getByRole('button', { name: /Saved Tables \(0\)/i }));
       fireEvent.click(screen.getByRole('button', { name: /Save Current View/i }));
       fireEvent.change(screen.getByLabelText('Saved record table name'), {
         target: { value: 'Failing Table' },
@@ -3126,7 +3110,7 @@ describe('MatchLogArchive R882 Saved Record Tables bar & debrief managerNote', (
       assert.equal(badgeEvents[0].properties?.venue, 'all');
 
       // 5. Splits panel toggle emits splits_panel
-      const expandAnalyticsBtn = screen.queryByRole('button', { name: /Expand Analytics/i });
+      const expandAnalyticsBtn = screen.queryByRole('button', { name: /^Analytics$/i });
       if (expandAnalyticsBtn) {
         fireEvent.click(expandAnalyticsBtn);
       }
@@ -3266,7 +3250,7 @@ describe('MatchLogArchive R882 Saved Record Tables bar & debrief managerNote', (
     fireEvent.click(within(venueGroup).getByRole('button', { name: 'All' }));
 
     // Expand Analytics panel and switch to Trends tab to verify analytics scope filter groups
-    const expandBtn = screen.queryByRole('button', { name: /Expand Analytics/i });
+    const expandBtn = screen.queryByRole('button', { name: /^Analytics$/i });
     if (expandBtn) {
       fireEvent.click(expandBtn);
     }
@@ -3512,6 +3496,172 @@ describe('MatchLogArchive lazy chart chunk fault boundaries', () => {
     } finally {
       resetLazyModuleFaults();
       console.error = originalConsoleError;
+      harness.cleanup();
+    }
+  });
+
+  test('R948: desktop command bar toggles 4 mutually exclusive drawers collapsed by default (even with saved tables) while mobile preserves stacked layout', () => {
+    const harness = createComponentTestHarness({ width: 1280, height: 800 });
+    try {
+      const hydrated = makeComponentHydratedSave();
+      const matches = hydrated.updatedMatches.slice(0, 6);
+      const upcomingFixtures = [
+        {
+          dateIso: '2026-08-20',
+          dateDmy: '20/08/2026',
+          opponent: 'Club Brugge',
+          competition: 'Belgian First Division A',
+          venue: 'H' as const,
+          isHome: true,
+          difficulty: 4,
+        },
+      ];
+
+      // Pre-populate a saved table so we prove desktop Saved Tables stays collapsed by default
+      const created = createSavedMatchTable([], {
+        name: 'Home Wins',
+        season: 'ALL',
+        competition: 'competitive',
+        venue: 'H',
+        formation: 'all',
+        opponent: null,
+      });
+      assert.ok(created.created, 'Expected saved table to be created');
+      writeSavedMatchTables(created.tables, harness.window.localStorage);
+
+      const view = render(
+        <CurrencyProvider currencySymbol="€">
+          <MatchLogArchive
+            matches={matches}
+            upcomingFixtures={upcomingFixtures}
+            clubName="KSC Lokeren-Temse"
+            saveDate="15/08/2026"
+            importCoverage="full_save"
+          />
+        </CurrencyProvider>,
+      );
+
+      const commandBar = harness.document.querySelector(
+        '[data-purpose="match-log-desktop-command-bar"]',
+      );
+      assert.ok(commandBar, 'Expected single-row desktop command bar');
+
+      const analyticsBtn = harness.document.querySelector(
+        '[data-purpose="desktop-drawer-toggle-analytics"]',
+      ) as HTMLButtonElement | null;
+      const runInBtn = harness.document.querySelector(
+        '[data-purpose="desktop-drawer-toggle-run-in"]',
+      ) as HTMLButtonElement | null;
+      const savedTablesBtn = harness.document.querySelector(
+        '[data-purpose="desktop-drawer-toggle-saved-tables"]',
+      ) as HTMLButtonElement | null;
+      const conquestDexBtn = harness.document.querySelector(
+        '[data-purpose="desktop-drawer-toggle-conquest-dex"]',
+      ) as HTMLButtonElement | null;
+
+      assert.ok(analyticsBtn && runInBtn && savedTablesBtn && conquestDexBtn);
+
+      // All 4 toggles start collapsed without dangling aria-controls
+      for (const btn of [analyticsBtn, runInBtn, savedTablesBtn, conquestDexBtn]) {
+        assert.equal(btn.getAttribute('aria-expanded'), 'false');
+        assert.equal(btn.getAttribute('aria-controls'), null);
+      }
+      assert.match(savedTablesBtn.textContent ?? '', /Saved Tables \(1\)/i);
+      assert.equal(
+        harness.document.querySelector('[data-purpose="saved-record-tables-bar"]'),
+        null,
+        'Saved Tables drawer must stay collapsed by default on desktop even with saved items',
+      );
+
+      // Open Saved Tables -> mounts panel and sets matching aria-controls
+      fireEvent.click(savedTablesBtn);
+      assert.equal(savedTablesBtn.getAttribute('aria-expanded'), 'true');
+      assert.equal(
+        savedTablesBtn.getAttribute('aria-controls'),
+        'match-saved-tables-desktop-panel',
+      );
+      assert.ok(
+        harness.document.getElementById('match-saved-tables-desktop-panel'),
+        'Expected Saved Tables drawer panel to mount',
+      );
+      assert.ok(harness.document.querySelector('[data-purpose="saved-record-tables-bar"]'));
+
+      // Switching to Run-In closes Saved Tables mutually exclusively
+      fireEvent.click(runInBtn);
+      assert.equal(savedTablesBtn.getAttribute('aria-expanded'), 'false');
+      assert.equal(runInBtn.getAttribute('aria-expanded'), 'true');
+      assert.equal(runInBtn.getAttribute('aria-controls'), 'match-run-in-desktop-panel');
+      assert.equal(harness.document.getElementById('match-saved-tables-desktop-panel'), null);
+      assert.ok(harness.document.querySelector('[data-purpose="match-log-upcoming-run-in"]'));
+
+      // Switching to Conquest Dex closes Run-In
+      fireEvent.click(conquestDexBtn);
+      assert.equal(runInBtn.getAttribute('aria-expanded'), 'false');
+      assert.equal(conquestDexBtn.getAttribute('aria-expanded'), 'true');
+      assert.equal(
+        conquestDexBtn.getAttribute('aria-controls'),
+        'match-conquest-dex-desktop-panel',
+      );
+      assert.ok(harness.document.querySelector('[data-purpose="opponent-conquest-dex"]'));
+
+      // Switching to Analytics closes Conquest Dex
+      fireEvent.click(analyticsBtn);
+      assert.equal(conquestDexBtn.getAttribute('aria-expanded'), 'false');
+      assert.equal(analyticsBtn.getAttribute('aria-expanded'), 'true');
+      assert.equal(analyticsBtn.getAttribute('aria-controls'), 'match-analytics-desktop-panel');
+      assert.ok(harness.document.getElementById('match-analytics-desktop-panel'));
+
+      // Clicking venue and formation rows in MatchSplitsBreakdown toggles their filters
+      const venueRowBtn = harness.document.querySelector(
+        '[data-purpose="home-away-split"] button',
+      ) as HTMLButtonElement | null;
+      const formationRowBtn = harness.document.querySelector(
+        '[data-purpose="formation-performance"] button',
+      ) as HTMLButtonElement | null;
+      assert.ok(venueRowBtn && formationRowBtn, 'Expected MatchSplitsBreakdown split rows');
+      fireEvent.click(venueRowBtn);
+      assert.equal(venueRowBtn.getAttribute('aria-pressed'), 'true');
+      fireEvent.click(venueRowBtn);
+      assert.equal(venueRowBtn.getAttribute('aria-pressed'), 'false');
+      fireEvent.click(formationRowBtn);
+      assert.equal(formationRowBtn.getAttribute('aria-pressed'), 'true');
+      fireEvent.click(formationRowBtn);
+      assert.equal(formationRowBtn.getAttribute('aria-pressed'), 'false');
+
+      // Clicking active toggle again closes it back to null
+      fireEvent.click(analyticsBtn);
+      assert.equal(analyticsBtn.getAttribute('aria-expanded'), 'false');
+      assert.equal(harness.document.getElementById('match-analytics-desktop-panel'), null);
+
+      view.unmount();
+
+      // Mobile viewport preserves stacked layout (SavedMatchTablesBar + Conquest Dex + Run-In mounted)
+      harness.matchMedia.setMatches(() => true);
+      const mobileView = render(
+        <CurrencyProvider currencySymbol="€">
+          <MatchLogArchive
+            matches={matches}
+            upcomingFixtures={upcomingFixtures}
+            clubName="KSC Lokeren-Temse"
+            saveDate="15/08/2026"
+            importCoverage="full_save"
+          />
+        </CurrencyProvider>,
+      );
+      assert.ok(
+        harness.document.querySelector('[data-purpose="saved-record-tables-bar"]'),
+        'Expected mobile SavedMatchTablesBar to remain mounted',
+      );
+      assert.ok(
+        harness.document.querySelector('[data-purpose="opponent-conquest-dex"]'),
+        'Expected mobile OpponentConquestDexPanel to remain mounted',
+      );
+      assert.ok(
+        harness.document.querySelector('[data-purpose="fixture-run-in-collapsed-summary"]'),
+        'Expected mobile FixtureRunInStrip to remain mounted',
+      );
+      mobileView.unmount();
+    } finally {
       harness.cleanup();
     }
   });

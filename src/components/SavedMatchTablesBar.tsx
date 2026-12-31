@@ -24,6 +24,8 @@ export interface SavedMatchTablesBarProps {
   summaries: SavedMatchTableSummary[];
   activeFilters: SavedMatchTableFilters;
   activeOpponentLabel?: string | null;
+  /** Optional initial expanded state (defaults to `summaries.length > 0` when omitted). */
+  defaultExpanded?: boolean;
   onSaveCurrentView: (name: string) => { ok: boolean; error?: string };
   onApplyTable: (table: SavedMatchTable) => void;
   onRenameTable: (id: string, nextName: string) => void;
@@ -34,13 +36,14 @@ export const SavedMatchTablesBar: React.FC<SavedMatchTablesBarProps> = ({
   summaries,
   activeFilters,
   activeOpponentLabel = null,
+  defaultExpanded,
   onSaveCurrentView,
   onApplyTable,
   onRenameTable,
   onDeleteTable,
 }) => {
   const panelId = useId();
-  const [expanded, setExpanded] = useState(() => summaries.length > 0);
+  const [expanded, setExpanded] = useState(() => defaultExpanded ?? summaries.length > 0);
   const [isCreating, setIsCreating] = useState(false);
   const [createDraft, setCreateDraft] = useState('');
   const [createError, setCreateError] = useState<string | null>(null);
