@@ -145,6 +145,18 @@ export type HubPanelValue = 'analyst' | 'league' | 'finances' | 'journey' | 'qua
 export type ClientErrorKindValue = 'chunk_load_error' | 'react_render_error' | 'runtime_error';
 export type CrashBoundaryModeValue = 'inline' | 'overlay';
 export type ClientRuntimeErrorSourceValue = 'window_error' | 'unhandled_rejection' | 'other';
+export type CrashRecoveryActionValue =
+  | 'reload_view'
+  | 'copy_report'
+  | 'exit_demo_reload'
+  | 'reset_cache_armed'
+  | 'reset_cache_cancelled'
+  | 'reset_cache_confirmed'
+  | 'close_overlay'
+  | 'toggle_details';
+export type InlineErrorBannerActionValue = 'retry' | 'dismiss' | 'toggle_details';
+export type InlineErrorBannerSurfaceValue =
+  'onboarding_import' | 'match_debrief' | 'journey_briefing' | 'other';
 export type SquadListControlValue =
   | 'unit'
   | 'preset'
@@ -778,6 +790,9 @@ FPS:4-3-3 DM Wide|4-2-3-1 DM AM Wide|4-4-2|3-4-2-1|3-5-2|3-4-3|4-4-2 Diamond Nar
 CEK:chunk_load_error|react_render_error|runtime_error
 CBM:inline|overlay
 CRS:window_error|unhandled_rejection|other
+CRA:reload_view|copy_report|exit_demo_reload|reset_cache_armed|reset_cache_cancelled|reset_cache_confirmed|close_overlay|toggle_details
+IEBA:retry|dismiss|toggle_details
+IEBS:onboarding_import|match_debrief|journey_briefing|other
 SLC:unit|preset|display_mode|sort_key|sort_dir|search|filters_drawer|columns_drawer
 SLP:overview|durability|stats|physical|attributes|contracts
 SLU:first_team|youth_reserves|loaned_out|all|custom_unit
@@ -1040,6 +1055,8 @@ job_market_vacancy_selected:realism_tier=JMRT,surface=JMV,is_step_up=b
 tactics_formation_preset_changed:shape=FPS,has_saved_slots=b
 client_crash_boundary_hit:error_kind=CEK,boundary_mode=CBM,section=S
 client_runtime_error_captured:error_kind=CEK,source=CRS,section=S
+client_crash_recovery_action:action=CRA,boundary_mode=CBM,is_demo_mode=b,copy_succeeded=b,section=S
+inline_error_banner_action:action=IEBA,surface=IEBS,has_technical_details=b,expanded=b,section=S
 squad_list_controls_changed:control=SLC,preset=SLP,unit_bucket=SLU,display_mode=SLD,sort_category=SLS2,direction=SD,has_search=b,active_filter_count=i,result_count=i,expanded=b
 squad_list_filtered:control=SLFC,position_group=YIP,status_filter=SLSF,availability=SLAF,has_expiry_year=b,has_numeric_range=b,has_role_filter=b,attribute_rule_count=i,active_filter_count=i,result_count=i
 squad_list_columns_changed:action=SLCA,preset=SLP,column_count=i,is_custom=b
@@ -1796,6 +1813,20 @@ export type AnalyticsEventProperties = {
   client_runtime_error_captured: {
     error_kind: ClientErrorKindValue;
     source: ClientRuntimeErrorSourceValue;
+    section?: UsageSection;
+  };
+  client_crash_recovery_action: {
+    action: CrashRecoveryActionValue;
+    boundary_mode: CrashBoundaryModeValue;
+    is_demo_mode: boolean;
+    copy_succeeded?: boolean;
+    section?: UsageSection;
+  };
+  inline_error_banner_action: {
+    action: InlineErrorBannerActionValue;
+    surface: InlineErrorBannerSurfaceValue;
+    has_technical_details: boolean;
+    expanded?: boolean;
     section?: UsageSection;
   };
   squad_list_controls_changed: {

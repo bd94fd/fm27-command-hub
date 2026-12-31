@@ -101,7 +101,14 @@ optional third-party telemetry in `src/utils/telemetry.ts` only while
   optional `section`), where `error_kind` is bucketed strictly into
   `chunk_load_error`, `react_render_error`, or `runtime_error` with
   `capture_exceptions: false` so raw error messages, stack traces, and
-  filenames never enter PostHog), and toggling Usage signals off immediately calls
+  filenames never enter PostHog, plus strict enum-only recovery signals
+  `client_crash_recovery_action` (`action`, `boundary_mode`, `is_demo_mode`,
+  optional `copy_succeeded`, optional `section`) and
+  `inline_error_banner_action` (`action`, `surface`, `has_technical_details`,
+  optional `expanded`, optional `section`), both gated on
+  `isUsageSignalsEnabled()` and suppressed completely when Usage signals are
+  turned off, browser DNT/GPC is active, or a `?share=` read-only link is open),
+  and toggling Usage signals off immediately calls
   `posthog.opt_out_capturing()` and clears tab-scoped PostHog and
   `fm27_session_started_v1` `sessionStorage` state. To compute those coarse
   buckets without cookies or identifiers, `src/utils/returnSignals.ts` stores

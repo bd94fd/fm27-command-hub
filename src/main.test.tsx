@@ -490,6 +490,8 @@ describe('src/main.tsx bootstrap, share-link isolation, error reporting, and tel
       assert.equal(call.url, '/api/fm27/client-error');
       assert.equal(call.init?.method, 'POST');
       assert.equal(call.init?.keepalive, true);
+      const headers1 = (call.init?.headers ?? {}) as Record<string, string>;
+      assert.equal('x-hub-access-token' in headers1, false);
       const body = JSON.parse(String(call.init?.body ?? '{}')) as {
         report: Record<string, unknown>;
       };
@@ -502,6 +504,26 @@ describe('src/main.tsx bootstrap, share-link isolation, error reporting, and tel
       assert.equal(errDetails.message.includes('career_save.fm'), false);
       assert.match(errDetails.message, /\[redacted\]/);
       teardown1();
+
+      // 1b. Stored hub access token is trimmed and forwarded in x-hub-access-token
+      harness.fetchStub.calls.length = 0;
+      harness.window.localStorage.setItem('fm27_hub_access_token_v1', '  deferred-token-456 \n');
+      const teardown1b = mainMod.installDeferredGlobalErrorReporting({
+        loadErrorReport: rejectLoadErrorReport,
+      });
+      const errEvent1b = new harness.window.Event('error') as ErrorEvent;
+      Object.defineProperty(errEvent1b, 'error', {
+        value: new Error('chunk fetch failed'),
+      });
+      harness.window.dispatchEvent(errEvent1b);
+
+      await waitFor(() => {
+        assert.equal(harness.fetchStub.calls.length, 1);
+      });
+      const headers1b = (harness.fetchStub.calls[0].init?.headers ?? {}) as Record<string, string>;
+      assert.equal(headers1b['x-hub-access-token'], 'deferred-token-456');
+      teardown1b();
+      harness.window.localStorage.removeItem('fm27_hub_access_token_v1');
 
       // 2. Opted out via localStorage -> 0 fetch calls
       harness.fetchStub.calls.length = 0;

@@ -7248,4 +7248,108 @@ describe('telemetry', () => {
       'Opt-out must suppress all Match Log and Calibration Lab telemetry events',
     );
   });
+
+  test('R939: client_crash_recovery_action and inline_error_banner_action enforce strict enum-only schemas and opt-out', async () => {
+    assert.equal(isAllowListedAnalyticsEvent('client_crash_recovery_action'), true);
+    assert.equal(isAllowListedAnalyticsEvent('inline_error_banner_action'), true);
+
+    assert.deepEqual(
+      sanitizeAnalyticsProperties('client_crash_recovery_action', {
+        action: 'copy_report',
+        boundary_mode: 'inline',
+        is_demo_mode: false,
+        copy_succeeded: true,
+        section: 'squad',
+        errorMessage: 'TypeError: secret.fm failed',
+        clubName: 'Secret FC',
+      }),
+      {
+        action: 'copy_report',
+        boundary_mode: 'inline',
+        is_demo_mode: false,
+        copy_succeeded: true,
+        section: 'squad',
+      },
+    );
+
+    assert.deepEqual(
+      sanitizeAnalyticsProperties('client_crash_recovery_action', {
+        action: 'not_a_real_action',
+        boundary_mode: 'modal',
+        is_demo_mode: 'yes',
+        copy_succeeded: 'no',
+        section: 'bogus_section',
+      }),
+      undefined,
+    );
+
+    assert.deepEqual(
+      sanitizeAnalyticsProperties('inline_error_banner_action', {
+        action: 'toggle_details',
+        surface: 'onboarding_import',
+        has_technical_details: true,
+        expanded: true,
+        section: 'hub',
+        stack: 'at App.tsx:12',
+        fileName: 'career.fm',
+      }),
+      {
+        action: 'toggle_details',
+        surface: 'onboarding_import',
+        has_technical_details: true,
+        expanded: true,
+        section: 'hub',
+      },
+    );
+
+    assert.deepEqual(
+      sanitizeAnalyticsProperties('inline_error_banner_action', {
+        action: 'invalid_action',
+        surface: 'unknown_panel',
+        has_technical_details: 'true',
+        expanded: 'false',
+      }),
+      undefined,
+    );
+
+    const captured: Array<{ event: string; properties?: Record<string, unknown> }> = [];
+    await initTelemetry(
+      { posthogKey: 'phc_r939_recovery_test' },
+      {
+        loadPostHog: async () => ({
+          init: () => {},
+          capture: (event, properties) => {
+            captured.push({ event, properties });
+          },
+        }),
+      },
+    );
+
+    captureEvent('client_crash_recovery_action', {
+      action: 'reset_cache_confirmed',
+      boundary_mode: 'inline',
+      is_demo_mode: false,
+      section: 'hub',
+    });
+    captureEvent('inline_error_banner_action', {
+      action: 'retry',
+      surface: 'match_debrief',
+      has_technical_details: false,
+      section: 'matches',
+    });
+    assert.equal(captured.length, 2);
+
+    setUsageSignalsEnabled(false, storage);
+    captureEvent('client_crash_recovery_action', {
+      action: 'reload_view',
+      boundary_mode: 'overlay',
+      is_demo_mode: false,
+    });
+    captureEvent('inline_error_banner_action', {
+      action: 'dismiss',
+      surface: 'other',
+      has_technical_details: false,
+    });
+    assert.equal(captured.length, 2, 'Opt-out must suppress recovery telemetry events');
+  });
 });

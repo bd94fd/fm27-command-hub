@@ -1521,6 +1521,30 @@ describe('PostHog dashboard sync CLI & idempotency (R494)', () => {
       ),
       'Client crashes tile must exclude fm27-command-hub-server',
     );
+
+    const recoveryTile = primary.tiles.find((t) => t.slug === 'fm27-client-error-recovery-actions');
+    assert.ok(recoveryTile, 'Expected fm27-client-error-recovery-actions tile');
+    assert.deepEqual(recoveryTile.tags, [
+      'fm27-managed',
+      'fm27-tile:fm27-client-error-recovery-actions',
+    ]);
+    const recoveryRefs = extractTileQueryReferences(recoveryTile.query);
+    assert.equal(recoveryRefs.sourceKind, 'TrendsQuery');
+    assert.deepEqual(recoveryRefs.events, [
+      'client_crash_recovery_action',
+      'inline_error_banner_action',
+    ]);
+    assert.deepEqual(recoveryRefs.breakdowns, ['action']);
+    const recoveryProps = recoveryTile.query.source.properties as Array<Record<string, unknown>>;
+    assert.ok(
+      recoveryProps.some(
+        (p) =>
+          p.key === 'distinct_id' &&
+          p.value === 'fm27-command-hub-server' &&
+          p.operator === 'is_not',
+      ),
+      'Client error recovery actions tile must exclude fm27-command-hub-server',
+    );
   });
 
   test('covers play_vs_instructions_handoff, staff_audit_action_clicked, and play_vs_instructions Full Sync CTA source', () => {

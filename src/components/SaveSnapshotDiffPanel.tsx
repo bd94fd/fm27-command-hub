@@ -1543,6 +1543,7 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
                       onRetry={() => void handleGenerateAiBriefing(true)}
                       retryDisabled={aiLoading}
                       onDismiss={() => setAiError(null)}
+                      telemetrySurface="journey_briefing"
                     />
                   )}
 
