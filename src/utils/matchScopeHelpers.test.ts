@@ -12,6 +12,7 @@ import {
   extractMatchFormations,
   extractMatchSeasons,
   filterMatchesForActiveSeason,
+  findRematchMemoryMatches,
   formatAnalystMatchOutcomeSuffix,
   formatBucketCompactSummary,
   formatCompactMatchStatsSummary,
@@ -25,6 +26,7 @@ import {
   matchesFormationFilter,
   matchesVenueFilter,
   normalizeMatchFormation,
+  normalizeOpponentName,
   parseScoreGoals,
   parseScorePair,
   removeMatchFromList,
@@ -878,4 +880,121 @@ test('R614: filterMatchesForActiveSeason scopes matches to saveDate season witho
     matches.map((m) => m.id),
     originalIds,
   );
+});
+
+test('R949: updateMatchInList enforces single-pick-per-season Match of the Season semantics without disturbing other seasons', () => {
+  const prevSeasonPin = makeMatch({
+    id: 'm-2526-pin',
+    date: '15/05/2026',
+    opponent: 'Chelsea',
+    isMatchOfTheSeason: true,
+  });
+  const currentSeasonPinA = makeMatch({
+    id: 'm-2627-a',
+    date: '10/10/2026',
+    opponent: 'Arsenal',
+    isMatchOfTheSeason: true,
+  });
+  const currentSeasonMatchB = makeMatch({
+    id: 'm-2627-b',
+    date: '16/05/2027',
+    opponent: 'Liverpool',
+  });
+
+  const list = [prevSeasonPin, currentSeasonPinA, currentSeasonMatchB];
+
+  // Pinning a second match in 2026/27 clears the earlier 2026/27 pin but preserves 2025/26 pin
+  const repinned = updateMatchInList(list, {
+    ...currentSeasonMatchB,
+    isMatchOfTheSeason: true,
+  });
+  assert.equal(repinned[0].isMatchOfTheSeason, true);
+  assert.equal(repinned[1].isMatchOfTheSeason, undefined);
+  assert.equal(Object.hasOwn(repinned[1], 'isMatchOfTheSeason'), false);
+  assert.equal(repinned[2].isMatchOfTheSeason, true);
+
+  // Unpinning removes the pin cleanly without touching other seasons
+  const { isMatchOfTheSeason: _removed, ...unpinnedMatchB } = repinned[2];
+  const afterUnpin = updateMatchInList(repinned, unpinnedMatchB);
+  assert.equal(afterUnpin[0].isMatchOfTheSeason, true);
+  assert.equal(afterUnpin[1].isMatchOfTheSeason, undefined);
+  assert.equal(afterUnpin[2].isMatchOfTheSeason, undefined);
+});
+
+test('R949: normalizeOpponentName and findRematchMemoryMatches handle diacritics, punctuation, date cutoffs, blank notes, and newest-first order', () => {
+  assert.equal(normalizeOpponentName('Atlético Madrid'), 'atletico madrid');
+  assert.equal(normalizeOpponentName('  St. Pauli / FC  '), 'st pauli fc');
+  assert.equal(normalizeOpponentName(null), '');
+
+  const matches: MatchLogEntry[] = [
+    makeMatch({
+      id: 'old-note',
+      eventNumber: 2,
+      date: '12/09/2026',
+      opponent: 'Atletico-Madrid',
+      venue: 'A',
+      result: 'L',
+      score: '0 - 2',
+      managerNote: 'Their wide overload punished our high RB.',
+    }),
+    makeMatch({
+      id: 'blank-note',
+      eventNumber: 5,
+      date: '20/11/2026',
+      opponent: 'Atlético Madrid',
+      venue: 'H',
+      result: 'D',
+      score: '1 - 1',
+      managerNote: '   \n\t  ',
+    }),
+    makeMatch({
+      id: 'latest-prior-note',
+      eventNumber: 9,
+      date: '14/02/2027',
+      opponent: 'ATLÉTICO MADRID',
+      venue: 'H',
+      result: 'W',
+      score: '2 - 1',
+      managerNote: 'Inverted FB neutralized their left winger.',
+    }),
+    makeMatch({
+      id: 'same-day-fixture',
+      eventNumber: 12,
+      date: '10/04/2027',
+      opponent: 'Atlético Madrid',
+      venue: 'A',
+      result: 'W',
+      score: '3 - 0',
+      managerNote: 'Should be excluded because date equals upcoming date.',
+    }),
+    makeMatch({
+      id: 'future-fixture',
+      eventNumber: 15,
+      date: '24/04/2027',
+      opponent: 'Atlético Madrid',
+      venue: 'H',
+      result: 'W',
+      score: '1 - 0',
+      managerNote: 'Should be excluded because date is after upcoming date.',
+    }),
+    makeMatch({
+      id: 'other-opponent',
+      eventNumber: 10,
+      date: '01/03/2027',
+      opponent: 'Real Madrid',
+      venue: 'H',
+      result: 'W',
+      score: '2 - 0',
+      managerNote: 'Unrelated opponent note.',
+    }),
+  ];
+
+  const found = findRematchMemoryMatches(matches, 'Atlético Madrid', '2027-04-10');
+  assert.deepEqual(
+    found.map((m) => m.id),
+    ['latest-prior-note', 'old-note'],
+  );
+
+  assert.deepEqual(findRematchMemoryMatches(matches, '', '2027-04-10'), []);
+  assert.deepEqual(findRematchMemoryMatches([], 'Atlético Madrid', '2027-04-10'), []);
 });

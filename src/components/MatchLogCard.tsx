@@ -4,9 +4,11 @@
  */
 
 import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
-import { Sparkles, ChevronDown, ChevronUp, Pencil, Trash2 } from 'lucide-react';
+import { Sparkles, ChevronDown, ChevronUp, Pencil, Star, Trash2 } from 'lucide-react';
 import { createRetryableLazy } from '../utils/lazyModuleCache';
 import { DisclosureButton } from './DisclosureButton';
+import { ToggleButton } from './ToggleButton';
+import { StatusBadge } from './ui/StatusBadge';
 import { LazyBoundary } from './LazyBoundary';
 import { ActionButton, PrimaryButton } from './ui/PrimaryButton';
 import { useWorkspaceSession } from '../context/WorkspaceSessionContext';
@@ -377,6 +379,26 @@ const MatchLogCardInner: React.FC<MatchLogCardProps> = ({
     setIsQuickEditingNote(false);
   };
 
+  const handleToggleMatchOfTheSeason = () => {
+    if (!onUpdateMatch) return;
+    const nextPinned = !m.isMatchOfTheSeason;
+    const nextMatch: MatchLogEntry = { ...m };
+    if (nextPinned) {
+      nextMatch.isMatchOfTheSeason = true;
+    } else {
+      delete nextMatch.isMatchOfTheSeason;
+    }
+    onUpdateMatch(nextMatch);
+    announceSaveStatus(
+      nextPinned
+        ? `Pinned match vs ${m.opponent} as Match of the Season.`
+        : `Unpinned match vs ${m.opponent} as Match of the Season.`,
+    );
+  };
+
+  const isPinnedMatchOfSeason = Boolean(m.isMatchOfTheSeason);
+  const pinToggleAriaLabel = `Match of Season — ${m.opponent}`;
+
   const hasXg = typeof m.xGFor === 'number' && typeof m.xGAgainst === 'number';
   const xgDelta = hasXg ? Number(((m.xGFor ?? 0) - (m.xGAgainst ?? 0)).toFixed(2)) : null;
 
@@ -400,7 +422,12 @@ const MatchLogCardInner: React.FC<MatchLogCardProps> = ({
   return (
     <div
       title={compactMatchStats || undefined}
-      className={`rounded-xl border ${resultHairlineBorder} surface-elevated p-3 sm:p-4 space-y-2`}
+      data-pinned-match-of-season={isPinnedMatchOfSeason ? 'true' : undefined}
+      className={`rounded-xl border ${
+        isPinnedMatchOfSeason
+          ? 'border-amber-500/50 ring-1 ring-amber-500/20'
+          : resultHairlineBorder
+      } surface-elevated p-3 sm:p-4 space-y-2`}
     >
       <div {...discardConfirm.statusRegionProps} className="sr-only">
         {discardConfirm.statusMessage}
@@ -448,6 +475,17 @@ const MatchLogCardInner: React.FC<MatchLogCardProps> = ({
               <span className="rounded-md border border-slate-700 bg-slate-800/70 px-2 py-0.5 type-meta font-medium text-slate-200">
                 {normalizedFormation}
               </span>
+            )}
+            {isPinnedMatchOfSeason && (
+              <StatusBadge
+                tone="warning"
+                size="sm"
+                data-testid="match-of-the-season-badge"
+                className="inline-flex items-center gap-1"
+              >
+                <Star className="w-3 h-3 fill-current shrink-0" aria-hidden="true" />
+                <span>Match of the Season</span>
+              </StatusBadge>
             )}
             {xgDelta !== null && (
               <>
@@ -521,6 +559,26 @@ const MatchLogCardInner: React.FC<MatchLogCardProps> = ({
               )}
             </div>
             <div className="flex flex-wrap items-center gap-1.5 min-w-0 max-w-full">
+              {onUpdateMatch && (
+                <ToggleButton
+                  pressed={isPinnedMatchOfSeason}
+                  aria-label={pinToggleAriaLabel}
+                  title="Match of the Season"
+                  data-purpose="match-of-the-season-toggle"
+                  onClick={handleToggleMatchOfTheSeason}
+                  className={`min-h-[44px] inline-flex items-center justify-center gap-1 rounded-lg border px-3 py-1 type-meta font-semibold transition cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 ${
+                    isPinnedMatchOfSeason
+                      ? 'bg-amber-500/15 text-amber-300 border-amber-500/45'
+                      : 'bg-slate-900/70 text-slate-300 border-slate-700 hover:text-amber-300 hover:border-amber-500/40'
+                  }`}
+                >
+                  <Star
+                    className={`w-3 h-3 shrink-0 ${isPinnedMatchOfSeason ? 'fill-current' : ''}`}
+                    aria-hidden="true"
+                  />
+                  <span>Match of Season</span>
+                </ToggleButton>
+              )}
               {onUpdateMatch && (
                 <DisclosureButton
                   ref={editMobileButtonRef}
@@ -612,6 +670,26 @@ const MatchLogCardInner: React.FC<MatchLogCardProps> = ({
           </span>
           <div className="desktop-shell:hidden flex items-center gap-1.5 shrink-0">
             {onUpdateMatch && (
+              <ToggleButton
+                pressed={isPinnedMatchOfSeason}
+                aria-label={pinToggleAriaLabel}
+                title="Match of the Season"
+                data-purpose="match-of-the-season-toggle"
+                onClick={handleToggleMatchOfTheSeason}
+                className={`min-h-[44px] inline-flex items-center gap-1 rounded-lg border px-3 py-1 type-meta font-semibold transition cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 ${
+                  isPinnedMatchOfSeason
+                    ? 'bg-amber-500/15 text-amber-300 border-amber-500/45'
+                    : 'bg-slate-900/70 text-slate-300 border-slate-700 hover:text-amber-300 hover:border-amber-500/40'
+                }`}
+              >
+                <Star
+                  className={`w-3 h-3 shrink-0 ${isPinnedMatchOfSeason ? 'fill-current' : ''}`}
+                  aria-hidden="true"
+                />
+                <span>Match of Season</span>
+              </ToggleButton>
+            )}
+            {onUpdateMatch && (
               <DisclosureButton
                 ref={editMobileButtonRef}
                 expanded={isEditing}
@@ -645,8 +723,28 @@ const MatchLogCardInner: React.FC<MatchLogCardProps> = ({
         </div>
       )}
 
-      {/* Desktop Action Row: Edit, Delete, and Post-Match Debrief */}
+      {/* Desktop Action Row: Pin Match of Season, Edit, Delete, and Post-Match Debrief */}
       <div className="hidden desktop-shell:flex items-center justify-end gap-2 pt-0.5">
+        {onUpdateMatch && (
+          <ToggleButton
+            pressed={isPinnedMatchOfSeason}
+            aria-label={pinToggleAriaLabel}
+            title="Match of the Season"
+            data-purpose="match-of-the-season-toggle"
+            onClick={handleToggleMatchOfTheSeason}
+            className={`min-h-[36px] inline-flex items-center justify-center gap-2 rounded-lg border px-3 py-1 text-xs font-semibold transition cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 ${
+              isPinnedMatchOfSeason
+                ? 'bg-amber-500/15 text-amber-300 border-amber-500/45'
+                : 'bg-slate-900/70 text-slate-200 border-slate-700 hover:text-amber-300 hover:border-amber-500/40'
+            }`}
+          >
+            <Star
+              className={`w-3.5 h-3.5 shrink-0 ${isPinnedMatchOfSeason ? 'fill-current' : ''}`}
+              aria-hidden="true"
+            />
+            <span>Match of Season</span>
+          </ToggleButton>
+        )}
         {onUpdateMatch && (
           <DisclosureButton
             ref={editDesktopButtonRef}

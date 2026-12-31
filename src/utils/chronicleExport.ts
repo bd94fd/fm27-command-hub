@@ -11,6 +11,7 @@ import type {
   GradedLoanedOutPlayer,
   GradedSquadPlayer,
   SeasonGradeLetter,
+  SeasonMatchOfTheSeasonSpotlight,
   SeasonRecapReport,
 } from './seasonRecapAwards';
 import type { ManagerReportCard } from './managerReportCard';
@@ -268,6 +269,27 @@ function resolveFeaturedBestXi(report: SeasonRecapReport, selectedFormation?: st
   return report.bestXi ?? report.formationComparison?.optimalLineup ?? null;
 }
 
+function renderMatchOfTheSeasonHtml(mots?: SeasonMatchOfTheSeasonSpotlight | null): string {
+  if (!mots) return '';
+  const scoreline = `${escapeHtml(mots.score)} vs ${escapeHtml(mots.opponent)} (${escapeHtml(mots.venue)})${mots.wentToExtraTime ? ' AET' : ''}`;
+  const metaParts: string[] = [
+    escapeHtml(mots.competition),
+    escapeHtml(formatDisplayDate(mots.date)),
+  ];
+  if (
+    typeof mots.xGFor === 'number' &&
+    Number.isFinite(mots.xGFor) &&
+    typeof mots.xGAgainst === 'number' &&
+    Number.isFinite(mots.xGAgainst)
+  ) {
+    metaParts.push(`${mots.xGFor.toFixed(2)} xG vs ${mots.xGAgainst.toFixed(2)} xGA`);
+  }
+  const reflectionHtml = mots.managerNote
+    ? `<blockquote style="border-left-color:#f59e0b">&ldquo;${escapeHtml(mots.managerNote)}&rdquo;</blockquote>`
+    : '';
+  return `<section class="card" style="border-color:rgba(245,158,11,.45)"><div class="eyebrow" style="color:#fbbf24">Match of the Season · Pinned from Match Log</div><h2>${scoreline}</h2><div class="meta">${metaParts.join(' · ')}</div>${reflectionHtml}</section>`;
+}
+
 export function buildSeasonRecapHtml(
   report: SeasonRecapReport,
   options?: SeasonRecapExportOptions,
@@ -289,6 +311,7 @@ export function buildSeasonRecapHtml(
     : '';
   const managerCardHtml = renderManagerReportCardHtml(report.managerReportCard);
   const dataGraphicsHtml = renderSeasonDataGraphicsHtml(report.dataGraphics);
+  const matchOfTheSeasonHtml = renderMatchOfTheSeasonHtml(report.matchOfTheSeason);
   const conquestHtml = renderConquestSummaryHtml(report.conquestSummary);
   const formationComparisonHtml = renderFormationComparisonHtml(report.formationComparison);
   const squadGradesHtml = renderSquadGradesHtml(report.squadGrades ?? []);
@@ -305,7 +328,7 @@ export function buildSeasonRecapHtml(
 
   return renderHtmlDoc(
     `${report.clubName} — Season Recap & Awards`,
-    `<section class="card"><div class="eyebrow">${eyebrow}</div><h1>${escapeHtml(report.clubName)}</h1><div class="meta">Save Date: ${escapeHtml(report.saveDate)}${report.leagueLine ? ` · ${escapeHtml(report.leagueLine)}` : ''}${report.financeLine ? ` · ${escapeHtml(report.financeLine)}` : ''}</div>${demoBanner}${fastSyncBanner}<p>${escapeHtml(report.headline)}</p>${renderRecordKpisHtml(report.record)}</section>${managerCardHtml}${dataGraphicsHtml}${bestXiHtml}${formationComparisonHtml}<section class="card"><h2>Season Awards</h2>${awardsHtml}</section>${conquestHtml}${squadGradesHtml}${loanedOutHtml}`,
+    `<section class="card"><div class="eyebrow">${eyebrow}</div><h1>${escapeHtml(report.clubName)}</h1><div class="meta">Save Date: ${escapeHtml(report.saveDate)}${report.leagueLine ? ` · ${escapeHtml(report.leagueLine)}` : ''}${report.financeLine ? ` · ${escapeHtml(report.financeLine)}` : ''}</div>${demoBanner}${fastSyncBanner}<p>${escapeHtml(report.headline)}</p>${renderRecordKpisHtml(report.record)}</section>${managerCardHtml}${dataGraphicsHtml}${bestXiHtml}${formationComparisonHtml}<section class="card"><h2>Season Awards</h2>${awardsHtml}</section>${matchOfTheSeasonHtml}${conquestHtml}${squadGradesHtml}${loanedOutHtml}`,
     footerNote,
   );
 }
@@ -476,6 +499,27 @@ export function buildSeasonRecapMarkdown(
         '',
       );
     }
+  }
+
+  if (report.matchOfTheSeason) {
+    const mots = report.matchOfTheSeason;
+    const xgSuffix =
+      typeof mots.xGFor === 'number' &&
+      Number.isFinite(mots.xGFor) &&
+      typeof mots.xGAgainst === 'number' &&
+      Number.isFinite(mots.xGAgainst)
+        ? ` · ${mots.xGFor.toFixed(2)} xG vs ${mots.xGAgainst.toFixed(2)} xGA`
+        : '';
+    lines.push(
+      '## Match of the Season',
+      '',
+      `- **Fixture:** ${mots.score} vs ${mots.opponent} (${mots.venue})${mots.wentToExtraTime ? ' AET' : ''}`,
+      `- **Context:** ${mots.competition} · ${formatDisplayDate(mots.date)}${xgSuffix}`,
+    );
+    if (mots.managerNote) {
+      lines.push('', `> "${mots.managerNote}"`);
+    }
+    lines.push('');
   }
 
   if (report.conquestSummary && report.conquestSummary.totalMatches > 0) {

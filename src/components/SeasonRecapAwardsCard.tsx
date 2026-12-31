@@ -10,9 +10,11 @@ import {
   Award,
   Download,
   FileText,
+  Pin,
   PlaneTakeoff,
   ShieldCheck,
   Sparkles,
+  Star,
   Trophy,
   UserRound,
   Users,
@@ -819,6 +821,49 @@ const SeasonRecapAwardsCardInner: React.FC<SeasonRecapAwardsCardProps> = ({
             <p className="type-body text-slate-400">
               No season awards recorded yet. Play competitive fixtures to unlock club awards.
             </p>
+          )}
+
+          {report.matchOfTheSeason && (
+            <section
+              aria-label="Match of the Season"
+              data-purpose="season-recap-match-of-the-season"
+              className="rounded-xl border border-amber-500/35 bg-slate-900/50 p-4 space-y-3"
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2 type-label font-bold uppercase tracking-wider text-amber-400">
+                  <Star className="w-4 h-4 fill-current shrink-0" aria-hidden="true" />
+                  <span>Match of the Season</span>
+                </div>
+                <StatusBadge tone="neutral" size="sm" className="inline-flex items-center gap-1">
+                  <Pin className="w-3.5 h-3.5 shrink-0 text-amber-400" aria-hidden="true" />
+                  <span>Pinned from Match Log</span>
+                </StatusBadge>
+              </div>
+              <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3 pt-1">
+                <div className="space-y-1 min-w-0">
+                  <div className="font-mono text-xl sm:text-2xl font-bold tabular-nums text-slate-100 break-words">
+                    {report.matchOfTheSeason.score} vs {report.matchOfTheSeason.opponent} (
+                    {report.matchOfTheSeason.venue})
+                    {report.matchOfTheSeason.wentToExtraTime ? ' AET' : ''}
+                  </div>
+                  <p className="font-mono type-meta tabular-nums text-slate-400">
+                    {report.matchOfTheSeason.competition} ·{' '}
+                    {formatDisplayDate(report.matchOfTheSeason.date)}
+                    {report.matchOfTheSeason.xGFor !== null &&
+                    report.matchOfTheSeason.xGAgainst !== null
+                      ? ` · ${report.matchOfTheSeason.xGFor.toFixed(2)} xG vs ${report.matchOfTheSeason.xGAgainst.toFixed(2)} xGA`
+                      : ''}
+                  </p>
+                </div>
+                {report.matchOfTheSeason.managerNote && (
+                  <blockquote className="lg:max-w-xl surface-recessed border-l-2 border-amber-500 px-4 py-3 rounded-r-lg">
+                    <p className="type-body text-slate-200 italic break-words">
+                      &ldquo;{report.matchOfTheSeason.managerNote}&rdquo;
+                    </p>
+                  </blockquote>
+                )}
+              </div>
+            </section>
           )}
 
           {conquestSummary && conquestSummary.totalMatches > 0 && (

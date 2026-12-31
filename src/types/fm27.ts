@@ -285,6 +285,7 @@ export interface MatchLogEntry {
   defensiveWatchpoints: string;
   tacticalAudit: string;
   managerNote?: string;
+  isMatchOfTheSeason?: boolean;
   source?: 'FM_SAVE' | 'BASELINE' | 'CHAT';
 }
 

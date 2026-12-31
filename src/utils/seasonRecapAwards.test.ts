@@ -1283,3 +1283,84 @@ test('buildSeasonRecapReport excludes loaned-out players from club awards, Best 
   assert.equal(report.loanedOutGrades[0].uid, 9901);
   assert.equal(report.loanedOutGrades[0].name, 'Loaned Out Phenomenon');
 });
+
+test('R949: buildSeasonRecapReport populates matchOfTheSeason from active-season pinned match and preserves biggest_win fallback', () => {
+  const squad = [mkPlayer({ id: 'p1', name: 'Kaoru Mitoma', rating: 7.48, minutes: 1200 })];
+  const prevSeasonPinned = mkMatch({
+    id: 'm-prev-season',
+    date: '15/05/2026',
+    competition: 'Premier League',
+    opponent: 'Fulham',
+    venue: 'H',
+    result: 'W',
+    score: '5 - 0',
+    isMatchOfTheSeason: true,
+    managerNote: 'Old season pin should not bleed into 2026/27.',
+  });
+  const bigWinMatch = mkMatch({
+    id: 'm-big-win',
+    date: '14/02/2027',
+    competition: 'Premier League',
+    opponent: 'Newcastle United',
+    venue: 'H',
+    result: 'W',
+    score: '4 - 0',
+    xGFor: 3.1,
+    xGAgainst: 0.4,
+  });
+  const cupFinalPinned = mkMatch({
+    id: 'm-cup-final',
+    date: '16/05/2027',
+    competition: 'FA Cup Final',
+    opponent: 'Arsenal',
+    venue: 'A',
+    result: 'W',
+    score: '3 - 2',
+    wentToExtraTime: true,
+    xGFor: 2.41,
+    xGAgainst: 1.88,
+    isMatchOfTheSeason: true,
+    managerNote: '  Switched to 4-2-3-1 at 65m\nand stole the winner.  ',
+  });
+
+  // With active-season pinned match
+  const pinnedReport = buildSeasonRecapReport({
+    clubName: 'Brighton',
+    saveDate: '2027-05-24',
+    players: squad,
+    matches: [prevSeasonPinned, bigWinMatch, cupFinalPinned],
+    isFastSync: false,
+  });
+  assert.ok(pinnedReport.matchOfTheSeason);
+  assert.equal(pinnedReport.matchOfTheSeason.matchId, 'm-cup-final');
+  assert.equal(pinnedReport.matchOfTheSeason.opponent, 'Arsenal');
+  assert.equal(pinnedReport.matchOfTheSeason.score, '3 - 2');
+  assert.equal(pinnedReport.matchOfTheSeason.venue, 'A');
+  assert.equal(pinnedReport.matchOfTheSeason.competition, 'FA Cup Final');
+  assert.equal(pinnedReport.matchOfTheSeason.wentToExtraTime, true);
+  assert.equal(pinnedReport.matchOfTheSeason.xGFor, 2.41);
+  assert.equal(pinnedReport.matchOfTheSeason.xGAgainst, 1.88);
+  assert.equal(
+    pinnedReport.matchOfTheSeason.managerNote,
+    'Switched to 4-2-3-1 at 65m and stole the winner.',
+  );
+  // Statement Result (biggest_win) remains intact alongside matchOfTheSeason
+  assert.equal(
+    pinnedReport.awards.find((a) => a.id === 'biggest_win')?.winnerName,
+    '4 - 0 vs Newcastle United (H)',
+  );
+
+  // Without active-season pin -> matchOfTheSeason is null, biggest_win stays intact
+  const unpinnedReport = buildSeasonRecapReport({
+    clubName: 'Brighton',
+    saveDate: '2027-05-24',
+    players: squad,
+    matches: [prevSeasonPinned, bigWinMatch],
+    isFastSync: false,
+  });
+  assert.equal(unpinnedReport.matchOfTheSeason, null);
+  assert.equal(
+    unpinnedReport.awards.find((a) => a.id === 'biggest_win')?.winnerName,
+    '4 - 0 vs Newcastle United (H)',
+  );
+});

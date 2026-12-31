@@ -12,7 +12,11 @@ import {
   screen,
   type ComponentTestHarness,
 } from '../test/domTestHarness';
-import { makeComponentHydratedSave, makeComponentPlayer } from '../test/componentFixtures';
+import {
+  makeComponentHydratedSave,
+  makeComponentMatch,
+  makeComponentPlayer,
+} from '../test/componentFixtures';
 import { MatchPrepCard } from './MatchPrepCard';
 import { FixtureRunInStrip } from './FixtureRunInStrip';
 import { buildFixtureRunInSummary } from '../utils/fixtureRunIn';
@@ -1371,5 +1375,141 @@ describe('R448 MatchPrepCard fixture run-in & opponent scouting', () => {
       screen.getByRole('button', { name: 'Jump to pitch lineup for Liam Exhausted' }),
     );
     assert.equal(pitchJumps, 1);
+  });
+
+  test('R949: renders Rematch Memory banner with normalized opponent recall, multi-note toggle, and clean empty-state omission', () => {
+    const base = makeComponentHydratedSave();
+    const hydratedWithRematch = {
+      ...base,
+      decodedPayload: {
+        ...base.decodedPayload!,
+        upcomingFixtures: [
+          {
+            dateIso: '2027-04-10',
+            dateDmy: '10/04/2027',
+            competitionId: 11,
+            competition: 'Champions League',
+            opponent: 'Atlético Madrid',
+            opponentClubUid: 501,
+            venue: 'H' as const,
+          },
+        ],
+      },
+    };
+
+    const singleNoteMatches = [
+      makeComponentMatch({
+        id: 'rematch-1',
+        date: '14/02/2027',
+        competition: 'Champions League',
+        opponent: 'Atletico-Madrid',
+        venue: 'A',
+        result: 'L',
+        score: '1 - 2',
+        managerNote: 'Drop the line slightly against their counter-attack.',
+      }),
+      makeComponentMatch({
+        id: 'rematch-same-day',
+        date: '10/04/2027',
+        competition: 'Champions League',
+        opponent: 'Atlético Madrid',
+        venue: 'H',
+        result: 'W',
+        score: '3 - 0',
+        managerNote: 'Same-day match must not show as prior rematch memory.',
+      }),
+    ];
+
+    const { rerender } = render(
+      <MatchPrepCard
+        players={hydratedWithRematch.updatedSquad}
+        matches={singleNoteMatches}
+        hydratedFmSave={hydratedWithRematch}
+        clubName="Brighton"
+      />,
+    );
+
+    const banner = screen.getByTestId('match-prep-rematch-memory');
+    assert.ok(banner.textContent?.includes('Rematch Memory'));
+    assert.ok(banner.textContent?.includes('L 1 - 2'));
+    assert.ok(banner.textContent?.includes('Drop the line slightly against their counter-attack.'));
+    assert.equal(banner.textContent?.includes('Same-day match must not show'), false);
+    assert.equal(screen.queryByRole('button', { name: /earlier note/i }), null);
+
+    // Multiple prior notes -> shows latest by default and toggles earlier notes inline
+    const multiNoteMatches = [
+      ...singleNoteMatches,
+      makeComponentMatch({
+        id: 'rematch-0',
+        date: '12/10/2026',
+        competition: 'Club Friendly',
+        opponent: 'ATLETICO MADRID',
+        venue: 'H',
+        result: 'W',
+        score: '2 - 0',
+        managerNote: 'High press forced turnovers from their left CB.',
+      }),
+    ];
+
+    rerender(
+      <MatchPrepCard
+        players={hydratedWithRematch.updatedSquad}
+        matches={multiNoteMatches}
+        hydratedFmSave={hydratedWithRematch}
+        clubName="Brighton"
+      />,
+    );
+
+    const toggleBtn = screen.getByRole('button', { name: /\+1 earlier note/i });
+    assert.equal(toggleBtn.getAttribute('aria-expanded'), 'false');
+    assert.equal(screen.queryByTestId('match-prep-rematch-earlier-notes'), null);
+
+    fireEvent.click(toggleBtn);
+    assert.equal(toggleBtn.getAttribute('aria-expanded'), 'true');
+    const earlierPanel = screen.getByTestId('match-prep-rematch-earlier-notes');
+    assert.ok(earlierPanel.textContent?.includes('W 2 - 0'));
+    assert.ok(
+      earlierPanel.textContent?.includes('High press forced turnovers from their left CB.'),
+    );
+
+    // Collapse back
+    fireEvent.click(toggleBtn);
+    assert.equal(toggleBtn.getAttribute('aria-expanded'), 'false');
+    assert.equal(screen.queryByTestId('match-prep-rematch-earlier-notes'), null);
+
+    // Omitted cleanly when no prior notes exist for opponent
+    rerender(
+      <MatchPrepCard
+        players={hydratedWithRematch.updatedSquad}
+        matches={[
+          makeComponentMatch({
+            id: 'other-opp',
+            opponent: 'Chelsea',
+            managerNote: 'Not the next opponent.',
+          }),
+        ]}
+        hydratedFmSave={hydratedWithRematch}
+        clubName="Brighton"
+      />,
+    );
+    assert.equal(screen.queryByTestId('match-prep-rematch-memory'), null);
+
+    // Omitted cleanly when no upcoming fixture is loaded
+    const hydratedNoFixture = {
+      ...base,
+      decodedPayload: {
+        ...base.decodedPayload!,
+        upcomingFixtures: [],
+      },
+    };
+    rerender(
+      <MatchPrepCard
+        players={hydratedNoFixture.updatedSquad}
+        matches={multiNoteMatches}
+        hydratedFmSave={hydratedNoFixture}
+        clubName="Brighton"
+      />,
+    );
+    assert.equal(screen.queryByTestId('match-prep-rematch-memory'), null);
   });
 });

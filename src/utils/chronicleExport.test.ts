@@ -1249,3 +1249,41 @@ test('R883: Save Chronicle HTML and Markdown exports in All Clubs mode include R
   assert.ok(md.includes('## Coventry City (Championship)'));
   assert.ok(md.includes('### First Winter in the Championship'));
 });
+
+test('R949: buildSeasonRecapHtml and buildSeasonRecapMarkdown include escaped Match of the Season spotlight when pinned and omit when unpinned', () => {
+  const pinnedReport = makeRecapReport({
+    matchOfTheSeason: {
+      matchId: 'm-cup-final',
+      opponent: 'Arsenal <FC> & Co',
+      score: '3 - 2',
+      result: 'W',
+      venue: 'A',
+      competition: 'FA Cup Final',
+      date: '2027-05-16',
+      xGFor: 2.41,
+      xGAgainst: 1.88,
+      wentToExtraTime: true,
+      managerNote: 'Switched to 4-2-3-1 <script>alert(1)</script> & stole it late.',
+    },
+  });
+
+  const html = buildSeasonRecapHtml(pinnedReport);
+  assert.ok(html.includes('Match of the Season · Pinned from Match Log'));
+  assert.ok(html.includes('3 - 2 vs Arsenal &lt;FC&gt; &amp; Co (A) AET'));
+  assert.ok(html.includes('FA Cup Final · 2027-05-16 · 2.41 xG vs 1.88 xGA'));
+  assert.ok(
+    html.includes('Switched to 4-2-3-1 &lt;script&gt;alert(1)&lt;/script&gt; &amp; stole it late.'),
+  );
+  assert.equal(html.includes('<script>alert(1)</script>'), false);
+
+  const md = buildSeasonRecapMarkdown(pinnedReport);
+  assert.ok(md.includes('## Match of the Season'));
+  assert.ok(md.includes('- **Fixture:** 3 - 2 vs Arsenal <FC> & Co (A) AET'));
+  assert.ok(md.includes('- **Context:** FA Cup Final · 2027-05-16 · 2.41 xG vs 1.88 xGA'));
+  assert.ok(md.includes('> "Switched to 4-2-3-1 <script>alert(1)</script> & stole it late."'));
+
+  // Omitted cleanly when unpinned
+  const unpinnedReport = makeRecapReport({ matchOfTheSeason: null });
+  assert.equal(buildSeasonRecapHtml(unpinnedReport).includes('Match of the Season'), false);
+  assert.equal(buildSeasonRecapMarkdown(unpinnedReport).includes('## Match of the Season'), false);
+});

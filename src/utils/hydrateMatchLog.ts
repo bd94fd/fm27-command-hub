@@ -1,7 +1,7 @@
 import type { MatchLogEntry } from '../types/fm27';
 import type { TeamMatchStat } from '../types/fmSave';
 import { MISSING_VALUE, isPlaceholderValue } from './displayValue';
-import { normalizeManagerNote } from './matchScopeHelpers';
+import { normalizeManagerNote, normalizeOpponentName } from './matchScopeHelpers';
 import type { DecodedFmSaveMatch, DecodedFmSavePayload } from './fmSaveHydrator';
 
 const isGenericCompetitionLabel = (label?: string | null): boolean =>
@@ -25,14 +25,7 @@ const MONTHS_BY_ABBR: Record<string, string> = {
   dec: '12',
 };
 
-const normalizeOpponent = (name?: string | null): string =>
-  (name || '')
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .toLowerCase()
-    .replace(/[^a-z0-9\s]/g, ' ')
-    .replace(/\s+/g, ' ')
-    .trim();
+const normalizeOpponent = normalizeOpponentName;
 
 const normalizeMatchDate = (raw?: string | null): string => {
   const trimmed = (raw || '').trim();
@@ -207,7 +200,12 @@ export function buildMatchLog({
           ? resolvedCompetition
           : existing.competition;
       const preservedManagerNote = normalizeManagerNote(existing.managerNote);
-      const { managerNote: _ignoredManagerNote, ...existingWithoutNote } = existing;
+      const preservedMatchOfTheSeason = existing.isMatchOfTheSeason === true;
+      const {
+        managerNote: _ignoredManagerNote,
+        isMatchOfTheSeason: _ignoredMatchOfTheSeason,
+        ...existingWithoutNote
+      } = existing;
       fmHydratedMatches.push({
         ...existingWithoutNote,
         date: dateKey,
@@ -216,6 +214,7 @@ export function buildMatchLog({
         result: pm.result,
         ...(existing.formation ? { formation: existing.formation } : {}),
         ...(preservedManagerNote ? { managerNote: preservedManagerNote } : {}),
+        ...(preservedMatchOfTheSeason ? { isMatchOfTheSeason: true } : {}),
         wentToExtraTime: wentToExtraTime ?? existing.wentToExtraTime,
         xGFor: existing.xGFor ?? enrichedXgFor,
         xGAgainst: existing.xGAgainst ?? enrichedXgAgainst,
