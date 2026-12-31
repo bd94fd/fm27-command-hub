@@ -19,6 +19,7 @@ import {
   confirmPendingBackupRestore,
   createBackupTransferController,
   createGuardedAsyncRunner,
+  downloadBackupJsonFile,
   readBackupFileText,
   resolveBackupSaveDate,
   runBackupExport,
@@ -3069,4 +3070,116 @@ test('R656: non-demo empty workspace probes persistent storage and stages confir
   assert.equal(staged.replacesSavedDeviceCampaign, undefined);
   assert.equal(staged.currentSummary.clubName, 'Current Campaign');
   assert.equal(staged.currentSummary.trackedTargetsCount, 1);
+});
+
+test('downloadBackupJsonFile downloads a UTF-8 JSON Blob with noopener and 4s Safari revoke delay, and fails cleanly when URL.createObjectURL is unavailable', async () => {
+  const originalDocumentDesc = Object.getOwnPropertyDescriptor(globalThis, 'document');
+  const originalCreateObjectURL = URL.createObjectURL;
+  const originalRevokeObjectURL = URL.revokeObjectURL;
+  const originalSetTimeout = globalThis.setTimeout;
+
+  try {
+    // 1. Fails cleanly when URL.createObjectURL is unavailable (e.g. restricted environment).
+    Object.defineProperty(globalThis, 'document', {
+      configurable: true,
+      value: {
+        body: { appendChild: () => {} },
+        createElement: () => ({}),
+      },
+    });
+    (URL as unknown as { createObjectURL?: unknown }).createObjectURL = undefined;
+
+    assert.equal(downloadBackupJsonFile('{"version":1}', 'fm27-hub-backup.json'), false);
+
+    const notices: Array<{ text: string; tone?: string }> = [];
+    let exportedCount = 0;
+    const exportOk = await runBackupExport(
+      emptySnapshot(),
+      () => {
+        exportedCount += 1;
+      },
+      {
+        exportStoredJson: async () => '{"version":1}',
+        notifyFeedback: (input) => {
+          notices.push(input);
+          return { id: 1, tone: input.tone ?? 'info', text: input.text, durationMs: 5000 };
+        },
+        captureEvent: () => {},
+        captureException: () => {},
+      },
+    );
+    assert.equal(exportOk, false);
+    assert.equal(exportedCount, 0);
+    assert.equal(notices[0]?.tone, 'error');
+    assert.match(notices[0]?.text ?? '', /Could not export campaign backup/i);
+
+    // 2. Succeeds when document + URL.createObjectURL are available, preserving UTF-8 JSON Blob, noopener, and 4s revoke.
+    let capturedBlob: Blob | null = null;
+    const revokedUrls: string[] = [];
+    const scheduledTimers: Array<{ delay: number; fn: () => void }> = [];
+    let appended = false;
+    let clicked = false;
+    let removed = false;
+    const fakeAnchor = {
+      href: '',
+      download: '',
+      rel: '',
+      click() {
+        clicked = true;
+      },
+      remove() {
+        removed = true;
+      },
+    };
+    Object.defineProperty(globalThis, 'document', {
+      configurable: true,
+      value: {
+        body: {
+          appendChild(el: unknown) {
+            appended = el === fakeAnchor;
+          },
+        },
+        createElement(tag: string) {
+          assert.equal(tag, 'a');
+          return fakeAnchor;
+        },
+      },
+    });
+    URL.createObjectURL = (blob: Blob | MediaSource) => {
+      capturedBlob = blob as Blob;
+      return 'blob:fm27-backup-test';
+    };
+    URL.revokeObjectURL = (url: string) => {
+      revokedUrls.push(url);
+    };
+    globalThis.setTimeout = ((fn: () => void, delay?: number) => {
+      scheduledTimers.push({ fn, delay: Number(delay ?? 0) });
+      return 1 as unknown as ReturnType<typeof setTimeout>;
+    }) as typeof setTimeout;
+
+    const ok = downloadBackupJsonFile('{"version":1}', 'fm27-hub-backup-11-08-2027.json');
+    assert.equal(ok, true);
+    assert.ok(capturedBlob !== null);
+    assert.equal((capturedBlob as Blob).type, 'application/json;charset=utf-8');
+    assert.equal(fakeAnchor.href, 'blob:fm27-backup-test');
+    assert.equal(fakeAnchor.download, 'fm27-hub-backup-11-08-2027.json');
+    assert.equal(fakeAnchor.rel, 'noopener');
+    assert.equal(appended, true);
+    assert.equal(clicked, true);
+    assert.equal(removed, true);
+    assert.equal(scheduledTimers.length, 1);
+    assert.equal(scheduledTimers[0]?.delay, 4000);
+    assert.deepEqual(revokedUrls, []);
+    scheduledTimers[0]?.fn();
+    assert.deepEqual(revokedUrls, ['blob:fm27-backup-test']);
+  } finally {
+    if (originalDocumentDesc) {
+      Object.defineProperty(globalThis, 'document', originalDocumentDesc);
+    } else {
+      delete (globalThis as Record<string, unknown>).document;
+    }
+    URL.createObjectURL = originalCreateObjectURL;
+    URL.revokeObjectURL = originalRevokeObjectURL;
+    globalThis.setTimeout = originalSetTimeout;
+  }
 });

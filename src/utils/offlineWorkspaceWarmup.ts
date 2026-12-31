@@ -106,6 +106,7 @@ export function getOfflineShellWarmupLoaders(): readonly ChunkLoader[] {
     () => import('../components/PwaStatusBanners'),
     () => import('../components/shell/SaveLibraryDrawer'),
     () => import('../components/BackupRestoreConfirmModal'),
+    () => import('../hooks/backupTransferRuntime'),
     () => import('../components/MobileMoreSheet'),
     () => import('../hooks/fmSaveImportRuntime'),
     () => import('../components/FmUploadProgressCard'),
@@ -116,8 +117,11 @@ export function getCoreOfflineWorkspaceLoaders(): readonly ChunkLoader[] {
   return [
     () => import('../components/SquadAnalyticsTable'),
     () => import('../components/TacticalWarRoom'),
+    () => import('../components/PlayVsInstructionsCard'),
     () => import('../components/RecruitmentWorkspace'),
     () => import('../components/MatchLogArchive'),
+    () => import('../components/charts/WageValueAndPulseCharts'),
+    () => import('../components/charts/RollingXgTrendChart'),
     () => import('../components/StaffDirectory'),
     () => import('./offlineBriefingAsync').then((m) => m.buildOfflineTacticalBriefingAsync),
     () =>
@@ -129,10 +133,10 @@ export function getCoreOfflineWorkspaceLoaders(): readonly ChunkLoader[] {
     () =>
       import('./offlineBriefingAsync').then((m) => m.getOfflineBriefingDependencyLoaders()[3]?.()),
     () => import('../components/PlayerDetailModal'),
+    () => import('./scoutTargetFromPlayer'),
     () => import('../components/player-detail/AttributesTab'),
     () => import('../components/StaffDetailModal'),
     () => import('../components/analyst/AnalystChatFeed'),
-    () => import('../hooks/backupTransferRuntime'),
   ];
 }
 

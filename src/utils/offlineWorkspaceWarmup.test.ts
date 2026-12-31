@@ -172,9 +172,9 @@ test('readBrowserNetworkInformation returns null when navigator.connection is un
   assert.equal(readBrowserNetworkInformation(), null);
 });
 
-test('getOfflineShellWarmupLoaders returns the 9 pre-save landing, overlay, and save-import chunk loaders', async () => {
+test('getOfflineShellWarmupLoaders returns the 10 pre-save landing, overlay, backup runtime, and save-import chunk loaders', async () => {
   const loaders = getOfflineShellWarmupLoaders();
-  assert.equal(loaders.length, 9);
+  assert.equal(loaders.length, 10);
   const sources = loaders.map((load) => load.toString()).join('\n');
   for (const modName of [
     'AutoSyncWorkspace',
@@ -183,6 +183,7 @@ test('getOfflineShellWarmupLoaders returns the 9 pre-save landing, overlay, and 
     'PwaStatusBanners',
     'SaveLibraryDrawer',
     'BackupRestoreConfirmModal',
+    'backupTransferRuntime',
     'MobileMoreSheet',
     'fmSaveImportRuntime',
     'FmUploadProgressCard',
@@ -190,46 +191,81 @@ test('getOfflineShellWarmupLoaders returns the 9 pre-save landing, overlay, and 
     assert.match(sources, new RegExp(modName));
   }
   const settled = await Promise.allSettled(loaders.map((load) => load()));
-  assert.equal(settled.length, 9);
+  assert.equal(settled.length, 10);
   assert.ok(settled.every((result) => result.status === 'fulfilled'));
 });
 
-test('getCoreOfflineWorkspaceLoaders returns the 15 post-save workspace, briefing dependency, nested panel, and backup runtime loaders', async () => {
+test('getCoreOfflineWorkspaceLoaders returns the 18 post-save workspace, default-tab child, briefing dependency, and nested panel loaders', async () => {
   const { getOfflineBriefingDependencyLoaders } = await import('./offlineBriefingAsync.ts');
   const briefingDepLoaders = getOfflineBriefingDependencyLoaders();
   assert.equal(briefingDepLoaders.length, 4);
 
   const loaders = getCoreOfflineWorkspaceLoaders();
-  assert.equal(loaders.length, 15);
+  assert.equal(loaders.length, 18);
   const sources = loaders.map((load) => load.toString()).join('\n');
   for (const loader of loaders) {
     assert.equal(typeof loader, 'function');
   }
+  assert.match(sources, /PlayVsInstructionsCard/);
+  assert.match(sources, /charts\/WageValueAndPulseCharts/);
+  assert.match(sources, /charts\/RollingXgTrendChart/);
   assert.match(sources, /PlayerDetailModal/);
+  assert.match(sources, /scoutTargetFromPlayer/);
   assert.match(sources, /player-detail\/AttributesTab/);
   assert.match(sources, /StaffDetailModal/);
   assert.match(sources, /analyst\/AnalystChatFeed/);
-  assert.match(sources, /backupTransferRuntime/);
+  assert.doesNotMatch(sources, /backupTransferRuntime/);
   const briefingDepSlots = loaders.filter((load) =>
     /getOfflineBriefingDependencyLoaders/.test(load.toString()),
   );
   assert.equal(briefingDepSlots.length, briefingDepLoaders.length);
   const settled = await Promise.allSettled(loaders.map((load) => load()));
-  assert.equal(settled.length, 15);
+  assert.equal(settled.length, 18);
   assert.ok(settled.every((result) => result.status === 'fulfilled'));
 });
 
-test('offline warmup contract keeps BackupRestoreConfirmModal paired with backupTransferRuntime', () => {
-  const allWarmupSources = [...getOfflineShellWarmupLoaders(), ...getCoreOfflineWorkspaceLoaders()]
+test('offline warmup contract keeps BackupRestoreConfirmModal paired with backupTransferRuntime in shell tier', () => {
+  const shellSources = getOfflineShellWarmupLoaders()
     .map((load) => load.toString())
     .join('\n');
-  if (/BackupRestoreConfirmModal/.test(allWarmupSources)) {
-    assert.match(
-      allWarmupSources,
-      /backupTransferRuntime/,
-      'BackupRestoreConfirmModal is warmed without backupTransferRuntime',
-    );
-  }
+  assert.match(shellSources, /BackupRestoreConfirmModal/);
+  assert.match(
+    shellSources,
+    /backupTransferRuntime/,
+    'BackupRestoreConfirmModal must be paired with backupTransferRuntime in getOfflineShellWarmupLoaders',
+  );
+});
+
+test('offline warmup contract keeps PlayerDetailModal paired with scoutTargetFromPlayer in workspace tier', () => {
+  const workspaceSources = getCoreOfflineWorkspaceLoaders()
+    .map((load) => load.toString())
+    .join('\n');
+  assert.match(workspaceSources, /PlayerDetailModal/);
+  assert.match(
+    workspaceSources,
+    /scoutTargetFromPlayer/,
+    'PlayerDetailModal must be paired with scoutTargetFromPlayer in getCoreOfflineWorkspaceLoaders',
+  );
+});
+
+test('offline warmup contract warms default Tactics/Matches child chunks and gates collapsed mobile PlayVsInstructionsCard mount', () => {
+  const workspaceSources = getCoreOfflineWorkspaceLoaders()
+    .map((load) => load.toString())
+    .join('\n');
+  assert.match(workspaceSources, /PlayVsInstructionsCard/);
+  assert.match(workspaceSources, /charts\/WageValueAndPulseCharts/);
+  assert.match(workspaceSources, /charts\/RollingXgTrendChart/);
+
+  const tacticalWarRoomSource = readFileSync(
+    path.join(repoRoot, 'src', 'components', 'TacticalWarRoom.tsx'),
+    'utf8',
+  );
+  assert.match(tacticalWarRoomSource, /useIsMobileViewport\(['"]compact['"]\)/);
+  assert.match(
+    tacticalWarRoomSource,
+    /\(!isMobileViewport \|\| showMobilePlayCheck\)[\s\S]*?<PlayVsInstructionsCard/,
+    'TacticalWarRoom must gate collapsed mobile PlayVsInstructionsCard mount behind !isMobileViewport || showMobilePlayCheck',
+  );
 });
 
 test('scheduleOfflineWorkspaceWarmup uses setTimeout fallback, yields per step, resets failed tier to idle for non-forced retry, and prevents duplicates', async () => {
@@ -779,7 +815,7 @@ test('scheduleOfflineWorkspaceWarmup runs default two-tier warmup on direct load
       cancelPreSave();
       assert.equal(getOfflineWorkspaceWarmupState('shell'), 'idle');
 
-      // Direct loaded-save schedule finishes remaining 8 shell loaders + 14 workspace loaders = 22 turns.
+      // Direct loaded-save schedule finishes remaining 9 shell loaders + 18 workspace loaders = 27 turns.
       scheduledCbs.length = 0;
       const cancelLoaded = scheduleOfflineWorkspaceWarmup({
         hasLoadedSave: true,
@@ -789,12 +825,12 @@ test('scheduleOfflineWorkspaceWarmup runs default two-tier warmup on direct load
       assert.equal(getOfflineWorkspaceWarmupState('workspace'), 'scheduled');
 
       let turns = 0;
-      while (scheduledCbs.length > 0 && turns < 30) {
+      while (scheduledCbs.length > 0 && turns < 40) {
         turns += 1;
         scheduledCbs.shift()!();
         await new Promise((resolve) => setTimeout(resolve, 25));
       }
-      assert.equal(turns, 23);
+      assert.equal(turns, 27);
       assert.equal(getOfflineWorkspaceWarmupState('shell'), 'completed');
       assert.equal(getOfflineWorkspaceWarmupState('workspace'), 'completed');
       cancelLoaded();

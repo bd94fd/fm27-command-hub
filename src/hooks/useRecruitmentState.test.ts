@@ -874,3 +874,73 @@ test('emits recruitment_shortlist_players_added and recruitment_shortlist_player
     harness.cleanup();
   }
 });
+
+test('toggleTrackPlayerFromModal emits error toast and leaves tracked targets unchanged when chunk load rejects offline', async () => {
+  const harness = createComponentTestHarness();
+  __resetFeedbackBusForTests();
+  const received: FeedbackMessage[] = [];
+  const off = subscribeFeedback((msg) => received.push(msg));
+  const unhandledRejections: unknown[] = [];
+  const onUnhandled = (reason: unknown) => {
+    unhandledRejections.push(reason);
+  };
+  process.on('unhandledRejection', onUnhandled);
+
+  try {
+    const initialTarget = makeTarget('Existing Target', 999);
+    let tracked: RecruitmentTarget[] = [initialTarget];
+    const setTracked = (
+      next: RecruitmentTarget[] | ((prev: RecruitmentTarget[]) => RecruitmentTarget[]),
+    ) => {
+      tracked = typeof next === 'function' ? next(tracked) : next;
+    };
+    let actions!: ReturnType<typeof useRecruitmentState>;
+
+    function OfflineRejectionHarness() {
+      actions = useRecruitmentState({
+        recruitmentCases: [],
+        setRecruitmentCases: () => {},
+        shortlists: [],
+        setShortlists: () => {},
+        trackedTargets: tracked,
+        setTrackedTargets: setTracked,
+        hydratedFmSave: null,
+        onSelectTab: () => {},
+        onSelectPlayer: () => {},
+        loadScoutTargetBuilder: () => Promise.reject(new TypeError('Failed to fetch chunk')),
+      });
+      return null;
+    }
+
+    const view = render(React.createElement(OfflineRejectionHarness));
+    const samplePlayer = {
+      id: 'p-offline-1',
+      uid: 505,
+      name: 'Niels Peeters',
+      age: 23,
+      position: 'DM',
+      wagePw: 900,
+      expires: '30/06/2028',
+      ipRole: 'Holding Midfielder',
+      oopRole: 'Anchor',
+      notes: '',
+    } as unknown as Parameters<typeof actions.toggleTrackPlayerFromModal>[0];
+
+    actions.toggleTrackPlayerFromModal(samplePlayer);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    assert.equal(unhandledRejections.length, 0);
+    assert.deepEqual(tracked, [initialTarget]);
+    const errorToast = received.find((m) => m.tone === 'error');
+    assert.ok(errorToast, 'expected an error toast on rejected chunk load');
+    assert.match(errorToast.text, /Niels Peeters/);
+    assert.match(errorToast.text, /offline/i);
+
+    view.unmount();
+  } finally {
+    process.off('unhandledRejection', onUnhandled);
+    off();
+    __resetFeedbackBusForTests();
+    harness.cleanup();
+  }
+});
