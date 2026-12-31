@@ -3,6 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
+import type { PlayerRecord } from '../types/fm27';
 import type { ActiveSuspensionRecord } from '../types/fmSave';
 
 export function classifyCompetitionKind(
@@ -55,4 +56,47 @@ export function isSuspensionActiveForCompetition(
   if (scope === 'continental') return nextKind === 'continental';
   if (scope === 'league') return nextKind === 'league';
   return true;
+}
+
+export interface SuspensionLookup {
+  byUid: Map<number, ActiveSuspensionRecord>;
+  byNameLower: Map<string, ActiveSuspensionRecord>;
+  nextCompetitionName?: string | null;
+}
+
+export function buildSuspensionLookup(
+  players: PlayerRecord[],
+  activeSuspensions: ActiveSuspensionRecord[] = [],
+  nextCompetitionName?: string | null,
+): SuspensionLookup {
+  const byUid = new Map<number, ActiveSuspensionRecord>();
+  const byNameLower = new Map<string, ActiveSuspensionRecord>();
+
+  const combined = [...activeSuspensions, ...players.flatMap((p) => p.activeSuspensions || [])];
+
+  for (const ban of combined) {
+    if (!isSuspensionActiveForCompetition(ban, nextCompetitionName)) continue;
+    if (ban.playerUid && ban.playerUid > 0) {
+      byUid.set(ban.playerUid, ban);
+    }
+    if (ban.playerName) {
+      byNameLower.set(ban.playerName.trim().toLowerCase(), ban);
+    }
+  }
+
+  return { byUid, byNameLower, nextCompetitionName };
+}
+
+export function getPlayerSuspension(
+  player: PlayerRecord,
+  lookup: SuspensionLookup,
+): ActiveSuspensionRecord | undefined {
+  if (player.uid && lookup.byUid.has(player.uid)) {
+    return lookup.byUid.get(player.uid);
+  }
+  const byName = lookup.byNameLower.get(player.name.trim().toLowerCase());
+  if (byName) return byName;
+  return player.activeSuspensions?.find((b) =>
+    isSuspensionActiveForCompetition(b, lookup.nextCompetitionName),
+  );
 }

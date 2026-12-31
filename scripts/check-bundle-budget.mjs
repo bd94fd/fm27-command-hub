@@ -2,10 +2,20 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import zlib from 'node:zlib';
-import { PERFORMANCE_BUDGETS, evaluateBundleBudget } from '../src/utils/performanceBudget.ts';
+import {
+  PERFORMANCE_BUDGETS,
+  evaluateBundleBudget,
+  evaluatePerformanceBudgetDocSync,
+  findHighUtilizationWarnings,
+  findStaleChunkPatterns,
+  findUnguardedStandaloneViewChunks,
+  syncPerformanceBudgetDocTable,
+} from '../src/utils/performanceBudget.ts';
 
+const syncDocs = process.argv.includes('--sync-docs');
 const repoRoot = path.resolve(import.meta.dirname, '..');
 const distDir = path.join(repoRoot, 'dist');
+const docsBudgetPath = path.join(repoRoot, 'docs', 'performance-budgets.md');
 const indexPath = path.join(distDir, 'index.html');
 
 if (!fs.existsSync(indexPath)) {
@@ -103,6 +113,29 @@ for (const [name, value, limit, unit] of rows) {
 }
 
 const violations = evaluateBundleBudget(measurement);
+const utilizationEntries = rows.map(([label, value, limit, unit]) => ({
+  label,
+  value,
+  limit,
+  unit,
+}));
+
+if (fs.existsSync(docsBudgetPath)) {
+  if (syncDocs) {
+    const currentDocs = fs.readFileSync(docsBudgetPath, 'utf8');
+    const syncedDocs = syncPerformanceBudgetDocTable(currentDocs, measurement, bundle);
+    if (syncedDocs !== currentDocs) {
+      fs.writeFileSync(docsBudgetPath, syncedDocs, 'utf8');
+      console.log('synced docs/performance-budgets.md summary table to current build measurements');
+    }
+  }
+  const docSyncIssues = evaluatePerformanceBudgetDocSync(
+    fs.readFileSync(docsBudgetPath, 'utf8'),
+    measurement,
+    bundle,
+  );
+  violations.push(...docSyncIssues);
+}
 
 const assetsDir = path.join(distDir, 'assets');
 if (fs.existsSync(assetsDir)) {
@@ -132,11 +165,10 @@ if (fs.existsSync(assetsDir)) {
   const indexChunk = assetJsNames.find((name) => name.startsWith('index-'));
   const entryClosure = new Set(indexChunk ? getClosure(indexChunk) : []);
 
-  // R359/R697: Guard the thin root entry closure so Hub shell, boot schemas, storage, icons, and error recovery stay lazy.
+  // R359/R697/R934: Guard the thin root entry closure so Hub shell, boot schemas, storage, icons, and error recovery stay lazy.
   const SPLIT_CORE_DOMAIN_PATTERNS = [
     /^shared-lazy-mentoring-engine-/,
     /^shared-lazy-knowledge-base-/,
-    /^shared-lazy-training-planner-/,
     /^shared-lazy-tactical-depth-/,
     /^shared-lazy-playbook-/,
   ];
@@ -172,6 +204,12 @@ if (fs.existsSync(assetsDir)) {
   console.log(
     `${'root entry transitive closure'.padEnd(38)} ${format(entryClosureGzip, 'bytes').padStart(10)} (${entryClosureList.length} ch) / ${format(ROOT_ENTRY_MAX_BYTES, 'bytes')}`,
   );
+  utilizationEntries.push({
+    label: 'root entry transitive closure',
+    value: entryClosureGzip,
+    limit: ROOT_ENTRY_MAX_BYTES,
+    unit: 'bytes',
+  });
   if (entryClosureGzip > ROOT_ENTRY_MAX_BYTES) {
     violations.push(
       `root entry transitive closure ${format(entryClosureGzip, 'bytes')} exceeds budget ${format(ROOT_ENTRY_MAX_BYTES, 'bytes')}`,
@@ -195,11 +233,8 @@ if (fs.existsSync(assetsDir)) {
     commandHubChunk ? [...entryClosure, ...getClosure(commandHubChunk)] : [...entryClosure],
   );
   if (commandHubChunk) {
-    // R359/R459/R491/R494/R495/R566/R578/R580/R582/R600/R604/R641/R668/R669/R671/R672/R697/R788: Hub boot closure uses dedicated hub-boot-schemas and lucide-boot-icons (17 boot icons + runtime helpers) while keeping 12 feature schemas and 107 lazy icons off the boot path.
-    // R886: +~80 B gzip in hub boot closure from syncing direct npm deps (vite 8.4.6, @vitejs/plugin-react 6.4.0, lucide-react 1.96.0, posthog-js 1.467.13); 167 KiB preserves ~1.9 KiB Node 26 GITHUB_SHA headroom.
-    // Decode-target privacy notice copy (`analystCloudServerDecodeNotice` + `getAnalystCloudNotice` in `privacyCopy.ts` / `hub-shared-core`) pushed hub boot closure just over 167.0 KiB; raise minimally to 168 KiB with GITHUB_SHA headroom.
-    // R932: Post-confirm focus restoration in `useInlineConfirm.ts` (`hub-shared-core`) pushed hub boot closure to 172,076 B (+44 B over 168 KiB) with GITHUB_SHA set; raise minimally to 169 KiB with CI headroom.
-    const HUB_BOOT_MAX_BYTES = 169 * 1024;
+    // R934: Restore >=5% operating headroom on CommandHubApp boot closure (168.1 KiB / 178.0 KiB, 94.4%).
+    const HUB_BOOT_MAX_BYTES = 178 * 1024;
     const HUB_BOOT_FORBIDDEN = [
       /^AppOverlays-/,
       /^MobileClubHome-/,
@@ -231,6 +266,12 @@ if (fs.existsSync(assetsDir)) {
     console.log(
       `${'hub boot: CommandHubApp'.padEnd(38)} ${format(hubBootIncGzip, 'bytes').padStart(10)} inc (${hubBootInc.length} ch) · ${format(hubBootTotalGzip, 'bytes')} total (${hubBootList.length} ch) / ${format(HUB_BOOT_MAX_BYTES, 'bytes')} total`,
     );
+    utilizationEntries.push({
+      label: 'hub boot: CommandHubApp',
+      value: hubBootTotalGzip,
+      limit: HUB_BOOT_MAX_BYTES,
+      unit: 'bytes',
+    });
     if (hubBootTotalGzip > HUB_BOOT_MAX_BYTES) {
       violations.push(
         `hub boot closure ${format(hubBootTotalGzip, 'bytes')} exceeds budget ${format(HUB_BOOT_MAX_BYTES, 'bytes')}`,
@@ -274,6 +315,12 @@ if (fs.existsSync(assetsDir)) {
     console.log(
       `${'share-view: SharedReportView'.padEnd(38)} ${format(shareIncGzip, 'bytes').padStart(10)} inc (${shareInc.length} ch) · ${format(shareTotalGzip, 'bytes')} total (${shareClosure.length} ch) / ${format(SHARE_VIEW_MAX_INC_BYTES, 'bytes')} inc`,
     );
+    utilizationEntries.push({
+      label: 'share-view: SharedReportView',
+      value: shareIncGzip,
+      limit: SHARE_VIEW_MAX_INC_BYTES,
+      unit: 'bytes',
+    });
     if (shareIncGzip > SHARE_VIEW_MAX_INC_BYTES) {
       violations.push(
         `share-view: SharedReportView incremental closure ${format(shareIncGzip, 'bytes')} exceeds budget ${format(SHARE_VIEW_MAX_INC_BYTES, 'bytes')}`,
@@ -551,13 +598,14 @@ if (fs.existsSync(assetsDir)) {
     {
       label: 'overlay: PwaStatusBanners',
       prefix: 'PwaStatusBanners-',
-      // R788: +~8.0 KiB incremental shift from lucide-lazy-icons moving out of Hub boot closure.
-      maxIncrementalGzipBytes: 24 * 1024,
+      // R934: Decoupled from lucide-lazy-icons (inline SVGs) and shared-lazy-ui-primitives (shared-lazy-banner-primitives), dropping incremental closure from 23.2 KiB to ~4.5 KiB.
+      maxIncrementalGzipBytes: 12 * 1024,
       forbidden: [
         ...LIGHTWEIGHT_OVERLAY_FORBIDDEN_BASE,
         /^lazy-hub-cards-/,
+        /^lucide-lazy-icons-/,
         /^shared-lazy-save-runtime-/,
-        /^shared-lazy-ui-(?!primitives-)/,
+        /^shared-lazy-ui-/,
         /^bestXiSolver-/,
         ...OVERLAY_CHUNK_PATTERNS,
       ],
@@ -615,7 +663,6 @@ if (fs.existsSync(assetsDir)) {
         /^shared-lazy-save-runtime-/,
         /^shared-lazy-save-cache-/,
         /^shared-lazy-mentoring-engine-/,
-        /^shared-lazy-training-planner-/,
         /^shared-lazy-tactical-depth-/,
         /^shared-lazy-playbook-/,
         /^shared-lazy-knowledge-base-/,
@@ -678,7 +725,6 @@ if (fs.existsSync(assetsDir)) {
         /^lazy-transfers-overlays-/,
         /^shared-lazy-mentoring-engine-/,
         /^shared-lazy-knowledge-base-/,
-        /^shared-lazy-training-planner-/,
         /^shared-lazy-playbook-/,
         ...OVERLAY_CHUNK_PATTERNS,
       ],
@@ -766,7 +812,6 @@ if (fs.existsSync(assetsDir)) {
         /^shared-lazy-report-export-/,
         /^shared-lazy-chronicle-export-/,
         /^shared-lazy-mentoring-engine-/,
-        /^shared-lazy-training-planner-/,
         /^shared-lazy-tactical-depth-/,
         /^fmSyncEngine-/,
         /^shared-lazy-staff-/,
@@ -919,7 +964,6 @@ if (fs.existsSync(assetsDir)) {
         /^shared-lazy-playbook-/,
         /^lazy-knowledge-base-tabs-/,
         /^shared-lazy-mentoring-engine-/,
-        /^shared-lazy-training-planner-/,
         /^shared-lazy-tactical-depth-/,
         ...SPLIT_TACTICS_DATA_PATTERNS,
         /^shared-lazy-player-analytics-/,
@@ -1238,7 +1282,121 @@ if (fs.existsSync(assetsDir)) {
         ...OVERLAY_CHUNK_PATTERNS,
       ],
     },
+    {
+      label: 'subtab: SquadMedicalFitnessView',
+      prefix: 'SquadMedicalFitnessView-',
+      // R934: Extracted playerDurability + suspensionLookup + hydrateAvailability into shared-lazy-leaf-helpers (-157 KiB inc).
+      maxIncrementalGzipBytes: 45 * 1024,
+      forbidden: [
+        /^shared-lazy-save-runtime-/,
+        /^shared-lazy-save-cache-/,
+        ...SPLIT_TACTICS_DATA_PATTERNS,
+        /^bestXiSolver-/,
+        /^offlineBriefing(?:Engine|Async)-/,
+        ...OVERLAY_CHUNK_PATTERNS,
+      ],
+    },
+    {
+      label: 'panel: SeasonTurningPointsPanel',
+      prefix: 'SeasonTurningPointsPanel-',
+      maxIncrementalGzipBytes: 105 * 1024,
+      forbidden: [
+        /^shared-lazy-save-runtime-/,
+        /^shared-lazy-save-cache-/,
+        /^offlineBriefing(?:Engine|Async)-/,
+        ...SPLIT_CORE_DOMAIN_PATTERNS,
+        ...SPLIT_TACTICS_DATA_PATTERNS,
+        ...OVERLAY_CHUNK_PATTERNS,
+      ],
+    },
+    {
+      label: 'panel: LeagueMatchEvidenceTray',
+      prefix: 'LeagueMatchEvidenceTray-',
+      maxIncrementalGzipBytes: 12 * 1024,
+      forbidden: [
+        /^shared-lazy-ui-/,
+        /^shared-lazy-save-runtime-/,
+        /^shared-lazy-save-cache-/,
+        /^offlineBriefing(?:Engine|Async)-/,
+        ...SPLIT_CORE_DOMAIN_PATTERNS,
+        ...SPLIT_TACTICS_DATA_PATTERNS,
+        ...OVERLAY_CHUNK_PATTERNS,
+      ],
+    },
+    {
+      label: 'subtab: LeaguePlayerLeadersView',
+      prefix: 'LeaguePlayerLeadersView-',
+      maxIncrementalGzipBytes: 105 * 1024,
+      forbidden: [
+        /^shared-lazy-save-runtime-/,
+        /^shared-lazy-save-cache-/,
+        /^offlineBriefing(?:Engine|Async)-/,
+        ...SPLIT_CORE_DOMAIN_PATTERNS,
+        ...SPLIT_TACTICS_DATA_PATTERNS,
+        ...OVERLAY_CHUNK_PATTERNS,
+      ],
+    },
+    {
+      label: 'panel: lazy-season-recap-panels',
+      prefix: 'lazy-season-recap-panels-',
+      maxIncrementalGzipBytes: 82 * 1024,
+      forbidden: [
+        /^shared-lazy-save-runtime-/,
+        /^shared-lazy-save-cache-/,
+        /^offlineBriefing(?:Engine|Async)-/,
+        ...SPLIT_CORE_DOMAIN_PATTERNS,
+        ...SPLIT_TACTICS_DATA_PATTERNS,
+        ...OVERLAY_CHUNK_PATTERNS,
+      ],
+    },
   ];
+
+  // R934: Fail closed when any split-domain chunk regex stops matching emitted assets.
+  const staleSplitPatterns = findStaleChunkPatterns(
+    [
+      ...SPLIT_CORE_DOMAIN_PATTERNS,
+      ...SPLIT_FINANCES_STAFF_PATTERNS,
+      ...SPLIT_TACTICS_DATA_PATTERNS,
+    ],
+    assetJsNames,
+  );
+  for (const stalePattern of staleSplitPatterns) {
+    violations.push(
+      `stale split-domain chunk pattern ${stalePattern} matched 0 emitted chunks in dist/assets`,
+    );
+  }
+
+  // R934: Fail closed when a standalone lazy view/panel chunk ships without a closureGuard or explicit non-view allowlist entry.
+  const NON_VIEW_STANDALONE_ALLOWLIST = [
+    'AppOverlays-', // Overlay router shell
+    'AutoSyncWorkspace-', // Guarded by R360 cold-start closure test in startupBundle.test.ts
+    'BestXiPitchCard-', // Shared read-only pitch sub-card
+    'CalibrationGovernanceTab-', // Dev-only calibration sub-tab
+    'DetailEntitySwitcherBar-', // Shared modal entity switcher bar
+    'Fm27BinaryCalibrationLab-', // Dev-only calibration lab
+    'MatchLogDebriefPanel-', // On-demand match debrief sub-panel
+    'PlayerRadarAndPizzaCharts-', // Lazy chart sub-component
+    'SaveLibraryDrawer-', // On-demand save library drawer
+    'SetPieceImportAuditDrawer-', // On-demand set-piece import drawer
+    'lazy-backup-transfer-', // Click-only backup/restore runtime
+    'lazy-error-recovery-', // Error boundary fallback & telemetry runtime
+    'lazy-fmf-set-piece-codec-', // Click-only FMF binary codec
+    'lazy-hub-save-status-', // Hub save status sub-cards
+    'lazy-knowledge-base-tabs-', // Knowledge base secondary tabs
+    'lazy-staff-subtabs-', // Staff secondary sub-tabs
+    'lazy-tactics-set-pieces-', // Tactics set-pieces sub-tab
+    'lazy-tactics-subtabs-', // Tactics secondary sub-tabs
+  ];
+  const unguardedStandaloneChunks = findUnguardedStandaloneViewChunks(
+    assetJsNames,
+    ['CommandHubApp-', 'SharedReportView-', ...closureGuards.map((guard) => guard.prefix)],
+    NON_VIEW_STANDALONE_ALLOWLIST,
+  );
+  for (const unguardedChunk of unguardedStandaloneChunks) {
+    violations.push(
+      `unguarded standalone lazy view/panel chunk "${unguardedChunk}": add a closureGuards entry or document it in NON_VIEW_STANDALONE_ALLOWLIST in scripts/check-bundle-budget.mjs`,
+    );
+  }
 
   for (const guard of closureGuards) {
     const chunk = assetJsNames.find((name) => name.startsWith(guard.prefix));
@@ -1259,6 +1417,14 @@ if (fs.existsSync(assetsDir)) {
     console.log(
       `${guard.label.padEnd(38)} ${format(incGzip, 'bytes').padStart(10)} inc (${incremental.length} ch) · ${format(totalGzip, 'bytes')} total (${closure.length} ch)${limitSuffix}`,
     );
+    if (guard.maxIncrementalGzipBytes) {
+      utilizationEntries.push({
+        label: guard.label,
+        value: incGzip,
+        limit: guard.maxIncrementalGzipBytes,
+        unit: 'bytes',
+      });
+    }
     if (guard.maxIncrementalGzipBytes && incGzip > guard.maxIncrementalGzipBytes) {
       violations.push(
         `${guard.label} incremental closure ${format(incGzip, 'bytes')} exceeds budget ${format(guard.maxIncrementalGzipBytes, 'bytes')}`,
@@ -1268,6 +1434,14 @@ if (fs.existsSync(assetsDir)) {
     if (leaked.length > 0) {
       violations.push(`${guard.label} transitive closure leaked chunks: ${leaked.join(', ')}`);
     }
+  }
+}
+
+const utilizationWarnings = findHighUtilizationWarnings(utilizationEntries);
+if (utilizationWarnings.length > 0) {
+  console.warn('\nPerformance budget headroom warnings (>=95% utilization):');
+  for (const warning of utilizationWarnings) {
+    console.warn(`  WARN: ${warning.message}`);
   }
 }
 
