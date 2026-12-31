@@ -185,6 +185,7 @@ export async function runHubAuthAndDecodeRecoveryScenario({
     let unlockReplayOk = false;
     let storedTokenOk = false;
     let debriefTriggered = false;
+    let journeyNotAutoTriggered = false;
     let journeyTriggered = false;
 
     await withExpectedErrors(
@@ -506,23 +507,37 @@ export async function runHubAuthAndDecodeRecoveryScenario({
                 .catch(() => false),
             );
             if (journeyPanelReady) {
-              // Auto-trigger may fire immediately; otherwise click Generate/Refresh button.
-              journeyTriggered = Boolean(
+              // SaveSnapshotDiffPanel is strictly user-initiated: wait for the Generate AI Briefing
+              // button, confirm /api/fm27/journey-report did not auto-fire on mount, then click it.
+              const journeyBtnReady = Boolean(
                 await client
                   .waitFor(
-                    `(document.querySelector('main')?.innerText || '').includes(${JSON.stringify(journeyMarker)})`,
-                    { timeout: 6000, interval: 150, label: 'Journey report auto-rendered' },
+                    `(() => {
+                      const main = document.querySelector('main');
+                      return [...(main?.querySelectorAll('button') || [])].some(
+                        (b) =>
+                          !b.disabled &&
+                          b.getClientRects().length > 0 &&
+                          /Generate AI Briefing|Refresh Briefing/i.test(
+                            (b.textContent || '').replace(/\\s+/g, ' ').trim(),
+                          ),
+                      );
+                    })()`,
+                    { timeout: 6000, interval: 150, label: 'Generate AI Briefing button ready' },
                   )
                   .catch(() => false),
               );
-              if (!journeyTriggered) {
+              journeyNotAutoTriggered =
+                capturedRequests.filter((r) => r.pathname === '/api/fm27/journey-report').length ===
+                0;
+              if (journeyBtnReady) {
                 await client.evaluate(`(() => {
                   const main = document.querySelector('main');
                   const btn = [...(main?.querySelectorAll('button') || [])].find(
                     (b) =>
                       !b.disabled &&
                       b.getClientRects().length > 0 &&
-                      /Generate.*Journey|Refresh.*Journey|AI Journey/i.test(
+                      /Generate AI Briefing|Refresh Briefing/i.test(
                         (b.textContent || '').replace(/\\s+/g, ' ').trim(),
                       ),
                   );
@@ -718,11 +733,12 @@ export async function runHubAuthAndDecodeRecoveryScenario({
       'x-fm27-session-id is scoped strictly to tactical-chat, match-debrief, and journey-report and omitted on decode routes',
       Boolean(
         debriefTriggered &&
+        journeyNotAutoTriggered &&
         journeyTriggered &&
         allThreeSessionIdsConsistent &&
         nonAiRoutesOmitSessionHeader,
       ),
-      `chat=${Boolean(chatSessionId)}, debrief=${debriefTriggered}/${Boolean(debriefSessionId)}, journey=${journeyTriggered}/${Boolean(journeySessionId)}, consistent=${allThreeSessionIdsConsistent}, nonAiClean=${nonAiRoutesOmitSessionHeader}`,
+      `chat=${Boolean(chatSessionId)}, debrief=${debriefTriggered}/${Boolean(debriefSessionId)}, journey=${journeyTriggered}/${Boolean(journeySessionId)}, noAutoJourney=${journeyNotAutoTriggered}, consistent=${allThreeSessionIdsConsistent}, nonAiClean=${nonAiRoutesOmitSessionHeader}`,
     );
 
     check(
