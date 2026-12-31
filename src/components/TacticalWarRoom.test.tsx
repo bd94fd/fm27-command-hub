@@ -710,4 +710,98 @@ describe('TacticalWarRoom interactive component tests', () => {
     const resetToggleBtn = screen.getByRole('button', { name: /Last Match Tactic Blueprint/i });
     assert.equal(resetToggleBtn.getAttribute('aria-expanded'), 'false');
   });
+
+  test('activates Matchday Companion Touchline View directly from matchdayCompanionRequest, supports re-activation, clean remount, and empty-squad fallback', async () => {
+    const squad = makeComponentSquad();
+    const matches = [makeComponentMatch()];
+    const consumedRequestIds: number[] = [];
+
+    const { rerender, unmount } = render(
+      <TacticalWarRoom
+        players={squad}
+        matches={matches}
+        saveDate="14/03/2027"
+        nextFixture="vs Lommel SK (H)"
+        clubName="KVV Zelzate"
+        activeShape="4-3-3 DM Wide"
+        initialSubTab="prep"
+        matchdayCompanionRequest={{ requestId: 1 }}
+        onConsumeMatchdayCompanionRequest={(id) => {
+          consumedRequestIds.push(id);
+        }}
+      />,
+    );
+
+    // 1. Initial activation opens Touchline View directly and consumes request 1
+    assert.ok(screen.getByRole('button', { name: 'Back to Matchday Prep' }));
+    assert.deepEqual(consumedRequestIds, [1]);
+    await waitFor(() => {
+      assert.ok(screen.getAllByRole('checkbox').length > 0);
+    });
+
+    // 2. Exiting Touchline View and dispatching a new request re-activates Touchline View
+    fireEvent.click(screen.getByRole('button', { name: 'Back to Matchday Prep' }));
+    assert.ok(screen.getByRole('button', { name: 'Touchline View' }));
+
+    rerender(
+      <TacticalWarRoom
+        players={squad}
+        matches={matches}
+        saveDate="14/03/2027"
+        nextFixture="vs Lommel SK (H)"
+        clubName="KVV Zelzate"
+        activeShape="4-3-3 DM Wide"
+        initialSubTab="prep"
+        matchdayCompanionRequest={{ requestId: 2 }}
+        onConsumeMatchdayCompanionRequest={(id) => {
+          consumedRequestIds.push(id);
+        }}
+      />,
+    );
+    assert.ok(screen.getByRole('button', { name: 'Back to Matchday Prep' }));
+    assert.deepEqual(consumedRequestIds, [1, 2]);
+    unmount();
+
+    // 3. Clean remount without a pending request lands on Match Prep (Touchline View inactive)
+    const cleanMount = render(
+      <TacticalWarRoom
+        players={squad}
+        matches={matches}
+        saveDate="14/03/2027"
+        nextFixture="vs Lommel SK (H)"
+        clubName="KVV Zelzate"
+        activeShape="4-3-3 DM Wide"
+        initialSubTab="prep"
+        matchdayCompanionRequest={null}
+        onConsumeMatchdayCompanionRequest={(id) => {
+          consumedRequestIds.push(id);
+        }}
+      />,
+    );
+    assert.ok(screen.getByRole('button', { name: 'Touchline View' }));
+    assert.equal(screen.queryByRole('button', { name: 'Back to Matchday Prep' }), null);
+    assert.deepEqual(consumedRequestIds, [1, 2]);
+    cleanMount.unmount();
+
+    // 4. Empty squad renders empty state safely while still consuming the pending request
+    const emptyMount = render(
+      <TacticalWarRoom
+        players={[]}
+        matches={[]}
+        saveDate="14/03/2027"
+        nextFixture="vs Lommel SK (H)"
+        clubName="KVV Zelzate"
+        activeShape="4-3-3 DM Wide"
+        initialSubTab="prep"
+        matchdayCompanionRequest={{ requestId: 3 }}
+        onConsumeMatchdayCompanionRequest={(id) => {
+          consumedRequestIds.push(id);
+        }}
+      />,
+    );
+    assert.deepEqual(consumedRequestIds, [1, 2, 3]);
+    assert.equal(screen.queryByRole('button', { name: 'Back to Matchday Prep' }), null);
+    assert.equal(screen.queryAllByRole('checkbox').length, 0);
+    emptyMount.unmount();
+  });
 });

@@ -150,6 +150,8 @@ export interface AppMainContentProps {
   applyToAnalystOnly: boolean;
   sandboxDraftChangeCount?: number;
   tacticsSubTab: TacticsPanel;
+  matchdayCompanionRequest?: { requestId: number } | null;
+  onConsumeMatchdayCompanionRequest?: (requestId: number) => void;
   recruitmentPanelRequest?: { view: RecruitmentPanel; requestId: number } | null;
   squadPanelRequest?: { view: SquadPanel; requestId: number } | null;
   matchesPanelRequest?: {
@@ -285,6 +287,8 @@ function AppMainContentInner(props: AppMainContentProps) {
     applyToAnalystOnly,
     sandboxDraftChangeCount = 0,
     tacticsSubTab,
+    matchdayCompanionRequest = null,
+    onConsumeMatchdayCompanionRequest,
     recruitmentPanelRequest = null,
     squadPanelRequest = null,
     dictionaryVersion,
@@ -991,6 +995,8 @@ function AppMainContentInner(props: AppMainContentProps) {
                 onCommitSandboxDraft={onCommitSandboxDraft}
                 onDiscardSandboxDraft={onDiscardSandboxDraft}
                 initialSubTab={tacticsSubTab}
+                matchdayCompanionRequest={matchdayCompanionRequest}
+                onConsumeMatchdayCompanionRequest={onConsumeMatchdayCompanionRequest}
                 onSubTabChange={onSubTabChange}
                 onChangeShape={onChangeShape}
                 onChangeCustomSlots={onChangeCustomSlots}

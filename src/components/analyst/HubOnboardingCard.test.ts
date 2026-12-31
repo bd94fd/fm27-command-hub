@@ -110,16 +110,16 @@ test('R306: HubOnboardingCard renders Try Sample Club CTA, Download Starter CSV 
   assert.doesNotMatch(html, /Ctrl\+P|Cmd\+P/i);
 });
 
-test('R488: HubOnboardingCard keeps Import & privacy options collapsed unless offline with server selected, and AutoSyncWorkspace defaults to local when server decoding is unavailable', () => {
+test('R488: HubOnboardingCard auto-expands Import & privacy options on server warnings (offline or unavailable), keeps local collapsed, and AutoSyncWorkspace defaults to local when server decoding is unavailable', () => {
   const onlineUnavailableHtml = renderToStaticMarkup(
     React.createElement(
       HubOnboardingCard,
       makeProps({ decodeTarget: 'server', isDeviceOnline: true, serverDecodeAvailable: false }),
     ),
   );
-  assert.doesNotMatch(
+  assert.match(
     onlineUnavailableHtml,
-    /<details open="" class="group text-left rounded-xl border border-slate-700 bg-slate-900\/70"><summary[^>]*><span>Import &amp; privacy options<\/span>/,
+    /<details open=""[^>]*><summary[^>]*><span>Import &amp; privacy options<\/span>/,
   );
 
   const localDefaultHtml = renderToStaticMarkup(
@@ -127,6 +127,10 @@ test('R488: HubOnboardingCard keeps Import & privacy options collapsed unless of
       HubOnboardingCard,
       makeProps({ decodeTarget: 'local', isDeviceOnline: true, serverDecodeAvailable: false }),
     ),
+  );
+  assert.doesNotMatch(
+    localDefaultHtml,
+    /<details open=""[^>]*><summary[^>]*><span>Import &amp; privacy options<\/span>/,
   );
   assert.doesNotMatch(localDefaultHtml, /role="status"/);
 

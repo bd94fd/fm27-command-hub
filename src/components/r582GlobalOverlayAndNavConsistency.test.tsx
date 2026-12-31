@@ -320,6 +320,65 @@ describe('R582: Command Palette scout targets & typed sub-tab routing', () => {
     assert.doesNotMatch(tacticsSrc, /Set Pieces & Training/);
   });
 
+  test('nav-matchday-companion invokes onOpenMatchdayCompanion when provided and falls back to tactics/prep when omitted', () => {
+    const navCalls: NavigationDescriptor[] = [];
+    let companionCalls = 0;
+    let closedCount = 0;
+
+    const onSelectTab: SelectTabHandler = (...args) => {
+      navCalls.push(normalizeNavigationTarget(...args));
+    };
+
+    const items = buildCommandPaletteNavItems({
+      playersCount: 25,
+      staffCount: 5,
+      scoutTargetsCount: 2,
+      onSelectTab,
+      onOpenMatchdayCompanion: () => {
+        companionCalls += 1;
+      },
+      onOpenKnowledgeBase: () => {},
+      onClose: () => {
+        closedCount += 1;
+      },
+    });
+
+    const matchdayCompanion = items.find((i) => i.id === 'nav-matchday-companion');
+    assert.ok(matchdayCompanion);
+    matchdayCompanion.onSelect();
+    assert.equal(companionCalls, 1);
+    assert.equal(closedCount, 1);
+    assert.deepEqual(navCalls, []);
+
+    render(
+      <CommandPaletteModal
+        isOpen
+        onClose={() => {
+          closedCount += 1;
+        }}
+        players={makeComponentSquad()}
+        staff={[]}
+        scoutTargets={[]}
+        activeShape={FORMATION_PRESET_KEYS[0]}
+        onSelectTab={onSelectTab}
+        onOpenMatchdayCompanion={() => {
+          companionCalls += 1;
+        }}
+        onSelectPlayer={() => {}}
+        onSelectStaff={() => {}}
+        onChangeShape={() => {}}
+        onOpenKnowledgeBase={() => {}}
+        usageSignalsEnabled={false}
+        onToggleUsageSignals={() => {}}
+      />,
+    );
+
+    fireEvent.click(screen.getByText('Matchday Companion'));
+    assert.equal(companionCalls, 2);
+    assert.equal(closedCount, 2);
+    assert.deepEqual(navCalls, []);
+  });
+
   test('R641: CommandPaletteModal hides Developer diagnostics on empty query when off, surfaces it on search, and shows it on empty query when enabled', () => {
     const baseProps = {
       isOpen: true,

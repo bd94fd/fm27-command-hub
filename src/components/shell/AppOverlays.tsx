@@ -211,6 +211,7 @@ export interface AppOverlaysProps {
   onSetSelectedPlayer: (player: PlayerRecord | null) => void;
   onSetSelectedStaff: (staff: StaffRecord | null) => void;
   onSelectTab: SelectTabHandler;
+  onOpenMatchdayCompanion?: () => void;
   onRequestFullSync?: () => void;
   onAskAnalyst?: (prompt: string) => void;
   onOpenMobileHome: () => void;
@@ -321,6 +322,7 @@ function AppOverlaysInner(props: AppOverlaysProps) {
     onSetSelectedPlayer,
     onSetSelectedStaff,
     onSelectTab,
+    onOpenMatchdayCompanion,
     onRequestFullSync,
     onAskAnalyst,
     onOpenMobileHome,
@@ -679,6 +681,7 @@ function AppOverlaysInner(props: AppOverlaysProps) {
             scoutTargets={commandPaletteScoutTargets}
             activeShape={activeShape}
             onSelectTab={onSelectTab}
+            onOpenMatchdayCompanion={onOpenMatchdayCompanion}
             onSelectPlayer={onSetSelectedPlayer}
             onSelectStaff={onSetSelectedStaff}
             onOpenShortlistTarget={onOpenShortlistTarget}

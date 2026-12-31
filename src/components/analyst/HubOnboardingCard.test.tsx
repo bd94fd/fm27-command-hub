@@ -134,10 +134,10 @@ describe('HubOnboardingCard interactive component tests', () => {
     assert.deepEqual(decodeTargets, ['local']);
   });
 
-  test('shows server-unavailable warning when online and serverDecodeAvailable is false', () => {
+  test('shows server-unavailable warning and auto-expands options on initial and async serverDecodeAvailable=false renders', () => {
     const decodeTargets: Array<'local' | 'server'> = [];
 
-    render(
+    const initialRender = render(
       <HubOnboardingCard
         mobileHubView="chat"
         welcomeFileInputRef={createRef<HTMLInputElement>()}
@@ -161,10 +161,62 @@ describe('HubOnboardingCard interactive component tests', () => {
     assert.equal(loadingSampleBtn.hasAttribute('disabled'), true);
     assert.equal(loadingSampleBtn.getAttribute('aria-busy'), 'true');
 
+    const initialOptionsDetails = screen
+      .getByText('Import & privacy options')
+      .closest('details') as HTMLDetailsElement | null;
+    assert.ok(initialOptionsDetails);
+    assert.equal(initialOptionsDetails.open, true);
+
     const warning = screen.getByRole('status');
     assert.ok(warning.textContent?.includes("Server decoder isn't available right now"));
     fireEvent.click(screen.getByRole('button', { name: 'Switch to On this device' }));
     assert.deepEqual(decodeTargets, ['local']);
+    initialRender.unmount();
+
+    // Async probe resolving from null -> false while online with server target selected
+    const asyncRender = render(
+      <HubOnboardingCard
+        mobileHubView="chat"
+        welcomeFileInputRef={createRef<HTMLInputElement>()}
+        onWelcomeImportClick={() => {}}
+        onFilesSelected={() => {}}
+        decodeTarget="server"
+        onChangeDecodeTarget={() => {}}
+        localDecodeLabel="On this device"
+        isDeviceOnline
+        serverDecodeAvailable={null}
+        fastSync={false}
+        onToggleFastSync={() => {}}
+      />,
+    );
+
+    const asyncOptionsDetails = screen
+      .getByText('Import & privacy options')
+      .closest('details') as HTMLDetailsElement | null;
+    assert.ok(asyncOptionsDetails);
+    assert.equal(asyncOptionsDetails.open, false);
+
+    asyncRender.rerender(
+      <HubOnboardingCard
+        mobileHubView="chat"
+        welcomeFileInputRef={createRef<HTMLInputElement>()}
+        onWelcomeImportClick={() => {}}
+        onFilesSelected={() => {}}
+        decodeTarget="server"
+        onChangeDecodeTarget={() => {}}
+        localDecodeLabel="On this device"
+        isDeviceOnline
+        serverDecodeAvailable={false}
+        fastSync={false}
+        onToggleFastSync={() => {}}
+      />,
+    );
+
+    assert.equal(asyncOptionsDetails.open, true);
+    assert.ok(
+      screen.getByRole('status').textContent?.includes("Server decoder isn't available right now"),
+    );
+    asyncRender.unmount();
   });
 
   test('emits onboarding_help_interacted for all 7 controls and ignores automatic offline expansion and no-op decode clicks', async () => {
@@ -244,7 +296,47 @@ describe('HubOnboardingCard interactive component tests', () => {
       // 6. Toggle Fast Sync
       fireEvent.click(screen.getByLabelText(/Fast Sync/i));
 
-      // 7. Re-render as offline + server: automatic options expansion must NOT emit import_options_opened
+      // 7a. Re-render as online + server unavailable: automatic options expansion must NOT emit import_options_opened
+      act(() => {
+        optionsDetails.open = false;
+      });
+      rerender(
+        <HubOnboardingCard
+          mobileHubView="chat"
+          welcomeFileInputRef={createRef<HTMLInputElement>()}
+          onWelcomeImportClick={() => {}}
+          onFilesSelected={() => {}}
+          decodeTarget="server"
+          onChangeDecodeTarget={() => {}}
+          localDecodeLabel="On this device"
+          isDeviceOnline
+          serverDecodeAvailable={false}
+          fastSync={false}
+          onToggleFastSync={() => {}}
+          onboardingSurface="hub_onboarding_card"
+          viewportClass="desktop"
+        />,
+      );
+      assert.equal(optionsDetails.open, true);
+
+      // 7b. Recover to healthy online, close options, then re-render as offline + server: automatic options expansion must NOT emit import_options_opened
+      rerender(
+        <HubOnboardingCard
+          mobileHubView="chat"
+          welcomeFileInputRef={createRef<HTMLInputElement>()}
+          onWelcomeImportClick={() => {}}
+          onFilesSelected={() => {}}
+          decodeTarget="server"
+          onChangeDecodeTarget={() => {}}
+          localDecodeLabel="On this device"
+          isDeviceOnline
+          serverDecodeAvailable
+          fastSync={false}
+          onToggleFastSync={() => {}}
+          onboardingSurface="hub_onboarding_card"
+          viewportClass="desktop"
+        />,
+      );
       act(() => {
         optionsDetails.open = false;
       });
@@ -265,6 +357,7 @@ describe('HubOnboardingCard interactive component tests', () => {
           viewportClass="desktop"
         />,
       );
+      assert.equal(optionsDetails.open, true);
 
       // Click server-warning fallback CTA
       fireEvent.click(screen.getByRole('button', { name: 'Switch to On this device' }));
@@ -374,16 +467,14 @@ describe('HubOnboardingCard interactive component tests', () => {
     assert.equal(screen.queryByRole('button', { name: 'Switch to On this device' }), null);
     offlineRender.unmount();
 
-    // 2. Server unavailable warning banner
+    // 2. Server unavailable warning banner (auto-expanded without manual open)
     const unavailableRender = render(
       <StatefulOnboarding isDeviceOnline serverDecodeAvailable={false} />,
     );
     const optionsSummary = screen.getByText('Import & privacy options').closest('summary');
     assert.ok(optionsSummary);
     const optionsDetails = optionsSummary.closest('details') as HTMLDetailsElement;
-    act(() => {
-      optionsDetails.open = true;
-    });
+    assert.equal(optionsDetails.open, true);
     const localBtnUnavailable = screen.getByRole('button', { name: 'On this device' });
     const switchBtnUnavailable = screen.getByRole('button', { name: 'Switch to On this device' });
 

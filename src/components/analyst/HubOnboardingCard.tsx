@@ -127,8 +127,8 @@ export const HubOnboardingCard: React.FC<HubOnboardingCardProps> = ({
   const needsServerUnavailableWarning =
     decodeTarget === 'server' && isDeviceOnline && serverDecodeAvailable === false;
   const needsServerWarning = needsOfflineWarning || needsServerUnavailableWarning;
-  const [isOptionsOpen, setIsOptionsOpen] = useState<boolean>(() => needsOfflineWarning);
-  const wasOptionsOpenRef = useRef<boolean>(needsOfflineWarning);
+  const [isOptionsOpen, setIsOptionsOpen] = useState<boolean>(() => needsServerWarning);
+  const wasOptionsOpenRef = useRef<boolean>(needsServerWarning);
   const focusHandoff = useInlineFocusHandoff({
     enabled: isVisible && isColdStartHydrated && mobileHubView === 'chat',
   });
@@ -153,11 +153,11 @@ export const HubOnboardingCard: React.FC<HubOnboardingCardProps> = ({
   ]);
 
   useEffect(() => {
-    if (needsOfflineWarning) {
+    if (needsServerWarning) {
       wasOptionsOpenRef.current = true;
       setIsOptionsOpen(true);
     }
-  }, [needsOfflineWarning]);
+  }, [needsServerWarning]);
 
   const activeDecodeSummary = `${
     decodeTarget === 'local' ? `${localDecodeLabel} (no upload)` : 'Server decoder (uploads save)'
