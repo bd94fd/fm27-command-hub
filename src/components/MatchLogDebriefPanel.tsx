@@ -9,6 +9,7 @@ import type { PostMatchDebriefData } from './MatchLogArchive';
 import { PrimaryButton } from './ui/PrimaryButton';
 import { InlineAiErrorBanner } from './InlineAiErrorBanner';
 import { normalizeAnalystCitations } from '../utils/analystCitations';
+import { PRIVACY_COPY } from '../utils/privacyCopy';
 import { AnalystInlineMarkdown } from './analyst/AnalystInlineMarkdown';
 
 export interface MatchLogDebriefPanelProps {
@@ -63,6 +64,12 @@ export const MatchLogDebriefPanel: React.FC<MatchLogDebriefPanelProps> = React.m
             )}
           </div>
         </div>
+
+        {!hasAiDebrief && (
+          <p className="type-meta text-slate-400 leading-snug min-w-0 break-words">
+            {PRIVACY_COPY.matchDebriefCloudNotice}
+          </p>
+        )}
 
         {aiError && (
           <InlineAiErrorBanner

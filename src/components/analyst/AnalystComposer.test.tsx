@@ -256,8 +256,12 @@ describe('AnalystComposer interactive messaging, attach menu, and sync options',
     );
 
     assert.ok(
+      screen.getByText(PRIVACY_COPY.analystPreSaveCloudNotice),
+      'Pre-save cloud AI notice must be visible before a save is loaded',
+    );
+    assert.ok(
       screen.queryByText(PRIVACY_COPY.analystCloudNotice) === null,
-      'Cloud save summary notice must stay hidden when no save is loaded',
+      'Loaded-save cloud summary notice must stay hidden when no save is loaded',
     );
 
     rerender(
@@ -272,6 +276,10 @@ describe('AnalystComposer interactive messaging, attach menu, and sync options',
       />,
     );
 
+    assert.ok(
+      screen.queryByText(PRIVACY_COPY.analystPreSaveCloudNotice) === null,
+      'Pre-save notice must switch to loaded-save notice once a save loads',
+    );
     const notice = screen.getByText(PRIVACY_COPY.analystCloudNotice);
     assert.ok(notice, 'Expected inline cloud save summary notice when hasLoadedSave is true');
     assert.match(notice.textContent ?? '', /club save summary/i);
@@ -302,6 +310,10 @@ describe('AnalystComposer interactive messaging, attach menu, and sync options',
       />,
     );
 
+    assert.ok(
+      screen.getByText(PRIVACY_COPY.analystPreSaveCloudNotice),
+      'Pre-save cloud notice must render before a save loads even when decodeTarget is server',
+    );
     assert.equal(
       screen.queryByText(PRIVACY_COPY.analystCloudServerDecodeNotice),
       null,

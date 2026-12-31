@@ -4753,3 +4753,54 @@ test('offline fallback abort during buildOfflineTacticalBriefingAsync returns nu
     else delete (globalThis as { navigator?: Navigator }).navigator;
   }
 });
+
+test('commitAssistantTurn ignores superseded or aborted requests so cleared chat never receives stale replies', async () => {
+  const originalFetch = globalThis.fetch;
+  try {
+    const turns: ChatTurnPayload[] = [];
+    const analystAbortRef: { current: AbortController | null } = { current: null };
+
+    // Simulate a live response that resolves, while analystAbortRef is nulled + aborted (as in Clear Chat)
+    // right before commitAssistantTurn executes during response body reading.
+    globalThis.fetch = (async () =>
+      ({
+        ok: true,
+        status: 200,
+        headers: new Headers({ 'content-type': 'application/json' }),
+        text: async () => {
+          const controller = analystAbortRef.current;
+          analystAbortRef.current = null;
+          turns.length = 0;
+          controller?.abort();
+          return JSON.stringify({
+            analysisMarkdown: 'Stale reply that must never land after Clear Chat.',
+            sourceCitations: ['Squad'],
+          });
+        },
+      }) as unknown as Response) as typeof globalThis.fetch;
+
+    const dispatch = useAnalystDispatch(
+      makeOptions(turns, {
+        analystAbortRef,
+        players: makeComponentSquad(),
+        hydratedFmSave: makeHydratedSave(),
+      }),
+    );
+
+    const outcome = await dispatch({
+      promptText: 'Analyse our midfield pressing triggers',
+      imagesToSend: [],
+      fmFilesToSend: [],
+    });
+
+    assert.equal(
+      turns.some((t) => t.role === 'assistant'),
+      false,
+      'commitAssistantTurn must not append assistant turn after request is superseded/aborted',
+    );
+    assert.deepEqual(turns, [], 'Cleared chat turns must remain empty');
+    assert.ok(outcome.status === 'completed' || outcome.status === 'aborted');
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});

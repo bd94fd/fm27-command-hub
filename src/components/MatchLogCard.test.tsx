@@ -22,6 +22,7 @@ import type { MatchLogEntry } from '../types/fm27';
 import type { PostMatchDebriefData } from './MatchLogArchive';
 import { MatchLogCard } from './MatchLogCard';
 import { MISSING_VALUE } from '../utils/formatting';
+import { PRIVACY_COPY } from '../utils/privacyCopy';
 import { initTelemetry, resetTelemetryStateForTests } from '../utils/telemetry';
 import { WorkspaceSessionProvider } from '../context/WorkspaceSessionContext';
 
@@ -714,6 +715,60 @@ describe('MatchLogCard interactive handlers', () => {
     assert.ok(await screen.findByText('Primary Tactical Flaws'));
     assert.ok(screen.getByText(/Check opposition xG/));
     assert.ok(screen.getByText('FM27 Tactical Guide'));
+    assert.equal(
+      screen.queryByText(PRIVACY_COPY.matchDebriefCloudNotice),
+      null,
+      'Match debrief cloud notice must stay hidden once AI debrief is already generated',
+    );
+    await harness.flushMicrotasks(5);
+  });
+
+  test('renders inline cloud AI disclosure in MatchLogDebriefPanel while Deep AI Debrief is visible and triggers in one click', async () => {
+    const match = makeComponentMatch({ id: 'match-cloud-notice' });
+    const debrief = makeDebrief({ headlineVerdict: 'Tight away draw' });
+    let requestedCount = 0;
+
+    const { rerender } = render(
+      <MatchLogCard
+        match={match}
+        seasonLabel="2026/27"
+        compBucket="league"
+        isDebriefOpen={true}
+        onToggleDebrief={() => {}}
+        debrief={debrief}
+        hasAiDebrief={false}
+        isLoadingAi={false}
+        onRequestAiDebrief={() => {
+          requestedCount += 1;
+        }}
+      />,
+    );
+
+    assert.ok(
+      await screen.findByText(PRIVACY_COPY.matchDebriefCloudNotice),
+      'Expected inline Match Debrief cloud notice whenever Deep AI Debrief button is visible',
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Deep AI Debrief' }));
+    assert.equal(requestedCount, 1, 'Deep AI Debrief must remain one-click without blocking modal');
+
+    rerender(
+      <MatchLogCard
+        match={match}
+        seasonLabel="2026/27"
+        compBucket="league"
+        isDebriefOpen={true}
+        onToggleDebrief={() => {}}
+        debrief={debrief}
+        hasAiDebrief={true}
+        isLoadingAi={false}
+        onRequestAiDebrief={() => {
+          requestedCount += 1;
+        }}
+      />,
+    );
+
+    assert.equal(screen.queryByText(PRIVACY_COPY.matchDebriefCloudNotice), null);
     await harness.flushMicrotasks(5);
   });
 
