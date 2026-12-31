@@ -15,6 +15,7 @@ import { formatDisplayDate } from '../../utils/dateFormat';
 import {
   MISSING_VALUE,
   formatExactWeeklyWage,
+  formatPlayedMinutes,
   formatSignedWeeklyWageDelta,
   formatWeeklyWage,
   type CurrencySymbol,
@@ -858,7 +859,7 @@ const ShortlistTargetCard: React.FC<ShortlistTargetCardProps> = memo(
                 <>
                   <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-slate-200">
                     <span className="text-slate-400 font-sans">Season:</span>
-                    <span>{target.seasonStats.minutes.toLocaleString()}m</span>
+                    <span>{formatPlayedMinutes(target.seasonStats.minutes)}</span>
                     <span className="text-slate-400">·</span>
                     <span className="font-semibold text-white">
                       {target.seasonStats.averageRating !== null
@@ -903,7 +904,7 @@ const ShortlistTargetCard: React.FC<ShortlistTargetCardProps> = memo(
                 </>
               ) : (
                 <span className="text-slate-400 font-sans">
-                  Season: {MISSING_VALUE} mins · {MISSING_VALUE} rtg
+                  Season: {MISSING_VALUE} · {MISSING_VALUE} rtg
                 </span>
               )}
             </div>

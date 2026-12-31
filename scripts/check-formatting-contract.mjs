@@ -62,17 +62,9 @@ const RAW_DATE_UTIL_ALLOWLIST = new Set([
 const ONE_DECIMAL_XG_ALLOWLIST = new Set([]);
 
 const RAW_MINUTES_UNIT_ALLOWLIST = new Set([
-  // Legacy prose, briefing, and chart utilities outside audited desktop UI drift sites:
-  'src/components/charts/AgeMinutesCurveChart.tsx',
-  'src/components/LeaguePlayerLeadersView.tsx',
-  'src/utils/loanWatch.ts',
-  'src/utils/managerActionRadar.ts',
-  'src/utils/managerReportCard.ts',
-  'src/utils/mentoringOptimizer.ts',
+  // Mobile and offline briefing surfaces outside desktop UI:
   'src/utils/mobileClubHomeSummary.ts',
   'src/utils/offlineBriefingAsync.ts',
-  'src/utils/playerOutputPizza.ts',
-  'src/utils/seasonRecapAwards.ts',
 ]);
 
 const XG_ONE_DECIMAL_RX =
@@ -283,7 +275,7 @@ const HARDCODED_CURRENCY_RX =
   /[£€]|(?<!\\)\$(?=\s*(?:\d{2,}|0\b|\d+(?:\.\d+)?[KkMm]\b|\d+,\d+))|['"`]\$['"`]|(?<=[\s'"`(])\$(?=[\s'"`),])/;
 
 const RAW_DATE_PROP_NAMES =
-  'dateDmy|saveDateLabel|saveDate|baselineSaveDate|latestSaveDate|fromDate|toDate|lastFacedDate|loanEnd|inGameDate|contractEnd|dueDateDmy|previousExpires|currentExpires';
+  'dateDmy|saveDateLabel|saveDate|baselineSaveDate|latestSaveDate|fromDate|toDate|lastFacedDate|loanEnd|inGameDate|contractEnd|dueDateDmy|dueDate|expectedReturn|expectedReturnRaw|priorSnapshotDate|previousExpires|currentExpires';
 const RAW_DATE_BARE_NAMES = 'saveDate|fromDate|toDate|previousExpires|currentExpires';
 const RAW_DATE_EXPR_RX = new RegExp(
   `(?:\\.(?:${RAW_DATE_PROP_NAMES})|\\b(?<!\\.)(?:${RAW_DATE_BARE_NAMES}))\\b`,
@@ -534,17 +526,16 @@ const RULES = [
     id: 'raw-minutes-unit',
     scope: 'all',
     description:
-      'raw "mins" or "\'" played-minutes suffix (use formatPlayedMinutes from src/utils/formatting)',
+      'raw "mins", "minutes", or "\'" played-minutes suffix (use formatPlayedMinutes from src/utils/formatting)',
     test(line, rel) {
       if (RAW_MINUTES_UNIT_ALLOWLIST.has(rel)) return false;
       if (isCommentLine(line)) return false;
       const codeOnly = line.replace(/\/\/.*$/, '');
-      const withoutPlaceholder = codeOnly.replace(/\{\s*MISSING_VALUE\s*\}\s+mins\b/g, '');
-      if (/(?:\$\{[^}]+\}|\})\s+mins\b/i.test(withoutPlaceholder)) {
+      if (/(?:\$\{[^}]+\}|\})\+?\s+(?:[a-z]+\s+)?(?:mins|minutes)\b/i.test(codeOnly)) {
         return true;
       }
       if (
-        /(?:\$\{[^}]*\b(?:min(?:ute)?s?)\b[^}]*\}|\{[^}]*\b(?:min(?:ute)?s?)\b[^}]*\})'/.test(
+        /(?:\$\{[^}]*(?:\bmin(?:ute)?s?|Min(?:ute)?s?)\b[^}]*\}|\{[^}]*(?:\bmin(?:ute)?s?|Min(?:ute)?s?)\b[^}]*\})'/.test(
           codeOnly,
         )
       ) {

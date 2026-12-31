@@ -362,7 +362,9 @@ test('R764: buildPostDealBudgetLedger computes 3-stage reconciliation, diffs pri
 
   assert.equal(ledger.available, true);
   assert.equal(ledger.hasPriorSnapshot, true);
-  assert.equal(ledger.priorSnapshotDate, '31/07/2027');
+  assert.equal(ledger.priorSnapshotDate, '2027-07-31');
+  assert.equal(ledger.monthlyCutoffLabel, '2027-07-31');
+  assert.equal(ledger.reconciliationNote, 'Reconciled against 2027-07-31 snapshot');
 
   // Stage 1: Monthly Record
   assert.equal(ledger.monthlyRecord.transferBudget, 14_500_000);

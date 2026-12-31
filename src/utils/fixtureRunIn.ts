@@ -6,7 +6,7 @@
 import type { PlayerRecord } from '../types/fm27';
 import type { LeagueTableRow, NextOpponentScout, UpcomingFixtureRecord } from '../types/fmSave';
 import { DOUBLE_GW_CONGESTION_DAYS } from '../data/fm27GuidanceRegistry';
-import { doesDateRangeSpanYears, formatShortChartDate } from './dateFormat';
+import { doesDateRangeSpanYears, formatDisplayDate, formatShortChartDate } from './dateFormat';
 import { parseFmDate } from './fmDate';
 import { MISSING_VALUE } from './formatting';
 
@@ -520,7 +520,7 @@ export function formatMatchPrepContextForAnalyst(
 
     if (absences.length > 0) {
       const shown = absences.slice(0, 8).map((a) => {
-        const ret = a.expectedReturn ? `, ret ${a.expectedReturn}` : '';
+        const ret = a.expectedReturn ? `, ret ${formatDisplayDate(a.expectedReturn)}` : '';
         const det = a.detail ? ` (${a.detail}${ret})` : ret ? ` (${ret.slice(2)})` : '';
         return `${a.playerName} [${a.position}, ${a.kind}]${det}`;
       });

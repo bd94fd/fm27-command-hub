@@ -18,7 +18,7 @@ import {
   resolvePlayerContractMonthsLeft,
 } from './contractExpiryHelper';
 import { parseFmPositions } from './fmPositionParser';
-import { formatStarRating, MISSING_VALUE } from './formatting';
+import { formatPlayedMinutes, formatStarRating, MISSING_VALUE } from './formatting';
 import { isIncomingLoanPlayer, resolveIncomingLoanMonthsLeft } from './loanSemantics';
 import { readValidStarHeadroom } from './playerMetricGuards';
 
@@ -1884,7 +1884,7 @@ export function buildMentoringOptimizationPlan(
         position: mentee.position,
         age: mentee.age,
         tag: 'Under 15%',
-        summary: `${mentee.name} (${mentee.position}, ${mentee.age}y · ${mins} mins, ${pct}% of max)`,
+        summary: `${mentee.name} (${mentee.position}, ${mentee.age}y · ${formatPlayedMinutes(mins)}, ${pct}% of max)`,
         detail: 'Needs match minutes or loan review',
         minutes: mins,
         minutesPct: pct,

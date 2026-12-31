@@ -204,3 +204,32 @@ test('R914: check-formatting-contract catches raw loanEnd, inGameDate, contractE
   ].join('\n');
   assert.deepEqual(checkFormattingSource(goodComponent, 'src/components/LoanPanel.tsx'), []);
 });
+
+test('R935: check-formatting-contract catches raw dueDate, expectedReturn, expectedReturnRaw, and priorSnapshotDate renders while allowing formatDisplayDate', () => {
+  const badSnippets = [
+    '<span>{pr.dueDate}</span>',
+    'const detail = `due ${lead.dueDate}`;',
+    '<div>Return {absence.expectedReturn}</div>',
+    'const label = `Return ${item.expectedReturnRaw}`;',
+    '<span>{ledger.priorSnapshotDate}</span>',
+  ];
+  for (const snippet of badSnippets) {
+    const hits: string[] = checkFormattingSource(snippet, 'src/components/GovernancePanel.tsx');
+    assert.ok(
+      hits.some((h) => h.includes('[raw-date-display]')),
+      `Expected [raw-date-display] for: ${snippet}`,
+    );
+  }
+
+  const goodSnippets = [
+    '<span>{formatDisplayDate(pr.dueDate)}</span>',
+    'const detail = `due ${formatDisplayDate(lead.dueDate)}`;',
+    '<div>Return {formatDisplayDate(absence.expectedReturn)}</div>',
+    'const label = `Return ${formatDisplayDate(item.expectedReturnRaw)}`;',
+    '<span>{formatDisplayDate(ledger.priorSnapshotDate)}</span>',
+  ];
+  assert.deepEqual(
+    checkFormattingSource(goodSnippets.join('\n'), 'src/components/GovernancePanel.tsx'),
+    [],
+  );
+});

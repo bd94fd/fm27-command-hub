@@ -224,6 +224,7 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
   const latestSeenTopKeyRef = useRef<string>('');
   const aiBriefingRef = useRef<AiJourneyBriefingResult | null>(null);
   aiBriefingRef.current = aiBriefing;
+  const briefingCacheEpochRef = useRef<number>(0);
 
   const isMountedRef = useRef<boolean>(true);
   const loadRequestIdRef = useRef<number>(0);
@@ -497,6 +498,7 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
         setAiError(formatAiErrorMessage(offlineError, { surface: 'journey' }));
         return;
       }
+      briefingCacheEpochRef.current += 1;
       const { signal, isCurrent, resolveFailure, finish } = beginBriefingRequest();
       const trigger = 'manual' as const;
       setAiLoading(true);
@@ -602,6 +604,7 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
   // liveMatches updates do not abort an in-flight briefing for the same pair or leave aiLoading stuck.
   useEffect(() => {
     let active = true;
+    const cacheLoadEpoch = briefingCacheEpochRef.current;
     setAiError(null);
     if (!fromCacheKey || !toCacheKey || fromCacheKey === toCacheKey || !hasJourneyReport) {
       setAiBriefing(null);
@@ -612,7 +615,7 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
       : getCachedJourneyBriefing(fromCacheKey, toCacheKey);
     void cachedPromise
       .then(async (cached) => {
-        if (!active) return;
+        if (!active || briefingCacheEpochRef.current !== cacheLoadEpoch) return;
         if (cached) {
           const [
             { parseJourneyBriefingResponse },
@@ -624,7 +627,7 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
             import('../utils/analystCitations').then((m) => m.mergeAnalystCitations),
           ]);
           const validCached = parseJourneyBriefingResponse(cached);
-          if (!active) return;
+          if (!active || briefingCacheEpochRef.current !== cacheLoadEpoch) return;
           if (validCached) {
             setAiBriefing(
               normalizeJourneyBriefing(
@@ -640,7 +643,9 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
         setAiBriefing(null);
       })
       .catch(() => {
-        if (!active || !isMountedRef.current) return;
+        if (!active || !isMountedRef.current || briefingCacheEpochRef.current !== cacheLoadEpoch) {
+          return;
+        }
         setAiBriefing(null);
         setAiError('Could not load the cached Journey Briefing right now. Try again in a moment.');
       });

@@ -11,6 +11,7 @@ import { readValidAge } from './ageValidity';
 import {
   DEFAULT_CURRENCY_SYMBOL,
   formatDisplayDate,
+  formatPlayedMinutes,
   formatWeeklyAmount,
   type CurrencySymbol,
 } from './formatting';
@@ -144,17 +145,25 @@ function judge(
   const ratingTxt = rating !== null ? `${rating.toFixed(2)} avg` : 'no rating yet';
 
   if (minutes >= 270 && rating !== null && rating >= GOOD_RATING) {
-    return { verdict: good, tone: 'emerald', reason: `${minutes} mins at ${ratingTxt}.` };
+    return {
+      verdict: good,
+      tone: 'emerald',
+      reason: `${formatPlayedMinutes(minutes)} at ${ratingTxt}.`,
+    };
   }
   if (minutes >= 270 && rating !== null && rating < POOR_RATING) {
     return {
       verdict: bad,
       tone: 'amber',
-      reason: `Playing (${minutes} mins) but struggling at ${ratingTxt}.`,
+      reason: `Playing (${formatPlayedMinutes(minutes)}) but struggling at ${ratingTxt}.`,
     };
   }
   if (minutes >= 270) {
-    return { verdict: ok, tone: 'sky', reason: `${minutes} mins at ${ratingTxt}.` };
+    return {
+      verdict: ok,
+      tone: 'sky',
+      reason: `${formatPlayedMinutes(minutes)} at ${ratingTxt}.`,
+    };
   }
   const starved = settled && (minutesShare === null ? minutes < 90 : minutesShare < 0.15);
   if (starved) {
@@ -163,14 +172,14 @@ function judge(
       tone: 'rose',
       reason:
         direction === 'out'
-          ? `Only ${minutes} competitive mins so far — not the development minutes agreed.`
-          : `Only ${minutes} competitive mins — is this loan worth the wage?`,
+          ? `Only ${formatPlayedMinutes(minutes)} so far — not the development minutes agreed.`
+          : `Only ${formatPlayedMinutes(minutes)} — is this loan worth the wage?`,
     };
   }
   return {
     verdict: 'Early Days',
     tone: 'slate',
-    reason: `${minutes} mins so far — too early to judge.`,
+    reason: `${formatPlayedMinutes(minutes)} so far — too early to judge.`,
   };
 }
 
@@ -309,7 +318,7 @@ function analystLine(i: LoanWatchItem): string {
     return `- ${i.name} (${i.position}) ${rel}${ends}; ${i.wageSplitLabel}; stats pending (Fast Sync) → ${i.verdict}${risk}`;
   }
   const rating = i.rating !== null ? i.rating.toFixed(2) : '--';
-  return `- ${i.name} (${i.position}) ${rel}${ends}; ${i.wageSplitLabel}; ${i.apps} apps, ${i.minutes} mins, rating ${rating}, ${i.goals}G ${i.assists}A → ${i.verdict}${risk}`;
+  return `- ${i.name} (${i.position}) ${rel}${ends}; ${i.wageSplitLabel}; ${i.apps} apps, ${formatPlayedMinutes(i.minutes)}, rating ${rating}, ${i.goals}G ${i.assists}A → ${i.verdict}${risk}`;
 }
 
 /** Plain-text block for the Analyst prompt; mirrors the Loan Watch cards exactly. */

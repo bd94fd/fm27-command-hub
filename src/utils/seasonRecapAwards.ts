@@ -21,6 +21,7 @@ import {
   formatClubMoney,
   formatDisplayDate,
   formatExactWeeklyWage,
+  formatPlayedMinutes,
   formatStarRating,
   formatWeeklyWage,
   getCurrencyUnitName,
@@ -312,33 +313,33 @@ function buildVisibleGradeRationale(ctx: {
       : `Unused squad option so far (${formatStarRating(ctx.abilityStars)}).`;
   }
   if (ctx.rating === null) {
-    return `Logged ${ctx.minutes.toLocaleString()} mins${clubPhrase} (${ctx.goals}G / ${ctx.assists}A) with no average rating recorded yet.`;
+    return `Logged ${formatPlayedMinutes(ctx.minutes)}${clubPhrase} (${ctx.goals}G / ${ctx.assists}A) with no average rating recorded yet.`;
   }
 
   const parts: string[] = [];
   if (ctx.grade === 'S') {
     parts.push(
-      `Elite ${ctx.rating.toFixed(2)} avg rating across ${ctx.minutes.toLocaleString()} mins${clubPhrase}`,
+      `Elite ${ctx.rating.toFixed(2)} avg rating across ${formatPlayedMinutes(ctx.minutes)}${clubPhrase}`,
     );
   } else if (ctx.grade === 'A') {
     parts.push(
-      `Strong ${ctx.rating.toFixed(2)} avg rating over ${ctx.minutes.toLocaleString()} mins${clubPhrase}`,
+      `Strong ${ctx.rating.toFixed(2)} avg rating over ${formatPlayedMinutes(ctx.minutes)}${clubPhrase}`,
     );
   } else if (ctx.grade === 'B') {
     parts.push(
-      `Reliable ${ctx.rating.toFixed(2)} avg rating (${ctx.minutes.toLocaleString()} mins${clubPhrase})`,
+      `Reliable ${ctx.rating.toFixed(2)} avg rating (${formatPlayedMinutes(ctx.minutes)}${clubPhrase})`,
     );
   } else if (ctx.grade === 'C') {
     parts.push(
       ctx.minutes < 270
-        ? `Limited sample (${ctx.minutes.toLocaleString()} mins${clubPhrase}) at ${ctx.rating.toFixed(2)} avg`
-        : `Steady rotational return (${ctx.rating.toFixed(2)} avg, ${ctx.minutes.toLocaleString()} mins${clubPhrase})`,
+        ? `Limited sample (${formatPlayedMinutes(ctx.minutes)}${clubPhrase}) at ${ctx.rating.toFixed(2)} avg`
+        : `Steady rotational return (${ctx.rating.toFixed(2)} avg, ${formatPlayedMinutes(ctx.minutes)}${clubPhrase})`,
     );
   } else {
     parts.push(
       ctx.minutes < 180
-        ? `Fringe minutes (${ctx.minutes.toLocaleString()} mins${clubPhrase}, ${ctx.rating.toFixed(2)} avg)`
-        : `Below-par ${ctx.rating.toFixed(2)} avg rating across ${ctx.minutes.toLocaleString()} mins${clubPhrase}`,
+        ? `Fringe minutes (${formatPlayedMinutes(ctx.minutes)}${clubPhrase}, ${ctx.rating.toFixed(2)} avg)`
+        : `Below-par ${ctx.rating.toFixed(2)} avg rating across ${formatPlayedMinutes(ctx.minutes)}${clubPhrase}`,
     );
   }
 
@@ -467,7 +468,7 @@ export function buildSeasonRecapReport(input: SeasonRecapInput): SeasonRecapRepo
       title: 'Player of the Season',
       winnerName: pots.name,
       position: pots.position,
-      statHighlight: `${pots.rating.toFixed(2)} avg · ${pots.minutes} mins`,
+      statHighlight: `${pots.rating.toFixed(2)} avg · ${formatPlayedMinutes(pots.minutes)}`,
       rationale: `${pots.name} (${pots.position}) leads the squad on competitive match rating with ${pots.goals}G / ${pots.assists}A.`,
       playerId: pots.id,
     });
@@ -485,7 +486,7 @@ export function buildSeasonRecapReport(input: SeasonRecapInput): SeasonRecapRepo
       winnerName: ypots.name,
       position: ypots.position,
       statHighlight: `${ypotsAge}y · ${ypots.rating.toFixed(2)} avg`,
-      rationale: `Standout U21 performer (${ypots.position}) logging ${ypots.minutes} minutes with ${formatStarRating(ypots.potential)} potential.`,
+      rationale: `Standout U21 performer (${ypots.position}) logging ${formatPlayedMinutes(ypots.minutes)} with ${formatStarRating(ypots.potential)} potential.`,
       playerId: ypots.id,
     });
   }
@@ -963,7 +964,7 @@ export function formatSeasonRecapForAnalyst(report: SeasonRecapReport): string {
       .slice(0, 4)
       .map(
         (l) =>
-          `${l.name} (${l.position} at ${l.loanClub ?? 'Loan Club'}, ${l.grade} ${l.score}/100, ${l.rating !== null ? l.rating.toFixed(2) : '--'} avg, ${l.minutes} mins)`,
+          `${l.name} (${l.position} at ${l.loanClub ?? 'Loan Club'}, ${l.grade} ${l.score}/100, ${l.rating !== null ? l.rating.toFixed(2) : '--'} avg, ${formatPlayedMinutes(l.minutes)})`,
       )
       .join('; ');
     sections.push(`LOANED-OUT PERFORMERS (${loanedOutGrades.length}): ${topLoanees}.`);
