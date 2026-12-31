@@ -1187,7 +1187,7 @@ const SeasonRecapAwardsCardInner: React.FC<SeasonRecapAwardsCardProps> = ({
                     <tr className="border-b border-slate-800 bg-slate-900/70">
                       <th
                         scope="col"
-                        className="py-1 desktop-shell:py-2 px-3 font-mono type-label uppercase whitespace-nowrap text-slate-400"
+                        className="sticky left-0 z-20 bg-slate-900 border-r border-slate-800 min-w-[128px] max-w-[144px] sm:min-w-[170px] sm:max-w-[240px] desktop-shell:max-w-none py-1 desktop-shell:py-2 px-3 font-mono type-label uppercase sm:whitespace-nowrap text-slate-400"
                       >
                         Player &amp; Position
                       </th>
@@ -1233,22 +1233,23 @@ const SeasonRecapAwardsCardInner: React.FC<SeasonRecapAwardsCardProps> = ({
                       <tr
                         key={player.id}
                         onClick={() => openSquadPlayerInSpotlight(player.id)}
-                        className="hover:bg-slate-900/50 transition-colors cursor-pointer"
+                        className="group hover:bg-slate-900/50 transition-colors cursor-pointer"
                       >
                         <th
                           scope="row"
-                          className="py-3 px-3 font-normal text-left whitespace-nowrap"
+                          className="sticky left-0 z-10 bg-slate-900 group-hover:bg-slate-800 border-r border-slate-800 min-w-[128px] max-w-[144px] sm:min-w-[170px] sm:max-w-[240px] desktop-shell:max-w-none py-3 px-3 font-normal text-left"
                         >
-                          <div className="flex items-center gap-2">
+                          <div className="flex flex-wrap items-center gap-2 min-w-0">
                             <button
                               type="button"
+                              title={player.name}
                               onClick={(event) => {
                                 event.stopPropagation();
                                 openSquadPlayerInSpotlight(player.id);
                               }}
-                              className="min-h-[44px] desktop-shell:min-h-[32px] inline-flex items-center text-left text-xs font-semibold text-slate-100 hover:text-emerald-300 cursor-pointer rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+                              className="min-w-0 max-w-full min-h-[44px] desktop-shell:min-h-[32px] inline-flex items-center text-left text-xs font-semibold text-slate-100 hover:text-emerald-300 cursor-pointer rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
                             >
-                              {player.name}
+                              <span className="truncate">{player.name}</span>
                             </button>
                             <StatusBadge tone="info" size="xs">
                               {player.position}
