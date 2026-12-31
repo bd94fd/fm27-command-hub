@@ -16,9 +16,6 @@
     "src/components/charts/PitchZoneHeatmap.tsx": {
       "functions": 75
     },
-    "src/components/charts/RollingXgTrendChart.tsx": {
-      "functions": 78
-    },
     "src/hooks/useClearAllData.ts": {
       "functions": 83
     },
