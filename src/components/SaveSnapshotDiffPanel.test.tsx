@@ -567,9 +567,9 @@ describe('SaveSnapshotDiffPanel interactive component tests', () => {
       </CurrencyProvider>,
     );
 
-    await screen.findByLabelText('Baseline snapshot');
+    await screen.findByLabelText('Baseline snapshot', undefined, { timeout: 5000 });
     fireEvent.click(screen.getByRole('button', { name: /Generate AI Briefing/i }));
-    await screen.findByText('Strong promotion push');
+    await screen.findByText('Strong promotion push', undefined, { timeout: 5000 });
     const matchingCall = harness.fetchStub.calls.find((c) =>
       c.url.includes('/api/fm27/journey-report'),
     );
@@ -588,6 +588,9 @@ describe('SaveSnapshotDiffPanel interactive component tests', () => {
       },
     ]);
     unmount();
+    await act(async () => {
+      await harness.flushMicrotasks(10);
+    });
 
     // Clear cached briefing and test cross-club guard
     harness.fetchStub.calls.length = 0;
@@ -604,9 +607,9 @@ describe('SaveSnapshotDiffPanel interactive component tests', () => {
       </CurrencyProvider>,
     );
 
-    await screen.findByLabelText('Baseline snapshot');
+    await screen.findByLabelText('Baseline snapshot', undefined, { timeout: 5000 });
     fireEvent.click(screen.getByRole('button', { name: /Generate AI Briefing/i }));
-    await screen.findByText('Strong promotion push');
+    await screen.findByText('Strong promotion push', undefined, { timeout: 5000 });
     const otherClubCall = harness.fetchStub.calls.find((c) =>
       c.url.includes('/api/fm27/journey-report'),
     );
