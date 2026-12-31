@@ -1216,11 +1216,19 @@ describe('R717: RoleWeightEditorDrawer, useRoleWeightProfiles & roleWeightProfil
     assert.match(accelSlider.className, /\bmin-h-\[44px\]/);
   });
 
-  test('R947: widens desktop modal to lg:max-w-4xl, aligns phase and profile controls side by side at lg, and uses 2-column slider grid', () => {
+  test('R947/R952: widens desktop modal to lg:max-w-4xl, stretches phase and profile cards equally, splits Profile actions into two rows without lg:min-w-0, and exposes full-label select tooltip', () => {
     const squad = makeComponentSquad();
     let exportedProfile = false;
     const savedCalls: Array<{ phase: string; roleName: string }> = [];
-    render(
+    const customProfile = {
+      id: 'p-custom',
+      name: 'High Press Gegenpress System',
+      updatedAt: '2027-02-14T12:00:00.000Z',
+      roles: {
+        'in::Channel Forward': { acceleration: 4.5 },
+      },
+    };
+    const { rerender } = render(
       <RoleWeightEditorDrawer
         isOpen={true}
         onClose={() => {}}
@@ -1228,7 +1236,7 @@ describe('R717: RoleWeightEditorDrawer, useRoleWeightProfiles & roleWeightProfil
         ipRoleName="Channel Forward"
         oopRoleName="Central Outlet Centre Forward"
         players={squad}
-        profiles={[]}
+        profiles={[customProfile]}
         activeProfileId={DEFAULT_ROLE_WEIGHT_PROFILE_ID}
         activeProfile={null}
         activeRoleWeights={{}}
@@ -1259,27 +1267,37 @@ describe('R717: RoleWeightEditorDrawer, useRoleWeightProfiles & roleWeightProfil
     assert.match(sheetSurface.className, /\blg:max-w-4xl\b/);
     assert.doesNotMatch(sheetSurface.className, /\bsm:max-w-xl\b/);
 
-    // Phase switcher and profile bar sit inside responsive 1-col / lg:12-col control row
+    // Phase switcher and profile bar sit inside responsive 1-col / lg:12-col control row with items-stretch
     const controlsRow = screen.getByTestId('role-weight-controls-row');
     assert.match(controlsRow.className, /\bgrid-cols-1\b/);
     assert.match(controlsRow.className, /\blg:grid-cols-12\b/);
+    assert.match(controlsRow.className, /\bitems-stretch\b/);
+    assert.doesNotMatch(controlsRow.className, /\bitems-start\b/);
 
     const ipBtn = screen.getByRole('button', { name: /IP: Channel Forward/i });
     const oopBtn = screen.getByRole('button', { name: /OOP: Central Outlet Centre Forward/i });
     assert.match(oopBtn.className, /\bbreak-words\b/);
     assert.match(oopBtn.className, /\bmax-w-full\b/);
 
-    // Import/Export JSON sit inline on lg inside the profile control row
+    // Profile select keeps min-w-40 without lg:min-w-0, exposes full-label title tooltip, and Import/Export sit on a dedicated second sibling row
     const profileSelect = screen.getByLabelText('Profile');
     const importBtn = screen.getByRole('button', { name: /Import JSON/i });
     const exportBtn = screen.getByRole('button', { name: /Export JSON/i });
-    assert.equal(
+    assert.match(profileSelect.className, /\bmin-w-40\b/);
+    assert.doesNotMatch(profileSelect.className, /\blg:min-w-0\b/);
+    assert.doesNotMatch(profileSelect.parentElement?.className ?? '', /\blg:flex-nowrap\b/);
+    assert.equal(profileSelect.getAttribute('title'), 'FM27 Default (3:1)');
+    assert.notEqual(
       profileSelect.parentElement,
-      importBtn.parentElement?.parentElement,
-      'Import/Export JSON group should share the top profile control row on lg',
+      importBtn.parentElement,
+      'Import/Export JSON should occupy a dedicated sibling row below the profile select row',
     );
-    assert.match(importBtn.parentElement?.className ?? '', /\blg:w-auto\b/);
-    assert.ok(exportBtn);
+    assert.equal(
+      profileSelect.parentElement?.parentElement,
+      importBtn.parentElement?.parentElement,
+      'Profile select row and Import/Export row should be siblings inside the Profile card',
+    );
+    assert.equal(importBtn.parentElement, exportBtn.parentElement);
 
     // Slider panel switches to 1-col mobile / 2-col desktop grid
     const tabPanel = screen.getByRole('tabpanel');
@@ -1304,5 +1322,42 @@ describe('R717: RoleWeightEditorDrawer, useRoleWeightProfiles & roleWeightProfil
     fireEvent.click(screen.getByTestId('save-role-weights-btn'));
     assert.equal(savedCalls.length, 1);
     assert.equal(savedCalls[0]?.phase, 'out');
+
+    // Custom profile updates the select title tooltip with role count
+    rerender(
+      <RoleWeightEditorDrawer
+        isOpen={true}
+        onClose={() => {}}
+        slotLabel="ST"
+        ipRoleName="Channel Forward"
+        oopRoleName="Central Outlet Centre Forward"
+        players={squad}
+        profiles={[customProfile]}
+        activeProfileId={customProfile.id}
+        activeProfile={customProfile}
+        activeRoleWeights={customProfile.roles}
+        onSelectProfile={() => {}}
+        onCreateProfile={(name) => ({
+          id: 'p-new',
+          name,
+          updatedAt: '2027-02-14T12:00:00.000Z',
+          roles: {},
+        })}
+        onDeleteProfile={() => {}}
+        onSaveRoleWeights={(phase, roleName) => {
+          savedCalls.push({ phase, roleName });
+        }}
+        onResetRoleWeights={() => {}}
+        onResetAllWeights={() => {}}
+        onImportProfileJson={(raw) => {
+          exportedProfile = true;
+          return parseImportedRoleWeightProfileJson(raw);
+        }}
+      />,
+    );
+    assert.equal(
+      screen.getByLabelText('Profile').getAttribute('title'),
+      'High Press Gegenpress System (1 role)',
+    );
   });
 });

@@ -341,9 +341,9 @@ export const MentoringInfluenceMap: React.FC<MentoringInfluenceMapProps> = ({ da
 
   return (
     <div className="space-y-2 min-w-0">
-      {/* Header & Summary */}
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="min-w-0">
+      {/* Header, Summary & Compact Controls */}
+      <div className="space-y-2">
+        <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
           <SectionHeading level={3} scale="card" className="text-slate-100">
             Influence vs Personality Map
           </SectionHeading>
@@ -355,53 +355,55 @@ export const MentoringInfluenceMap: React.FC<MentoringInfluenceMapProps> = ({ da
               : ''}
           </p>
         </div>
-        <ChartRankedListToggle
-          mode={viewMode}
-          onChange={handleViewModeChange}
-          ariaLabel="Switch influence map between chart and ranked list"
-          listLabel="Ranked List"
-          count={filteredListPoints.length}
-          idPrefix="mentoring-influence-map"
-        />
-      </div>
 
-      {/* Group Filter Chips */}
-      <div
-        role="group"
-        aria-label="Filter influence map by mentoring group"
-        className="flex flex-wrap items-center gap-1.5"
-      >
-        <button
-          type="button"
-          aria-pressed={effectiveGroupId === 'all'}
-          onClick={() => handleSelectGroup('all')}
-          className={`min-h-[44px] desktop-shell:min-h-[32px] px-3 py-1 rounded-lg border text-xs font-semibold transition-colors cursor-pointer ${
-            effectiveGroupId === 'all'
-              ? 'border-sky-500/50 bg-sky-500/15 text-sky-200'
-              : 'border-slate-700 bg-slate-900/70 text-slate-300 hover:bg-slate-800'
-          }`}
-        >
-          All Groups
-        </button>
-        {data.groups.map((group, idx) => {
-          const isSelected = effectiveGroupId === group.id;
-          return (
+        <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center sm:justify-between gap-2">
+          {/* Group Filter Chips */}
+          <div
+            role="group"
+            aria-label="Filter influence map by mentoring group"
+            className="flex flex-wrap items-center gap-1.5 min-w-0"
+          >
             <button
-              key={group.id}
               type="button"
-              aria-pressed={isSelected}
-              title={group.label}
-              onClick={() => handleSelectGroup(group.id)}
-              className={`min-h-[44px] desktop-shell:min-h-[32px] px-3 py-1 rounded-lg border text-xs font-medium transition-colors cursor-pointer ${
-                isSelected
-                  ? 'border-sky-500/50 bg-sky-500/15 text-sky-200 font-semibold'
+              aria-pressed={effectiveGroupId === 'all'}
+              onClick={() => handleSelectGroup('all')}
+              className={`min-h-[44px] desktop-shell:min-h-[36px] px-3 py-1 rounded-lg border text-xs font-semibold transition-colors cursor-pointer ${
+                effectiveGroupId === 'all'
+                  ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-300'
                   : 'border-slate-700 bg-slate-900/70 text-slate-300 hover:bg-slate-800'
               }`}
             >
-              Group {idx + 1}
+              All Groups
             </button>
-          );
-        })}
+            {data.groups.map((group, idx) => {
+              const isSelected = effectiveGroupId === group.id;
+              return (
+                <button
+                  key={group.id}
+                  type="button"
+                  aria-pressed={isSelected}
+                  title={group.label}
+                  onClick={() => handleSelectGroup(group.id)}
+                  className={`min-h-[44px] desktop-shell:min-h-[36px] px-3 py-1 rounded-lg border text-xs font-medium transition-colors cursor-pointer ${
+                    isSelected
+                      ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-300 font-semibold'
+                      : 'border-slate-700 bg-slate-900/70 text-slate-300 hover:bg-slate-800'
+                  }`}
+                >
+                  Group {idx + 1}
+                </button>
+              );
+            })}
+          </div>
+          <ChartRankedListToggle
+            mode={viewMode}
+            onChange={handleViewModeChange}
+            ariaLabel="Switch influence map between chart and ranked list"
+            listLabel="Ranked List"
+            count={filteredListPoints.length}
+            idPrefix="mentoring-influence-map"
+          />
+        </div>
       </div>
 
       {viewMode === 'chart' ? (
@@ -409,7 +411,7 @@ export const MentoringInfluenceMap: React.FC<MentoringInfluenceMapProps> = ({ da
           id="mentoring-influence-map-panel-chart"
           role="tabpanel"
           aria-labelledby="mentoring-influence-map-tab-chart"
-          className="space-y-3"
+          className="space-y-2"
         >
           <div className="rounded-xl border border-slate-800 surface-elevated p-2 overflow-hidden">
             <ResponsiveChartFrame
@@ -417,8 +419,8 @@ export const MentoringInfluenceMap: React.FC<MentoringInfluenceMapProps> = ({ da
               minWidth={280}
               height={(w) =>
                 Math.max(
-                  240,
-                  Math.min(340, Math.round((w * DEFAULT_SVG_HEIGHT) / DEFAULT_SVG_WIDTH)),
+                  220,
+                  Math.min(272, Math.round((w * DEFAULT_SVG_HEIGHT) / DEFAULT_SVG_WIDTH)),
                 )
               }
             >

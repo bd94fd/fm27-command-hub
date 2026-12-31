@@ -364,4 +364,74 @@ describe('SelectionCompareDock floating dock and multi-player comparison sheet',
       resetUsageSignalStateForTests();
     }
   });
+
+  test('R952: widens compare dialog to lg:max-w-4xl, merges mode tabs with uniform rounded-lg queued player removal buttons, and passes compactDesktop to HeadToHeadPanel', () => {
+    const starter = makePlayer({ id: 'p-starter', name: 'Sam Peeters' });
+    const t1 = makeTarget({ uid: 901, name: 'Luca Vermeulen', primaryPosition: 'ST (C)' });
+    const t2 = makeTarget({ uid: 902, name: 'Niels De Smet', primaryPosition: 'ST (C)' });
+    const t3 = makeTarget({ uid: 903, name: 'Bram Peeters', primaryPosition: 'ST (C)' });
+
+    render(
+      <CompareTrayProvider>
+        <TrayDriver seedTargets={[t1, t2, t3]} openOnSeed />
+        <SelectionCompareDock
+          auditPlayers={[starter]}
+          trackedTargets={[]}
+          onToggleTrack={() => {}}
+        />
+      </CompareTrayProvider>,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Seed Tray' }));
+    const dialog = screen.getByRole('dialog', { name: 'Multi-player comparison' });
+    const sheetSurface = dialog.firstElementChild as HTMLElement;
+    assert.match(sheetSurface.className, /\bsm:max-w-2xl\b/);
+    assert.match(sheetSurface.className, /\blg:max-w-4xl\b/);
+
+    // Mode tablist and Queued comparison players group share one merged toolbar container
+    const tablist = within(dialog).getByRole('tablist');
+    const queuedGroup = within(dialog).getByRole('group', { name: 'Queued comparison players' });
+    assert.equal(
+      tablist.parentElement,
+      queuedGroup.parentElement,
+      'Mode tabs and queued player controls should share one merged toolbar row',
+    );
+    assert.match(tablist.parentElement?.className ?? '', /\blg:flex-row\b/);
+
+    // All 3 queued removal buttons use uniform rounded-lg corners and compact surnames while preserving full-name aria-labels
+    const removeButtons = [
+      within(queuedGroup).getByRole('button', { name: 'Remove Luca Vermeulen from comparison' }),
+      within(queuedGroup).getByRole('button', { name: 'Remove Niels De Smet from comparison' }),
+      within(queuedGroup).getByRole('button', { name: 'Remove Bram Peeters from comparison' }),
+    ];
+    for (const btn of removeButtons) {
+      assert.match(btn.className, /\brounded-lg\b/);
+      assert.doesNotMatch(btn.className, /\brounded-full\b/);
+    }
+    assert.equal(removeButtons[0]?.textContent?.trim(), 'Vermeulen');
+    assert.equal(removeButtons[1]?.textContent?.trim(), 'De Smet');
+    assert.equal(removeButtons[2]?.textContent?.trim(), 'Peeters');
+
+    const clearBtn = within(queuedGroup).getByRole('button', { name: 'Clear' });
+    assert.match(clearBtn.className, /\brounded-lg\b/);
+
+    // HeadToHeadPanel receives compactDesktop
+    assert.ok(
+      dialog.querySelector('.lg\\:space-y-2'),
+      'Expected compactDesktop classes inside HeadToHeadPanel',
+    );
+
+    // Removing to 2 and 1 players keeps uniform rounded-lg controls; Clear closes tray
+    fireEvent.click(removeButtons[2]!);
+    assert.equal(
+      within(queuedGroup).queryByRole('button', { name: 'Remove Bram Peeters from comparison' }),
+      null,
+    );
+    fireEvent.click(removeButtons[1]!);
+    assert.ok(
+      within(queuedGroup).getByRole('button', { name: 'Remove Luca Vermeulen from comparison' }),
+    );
+    fireEvent.click(clearBtn);
+    assert.equal(screen.queryByRole('dialog', { name: 'Multi-player comparison' }), null);
+  });
 });

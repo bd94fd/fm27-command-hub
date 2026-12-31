@@ -189,3 +189,32 @@ test('HeadToHeadPanel toggles edge details, renders snapshot cards, and invokes 
     harness.cleanup();
   }
 });
+
+test('R952: HeadToHeadPanel compactDesktop applies compact desktop layout classes without altering default callers', () => {
+  const harness = createComponentTestHarness();
+  try {
+    const { container, rerender } = render(<HeadToHeadPanel model={makeModel()} />);
+    const defaultRoot = container.firstElementChild as HTMLElement;
+    assert.doesNotMatch(defaultRoot.className, /\blg:space-y-2\b/);
+
+    rerender(<HeadToHeadPanel model={makeModel()} compactDesktop />);
+    const compactRoot = container.firstElementChild as HTMLElement;
+    assert.match(compactRoot.className, /\blg:space-y-2\b/);
+    assert.ok(
+      container.querySelector('.lg\\:py-2'),
+      'Expected compact desktop vertical padding on snapshot and metric cards',
+    );
+    assert.ok(
+      container.querySelector('.lg\\:flex-row'),
+      'Expected compact horizontal desktop layout for Who Has the Edge banner',
+    );
+
+    // Expanding Why details still works in compactDesktop mode
+    const whyBtn = screen.getByRole('button', { name: /Why/i });
+    fireEvent.click(whyBtn);
+    assert.equal(whyBtn.getAttribute('aria-expanded'), 'true');
+    assert.ok(screen.getByText(/Bram leads AF fit by \+7%/));
+  } finally {
+    harness.cleanup();
+  }
+});
