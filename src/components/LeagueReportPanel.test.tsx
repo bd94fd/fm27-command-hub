@@ -3845,4 +3845,264 @@ describe('R374 LeagueReportPanel & ClubBaselineStrip integration', () => {
 
     view.unmount();
   });
+
+  test('R941: emits league_match_evidence_interacted on open, switch, filter, and close without no-ops, auto-clears, or PII', async () => {
+    resetTelemetryStateForTests();
+    resetUsageSignalStateForTests();
+    const captured: Array<{ event: string; properties?: Record<string, unknown> }> = [];
+
+    try {
+      await initTelemetry(
+        { posthogKey: 'phc_r941_match_evidence_test' },
+        {
+          loadPostHog: async () => ({
+            init: () => {},
+            capture: (event, properties) => {
+              captured.push({ event, properties });
+            },
+          }),
+        },
+      );
+
+      const rows: LeagueTableRow[] = [
+        {
+          position: 1,
+          clubUid: 101,
+          clubName: 'Albion Rovers',
+          played: 3,
+          won: 2,
+          drawn: 1,
+          lost: 0,
+          goalsFor: 6,
+          goalsAgainst: 2,
+          goalDifference: 4,
+          points: 7,
+          form: ['W', 'D', 'W'],
+        },
+        {
+          position: 2,
+          clubUid: 102,
+          clubName: 'Kingsport United',
+          played: 3,
+          won: 1,
+          drawn: 1,
+          lost: 1,
+          goalsFor: 4,
+          goalsAgainst: 4,
+          goalDifference: 0,
+          points: 4,
+          form: ['L', 'D', 'W'],
+        },
+        {
+          position: 3,
+          clubUid: 103,
+          clubName: 'FC Northbridge',
+          played: 3,
+          won: 1,
+          drawn: 0,
+          lost: 2,
+          goalsFor: 3,
+          goalsAgainst: 5,
+          goalDifference: -2,
+          points: 3,
+          form: ['W', 'L', 'L'],
+        },
+      ];
+
+      const view = render(
+        <CurrencyProvider currencySymbol="£">
+          <LeagueReportPanel
+            clubName="Albion Rovers"
+            clubUid={101}
+            players={[makePlayer({ id: 'p1', name: 'Test GK', position: 'GK' })]}
+            leagueStanding={{
+              competitionName: 'Premier League',
+              position: 1,
+              totalTeams: 3,
+              played: 3,
+              won: 2,
+              drawn: 1,
+              lost: 0,
+              goalsFor: 6,
+              goalsAgainst: 2,
+              goalDiff: 4,
+              points: 7,
+              nextOpponentStanding: {
+                position: 2,
+                clubName: 'Kingsport United',
+                played: 3,
+                points: 4,
+                goalDiff: 0,
+              },
+              top5: [],
+              rows,
+              fixtures: [
+                {
+                  homeClubUid: 101,
+                  awayClubUid: 102,
+                  homeGoals: 2,
+                  awayGoals: 1,
+                  dateIso: '2026-12-10',
+                  played: true,
+                },
+                {
+                  homeClubUid: 102,
+                  awayClubUid: 103,
+                  homeGoals: 2,
+                  awayGoals: 1,
+                  dateIso: '2026-12-14',
+                  played: true,
+                },
+                {
+                  homeClubUid: 103,
+                  awayClubUid: 101,
+                  homeGoals: 1,
+                  awayGoals: 2,
+                  dateIso: '2026-12-18',
+                  played: true,
+                },
+              ],
+            }}
+            divisionBenchmarks={SAMPLE_BENCHMARKS}
+            competitionRules={SAMPLE_RULES}
+          />
+        </CurrencyProvider>,
+      );
+
+      const evidenceEvents = () =>
+        captured.filter((entry) => entry.event === 'league_match_evidence_interacted');
+
+      // 1. Open on managed club (Albion Rovers, club_role: 'managed')
+      const managedWinsBtn = screen.getByRole('button', { name: '2 wins for Albion Rovers' });
+      fireEvent.click(managedWinsBtn);
+      const tray = await waitFor(() => screen.getByTestId('league-match-evidence-tray'));
+
+      // 2. Click already-active W pill -> no-op (zero events)
+      fireEvent.click(within(tray).getByRole('button', { name: /^W \(/ }));
+
+      // 3. Switch filter pill inside tray to All -> filtered via tray_pill
+      fireEvent.click(within(tray).getByRole('button', { name: /^All \(/ }));
+
+      // 4. Switch to next opponent stat cell (Kingsport United, club_role: 'next_opponent')
+      const nextOppGaBtn = screen.getByRole('button', {
+        name: '4 goals against for Kingsport United',
+      });
+      fireEvent.click(nextOppGaBtn);
+
+      // 5. Switch to other club stat cell (FC Northbridge, club_role: 'other')
+      const otherGfBtn = screen.getByRole('button', { name: '3 goals for for FC Northbridge' });
+      fireEvent.click(otherGfBtn);
+
+      // 6. Toggle same stat cell closed -> closed via stat_cell
+      fireEvent.click(otherGfBtn);
+      assert.equal(screen.queryByTestId('league-match-evidence-tray') === null, true);
+
+      // 7. Reopen and close via close button -> closed via close_button
+      fireEvent.click(nextOppGaBtn);
+      const trayReopened = await waitFor(() => screen.getByTestId('league-match-evidence-tray'));
+      fireEvent.click(within(trayReopened).getByTestId('close-match-evidence-btn'));
+      assert.equal(screen.queryByTestId('league-match-evidence-tray') === null, true);
+
+      // 8. Reopen and close via Escape key -> closed via escape_key
+      fireEvent.click(managedWinsBtn);
+      await waitFor(() => screen.getByTestId('league-match-evidence-tray'));
+      fireEvent.keyDown(window, { key: 'Escape' });
+      assert.equal(screen.queryByTestId('league-match-evidence-tray') === null, true);
+
+      // 9. Reopen and switch viewMode to Finances -> automatic clear emits ZERO match evidence events
+      fireEvent.click(managedWinsBtn);
+      await waitFor(() => screen.getByTestId('league-match-evidence-tray'));
+      const countBeforeAutoClear = evidenceEvents().length;
+      fireEvent.click(screen.getByRole('button', { name: 'Finances' }));
+      assert.equal(screen.queryByTestId('league-match-evidence-tray') === null, true);
+      assert.equal(evidenceEvents().length, countBeforeAutoClear);
+
+      assert.deepEqual(
+        evidenceEvents().map((entry) => entry.properties),
+        [
+          {
+            app_version: '1.0.0',
+            action: 'opened',
+            filter: 'won',
+            club_role: 'managed',
+            source: 'stat_cell',
+          },
+          {
+            app_version: '1.0.0',
+            action: 'filtered',
+            filter: 'all',
+            club_role: 'managed',
+            source: 'tray_pill',
+          },
+          {
+            app_version: '1.0.0',
+            action: 'switched',
+            filter: 'goalsAgainst',
+            club_role: 'next_opponent',
+            source: 'stat_cell',
+          },
+          {
+            app_version: '1.0.0',
+            action: 'switched',
+            filter: 'goalsFor',
+            club_role: 'other',
+            source: 'stat_cell',
+          },
+          {
+            app_version: '1.0.0',
+            action: 'closed',
+            filter: 'goalsFor',
+            club_role: 'other',
+            source: 'stat_cell',
+          },
+          {
+            app_version: '1.0.0',
+            action: 'opened',
+            filter: 'goalsAgainst',
+            club_role: 'next_opponent',
+            source: 'stat_cell',
+          },
+          {
+            app_version: '1.0.0',
+            action: 'closed',
+            filter: 'goalsAgainst',
+            club_role: 'next_opponent',
+            source: 'close_button',
+          },
+          {
+            app_version: '1.0.0',
+            action: 'opened',
+            filter: 'won',
+            club_role: 'managed',
+            source: 'stat_cell',
+          },
+          {
+            app_version: '1.0.0',
+            action: 'closed',
+            filter: 'won',
+            club_role: 'managed',
+            source: 'escape_key',
+          },
+          {
+            app_version: '1.0.0',
+            action: 'opened',
+            filter: 'won',
+            club_role: 'managed',
+            source: 'stat_cell',
+          },
+        ],
+      );
+
+      // Zero club, opponent, or player names in telemetry payloads
+      const serialized = JSON.stringify(evidenceEvents());
+      assert.equal(serialized.includes('Albion'), false);
+      assert.equal(serialized.includes('Kingsport'), false);
+      assert.equal(serialized.includes('Northbridge'), false);
+
+      view.unmount();
+    } finally {
+      resetTelemetryStateForTests();
+      resetUsageSignalStateForTests();
+    }
+  });
 });

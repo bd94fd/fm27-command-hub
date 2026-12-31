@@ -27,7 +27,7 @@ import type {
 import type { DecodedFmSavePayload } from '../utils/fmSaveHydrator';
 import { normalizeClubUid } from '../utils/clubKey';
 import { isValidPlayedFixture } from '../utils/playedFixtureGuard';
-import { captureEvent } from '../utils/telemetry';
+import { captureEvent, type LeagueMatchEvidenceClubRoleValue } from '../utils/telemetry';
 import {
   buildDivisionComparison,
   buildLeagueReportAnalystPrompt,
@@ -97,6 +97,15 @@ interface MatchEvidenceSelection {
   readonly clubName: string;
   readonly filter: MatchEvidenceFilter;
   readonly triggerStat: MatchEvidenceStatFilter;
+  readonly clubRole: LeagueMatchEvidenceClubRoleValue;
+}
+
+function resolveMatchEvidenceClubRole(
+  row: NormalizedStandingRow,
+): LeagueMatchEvidenceClubRoleValue {
+  if (row.isManagedClub) return 'managed';
+  if (row.isNextOpponent) return 'next_opponent';
+  return 'other';
 }
 
 export interface LeagueReportPanelProps {
@@ -367,21 +376,56 @@ export const LeagueReportPanel: React.FC<LeagueReportPanelProps> = React.memo(
     }, [leagueStanding]);
 
     const handleToggleMatchEvidence = useCallback(
-      (targetClubUid: number, targetClubName: string, stat: MatchEvidenceStatFilter) => {
-        setMatchEvidence((prev) => {
-          if (prev && prev.clubUid === targetClubUid && prev.filter === stat) {
-            return null;
-          }
-          return {
+      (
+        targetClubUid: number,
+        targetClubName: string,
+        stat: MatchEvidenceStatFilter,
+        clubRole: LeagueMatchEvidenceClubRoleValue,
+      ) => {
+        if (
+          matchEvidence &&
+          matchEvidence.clubUid === targetClubUid &&
+          matchEvidence.filter === stat
+        ) {
+          captureEvent('league_match_evidence_interacted', {
+            action: 'closed',
+            filter: stat,
+            club_role: matchEvidence.clubRole,
+            source: 'stat_cell',
+          });
+          setMatchEvidence(null);
+        } else {
+          captureEvent('league_match_evidence_interacted', {
+            action: matchEvidence === null ? 'opened' : 'switched',
+            filter: stat,
+            club_role: clubRole,
+            source: 'stat_cell',
+          });
+          setMatchEvidence({
             clubUid: targetClubUid,
             clubName: targetClubName,
             filter: stat,
             triggerStat: stat,
-          };
-        });
+            clubRole,
+          });
+        }
         setMatchEvidenceScrollTrigger((prev) => prev + 1);
       },
-      [],
+      [matchEvidence],
+    );
+
+    const handleMatchEvidenceFilterChange = useCallback(
+      (nextFilter: MatchEvidenceFilter) => {
+        if (!matchEvidence || matchEvidence.filter === nextFilter) return;
+        captureEvent('league_match_evidence_interacted', {
+          action: 'filtered',
+          filter: nextFilter,
+          club_role: matchEvidence.clubRole,
+          source: 'tray_pill',
+        });
+        setMatchEvidence({ ...matchEvidence, filter: nextFilter });
+      },
+      [matchEvidence],
     );
 
     useEffect(() => {
@@ -400,6 +444,12 @@ export const LeagueReportPanel: React.FC<LeagueReportPanelProps> = React.memo(
 
     const handleCloseMatchEvidence = useCallback(() => {
       if (matchEvidence) {
+        captureEvent('league_match_evidence_interacted', {
+          action: 'closed',
+          filter: matchEvidence.filter,
+          club_role: matchEvidence.clubRole,
+          source: 'close_button',
+        });
         focusHandoff.requestFocus(`stat-${matchEvidence.clubUid}-${matchEvidence.triggerStat}`);
       }
       setMatchEvidence(null);
@@ -415,6 +465,12 @@ export const LeagueReportPanel: React.FC<LeagueReportPanelProps> = React.memo(
       if (!matchEvidence || selectedRivalKey) return;
       const handleKeyDown = (event: KeyboardEvent) => {
         if (event.key === 'Escape') {
+          captureEvent('league_match_evidence_interacted', {
+            action: 'closed',
+            filter: matchEvidence.filter,
+            club_role: matchEvidence.clubRole,
+            source: 'escape_key',
+          });
           focusHandoff.requestFocus(`stat-${matchEvidence.clubUid}-${matchEvidence.triggerStat}`);
           setMatchEvidence(null);
         }
@@ -751,7 +807,9 @@ export const LeagueReportPanel: React.FC<LeagueReportPanelProps> = React.memo(
             ref={focusHandoff.registerTarget(`stat-${uid}-${stat}`)}
             aria-pressed={isActive}
             aria-label={`${formatted} ${statLabel} for ${row.clubName}`}
-            onClick={() => handleToggleMatchEvidence(uid, row.clubName, stat)}
+            onClick={() =>
+              handleToggleMatchEvidence(uid, row.clubName, stat, resolveMatchEvidenceClubRole(row))
+            }
             className={`inline-flex items-center justify-end min-h-[44px] min-w-[44px] desktop-shell:min-h-[24px] desktop-shell:min-w-[24px] font-mono tabular-nums transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${
               isActive
                 ? 'px-2 py-0.5 rounded-full border border-emerald-500/40 bg-emerald-500/15 text-emerald-300 font-semibold'
@@ -2004,11 +2062,7 @@ export const LeagueReportPanel: React.FC<LeagueReportPanelProps> = React.memo(
                           activeFilter={matchEvidence.filter}
                           fixtures={leagueStanding.fixtures}
                           rows={leagueStanding.rows ?? []}
-                          onFilterChange={(nextFilter) =>
-                            setMatchEvidence((prev) =>
-                              prev ? { ...prev, filter: nextFilter } : null,
-                            )
-                          }
+                          onFilterChange={handleMatchEvidenceFilterChange}
                           onClose={handleCloseMatchEvidence}
                         />
                       </LazyBoundary>

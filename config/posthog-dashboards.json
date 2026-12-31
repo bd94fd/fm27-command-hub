@@ -2084,8 +2084,8 @@
         },
         {
           "slug": "fm27-workflow-season-recap",
-          "name": "Core workflow: Season Recap tabs, Best XI Lab, Squad Grades & Player Spotlight",
-          "description": "Tracks season_recap_tab_changed, best_xi_lab_interacted, season_recap_grades_filtered, and season_recap_spotlight_interacted totals.",
+          "name": "Core workflow: Season Recap tabs, Best XI Lab, Squad Grades, Player Spotlight & Turning Points",
+          "description": "Tracks season_recap_tab_changed, best_xi_lab_interacted, season_recap_grades_filtered, season_recap_spotlight_interacted, and season_recap_turning_points_interacted totals.",
           "tags": [
             "fm27-managed",
             "fm27-tile:fm27-workflow-season-recap"
@@ -2130,6 +2130,12 @@
                   "kind": "EventsNode",
                   "event": "season_recap_spotlight_interacted",
                   "name": "Player Spotlight interacted",
+                  "math": "total"
+                },
+                {
+                  "kind": "EventsNode",
+                  "event": "season_recap_turning_points_interacted",
+                  "name": "Turning Points interacted",
                   "math": "total"
                 }
               ],
@@ -2479,6 +2485,55 @@
                   "math": "total"
                 }
               ],
+              "trendsFilter": {
+                "display": "ActionsBar",
+                "showLegend": true
+              }
+            }
+          }
+        },
+        {
+          "slug": "fm27-retention-league-match-evidence",
+          "name": "Retention features: League Standings match evidence drill-down",
+          "description": "Tracks league_match_evidence_interacted totals broken down by action (opened, switched, filtered, closed) across League Standings stat cells and tray controls.",
+          "tags": [
+            "fm27-managed",
+            "fm27-tile:fm27-retention-league-match-evidence"
+          ],
+          "query": {
+            "kind": "InsightVizNode",
+            "source": {
+              "kind": "TrendsQuery",
+              "dateRange": {
+                "date_from": "-30d"
+              },
+              "interval": "day",
+              "filterTestAccounts": false,
+              "properties": [
+                {
+                  "key": "distinct_id",
+                  "value": "fm27-command-hub-server",
+                  "operator": "is_not",
+                  "type": "event"
+                }
+              ],
+              "series": [
+                {
+                  "kind": "EventsNode",
+                  "event": "league_match_evidence_interacted",
+                  "name": "League match evidence interacted",
+                  "math": "total"
+                }
+              ],
+              "breakdownFilter": {
+                "breakdown_type": "event",
+                "breakdowns": [
+                  {
+                    "property": "action",
+                    "type": "event"
+                  }
+                ]
+              },
               "trendsFilter": {
                 "display": "ActionsBar",
                 "showLegend": true

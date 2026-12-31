@@ -715,6 +715,7 @@ describe('PostHog dashboard specification (R494)', () => {
       'best_xi_lab_interacted',
       'season_recap_grades_filtered',
       'season_recap_spotlight_interacted',
+      'season_recap_turning_points_interacted',
     ]);
     assert.ok(
       typeof spec.unplottedEvents?.squad_progression_snapshots_cleared === 'string' &&
@@ -1685,5 +1686,63 @@ describe('PostHog dashboard sync CLI & idempotency (R494)', () => {
       fullSyncTile?.description?.includes('squad_medical'),
       'Expected fm27-full-sync-cta-by-source description to include squad_medical',
     );
+  });
+
+  test('R941: plots season_recap_turning_points_interacted on fm27-workflow-season-recap and adds fm27-retention-league-match-evidence tile', () => {
+    const spec = loadDashboardSpec(DEFAULT_POSTHOG_SPEC_PATH, REPO_ROOT) as DashboardSpec;
+    const result = validateDashboardSpecAgainstCatalog(spec, ANALYTICS_EVENT_CATALOG);
+    assert.equal(result.valid, true, `Spec validation errors:\n${result.errors.join('\n')}`);
+
+    const primary = spec.dashboards.find((d) => d.slug === 'fm27-activation-retention');
+    assert.ok(primary);
+
+    const seasonRecapTile = primary.tiles.find((t) => t.slug === 'fm27-workflow-season-recap');
+    assert.ok(seasonRecapTile, 'Expected fm27-workflow-season-recap tile');
+    assert.ok(
+      seasonRecapTile.name.includes('Turning Points'),
+      'Expected fm27-workflow-season-recap title to mention Turning Points',
+    );
+    assert.ok(
+      seasonRecapTile.description?.includes('season_recap_turning_points_interacted'),
+      'Expected fm27-workflow-season-recap description to mention season_recap_turning_points_interacted',
+    );
+    assert.deepEqual(extractTileQueryReferences(seasonRecapTile.query).events, [
+      'season_recap_tab_changed',
+      'best_xi_lab_interacted',
+      'season_recap_grades_filtered',
+      'season_recap_spotlight_interacted',
+      'season_recap_turning_points_interacted',
+    ]);
+
+    const matchEvidenceTile = primary.tiles.find(
+      (t) => t.slug === 'fm27-retention-league-match-evidence',
+    );
+    assert.ok(matchEvidenceTile, 'Expected fm27-retention-league-match-evidence tile');
+    assert.deepEqual(matchEvidenceTile.tags, [
+      'fm27-managed',
+      'fm27-tile:fm27-retention-league-match-evidence',
+    ]);
+    assert.deepEqual(extractTileQueryReferences(matchEvidenceTile.query).events, [
+      'league_match_evidence_interacted',
+    ]);
+    const evidenceBreakdown = matchEvidenceTile.query.source.breakdownFilter as {
+      breakdown_type?: string;
+      breakdowns?: Array<{ property?: string; type?: string }>;
+    };
+    assert.equal(evidenceBreakdown?.breakdown_type, 'event');
+    assert.deepEqual(evidenceBreakdown?.breakdowns, [{ property: 'action', type: 'event' }]);
+
+    for (const tile of [seasonRecapTile, matchEvidenceTile]) {
+      const props = tile.query.source.properties as Array<Record<string, unknown>>;
+      assert.ok(
+        props.some(
+          (p) =>
+            p.key === 'distinct_id' &&
+            p.value === 'fm27-command-hub-server' &&
+            p.operator === 'is_not',
+        ),
+        `Tile "${tile.slug}" must exclude fm27-command-hub-server`,
+      );
+    }
   });
 });

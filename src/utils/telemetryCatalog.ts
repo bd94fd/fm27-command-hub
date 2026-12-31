@@ -352,6 +352,12 @@ export type LeaguePlayerLeadersMetricValue =
   | 'defensive_output';
 export type LeaguePlayerLeadersDrilldownSurfaceValue = 'table_row' | 'summary_card';
 export type LeaguePlayerLeadersDrilldownSourceValue = 'my_club' | 'external';
+export type LeagueMatchEvidenceActionValue = 'opened' | 'switched' | 'filtered' | 'closed';
+export type LeagueMatchEvidenceFilterValue =
+  'all' | 'won' | 'drawn' | 'lost' | 'goalsFor' | 'goalsAgainst';
+export type LeagueMatchEvidenceClubRoleValue = 'managed' | 'next_opponent' | 'other';
+export type LeagueMatchEvidenceSourceValue =
+  'stat_cell' | 'tray_pill' | 'close_button' | 'escape_key';
 type MentoringMapActionValue = 'view_mode_changed' | 'group_filter_changed';
 type MentoringMapViewModeValue = 'chart' | 'list';
 type MentoringMapGroupScopeValue = 'all' | 'group';
@@ -433,6 +439,8 @@ export type SeasonRecapGradesControlValue = 'grade' | 'position' | 'sort' | 'res
 export type SeasonRecapGradeFilterValue = 'ALL' | 'S' | 'A' | 'B' | 'C' | 'D-F';
 export type SeasonRecapPositionFilterValue = 'ALL' | 'GK' | 'DEF' | 'MID' | 'FWD';
 export type SeasonRecapSortKeyValue = 'score' | 'rating' | 'minutes' | 'ga';
+export type SeasonRecapTurningPointsActionValue =
+  'outcome_flipped' | 'outcome_reverted' | 'flips_reset';
 export type ConquestDexControlValue = 'status_filter' | 'sort' | 'filter_reset' | 'ledger_expand';
 export type ConquestDexStatusFilterValue = 'all' | 'beaten' | 'unbeaten' | 'away_conquered';
 export type ConquestDexSortKeyValue =
@@ -841,7 +849,12 @@ CLMA:reset|rule_deleted
 CLRK:role|team_instruction|governance_offset
 AHS:next_match_briefing|club_governance|season_recap|loan_strategy|loan_watch|job_market_overview|job_market_vacancy
 SMS:first_team|full_pool
-SMC:active_injuries|active_suspensions|injury_prone_starters|low_condition|low_sharpness`;
+SMC:active_injuries|active_suspensions|injury_prone_starters|low_condition|low_sharpness
+SRTPA:outcome_flipped|outcome_reverted|flips_reset
+LMEA:opened|switched|filtered|closed
+LMEF:all|won|drawn|lost|goalsFor|goalsAgainst
+LMER:managed|next_opponent|other
+LMES:stat_cell|tray_pill|close_button|escape_key`;
 
 const RULE_ENUMS: Record<string, readonly string[]> = {
   S: USAGE_SECTIONS,
@@ -917,6 +930,7 @@ league_player_leaders_drilldown:surface=LPLU,source=LPLD,metric=LPLM
 league_rival_drawer_opened:is_next_opponent=b
 league_report_table_sorted:sort_key=LK,direction=SD
 league_report_analyst_handoff:kind=LH
+league_match_evidence_interacted:action=LMEA,filter=LMEF,club_role=LMER,source=LMES
 mentoring_map_interacted:action=MA,view_mode=MV,group_scope=MG
 mentoring_market_action:action=MM,tracked=b
 captaincy_audit_analyst_handoff:has_concerns=b,candidate_count=i
@@ -1022,6 +1036,7 @@ season_recap_tab_changed:tab=SRT,source=SRS
 best_xi_lab_interacted:action=BXA,view_mode=BXV,is_optimal=b,is_active_tactic=b
 season_recap_grades_filtered:control=SRC,grade_filter=SRG,position_filter=YIP,sort_key=SRK
 season_recap_spotlight_interacted:action=SSA,scope=SSS,input_method=SSI
+season_recap_turning_points_interacted:action=SRTPA,active_flip_count=i,match_rank=i,zone_changed=b
 match_log_saved_table_action:action=MSTA,saved_count=i,has_opponent_filter=b,has_formation_filter=b
 match_log_manager_note_updated:action=MNTA,surface=MNTS,had_existing_note=b,note_length_bucket=MNTL
 match_log_match_edited:edited_result_or_score=b,edited_stats=b,edited_formation=b,edited_manager_note=b
@@ -1224,6 +1239,12 @@ export type AnalyticsEventProperties = {
     direction: SortDirectionValue;
   };
   league_report_analyst_handoff: { kind: LeagueReportAnalystHandoffKindValue };
+  league_match_evidence_interacted: {
+    action: LeagueMatchEvidenceActionValue;
+    filter: LeagueMatchEvidenceFilterValue;
+    club_role: LeagueMatchEvidenceClubRoleValue;
+    source: LeagueMatchEvidenceSourceValue;
+  };
   mentoring_map_interacted: {
     action: MentoringMapActionValue;
     view_mode: MentoringMapViewModeValue;
@@ -1568,6 +1589,12 @@ export type AnalyticsEventProperties = {
     action: SeasonRecapSpotlightActionValue;
     scope: SeasonRecapSpotlightScopeValue;
     input_method?: SeasonRecapSpotlightInputMethodValue;
+  };
+  season_recap_turning_points_interacted: {
+    action: SeasonRecapTurningPointsActionValue;
+    active_flip_count: number;
+    match_rank?: number;
+    zone_changed: boolean;
   };
   match_log_saved_table_action: {
     action: MatchLogSavedTableActionValue;
