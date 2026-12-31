@@ -966,3 +966,144 @@ test('CommandHubApp schedules pre-save warmup outside Demo Mode and retries on p
     'AutoSyncWorkspace decoder prewarm must also prewarm FmUploadProgressCard and fmSaveImportRuntime',
   );
 });
+
+test('shouldWarmupOfflineShell and readBrowserNetworkInformation handle undefined browser globals and default state getter', async () => {
+  resetOfflineWorkspaceWarmupForTests();
+  assert.equal(getOfflineWorkspaceWarmupState(), 'idle');
+
+  await withMockedGlobals({ window: undefined, navigator: undefined }, () => {
+    assert.equal(readBrowserNetworkInformation(), null);
+    assert.equal(shouldWarmupOfflineShell(), true);
+  });
+
+  await withMockedGlobals(
+    {
+      window: { location: { pathname: '/share/abc', search: '' } },
+      navigator: { onLine: true, connection: { saveData: false, effectiveType: '4g' } },
+    },
+    () => {
+      assert.deepEqual(readBrowserNetworkInformation(), { saveData: false, effectiveType: '4g' });
+      assert.equal(shouldWarmupOfflineShell(), false);
+    },
+  );
+});
+
+test('scheduleOfflineWorkspaceWarmup supports force retries, setTimeout cancel, pre-step eligibility loss, and in-flight cancellation', async () => {
+  resetOfflineWorkspaceWarmupForTests();
+
+  // 1) Cancelling a pending setTimeout fallback clears timerHandle and resets to idle.
+  const timerCalls: string[] = [];
+  const cancelTimer = scheduleOfflineWorkspaceWarmup({
+    hasLoadedSave: true,
+    onLine: true,
+    connection: null,
+    fallbackDelayMs: 5000,
+    loaders: [
+      async () => {
+        timerCalls.push('should-not-run');
+      },
+    ],
+  });
+  assert.equal(getOfflineWorkspaceWarmupState(), 'scheduled');
+  cancelTimer();
+  assert.equal(getOfflineWorkspaceWarmupState(), 'idle');
+  assert.deepEqual(timerCalls, []);
+
+  // 2) Eligibility loss before runNextStep executes aborts cleanly without invoking the loader.
+  let online = true;
+  const scheduledCbs: Array<() => void> = [];
+  await withMockedGlobals(
+    {
+      window: {
+        location: { pathname: '/', search: '' },
+        requestIdleCallback: (cb: () => void) => {
+          scheduledCbs.push(cb);
+          return scheduledCbs.length;
+        },
+        cancelIdleCallback: () => {},
+      },
+      navigator: {
+        get onLine() {
+          return online;
+        },
+      },
+    },
+    async () => {
+      const preStepCalls: string[] = [];
+      const cancelPreStep = scheduleOfflineWorkspaceWarmup({
+        hasLoadedSave: true,
+        loaders: [
+          async () => {
+            preStepCalls.push('skipped');
+          },
+        ],
+      });
+      assert.equal(scheduledCbs.length, 1);
+      online = false;
+      scheduledCbs.shift()!();
+      assert.deepEqual(preStepCalls, []);
+      assert.equal(getOfflineWorkspaceWarmupState('workspace'), 'idle');
+      cancelPreStep();
+
+      // 3) Cancelling while a loader promise is in-flight prevents follow-up turns or completion.
+      online = true;
+      const inFlightDeferred: { resolve: (() => void) | null } = { resolve: null };
+      const inFlightCalls: string[] = [];
+      const cancelInFlight = scheduleOfflineWorkspaceWarmup({
+        hasLoadedSave: true,
+        trackCompletion: true,
+        loaders: [
+          () =>
+            new Promise<void>((resolve) => {
+              inFlightCalls.push('first');
+              inFlightDeferred.resolve = resolve;
+            }),
+          async () => {
+            inFlightCalls.push('second');
+          },
+        ],
+      });
+      assert.equal(scheduledCbs.length, 1);
+      scheduledCbs.shift()!();
+      assert.equal(getOfflineWorkspaceWarmupState('workspace'), 'running');
+      cancelInFlight();
+      assert.equal(getOfflineWorkspaceWarmupState('workspace'), 'idle');
+      inFlightDeferred.resolve?.();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      assert.deepEqual(inFlightCalls, ['first']);
+      assert.equal(scheduledCbs.length, 0);
+      assert.equal(getOfflineWorkspaceWarmupState('workspace'), 'idle');
+
+      // 4) force: true clears completedLoaderIndices and re-runs all tracked loaders even after completion.
+      const forcedCalls: string[] = [];
+      const forcedLoaders = [
+        async () => {
+          forcedCalls.push('run-0');
+        },
+      ];
+      const cancelFirst = scheduleOfflineWorkspaceWarmup({
+        hasLoadedSave: true,
+        trackCompletion: true,
+        loaders: forcedLoaders,
+      });
+      scheduledCbs.shift()!();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      assert.deepEqual(forcedCalls, ['run-0']);
+      assert.equal(getOfflineWorkspaceWarmupState('workspace'), 'completed');
+      cancelFirst();
+
+      const cancelForced = scheduleOfflineWorkspaceWarmup({
+        hasLoadedSave: true,
+        trackCompletion: true,
+        force: true,
+        loaders: forcedLoaders,
+      });
+      assert.equal(getOfflineWorkspaceWarmupState('workspace'), 'scheduled');
+      scheduledCbs.shift()!();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      assert.deepEqual(forcedCalls, ['run-0', 'run-0']);
+      assert.equal(getOfflineWorkspaceWarmupState('workspace'), 'completed');
+      cancelForced();
+    },
+  );
+});
