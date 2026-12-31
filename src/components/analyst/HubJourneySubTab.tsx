@@ -167,6 +167,8 @@ export const HubJourneySubTab: React.FC<HubJourneySubTabProps> = ({
         <SaveSnapshotDiffPanel
           refreshToken={refreshToken}
           liveMatches={matches}
+          leagueStandingRows={decodedSavePayload?.leagueStanding?.rows ?? null}
+          isFastSync={Boolean(hydratedFmSave?.fastSync)}
           activeBuild={meta?.patchCompatibility?.detectedBuild ?? meta?.build ?? null}
           liveBoardObjectives={(liveGovernance ?? decodedSavePayload?.governance)?.boardObjectives}
           activeClubName={meta?.clubName ?? clubName ?? null}

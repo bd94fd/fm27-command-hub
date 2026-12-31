@@ -77,6 +77,7 @@ import { runCancellableAiRequestsScenario } from './lib/e2e-scenarios/cancellabl
 import { runCommandPaletteScenario } from './lib/e2e-scenarios/command-palette.mjs';
 import { runCompanionCrossTabSyncScenario } from './lib/e2e-scenarios/companion-cross-tab-sync.mjs';
 import { runCrossTabEditConflictScenario } from './lib/e2e-scenarios/cross-tab-edit-conflict.mjs';
+import { runDecisionImpactScenario } from './lib/e2e-scenarios/decision-impact.mjs';
 import { runDemoModeRehydrationScenario } from './lib/e2e-scenarios/demo-mode-rehydration.mjs';
 import { runFastSyncRecoveryScenario } from './lib/e2e-scenarios/fast-sync-recovery.mjs';
 import { runFinanceShortlistPlannerScenario } from './lib/e2e-scenarios/finance-shortlist-planner.mjs';
@@ -1358,6 +1359,7 @@ async function runProfile(client, profile, args, seedJson, bundleName, axeSource
     await runCrossTabEditConflictScenario(scenarioCtx);
     await runDemoModeRehydrationScenario(scenarioCtx);
     await runSaveChronicleScenario(scenarioCtx);
+    await runDecisionImpactScenario(scenarioCtx);
     await runMarketScanAndFindSimilarScenario(scenarioCtx);
     await runSetPieceImportAuditScenario(scenarioCtx);
     await runShareLinkViewScenario(scenarioCtx);

@@ -1358,7 +1358,11 @@ for arg in sys.argv[1:]:
                 includeDependenciesRecursively: false,
                 minSize: 0,
                 name(moduleId) {
-                  if (/[\\/]src[\\/]components[\\/]SaveSnapshotDiffPanel\.tsx$/.test(moduleId)) {
+                  if (
+                    /[\\/]src[\\/](?:components[\\/]SaveSnapshotDiffPanel\.tsx|utils[\\/]decisionImpact\.ts)$/.test(
+                      moduleId,
+                    )
+                  ) {
                     return 'SaveSnapshotDiffPanel';
                   }
                   return null;
