@@ -2657,6 +2657,31 @@ describe('SeasonRecapAwardsCard (R767)', () => {
     assert.ok(screen.getByTestId('turning-point-card-3'));
     assert.match(card1.textContent ?? '', /vs Arsenal \(A\)/);
 
+    // R946: Matchup heading is separate from the atomic nowrap type-meta metadata row with no raw middots
+    const matchupHeading = card1.querySelector('.heading-card');
+    assert.ok(matchupHeading, 'Expected separate .heading-card matchup heading');
+    assert.equal(matchupHeading.textContent?.trim(), 'vs Arsenal (A)');
+    assert.ok(!matchupHeading.textContent?.includes('·'));
+    const metaRow = matchupHeading.nextElementSibling;
+    assert.ok(metaRow, 'Expected metadata row immediately below matchup heading');
+    const metaTokens = metaRow.className.split(/\s+/);
+    assert.ok(metaTokens.includes('flex'));
+    assert.ok(metaTokens.includes('flex-wrap'));
+    assert.ok(metaTokens.includes('items-center'));
+    assert.ok(metaTokens.includes('gap-x-2'));
+    assert.ok(metaTokens.includes('gap-y-1'));
+    assert.ok(metaTokens.includes('type-meta'));
+    assert.ok(!metaRow.textContent?.includes('·'), 'Metadata row must omit raw middot separators');
+    const metaSpans = Array.from(metaRow.querySelectorAll('span')) as HTMLElement[];
+    assert.equal(metaSpans.length, 2, 'Expected separate date and Actual spans');
+    for (const span of metaSpans) {
+      assert.ok(
+        span.className.split(/\s+/).includes('whitespace-nowrap'),
+        'Date and Actual spans must include whitespace-nowrap',
+      );
+    }
+    assert.match(metaSpans[1].textContent ?? '', /^Actual:\s+/);
+
     const resetBtn = screen.getByRole('button', { name: /Reset flips/i }) as HTMLButtonElement;
     assert.equal(resetBtn.disabled, true);
 

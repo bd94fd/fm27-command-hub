@@ -7,7 +7,7 @@
  * Strictly read-only with zero raw CA/PA or hidden attributes.
  */
 
-import React, { useMemo } from 'react';
+import React, { useEffect, useMemo } from 'react';
 import { X } from 'lucide-react';
 import type { DivisionFixture, LeagueTableRow } from '../types/fmSave';
 import {
@@ -29,6 +29,7 @@ export interface LeagueMatchEvidenceTrayProps {
   readonly rows: readonly Pick<LeagueTableRow, 'clubUid' | 'clubName'>[];
   readonly onFilterChange: (filter: MatchEvidenceFilter) => void;
   readonly onClose: () => void;
+  readonly onMountChange?: (mounted: boolean) => void;
 }
 
 const FILTER_OPTIONS: ReadonlyArray<{
@@ -98,7 +99,14 @@ function getFilterPillCount(
 }
 
 export const LeagueMatchEvidenceTray: React.FC<LeagueMatchEvidenceTrayProps> = React.memo(
-  ({ clubUid, clubName, activeFilter, fixtures, rows, onFilterChange, onClose }) => {
+  ({ clubUid, clubName, activeFilter, fixtures, rows, onFilterChange, onClose, onMountChange }) => {
+    useEffect(() => {
+      onMountChange?.(true);
+      return () => {
+        onMountChange?.(false);
+      };
+    }, [onMountChange]);
+
     const summary = useMemo(
       () => buildClubMatchEvidence({ clubUid, fixtures, rows }),
       [clubUid, fixtures, rows],
@@ -177,10 +185,13 @@ export const LeagueMatchEvidenceTray: React.FC<LeagueMatchEvidenceTrayProps> = R
         </div>
 
         {visibleMatches.length > 0 ? (
-          <ScrollableTableRegion label={`${clubName} evidence matches`} className="overflow-x-auto">
+          <ScrollableTableRegion
+            label={`${clubName} evidence matches`}
+            className="max-h-[420px] overflow-y-auto overflow-x-auto"
+          >
             <table className="w-full text-left border-collapse">
               <caption className="sr-only">{headingText}</caption>
-              <thead>
+              <thead className="sticky top-0 z-10 bg-slate-900/95 backdrop-blur-xs">
                 <tr className="border-b border-slate-800 text-xs font-medium text-slate-400">
                   <th scope="col" className="py-2 pr-3 font-medium">
                     Date

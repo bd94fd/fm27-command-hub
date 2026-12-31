@@ -525,7 +525,7 @@ export const LeaguePlayerLeadersView: React.FC<LeaguePlayerLeadersViewProps> = R
                     onScopeChange(item.id);
                     emitFilterTelemetry('scope', { scope: item.id });
                   }}
-                  className={`min-h-[44px] min-w-[44px] desktop-shell:min-h-[36px] desktop-shell:min-w-0 px-3 py-1 rounded-md text-xs font-medium transition-colors desktop-shell:whitespace-nowrap cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${
+                  className={`min-h-[44px] min-w-[44px] desktop-shell:min-h-[36px] desktop-shell:min-w-0 px-3 py-1 rounded-lg text-xs font-medium transition-colors desktop-shell:whitespace-nowrap cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${
                     scope === item.id
                       ? 'bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 font-semibold'
                       : 'text-slate-400 hover:text-white'
@@ -552,7 +552,7 @@ export const LeaguePlayerLeadersView: React.FC<LeaguePlayerLeadersViewProps> = R
                     onPositionGroupChange(opt.id);
                     emitFilterTelemetry('position', { position: opt.id });
                   }}
-                  className={`min-h-[44px] min-w-[44px] desktop-shell:min-h-[36px] desktop-shell:min-w-0 px-3 py-1 rounded-full text-xs font-medium border transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${
+                  className={`min-h-[44px] min-w-[44px] desktop-shell:min-h-[36px] desktop-shell:min-w-0 px-3 py-1 rounded-lg text-xs font-medium border transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${
                     positionGroup === opt.id
                       ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-300 font-semibold'
                       : 'bg-slate-900/70 border-slate-700 text-slate-400 hover:text-white'
@@ -626,6 +626,7 @@ export const LeaguePlayerLeadersView: React.FC<LeaguePlayerLeadersViewProps> = R
             <PartialSaveNotice
               variant="inline"
               tone="amber"
+              className="lg:hidden"
               testId="player-leaders-external-sync-notice"
               title="External league peers not loaded"
               description="Showing own-club players only. Run a Full Sync to compare against external league targets."
@@ -637,6 +638,7 @@ export const LeaguePlayerLeadersView: React.FC<LeaguePlayerLeadersViewProps> = R
             <PartialSaveNotice
               variant="inline"
               tone="slate"
+              className="lg:hidden"
               testId="player-leaders-external-sync-notice"
               title="Showing own-club players only"
               description="External league targets with logged minutes are not loaded in this save or Demo Mode."
