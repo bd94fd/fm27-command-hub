@@ -194,7 +194,7 @@ export const SquadMedicalFitnessView: React.FC<SquadMedicalFitnessViewProps> = (
         <InlineMetricStrip
           size="summary"
           ariaLabel="Squad medical summary"
-          gridClassName="grid-cols-2 sm:grid-cols-5"
+          gridClassName="grid-cols-[repeat(auto-fit,minmax(min(100%,7.5rem),1fr))] sm:grid-cols-5"
           items={[
             {
               id: 'injured',
@@ -542,7 +542,7 @@ export const SquadMedicalFitnessView: React.FC<SquadMedicalFitnessViewProps> = (
                           <span className="text-sm font-semibold text-slate-100 break-words">
                             {item.player.name}
                           </span>
-                          <StatusBadge tone="neutral" size="xs" wrap={false}>
+                          <StatusBadge tone="neutral" size="xs">
                             {item.player.position}
                           </StatusBadge>
                         </div>

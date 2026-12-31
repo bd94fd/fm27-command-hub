@@ -966,7 +966,7 @@ export const Fm27BinaryCalibrationLab: React.FC<Fm27BinaryCalibrationLabProps> =
               <div {...calibrationTablist.getPanelProps('instructions')} className="space-y-6">
                 {/* Style Code Binder */}
                 <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-slate-800">
-                  <div>
+                  <div className="min-w-0">
                     <SectionHeading level={3} scale="card" className="text-white">
                       Tactical Preset Style Code &amp; 19-Byte Team Instruction Matrix
                     </SectionHeading>
@@ -977,8 +977,8 @@ export const Fm27BinaryCalibrationLab: React.FC<Fm27BinaryCalibrationLabProps> =
                   </div>
 
                   {activeTactic?.teamInstructions?.styleCode != null && (
-                    <div className="flex items-center gap-2 text-xs">
-                      <span className="text-slate-400 font-mono tabular-nums">
+                    <div className="flex flex-col sm:flex-row sm:items-center gap-1 sm:gap-2 text-xs w-full sm:w-auto max-w-full min-w-0">
+                      <span className="text-slate-400 font-mono tabular-nums sm:shrink-0">
                         styleCode {activeTactic.teamInstructions.styleCode}:
                       </span>
                       <select
@@ -1002,7 +1002,7 @@ export const Fm27BinaryCalibrationLab: React.FC<Fm27BinaryCalibrationLabProps> =
                             provenance: 'user_confirmed',
                           });
                         }}
-                        className="min-h-[44px] desktop-shell:min-h-[34px] rounded-md border border-slate-700 bg-slate-900 px-3 text-xs text-slate-100"
+                        className="min-h-[44px] desktop-shell:min-h-[34px] w-full sm:w-auto max-w-full min-w-0 rounded-md border border-slate-700 bg-slate-900 px-3 text-xs text-slate-100"
                       >
                         <option value="">Select FM27 Style…</option>
                         {FM27_PRESET_STYLES.map((st) => (
@@ -1018,7 +1018,7 @@ export const Fm27BinaryCalibrationLab: React.FC<Fm27BinaryCalibrationLabProps> =
                 {/* 19-Byte Grid */}
                 {decodedTi && decodedTi.byteDetails.length > 0 ? (
                   <div className="space-y-4">
-                    <div className="grid grid-cols-3 sm:grid-cols-5 lg:grid-cols-7 gap-2">
+                    <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,8.5rem),1fr))] gap-2">
                       {decodedTi.byteDetails.map((b) => {
                         const isSelected = selectedTiByteIdx === b.index;
                         const isDecoded = b.decodedLabels.length > 0;
@@ -1028,7 +1028,7 @@ export const Fm27BinaryCalibrationLab: React.FC<Fm27BinaryCalibrationLabProps> =
                             key={b.index}
                             pressed={isSelected}
                             onClick={() => setSelectedTiByteIdx(b.index)}
-                            className={`text-left rounded-lg border p-3 transition-colors ${
+                            className={`min-w-0 w-full text-left rounded-lg border p-3 transition-colors ${
                               isSelected
                                 ? 'border-emerald-500 bg-emerald-500/10'
                                 : isDecoded
@@ -1038,7 +1038,7 @@ export const Fm27BinaryCalibrationLab: React.FC<Fm27BinaryCalibrationLabProps> =
                                     : 'border-slate-800/80 surface-recessed hover:border-slate-700'
                             }`}
                           >
-                            <div className="flex items-center justify-between font-mono type-meta tabular-nums">
+                            <div className="flex flex-wrap items-center justify-between gap-x-1 font-mono type-meta tabular-nums">
                               <span className="text-slate-400">
                                 TI[{String(b.index).padStart(2, '0')}]
                               </span>
@@ -1050,7 +1050,7 @@ export const Fm27BinaryCalibrationLab: React.FC<Fm27BinaryCalibrationLabProps> =
                                 {b.hex}
                               </span>
                             </div>
-                            <div className="font-mono type-meta text-slate-500 tabular-nums mt-0.5">
+                            <div className="font-mono type-meta text-slate-500 tabular-nums mt-0.5 break-words">
                               dec {b.value} · {b.value.toString(2).padStart(8, '0')}
                             </div>
                             <div

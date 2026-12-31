@@ -187,8 +187,7 @@ export const CalibrationGovernanceTab: React.FC<CalibrationGovernanceTabProps> =
                 <StatusBadge
                   key={section.id}
                   tone={PATCH_SECTION_TONES[section.status] ?? 'neutral'}
-                  wrap={false}
-                  className="font-mono font-normal"
+                  className="flex-wrap font-mono font-normal"
                 >
                   <span>{section.label}:</span>
                   <strong className="font-semibold text-white">{section.status}</strong>

@@ -1238,4 +1238,56 @@ describe('Fm27BinaryCalibrationLab interactive handlers', () => {
       __resetFeedbackBusForTests();
     }
   });
+
+  test('stacks and constrains styleCode selector and reflows 19-byte TI matrix on narrow mobile viewports', async () => {
+    render(
+      <Fm27BinaryCalibrationLab
+        isOpen={true}
+        initialTab="instructions"
+        decodedPayload={makeDecodedPayload()}
+        onClose={() => {}}
+        onDictionaryChanged={() => {}}
+      />,
+    );
+
+    const styleSelect = screen.getByLabelText('Map tactical preset styleCode') as HTMLSelectElement;
+    assert.match(styleSelect.className, /\bw-full\b/);
+    assert.match(styleSelect.className, /\bsm:w-auto\b/);
+    assert.match(styleSelect.className, /\bmax-w-full\b/);
+    assert.match(styleSelect.className, /\bmin-w-0\b/);
+
+    const styleWrapper = styleSelect.parentElement;
+    assert.ok(styleWrapper, 'expected styleCode wrapper container');
+    assert.match(styleWrapper.className, /\bflex-col\b/);
+    assert.match(styleWrapper.className, /\bsm:flex-row\b/);
+    assert.match(styleWrapper.className, /\bw-full\b/);
+    assert.match(styleWrapper.className, /\bsm:w-auto\b/);
+    assert.match(styleWrapper.className, /\bmax-w-full\b/);
+    assert.match(styleWrapper.className, /\bmin-w-0\b/);
+
+    const ti00Button = screen.getByRole('button', { name: /TI\[00\]/ });
+    assert.match(ti00Button.className, /\bmin-w-0\b/);
+    assert.match(ti00Button.className, /\bw-full\b/);
+
+    const matrixGrid = ti00Button.parentElement;
+    assert.ok(matrixGrid, 'expected 19-byte TI matrix grid container');
+    assert.equal(
+      matrixGrid.classList.contains('grid-cols-[repeat(auto-fit,minmax(min(100%,8.5rem),1fr))]'),
+      true,
+    );
+    assert.equal(matrixGrid.classList.contains('grid-cols-3'), false);
+
+    const headerRow = ti00Button.firstElementChild;
+    assert.ok(headerRow, 'expected byte header row inside TI button');
+    assert.match(headerRow.className, /\bflex-wrap\b/);
+    assert.match(headerRow.className, /\bgap-x-1\b/);
+
+    const binaryRow = ti00Button.children[1];
+    assert.ok(binaryRow, 'expected binary string row inside TI button');
+    assert.match(binaryRow.className, /\bbreak-words\b/);
+
+    await act(async () => {
+      await harness.flushMicrotasks(10);
+    });
+  });
 });
