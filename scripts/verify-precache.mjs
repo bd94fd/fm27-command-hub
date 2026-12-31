@@ -305,8 +305,10 @@ for (const entryUrl of precachedJsUrls) {
 }
 
 // Verify every dynamic import of the built offlineBriefingAsync chunk is covered
-// by either the install-time precache or the warmed static closure of offlineWorkspaceWarmup.
+// by either the install-time precache or the warmed static closure of offlineWorkspaceWarmup,
+// and verify lazy-backup-transfer is in the shell warmup closure with all dynamic imports covered.
 let verifiedBriefingDynamicCount = 0;
+let verifiedBackupTransferDynamicCount = 0;
 if (!existsSync(ASSETS_DIR)) {
   problems.push(`${ASSETS_DIR} directory is missing`);
 } else {
@@ -317,12 +319,18 @@ if (!existsSync(ASSETS_DIR)) {
   const warmupFile = assetFiles.find(
     (name) => name.startsWith('offlineWorkspaceWarmup-') && name.endsWith('.js'),
   );
+  const backupTransferFile = assetFiles.find(
+    (name) => name.startsWith('lazy-backup-transfer-') && name.endsWith('.js'),
+  );
 
   if (!briefingFile) {
     problems.push(`no built offlineBriefingAsync-*.js chunk found in ${ASSETS_DIR}`);
   }
   if (!warmupFile) {
     problems.push(`no built offlineWorkspaceWarmup-*.js chunk found in ${ASSETS_DIR}`);
+  }
+  if (!backupTransferFile) {
+    problems.push(`no built lazy-backup-transfer-*.js chunk found in ${ASSETS_DIR}`);
   }
 
   if (briefingFile && warmupFile) {
@@ -374,6 +382,110 @@ if (!existsSync(ASSETS_DIR)) {
     } else {
       verifiedBriefingDynamicCount = briefingDynamicTargets.size;
     }
+
+    if (backupTransferFile) {
+      const backupTransferRel = path.posix.join('assets', backupTransferFile);
+      let shellLoadersNode = findExportedBindingNode(
+        warmupAst.program,
+        'getOfflineShellWarmupLoaders',
+      );
+      if (!shellLoadersNode) {
+        let shellCalleeName = null;
+        /** @param {unknown} node */
+        const findShellLoaderBranch = (node) => {
+          if (!node || typeof node !== 'object' || shellLoadersNode || shellCalleeName) return;
+          if (Array.isArray(node)) {
+            for (const item of node) findShellLoaderBranch(item);
+            return;
+          }
+          const rec = /** @type {Record<string, unknown>} */ (node);
+          if (rec.type === 'ConditionalExpression' && rec.test && typeof rec.test === 'object') {
+            const test = /** @type {Record<string, unknown>} */ (rec.test);
+            if (test.type === 'BinaryExpression') {
+              const isShellLiteral =
+                extractStaticString(/** @type {Record<string, unknown>} */ (test.left)) ===
+                  'shell' ||
+                extractStaticString(/** @type {Record<string, unknown>} */ (test.right)) ===
+                  'shell';
+              if (isShellLiteral) {
+                const branch =
+                  test.operator === '===' || test.operator === '=='
+                    ? /** @type {Record<string, unknown> | undefined} */ (rec.consequent)
+                    : test.operator === '!==' || test.operator === '!='
+                      ? /** @type {Record<string, unknown> | undefined} */ (rec.alternate)
+                      : undefined;
+                if (branch?.type === 'CallExpression' && branch.callee?.type === 'Identifier') {
+                  shellCalleeName = /** @type {{ name?: string }} */ (branch.callee).name ?? null;
+                  return;
+                }
+                if (branch?.type === 'ArrayExpression') {
+                  shellLoadersNode = { type: 'ReturnStatement', argument: branch };
+                  return;
+                }
+              }
+            }
+          }
+          for (const key of Object.keys(rec)) {
+            if (key === 'loc' || key === 'start' || key === 'end') continue;
+            const val = rec[key];
+            if (val && typeof val === 'object') findShellLoaderBranch(val);
+          }
+        };
+        findShellLoaderBranch(warmupAst.program);
+        if (!shellLoadersNode && shellCalleeName) {
+          for (const stmt of warmupAst.program.body) {
+            if (stmt.type === 'FunctionDeclaration' && stmt.id?.name === shellCalleeName) {
+              shellLoadersNode = stmt;
+              break;
+            }
+            if (stmt.type === 'VariableDeclaration' && Array.isArray(stmt.declarations)) {
+              for (const declarator of stmt.declarations) {
+                if (declarator?.id?.name === shellCalleeName) {
+                  shellLoadersNode = declarator;
+                  break;
+                }
+              }
+              if (shellLoadersNode) break;
+            }
+          }
+        }
+      }
+      const shellLoaderTargets = extractReturnedLoaderArrayTargets(shellLoadersNode, warmupRel);
+      const shellEntryUrls = new Set();
+      for (const targets of shellLoaderTargets) {
+        for (const target of targets) shellEntryUrls.add(target);
+      }
+      const shellWarmedClosure = collectStaticClosure(shellEntryUrls, staticDepsCache);
+
+      if (shellEntryUrls.size === 0 || !shellWarmedClosure.has(backupTransferRel)) {
+        problems.push(
+          `lazy-backup-transfer (${backupTransferRel}) is missing from getOfflineShellWarmupLoaders closure in ${warmupRel}`,
+        );
+      }
+
+      const backupTransferCode = readFileSync(path.join(DIST_DIR, backupTransferRel), 'utf8');
+      const backupTransferAst = parseSync(backupTransferRel, backupTransferCode, {
+        sourceType: 'module',
+      });
+      const backupTransferDynamicTargets = new Set();
+      collectDynamicImportsFromAst(
+        backupTransferAst.program,
+        backupTransferRel,
+        backupTransferDynamicTargets,
+      );
+
+      const uncoveredBackupTransferDeps = [...backupTransferDynamicTargets]
+        .filter((dep) => !coveredSet.has(dep))
+        .sort();
+
+      if (uncoveredBackupTransferDeps.length > 0) {
+        problems.push(
+          `lazy-backup-transfer (${backupTransferRel}) has dynamic imports missing from precache and offlineWorkspaceWarmup closure: ${uncoveredBackupTransferDeps.join(', ')}`,
+        );
+      } else {
+        verifiedBackupTransferDynamicCount = backupTransferDynamicTargets.size;
+      }
+    }
   }
 }
 
@@ -385,5 +497,5 @@ if (problems.length > 0) {
 
 const bytes = Buffer.byteLength(source);
 console.log(
-  `ok: ${urls.length} files precached (${precachedJsUrls.length} JS chunks with verified static closure; ${verifiedBriefingDynamicCount} offlineBriefingAsync dynamic imports covered), sw.js is ${(bytes / 1024).toFixed(1)} KiB`,
+  `ok: ${urls.length} files precached (${precachedJsUrls.length} JS chunks with verified static closure; ${verifiedBriefingDynamicCount} offlineBriefingAsync dynamic imports covered; lazy-backup-transfer in shell tier with ${verifiedBackupTransferDynamicCount} dynamic imports covered), sw.js is ${(bytes / 1024).toFixed(1)} KiB`,
 );

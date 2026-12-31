@@ -59,6 +59,28 @@ export function resolveBackupSaveDate(json: string, fallbackSaveDate: string): s
   return fallbackSaveDate;
 }
 
+export function downloadBackupJsonFile(json: string, fileName: string): boolean {
+  try {
+    if (typeof document === 'undefined' || typeof URL.createObjectURL !== 'function') {
+      return false;
+    }
+    const blob = new Blob([json], { type: 'application/json;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = fileName;
+    link.rel = 'noopener';
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    // Revoking immediately can cancel the download in Safari, so give it a beat.
+    setTimeout(() => URL.revokeObjectURL(url), 4000);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 export interface BackupComparisonSummary {
   clubName: string;
   saveDate: string;
@@ -185,10 +207,7 @@ export async function runBackupExport(
     buildJson,
     loadTrackedTargets = loadTrackedScoutTargets,
     loadCompanionStores,
-    downloadFile = async (json: string, fileName: string) => {
-      const { downloadTextFile } = await import('../utils/reportDelivery');
-      return downloadTextFile(fileName, json, 'application/json');
-    },
+    downloadFile = downloadBackupJsonFile,
     notifyFeedback = emitFeedback,
     captureEvent: emitEvent = captureEvent,
     captureException: reportException = captureException,

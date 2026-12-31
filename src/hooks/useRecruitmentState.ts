@@ -38,6 +38,9 @@ export interface UseRecruitmentStateOptions {
   storage?: StorageLike | null;
   onSelectTab: (tab: ActiveTab) => void;
   onSelectPlayer: (player: PlayerRecord | null) => void;
+  loadScoutTargetBuilder?: () => Promise<
+    Pick<typeof import('../utils/scoutTargetFromPlayer'), 'buildScoutTargetFromPlayer'>
+  >;
 }
 
 export interface RecruitmentActions {
@@ -258,6 +261,7 @@ export function useRecruitmentState(options: UseRecruitmentStateOptions): Recrui
     storage,
     onSelectTab,
     onSelectPlayer,
+    loadScoutTargetBuilder = () => import('../utils/scoutTargetFromPlayer'),
   } = options;
 
   const addCase = (entry: Omit<RecruitmentCase, 'id' | 'updatedAt'>) => {
@@ -400,9 +404,15 @@ export function useRecruitmentState(options: UseRecruitmentStateOptions): Recrui
     const saveDate =
       hydratedFmSave?.decodedPayload?.meta?.gameDateIso ??
       hydratedFmSave?.decodedPayload?.meta?.gameDateDmy;
-    void import('../utils/scoutTargetFromPlayer').then(({ buildScoutTargetFromPlayer }) => {
-      toggleTrackTarget(buildScoutTargetFromPlayer(player, scoutPool, saveDate));
-    });
+    void loadScoutTargetBuilder()
+      .then(({ buildScoutTargetFromPlayer }) => {
+        toggleTrackTarget(buildScoutTargetFromPlayer(player, scoutPool, saveDate));
+      })
+      .catch(() => {
+        feedback.error(
+          `Could not shortlist ${player.name} while offline. Reconnect briefly and try again.`,
+        );
+      });
   };
 
   const trackPlayer = (player: PlayerRecord) => {

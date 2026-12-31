@@ -24,6 +24,7 @@ import {
   Shield,
   Smartphone,
 } from 'lucide-react';
+import { useIsMobileViewport } from '../hooks/useIsMobileViewport';
 import { useInnerTabSwipe } from '../hooks/useMobileSwipeNav';
 import { useRovingTablist } from '../hooks/useRovingTablist';
 import { EmptyStatePanel } from './EmptyStatePanel';
@@ -456,6 +457,7 @@ const TacticalWarRoomInner: React.FC<TacticalWarRoomProps> = ({
   const [includeYouthInWarRoom, setIncludeYouthInWarRoom] = useState<boolean>(false);
   const [showMobileSuspensions, setShowMobileSuspensions] = useState<boolean>(false);
   const [showLastMatchBlueprint, setShowLastMatchBlueprint] = useState<boolean>(false);
+  const isMobileViewport = useIsMobileViewport('compact');
   const [showMobilePlayCheck, setShowMobilePlayCheck] = useState<boolean>(false);
 
   useEffect(() => {
@@ -939,26 +941,28 @@ const TacticalWarRoomInner: React.FC<TacticalWarRoomProps> = ({
                       </span>
                     </button>
                     <div className={showMobilePlayCheck ? 'block' : 'hidden desktop-shell:block'}>
-                      <LazyBoundary
-                        scopeLabel="Play vs Instructions"
-                        fallback={
-                          <WorkspaceCardSkeleton
-                            label="Play vs Instructions"
-                            heightClass="min-h-[160px]"
-                            rows={2}
+                      {(!isMobileViewport || showMobilePlayCheck) && (
+                        <LazyBoundary
+                          scopeLabel="Play vs Instructions"
+                          fallback={
+                            <WorkspaceCardSkeleton
+                              label="Play vs Instructions"
+                              heightClass="min-h-[160px]"
+                              rows={2}
+                            />
+                          }
+                        >
+                          <PlayVsInstructionsCard
+                            matches={matches}
+                            tactic={hydratedFmSave?.lastMatchTactic ?? null}
+                            players={players}
+                            isFastSync={isFastSync}
+                            onRequestFullSync={onRequestFullSync}
+                            onAskAnalyst={onAskAnalyst}
+                            onOpenKnowledgeBase={onOpenKnowledgeBase}
                           />
-                        }
-                      >
-                        <PlayVsInstructionsCard
-                          matches={matches}
-                          tactic={hydratedFmSave?.lastMatchTactic ?? null}
-                          players={players}
-                          isFastSync={isFastSync}
-                          onRequestFullSync={onRequestFullSync}
-                          onAskAnalyst={onAskAnalyst}
-                          onOpenKnowledgeBase={onOpenKnowledgeBase}
-                        />
-                      </LazyBoundary>
+                        </LazyBoundary>
+                      )}
                     </div>
                   </div>
 
