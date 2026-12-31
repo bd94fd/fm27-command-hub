@@ -24,7 +24,12 @@ import {
   type ErrorReport,
 } from '../utils/errorReport';
 import { redactSensitiveText } from '../utils/errorRedaction';
-import { captureEvent, captureException, classifyClientErrorKind } from '../utils/telemetry';
+import {
+  captureEvent,
+  captureException,
+  classifyClientErrorKind,
+  type CrashRecoveryActionValue,
+} from '../utils/telemetry';
 import { getCurrentUsageSection, isUsageSignalsEnabled } from '../utils/usageSignals';
 import { SectionHeading } from './ui/SectionHeading';
 import { getActionButtonClassName, PrimaryButton } from './ui/PrimaryButton';
@@ -120,6 +125,7 @@ interface OverlayErrorDialogProps {
   copyState: 'idle' | 'copied' | 'failed';
   onRetry: () => void;
   onCopyReport: () => void;
+  onToggleTechnicalDetails: () => void;
   onClose?: () => void;
 }
 
@@ -129,6 +135,7 @@ function OverlayErrorDialog({
   copyState,
   onRetry,
   onCopyReport,
+  onToggleTechnicalDetails,
   onClose,
 }: OverlayErrorDialogProps) {
   const titleId = useId();
@@ -198,7 +205,10 @@ function OverlayErrorDialog({
           <TechnicalDetailsDisclosure
             errorMessage={errorMessage}
             expanded={showTechnicalDetails}
-            onToggle={() => setShowTechnicalDetails((prev) => !prev)}
+            onToggle={() => {
+              onToggleTechnicalDetails();
+              setShowTechnicalDetails((prev) => !prev);
+            }}
             detailsClassName="px-3 py-2 rounded-lg surface-recessed border border-slate-800/90 font-mono text-xs text-rose-300 break-words select-all"
           />
         </div>
@@ -280,19 +290,57 @@ export function AppErrorBoundaryFallback({
   const [showTechnicalDetails, setShowTechnicalDetails] = useState(false);
   const focusHandoff = useInlineFocusHandoff({ enabled: mode === 'inline' });
 
+  const emitRecoveryAction = (
+    action: CrashRecoveryActionValue,
+    extra?: { copySucceeded?: boolean },
+  ) => {
+    if (isShareLinkSession() || !isUsageSignalsEnabled()) return;
+    try {
+      const section = getCurrentUsageSection();
+      captureEvent('client_crash_recovery_action', {
+        action,
+        boundary_mode: mode,
+        is_demo_mode: effectiveDemoMode,
+        ...(typeof extra?.copySucceeded === 'boolean'
+          ? { copy_succeeded: extra.copySucceeded }
+          : {}),
+        ...(section ? { section } : {}),
+      });
+    } catch {
+      // Telemetry failures must never break error boundary recovery.
+    }
+  };
+
   useEffect(() => {
     if (!confirmResetPending || typeof window === 'undefined') return;
     const handleConfirmEscape = (e: KeyboardEvent): void => {
       if (e.key === 'Escape') {
         e.preventDefault();
         e.stopPropagation();
+        emitRecoveryAction('reset_cache_cancelled');
         focusHandoff.requestFocus(['reset-cache-button', 'reload-view-button']);
         setConfirmResetPending(false);
       }
     };
     window.addEventListener('keydown', handleConfirmEscape, true);
     return () => window.removeEventListener('keydown', handleConfirmEscape, true);
-  }, [confirmResetPending, focusHandoff]);
+  }, [confirmResetPending, effectiveDemoMode, focusHandoff, mode]);
+
+  const handleRetry = () => {
+    emitRecoveryAction('reload_view');
+    onRetry();
+  };
+
+  const handleCloseOverlay = onClose
+    ? () => {
+        emitRecoveryAction('close_overlay');
+        onClose();
+      }
+    : undefined;
+
+  const handleToggleTechnicalDetails = () => {
+    emitRecoveryAction('toggle_details');
+  };
 
   const handleCopyReport = () => {
     const report =
@@ -303,11 +351,19 @@ export function AppErrorBoundaryFallback({
         context: { component: 'AppErrorBoundary' },
       });
     void copyErrorReport(report)
-      .then((copied) => setCopyState(copied ? 'copied' : 'failed'))
-      .catch(() => setCopyState('failed'));
+      .then((copied) => {
+        const succeeded = Boolean(copied);
+        setCopyState(succeeded ? 'copied' : 'failed');
+        emitRecoveryAction('copy_report', { copySucceeded: succeeded });
+      })
+      .catch(() => {
+        setCopyState('failed');
+        emitRecoveryAction('copy_report', { copySucceeded: false });
+      });
   };
 
   const handleExitDemoModeAndReload = () => {
+    emitRecoveryAction('exit_demo_reload');
     onResetComplete();
     if (typeof window !== 'undefined') window.location.reload();
   };
@@ -316,9 +372,11 @@ export function AppErrorBoundaryFallback({
     if (effectiveDemoMode) return handleExitDemoModeAndReload();
     if (isResetting) return;
     if (!confirmResetPending) {
+      emitRecoveryAction('reset_cache_armed');
       setConfirmResetPending(true);
       return;
     }
+    emitRecoveryAction('reset_cache_confirmed');
     setConfirmResetPending(false);
     setIsResetting(true);
     let pausedAutosave = false;
@@ -370,9 +428,10 @@ export function AppErrorBoundaryFallback({
         label={label}
         errorMessage={errorMessage}
         copyState={copyState}
-        onRetry={onRetry}
+        onRetry={handleRetry}
         onCopyReport={handleCopyReport}
-        onClose={onClose}
+        onToggleTechnicalDetails={handleToggleTechnicalDetails}
+        onClose={handleCloseOverlay}
       />
     );
   }
@@ -408,12 +467,18 @@ export function AppErrorBoundaryFallback({
       <TechnicalDetailsDisclosure
         errorMessage={errorMessage}
         expanded={showTechnicalDetails}
-        onToggle={() => setShowTechnicalDetails((prev) => !prev)}
+        onToggle={() => {
+          handleToggleTechnicalDetails();
+          setShowTechnicalDetails((prev) => !prev);
+        }}
         detailsClassName="rounded-xl border border-slate-800 surface-recessed px-3 py-2 font-mono text-xs text-rose-300 break-words"
       />
 
       <div className="flex flex-wrap items-center gap-3 pt-1">
-        <PrimaryButton ref={focusHandoff.registerTarget('reload-view-button')} onClick={onRetry}>
+        <PrimaryButton
+          ref={focusHandoff.registerTarget('reload-view-button')}
+          onClick={handleRetry}
+        >
           <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
           Reload View
         </PrimaryButton>
@@ -464,6 +529,7 @@ export function AppErrorBoundaryFallback({
               <button
                 type="button"
                 onClick={() => {
+                  emitRecoveryAction('reset_cache_cancelled');
                   focusHandoff.requestFocus(['reset-cache-button', 'reload-view-button']);
                   setConfirmResetPending(false);
                 }}

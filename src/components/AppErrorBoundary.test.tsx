@@ -1265,6 +1265,8 @@ describe('AppErrorBoundary interactive component tests', () => {
     assert.equal(call.url, '/api/fm27/client-error');
     assert.equal(call.init?.method, 'POST');
     assert.equal(call.init?.keepalive, true);
+    const headersNoToken = (call.init?.headers ?? {}) as Record<string, string>;
+    assert.equal('x-hub-access-token' in headersNoToken, false);
     const parsed = JSON.parse(String(call.init?.body ?? '{}')) as {
       report: Record<string, unknown>;
     };
@@ -1277,6 +1279,53 @@ describe('AppErrorBoundary interactive component tests', () => {
     assert.equal(errObj.message.includes('auto_save.fm'), false);
     assert.match(errObj.message, /\[redacted\]/);
     view1.unmount();
+
+    // 0b. Blank/whitespace-only hub token omits x-hub-access-token
+    harness.fetchStub.calls.length = 0;
+    harness.window.localStorage.setItem('fm27_hub_access_token_v1', '   \t\n  ');
+    const viewBlankToken = render(
+      <AppErrorBoundary
+        scopeLabel="Blank Token"
+        mode="inline"
+        fallbackComponent={OfflineChunkFailure}
+        loadErrorFallback={rejectFallback}
+      >
+        <CrashingChild shouldThrow message="Blank token chunk failure" />
+      </AppErrorBoundary>,
+    );
+    await waitFor(() => {
+      assert.equal(harness.fetchStub.calls.length, 1);
+    });
+    const headersBlankToken = (harness.fetchStub.calls[0].init?.headers ?? {}) as Record<
+      string,
+      string
+    >;
+    assert.equal('x-hub-access-token' in headersBlankToken, false);
+    viewBlankToken.unmount();
+
+    // 0c. Stored hub token is trimmed and sent in x-hub-access-token
+    harness.fetchStub.calls.length = 0;
+    harness.window.localStorage.setItem('fm27_hub_access_token_v1', '  hub-secret-token-789  ');
+    const viewWithToken = render(
+      <AppErrorBoundary
+        scopeLabel="Protected Hub"
+        mode="inline"
+        fallbackComponent={OfflineChunkFailure}
+        loadErrorFallback={rejectFallback}
+      >
+        <CrashingChild shouldThrow message="Protected hub chunk failure" />
+      </AppErrorBoundary>,
+    );
+    await waitFor(() => {
+      assert.equal(harness.fetchStub.calls.length, 1);
+    });
+    const headersWithToken = (harness.fetchStub.calls[0].init?.headers ?? {}) as Record<
+      string,
+      string
+    >;
+    assert.equal(headersWithToken['x-hub-access-token'], 'hub-secret-token-789');
+    viewWithToken.unmount();
+    harness.window.localStorage.removeItem('fm27_hub_access_token_v1');
 
     // 1. Usage signals opted out -> 0 fetch calls
     harness.fetchStub.calls.length = 0;
@@ -1368,6 +1417,310 @@ describe('AppErrorBoundary interactive component tests', () => {
         Reflect.deleteProperty(globalThis.navigator, 'doNotTrack');
       }
       harness.window.history.replaceState({}, '', '/');
+    }
+  });
+
+  test('R939: AppErrorBoundaryFallback emits enum-only client_crash_recovery_action across inline and overlay controls and respects opt-out and ?share= gates', async () => {
+    const { AppErrorBoundaryFallback } = await import('./AppErrorBoundaryFallback');
+    const { initTelemetry, resetTelemetryStateForTests } = await import('../utils/telemetry');
+    const { resetUsageSignalStateForTests, setUsageSignalsEnabled, trackSectionView } =
+      await import('../utils/usageSignals');
+
+    const captured: Array<{ event: string; properties?: Record<string, unknown> }> = [];
+    const sequence: string[] = [];
+    resetUsageSignalStateForTests();
+    resetTelemetryStateForTests();
+    trackSectionView('tactics');
+
+    const origLocation = harness.window.location;
+    let reloadCount = 0;
+    Object.defineProperty(harness.window, 'location', {
+      configurable: true,
+      value: {
+        ...origLocation,
+        pathname: origLocation.pathname,
+        search: '',
+        reload: () => {
+          reloadCount += 1;
+          sequence.push('reload');
+        },
+      },
+    });
+
+    const origClipboard = Object.getOwnPropertyDescriptor(globalThis.navigator, 'clipboard');
+    let clipboardShouldFail = false;
+    Object.defineProperty(globalThis.navigator, 'clipboard', {
+      configurable: true,
+      value: {
+        writeText: async () => {
+          if (clipboardShouldFail) throw new Error('clipboard denied');
+        },
+      },
+    });
+
+    try {
+      await initTelemetry(
+        { posthogKey: 'phc_r939_recovery_controls' },
+        {
+          loadPostHog: async () => ({
+            init: () => {},
+            capture: (event, properties) => {
+              captured.push({ event, properties });
+              if (event === 'client_crash_recovery_action') {
+                sequence.push(`event:${String(properties?.action)}`);
+              }
+            },
+          }),
+        },
+      );
+
+      // 1. Inline mode (non-demo): toggle_details, reload_view, copy_report (success + failure),
+      //    reset_cache_armed, reset_cache_cancelled (Cancel + Escape), reset_cache_confirmed before pause/reload
+      let retryCalls = 0;
+      const inlineView = render(
+        <AppErrorBoundaryFallback
+          label="Tactics Workspace"
+          mode="inline"
+          headingLevel={2}
+          errorMessage="SecretClub.fm crashed at line 42"
+          lastReport={null}
+          isDemoMode={false}
+          onRetry={() => {
+            retryCalls += 1;
+          }}
+          onPauseAutosave={() => {
+            sequence.push('pause_autosave');
+          }}
+          onResetComplete={() => {}}
+        />,
+      );
+
+      fireEvent.click(screen.getByRole('button', { name: 'Technical details' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Reload View' }));
+      assert.equal(retryCalls, 1);
+
+      fireEvent.click(screen.getByRole('button', { name: 'Copy Error Report' }));
+      await waitFor(() => {
+        assert.ok(
+          captured.some(
+            (e) =>
+              e.event === 'client_crash_recovery_action' &&
+              e.properties?.action === 'copy_report' &&
+              e.properties?.copy_succeeded === true,
+          ),
+        );
+      });
+
+      clipboardShouldFail = true;
+      fireEvent.click(screen.getByRole('button', { name: 'Copied Error Report' }));
+      await waitFor(() => {
+        assert.ok(
+          captured.some(
+            (e) =>
+              e.event === 'client_crash_recovery_action' &&
+              e.properties?.action === 'copy_report' &&
+              e.properties?.copy_succeeded === false,
+          ),
+        );
+      });
+      clipboardShouldFail = false;
+
+      // Arm -> Cancel via Cancel button
+      fireEvent.click(screen.getByRole('button', { name: 'Reset Local Cache & Reload' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+
+      // Arm -> Cancel via Escape key
+      fireEvent.click(screen.getByRole('button', { name: 'Reset Local Cache & Reload' }));
+      fireEvent.keyDown(harness.window, { key: 'Escape' });
+
+      // Arm -> Confirm reset (must emit reset_cache_confirmed before storage teardown / reload)
+      sequence.length = 0;
+      fireEvent.click(screen.getByRole('button', { name: 'Reset Local Cache & Reload' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Tap Again to Confirm Reset' }));
+      await waitFor(() => {
+        assert.ok(reloadCount >= 1);
+      });
+      const confirmIdx = sequence.indexOf('event:reset_cache_confirmed');
+      const teardownIdx = sequence.indexOf('pause_autosave');
+      const reloadIdx = sequence.indexOf('reload');
+      assert.ok(confirmIdx >= 0, 'Expected reset_cache_confirmed event');
+      assert.ok(
+        teardownIdx === -1 || confirmIdx < teardownIdx,
+        'reset_cache_confirmed must fire before storage teardown',
+      );
+      assert.ok(confirmIdx < reloadIdx, 'reset_cache_confirmed must fire before reload');
+      inlineView.unmount();
+
+      // 2. Inline demo mode: exit_demo_reload fires before onResetComplete and reload
+      sequence.length = 0;
+      const demoView = render(
+        <AppErrorBoundaryFallback
+          label="Demo Workspace"
+          mode="inline"
+          headingLevel={2}
+          errorMessage="Demo boom"
+          lastReport={null}
+          isDemoMode
+          onRetry={() => {}}
+          onResetComplete={() => {
+            sequence.push('reset_complete');
+          }}
+        />,
+      );
+      fireEvent.click(screen.getByRole('button', { name: 'Exit Demo Mode & Reload' }));
+      const exitIdx = sequence.indexOf('event:exit_demo_reload');
+      const resetCompleteIdx = sequence.indexOf('reset_complete');
+      const demoReloadIdx = sequence.indexOf('reload');
+      assert.ok(exitIdx >= 0 && exitIdx < resetCompleteIdx && resetCompleteIdx < demoReloadIdx);
+      demoView.unmount();
+
+      // 3. Overlay mode: toggle_details, reload_view, copy_report, close_overlay
+      let overlayClosed = 0;
+      const overlayView = render(
+        <AppErrorBoundaryFallback
+          label="Player Detail"
+          mode="overlay"
+          headingLevel={2}
+          errorMessage="Overlay boom"
+          lastReport={null}
+          isDemoMode={false}
+          onRetry={() => {}}
+          onClose={() => {
+            overlayClosed += 1;
+          }}
+          onResetComplete={() => {}}
+        />,
+      );
+      fireEvent.click(screen.getByRole('button', { name: 'Technical details' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Reload View' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Copy Error Report' }));
+      await waitFor(() => {
+        assert.ok(
+          captured.some(
+            (e) =>
+              e.event === 'client_crash_recovery_action' &&
+              e.properties?.boundary_mode === 'overlay' &&
+              e.properties?.action === 'copy_report',
+          ),
+        );
+      });
+      fireEvent.click(screen.getByRole('button', { name: 'Close Overlay' }));
+      assert.equal(overlayClosed, 1);
+      overlayView.unmount();
+
+      const recoveryEvents = captured.filter((e) => e.event === 'client_crash_recovery_action');
+      assert.equal(JSON.stringify(recoveryEvents).includes('SecretClub.fm'), false);
+      assert.equal(JSON.stringify(recoveryEvents).includes('Overlay boom'), false);
+
+      assert.ok(
+        recoveryEvents.some(
+          (e) =>
+            e.properties?.boundary_mode === 'inline' &&
+            e.properties?.action === 'toggle_details' &&
+            e.properties?.is_demo_mode === false &&
+            e.properties?.section === 'tactics',
+        ),
+      );
+      assert.ok(
+        recoveryEvents.some(
+          (e) => e.properties?.boundary_mode === 'inline' && e.properties?.action === 'reload_view',
+        ),
+      );
+      assert.ok(
+        recoveryEvents.some(
+          (e) =>
+            e.properties?.boundary_mode === 'inline' &&
+            e.properties?.action === 'reset_cache_armed',
+        ),
+      );
+      assert.equal(
+        recoveryEvents.filter(
+          (e) =>
+            e.properties?.boundary_mode === 'inline' &&
+            e.properties?.action === 'reset_cache_cancelled',
+        ).length,
+        2,
+      );
+      assert.ok(
+        recoveryEvents.some(
+          (e) =>
+            e.properties?.boundary_mode === 'inline' &&
+            e.properties?.action === 'exit_demo_reload' &&
+            e.properties?.is_demo_mode === true,
+        ),
+      );
+      assert.ok(
+        recoveryEvents.some(
+          (e) =>
+            e.properties?.boundary_mode === 'overlay' && e.properties?.action === 'close_overlay',
+        ),
+      );
+
+      // 4. Opt-out suppresses all recovery events
+      const countBeforeOptOut = recoveryEvents.length;
+      setUsageSignalsEnabled(false, harness.window.localStorage);
+      const optOutView = render(
+        <AppErrorBoundaryFallback
+          label="Opted Out"
+          mode="overlay"
+          headingLevel={2}
+          errorMessage="Opted out error"
+          lastReport={null}
+          onRetry={() => {}}
+          onClose={() => {}}
+          onResetComplete={() => {}}
+        />,
+      );
+      fireEvent.click(screen.getByRole('button', { name: 'Technical details' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Reload View' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Close Overlay' }));
+      optOutView.unmount();
+      assert.equal(
+        captured.filter((e) => e.event === 'client_crash_recovery_action').length,
+        countBeforeOptOut,
+      );
+
+      // 5. ?share= mode suppresses all recovery events even when usage signals are enabled
+      setUsageSignalsEnabled(true, harness.window.localStorage);
+      Object.defineProperty(harness.window, 'location', {
+        configurable: true,
+        value: {
+          ...origLocation,
+          pathname: origLocation.pathname,
+          search: '?share=readonlyToken123',
+          reload: () => {},
+        },
+      });
+      const shareView = render(
+        <AppErrorBoundaryFallback
+          label="Shared View"
+          mode="inline"
+          headingLevel={2}
+          errorMessage="Share error"
+          lastReport={null}
+          onRetry={() => {}}
+          onResetComplete={() => {}}
+        />,
+      );
+      fireEvent.click(screen.getByRole('button', { name: 'Technical details' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Reload View' }));
+      shareView.unmount();
+      assert.equal(
+        captured.filter((e) => e.event === 'client_crash_recovery_action').length,
+        countBeforeOptOut,
+      );
+    } finally {
+      Object.defineProperty(harness.window, 'location', {
+        configurable: true,
+        value: origLocation,
+      });
+      if (origClipboard) {
+        Object.defineProperty(globalThis.navigator, 'clipboard', origClipboard);
+      } else {
+        Reflect.deleteProperty(globalThis.navigator, 'clipboard');
+      }
+      resetTelemetryStateForTests();
+      resetUsageSignalStateForTests();
     }
   });
 });

@@ -65,22 +65,29 @@ export function sendInlineFallbackErrorReport(input: {
   ) {
     return;
   }
+  let hubAccessToken = '';
   try {
     // Bracket access avoids triggering the R575 static localStorage guard while keeping
     // the chunk-failure fallback free of browserStorage / hub-shared-storage imports.
     const storage = (w as unknown as Record<string, Storage | undefined>)['localStorage'];
     if (!storage || storage.getItem('fm27_usage_signals_v1') === 'off') return;
+    const rawToken = storage.getItem('fm27_hub_access_token_v1');
+    hubAccessToken = typeof rawToken === 'string' ? rawToken.trim() : '';
   } catch {
     return;
   }
   const raw = input.error;
   const rec =
     raw && typeof raw === 'object' ? (raw as { name?: unknown; message?: unknown }) : null;
+  const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+  if (hubAccessToken) {
+    headers['x-hub-access-token'] = hubAccessToken;
+  }
   try {
     void Promise.resolve(
       w.fetch('/api/fm27/client-error', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers,
         body: JSON.stringify({
           report: {
             reportVersion: 1,

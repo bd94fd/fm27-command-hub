@@ -77,6 +77,7 @@ export const MatchLogDebriefPanel: React.FC<MatchLogDebriefPanelProps> = React.m
             onRetry={onRequestAiDebriefClick}
             retryDisabled={isLoadingAi}
             onDismiss={onDismissAiErrorClick}
+            telemetrySurface="match_debrief"
           />
         )}
 

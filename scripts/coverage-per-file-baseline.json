@@ -7,9 +7,6 @@
     "src/CommandHubApp.tsx": {
       "functions": 76
     },
-    "src/components/InlineAiErrorBanner.tsx": {
-      "functions": 75
-    },
     "src/components/charts/OutputPercentilePizzaChart.tsx": {
       "functions": 73
     },
@@ -30,9 +27,6 @@
     },
     "src/services/chronicleStorage.ts": {
       "branches": 79
-    },
-    "src/services/snapshotHistoryStorage.ts": {
-      "branches": 78
     },
     "src/utils/fm27AttributeRegistry.ts": {
       "functions": 83

@@ -231,7 +231,13 @@ export const HubOnboardingCard: React.FC<HubOnboardingCardProps> = ({
             {onTrySampleClub ? SAMPLE_CLUB_HELPER : ONBOARDING_UPLOAD_HELPER}
           </p>
         </div>
-        {importError && <InlineAiErrorBanner {...importError} className="text-left" />}
+        {importError && (
+          <InlineAiErrorBanner
+            {...importError}
+            telemetrySurface="onboarding_import"
+            className="text-left"
+          />
+        )}
         <input
           ref={welcomeFileInputRef}
           id="welcome-fm-upload"

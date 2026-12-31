@@ -5,6 +5,13 @@
 
 import React, { useEffect, useState } from 'react';
 import { AlertCircle, ChevronDown, ChevronRight, X } from 'lucide-react';
+import { isShareLinkSession } from '../hooks/useShareSummary';
+import {
+  captureEvent,
+  type InlineErrorBannerActionValue,
+  type InlineErrorBannerSurfaceValue,
+} from '../utils/telemetry';
+import { getCurrentUsageSection, isUsageSignalsEnabled } from '../utils/usageSignals';
 import { StatusBanner } from './StatusBanner';
 import { ActionButton } from './ui/PrimaryButton';
 import { TECHNICAL_DETAILS_LABEL } from '../utils/sectionLabels';
@@ -26,6 +33,8 @@ export interface InlineAiErrorBannerProps {
   onDismiss: () => void;
   /** Accessible label for the Dismiss icon button. */
   dismissLabel?: string;
+  /** Optional workflow surface identifier for enum-only recovery telemetry (defaults to "other"). */
+  telemetrySurface?: InlineErrorBannerSurfaceValue;
   /** Optional additional wrapper classes. */
   className?: string;
 }
@@ -46,6 +55,7 @@ export const InlineAiErrorBanner: React.FC<InlineAiErrorBannerProps> = ({
   secondaryAction,
   onDismiss,
   dismissLabel = 'Dismiss alert',
+  telemetrySurface = 'other',
   className = '',
 }) => {
   const [showTechnicalDetails, setShowTechnicalDetails] = useState(false);
@@ -55,6 +65,22 @@ export const InlineAiErrorBanner: React.FC<InlineAiErrorBannerProps> = ({
   }, [message, technicalDetail]);
 
   const trimmedDetail = technicalDetail?.trim();
+
+  const emitBannerAction = (action: InlineErrorBannerActionValue, expanded?: boolean) => {
+    if (isShareLinkSession() || !isUsageSignalsEnabled()) return;
+    try {
+      const section = getCurrentUsageSection();
+      captureEvent('inline_error_banner_action', {
+        action,
+        surface: telemetrySurface,
+        has_technical_details: Boolean(trimmedDetail),
+        ...(typeof expanded === 'boolean' ? { expanded } : {}),
+        ...(section ? { section } : {}),
+      });
+    } catch {
+      // Telemetry failures must never interrupt inline error recovery.
+    }
+  };
 
   return (
     <StatusBanner
@@ -71,7 +97,11 @@ export const InlineAiErrorBanner: React.FC<InlineAiErrorBannerProps> = ({
               <button
                 type="button"
                 aria-expanded={showTechnicalDetails}
-                onClick={() => setShowTechnicalDetails((prev) => !prev)}
+                onClick={() => {
+                  const nextExpanded = !showTechnicalDetails;
+                  setShowTechnicalDetails(nextExpanded);
+                  emitBannerAction('toggle_details', nextExpanded);
+                }}
                 className="min-h-[44px] desktop-shell:min-h-[36px] compact-shell:min-h-[44px] inline-flex items-center gap-1 type-meta font-medium text-rose-300 hover:text-rose-100 transition-colors cursor-pointer w-fit"
               >
                 <span>{TECHNICAL_DETAILS_LABEL}</span>
@@ -98,7 +128,10 @@ export const InlineAiErrorBanner: React.FC<InlineAiErrorBannerProps> = ({
               variant="danger"
               size="sm"
               disabled={retryDisabled}
-              onClick={onRetry}
+              onClick={() => {
+                emitBannerAction('retry');
+                onRetry();
+              }}
               className="compact-shell:min-h-[44px] max-w-full whitespace-normal text-center shadow-sm"
             >
               {retryLabel}
@@ -107,7 +140,10 @@ export const InlineAiErrorBanner: React.FC<InlineAiErrorBannerProps> = ({
           <button
             type="button"
             aria-label={dismissLabel}
-            onClick={onDismiss}
+            onClick={() => {
+              emitBannerAction('dismiss');
+              onDismiss();
+            }}
             className="min-h-[44px] min-w-[44px] desktop-shell:min-h-[36px] desktop-shell:min-w-[36px] compact-shell:min-h-[44px] compact-shell:min-w-[44px] inline-flex items-center justify-center rounded-lg text-rose-300 hover:bg-rose-900/50 hover:text-rose-100 transition-colors cursor-pointer shrink-0"
           >
             <X className="h-4 w-4" aria-hidden="true" />
