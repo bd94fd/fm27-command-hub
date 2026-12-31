@@ -269,8 +269,8 @@ export const DetailEntitySwitcherBar: React.FC<DetailEntitySwitcherBarProps> = (
       : null;
 
   const navBtnClass = compact
-    ? 'min-h-[44px] min-w-[44px] desktop-shell:min-h-[36px] desktop-shell:min-w-0 inline-flex items-center justify-center px-2 text-slate-300 hover:text-white hover:bg-slate-800 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer transition-colors'
-    : 'min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-lg border border-slate-700/80 bg-slate-800/70 hover:bg-slate-800 text-slate-200 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer transition-colors shrink-0';
+    ? 'min-h-[44px] min-w-[44px] desktop-shell:min-h-[36px] desktop-shell:min-w-0 inline-flex items-center justify-center px-2 text-slate-300 hover:text-white hover:bg-slate-800 aria-disabled:opacity-40 aria-disabled:cursor-not-allowed cursor-pointer transition-colors'
+    : 'min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-lg border border-slate-700/80 bg-slate-800/70 hover:bg-slate-800 text-slate-200 aria-disabled:opacity-40 aria-disabled:cursor-not-allowed cursor-pointer transition-colors shrink-0';
 
   const chevronClass = compact ? 'w-3.5 h-3.5' : 'w-4 h-4';
 
@@ -289,10 +289,16 @@ export const DetailEntitySwitcherBar: React.FC<DetailEntitySwitcherBarProps> = (
       >
         <button
           type="button"
-          disabled={!neighbors.prev}
+          aria-disabled={!neighbors.prev}
           aria-label={`Previous ${entityLabel}`}
           title={neighbors.prev ? `Previous: ${neighbors.prev.name}` : `At first ${entityLabel}`}
-          onClick={() => neighbors.prev && onSelectId(neighbors.prev.id)}
+          onClick={(event) => {
+            if (!neighbors.prev) {
+              event.preventDefault();
+              return;
+            }
+            onSelectId(neighbors.prev.id);
+          }}
           className={navBtnClass}
         >
           <ChevronLeft className={chevronClass} />
@@ -358,10 +364,16 @@ export const DetailEntitySwitcherBar: React.FC<DetailEntitySwitcherBarProps> = (
 
         <button
           type="button"
-          disabled={!neighbors.next}
+          aria-disabled={!neighbors.next}
           aria-label={`Next ${entityLabel}`}
           title={neighbors.next ? `Next: ${neighbors.next.name}` : `At last ${entityLabel}`}
-          onClick={() => neighbors.next && onSelectId(neighbors.next.id)}
+          onClick={(event) => {
+            if (!neighbors.next) {
+              event.preventDefault();
+              return;
+            }
+            onSelectId(neighbors.next.id);
+          }}
           className={navBtnClass}
         >
           <ChevronRight className={chevronClass} />

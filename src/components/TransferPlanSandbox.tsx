@@ -10,6 +10,7 @@ import { formatSignedWeeklyWageDelta, formatWeeklyWage } from '../utils/formatti
 import { classifyPositionGroup } from '../utils/positionGroup';
 import { useCurrency } from '../context/CurrencyContext';
 import { useWorkspaceSession } from '../context/WorkspaceSessionContext';
+import { useInlineFocusHandoff } from '../hooks/useInlineFocusHandoff';
 import {
   PLAN_MOVE_LABELS,
   PLAN_POSITION_LABELS,
@@ -107,6 +108,7 @@ export const TransferPlanSandbox: React.FC<TransferPlanSandboxProps> = ({ squad,
   const lastReloadKeyRef = useRef<string>(`${clubKey}::${sessionResetNonce}`);
   const lastStorageRef = useRef(sessionStorage);
   const isCommittingRef = useRef(false);
+  const planFocusHandoff = useInlineFocusHandoff();
 
   useEffect(() => {
     const nextReloadKey = `${clubKey}::${sessionResetNonce}`;
@@ -263,6 +265,7 @@ export const TransferPlanSandbox: React.FC<TransferPlanSandboxProps> = ({ squad,
     if (prior.length === 0) return;
     const targetClub = clubKey;
     const targetStorage = sessionStorage;
+    planFocusHandoff.requestFocus('first-move-kind');
     setMoves([]);
     persistMoves([]);
     captureEvent('transfer_plan_cleared', {
@@ -282,7 +285,7 @@ export const TransferPlanSandbox: React.FC<TransferPlanSandboxProps> = ({ squad,
         persistMoves(prior);
       },
     );
-  }, [clubKey, persistMoves, sessionStorage]);
+  }, [clubKey, persistMoves, planFocusHandoff, sessionStorage]);
 
   const money = (amount: number | null) => formatClubMoney(amount, finance.currencySymbol);
 
@@ -316,9 +319,10 @@ export const TransferPlanSandbox: React.FC<TransferPlanSandboxProps> = ({ squad,
       </div>
 
       <div role="group" aria-label="Type of planned move" className="flex flex-wrap gap-1.5">
-        {KIND_ORDER.map((option) => (
+        {KIND_ORDER.map((option, index) => (
           <button
             key={option}
+            ref={index === 0 ? planFocusHandoff.registerTarget('first-move-kind') : undefined}
             type="button"
             aria-pressed={kind === option}
             onClick={() => {

@@ -1,6 +1,7 @@
-import React from 'react';
+import React, { useRef } from 'react';
 import { Copy, Layers, RotateCcw, Trash2, Upload } from 'lucide-react';
 import { IconButton } from '../IconButton';
+import { resolveNeighborFocusKeys, useInlineFocusHandoff } from '../../hooks/useInlineFocusHandoff';
 import type { PatchCompatibilitySectionStatus } from '../../types/fmSave';
 import type { DecodedFmSavePayload } from '../../utils/fmSaveHydrator';
 import {
@@ -103,6 +104,16 @@ export const CalibrationGovernanceTab: React.FC<CalibrationGovernanceTabProps> =
 }) => {
   const { storage: sessionStorage, clubKey, sessionResetNonce } = useWorkspaceSession();
   const forensics = decodedPayload?.binaryForensics ?? null;
+  const importJsonButtonRef = useRef<HTMLButtonElement | null>(null);
+  const dictionaryFocusHandoff = useInlineFocusHandoff({ fallbackRef: importJsonButtonRef });
+  const roleRules = Object.values(dict.roleMappings);
+  const teamInstructionRules = Object.values(dict.teamInstructionMappings);
+  const governanceRules = Object.values(dict.governanceOffsetRules);
+  const allRuleFocusKeys = [
+    ...roleRules.map((r) => `role:${r.key}`),
+    ...teamInstructionRules.map((ti) => `ti:${ti.key}`),
+    ...governanceRules.map((gr) => `gov:${gr.id}`),
+  ];
 
   const emitDictionaryUndo = (
     toastText: string,
@@ -128,6 +139,7 @@ export const CalibrationGovernanceTab: React.FC<CalibrationGovernanceTabProps> =
       remaining_count: countDictionaryMappings(cleared).total,
     });
     const resetMsg = 'Reset FM27 Binary Dictionary to clean baseline.';
+    dictionaryFocusHandoff.requestFocus([]);
     onNotifySaved(cleared, resetMsg);
     emitDictionaryUndo(resetMsg, priorSnapshot, targetStorage, 'Restored FM27 Binary Dictionary.');
   };
@@ -240,6 +252,7 @@ export const CalibrationGovernanceTab: React.FC<CalibrationGovernanceTabProps> =
               }}
             />
             <button
+              ref={importJsonButtonRef}
               type="button"
               onClick={() => jsonFileInputRef.current?.click()}
               className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-900 px-3 text-xs font-medium text-slate-200 hover:text-white"
@@ -303,7 +316,7 @@ export const CalibrationGovernanceTab: React.FC<CalibrationGovernanceTabProps> =
               }`}
             >
               {!mergePreview.valid ? (
-                <div>Invalid dictionary JSON: {mergePreview.error}</div>
+                <div role="alert">Invalid dictionary JSON: {mergePreview.error}</div>
               ) : (
                 <>
                   <div className="font-mono tabular-nums">
@@ -336,7 +349,7 @@ export const CalibrationGovernanceTab: React.FC<CalibrationGovernanceTabProps> =
         {/* Active Dictionary Rules List (Quick Delete) */}
         {mappingCounts.total > 0 && (
           <div className="rounded-lg border border-slate-800 divide-y divide-slate-800/80 max-h-48 overflow-y-auto text-xs">
-            {Object.values(dict.roleMappings).map((r) => (
+            {roleRules.map((r) => (
               <div key={r.key} className="px-3 py-2 flex items-center justify-between gap-2">
                 <div className="truncate">
                   <span className="font-mono text-emerald-300">{r.key}</span>
@@ -344,6 +357,7 @@ export const CalibrationGovernanceTab: React.FC<CalibrationGovernanceTabProps> =
                   <span className="text-white font-medium">{r.roleName}</span>
                 </div>
                 <IconButton
+                  ref={dictionaryFocusHandoff.registerTarget(`role:${r.key}`)}
                   onClick={() => {
                     const priorSnapshot = snapshotDictionary(dict);
                     const targetStorage = sessionStorage;
@@ -354,6 +368,9 @@ export const CalibrationGovernanceTab: React.FC<CalibrationGovernanceTabProps> =
                       remaining_count: countDictionaryMappings(next).total,
                     });
                     const removedMsg = `Removed role rule ${r.key}`;
+                    dictionaryFocusHandoff.requestFocus(
+                      resolveNeighborFocusKeys(allRuleFocusKeys, `role:${r.key}`),
+                    );
                     onNotifySaved(next, removedMsg);
                     emitDictionaryUndo(
                       removedMsg,
@@ -369,7 +386,7 @@ export const CalibrationGovernanceTab: React.FC<CalibrationGovernanceTabProps> =
                 </IconButton>
               </div>
             ))}
-            {Object.values(dict.teamInstructionMappings).map((ti) => (
+            {teamInstructionRules.map((ti) => (
               <div key={ti.key} className="px-3 py-2 flex items-center justify-between gap-2">
                 <div className="truncate">
                   <span className="font-mono text-amber-300">
@@ -379,6 +396,7 @@ export const CalibrationGovernanceTab: React.FC<CalibrationGovernanceTabProps> =
                   <span className="text-white font-medium">{ti.label}</span>
                 </div>
                 <IconButton
+                  ref={dictionaryFocusHandoff.registerTarget(`ti:${ti.key}`)}
                   onClick={() => {
                     const priorSnapshot = snapshotDictionary(dict);
                     const targetStorage = sessionStorage;
@@ -394,6 +412,9 @@ export const CalibrationGovernanceTab: React.FC<CalibrationGovernanceTabProps> =
                       remaining_count: countDictionaryMappings(next).total,
                     });
                     const removedMsg = `Removed TI rule ${ti.key}`;
+                    dictionaryFocusHandoff.requestFocus(
+                      resolveNeighborFocusKeys(allRuleFocusKeys, `ti:${ti.key}`),
+                    );
                     onNotifySaved(next, removedMsg);
                     emitDictionaryUndo(
                       removedMsg,
@@ -409,7 +430,7 @@ export const CalibrationGovernanceTab: React.FC<CalibrationGovernanceTabProps> =
                 </IconButton>
               </div>
             ))}
-            {Object.values(dict.governanceOffsetRules).map((gr) => (
+            {governanceRules.map((gr) => (
               <div key={gr.id} className="px-3 py-2 flex items-center justify-between gap-2">
                 <div className="truncate">
                   <span className="font-mono text-sky-300">
@@ -421,6 +442,7 @@ export const CalibrationGovernanceTab: React.FC<CalibrationGovernanceTabProps> =
                   </span>
                 </div>
                 <IconButton
+                  ref={dictionaryFocusHandoff.registerTarget(`gov:${gr.id}`)}
                   onClick={() => {
                     const priorSnapshot = snapshotDictionary(dict);
                     const targetStorage = sessionStorage;
@@ -436,6 +458,9 @@ export const CalibrationGovernanceTab: React.FC<CalibrationGovernanceTabProps> =
                       remaining_count: countDictionaryMappings(next).total,
                     });
                     const removedMsg = `Removed governance rule ${gr.id}`;
+                    dictionaryFocusHandoff.requestFocus(
+                      resolveNeighborFocusKeys(allRuleFocusKeys, `gov:${gr.id}`),
+                    );
                     onNotifySaved(next, removedMsg);
                     emitDictionaryUndo(
                       removedMsg,

@@ -78,7 +78,7 @@ export function useInlineConfirm<TKey = true>(
   const triggerRef = useRef<HTMLButtonElement | null>(null);
   const confirmRef = useRef<HTMLButtonElement | null>(null);
   const armedKeyRef = useRef<TKey | null>(null);
-  const pendingFocusTargetRef = useRef<'confirm' | 'trigger' | null>(null);
+  const pendingFocusTargetRef = useRef<'confirm' | 'trigger' | 'trigger-if-lost' | null>(null);
 
   armedKeyRef.current = armedKey;
   const armed = armedKey !== null;
@@ -112,7 +112,7 @@ export function useInlineConfirm<TKey = true>(
 
   const complete = useCallback(
     (message?: string) => {
-      pendingFocusTargetRef.current = null;
+      pendingFocusTargetRef.current = 'trigger-if-lost';
       armedKeyRef.current = null;
       setArmedKey(null);
       setStatusMessage(message ?? confirmedMessage);
@@ -140,6 +140,23 @@ export function useInlineConfirm<TKey = true>(
       confirmRef.current?.focus();
     } else if (target === 'trigger' && armedKey === null) {
       triggerRef.current?.focus();
+    } else if (target === 'trigger-if-lost' && armedKey === null) {
+      const el = triggerRef.current;
+      const active = typeof document !== 'undefined' ? document.activeElement : null;
+      const lost =
+        !active ||
+        !active.isConnected ||
+        active === document.body ||
+        active === document.documentElement;
+      if (
+        lost &&
+        el?.isConnected &&
+        !el.disabled &&
+        !el.hidden &&
+        el.getAttribute('aria-disabled') !== 'true'
+      ) {
+        el.focus();
+      }
     }
   }, [armedKey]);
 

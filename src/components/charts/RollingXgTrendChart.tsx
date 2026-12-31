@@ -7,12 +7,12 @@
  */
 
 import React, { useEffect, useMemo, useState } from 'react';
-import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { SectionHeading, type SectionHeadingLevel } from '../ui/SectionHeading';
 import { StatusBadge } from '../ui/StatusBadge';
 import type { SemanticTone } from '../../design/statusTokens';
 import type { MatchLogEntry } from '../../types/fm27';
 import { buildRollingXgTrend, type RollingXgDirection } from '../../utils/rollingXgTrend';
+import { ChartPointInspector } from './ChartPointInspector';
 import { ResponsiveChartFrame } from './ResponsiveChartFrame';
 
 export interface RollingXgTrendChartProps {
@@ -388,32 +388,16 @@ export const RollingXgTrendChart: React.FC<RollingXgTrendChartProps> = ({
                   )
                 </div>
               </div>
-              <div className="flex items-center gap-1 ml-auto shrink-0">
-                <button
-                  type="button"
-                  aria-label="Previous match"
-                  disabled={activePoint.index <= 0}
-                  onClick={() => {
-                    if (activePoint.index > 0) setSelectedIndex(activePoint.index - 1);
-                  }}
-                  className="min-h-[44px] min-w-[44px] desktop-shell:min-h-[30px] desktop-shell:min-w-[30px] inline-flex items-center justify-center rounded-lg border border-slate-700 bg-slate-900 text-slate-300 disabled:opacity-35 cursor-pointer"
-                >
-                  <ChevronLeft className="h-4 w-4" aria-hidden="true" />
-                </button>
-                <button
-                  type="button"
-                  aria-label="Next match"
-                  disabled={activePoint.index >= model.points.length - 1}
-                  onClick={() => {
-                    if (activePoint.index < model.points.length - 1) {
-                      setSelectedIndex(activePoint.index + 1);
-                    }
-                  }}
-                  className="min-h-[44px] min-w-[44px] desktop-shell:min-h-[30px] desktop-shell:min-w-[30px] inline-flex items-center justify-center rounded-lg border border-slate-700 bg-slate-900 text-slate-300 disabled:opacity-35 cursor-pointer"
-                >
-                  <ChevronRight className="h-4 w-4" aria-hidden="true" />
-                </button>
-              </div>
+              <ChartPointInspector
+                mode="stepper"
+                count={model.points.length}
+                activeIndex={activePoint.index}
+                onSelectIndex={setSelectedIndex}
+                previousLabel="Previous match"
+                nextLabel="Next match"
+                groupLabel="Step through rolling xG trend matches"
+                className="ml-auto"
+              />
             </div>
           )}
         </>

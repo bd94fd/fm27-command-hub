@@ -640,8 +640,9 @@ test('R232 WCAG 2.2: RollingXgTrendChart and OutputPercentilePizzaChart keep SVG
   assert.match(rollingSvg, /role="img"/);
   assert.doesNotMatch(rollingSvg, /role="button"/);
   assert.doesNotMatch(rollingSvg, /tabIndex=/);
-  assert.match(rolling, /aria-label="Previous match"/);
-  assert.match(rolling, /aria-label="Next match"/);
+  assert.match(rolling, /<ChartPointInspector\b/);
+  assert.match(rolling, /previousLabel="Previous match"/);
+  assert.match(rolling, /nextLabel="Next match"/);
   assert.match(rolling, /aria-live="polite"/);
   assert.match(rolling, /aria-atomic="true"/);
 
@@ -2163,4 +2164,82 @@ test('WCAG 2.2 SC 1.3.1: all DataTable instances enable rowHeader and standalone
       assert.match(tag, /\btext-left\b/, `Expected text-left on <th scope="row"> in ${file}`);
     }
   }
+});
+
+test('WCAG 2.2 SC 2.2.1 / 2.4.3 / 4.1.3: armed confirmations default to untimed with focus handoffs and alert error announcement', () => {
+  const armedHook = read('src/hooks/useArmedConfirm.ts');
+  assert.match(
+    armedHook,
+    /export const DEFAULT_ARMED_CONFIRM_TIMEOUT_MS(?::\s*number\s*\|\s*null)?\s*=\s*null;/,
+    'useArmedConfirm must default to untimed (null) for WCAG 2.2 SC 2.2.1',
+  );
+  assert.doesNotMatch(
+    armedHook,
+    /DEFAULT_ARMED_CONFIRM_TIMEOUT_MS\s*=\s*\d+/,
+    'useArmedConfirm must not default to a numeric auto-disarm timer',
+  );
+  assert.match(armedHook, /cancelInline\(\{\s*restoreFocus:\s*isFocusInsideArmed\s*\}\)/);
+
+  const inlineConfirm = read('src/hooks/useInlineConfirm.ts');
+  assert.match(inlineConfirm, /trigger-if-lost/);
+
+  const governanceTab = read('src/components/calibration/CalibrationGovernanceTab.tsx');
+  assert.match(governanceTab, /useInlineFocusHandoff/);
+  assert.match(governanceTab, /resolveNeighborFocusKeys/);
+  assert.match(governanceTab, /<div role="alert">Invalid dictionary JSON:/);
+
+  const transferSandbox = read('src/components/TransferPlanSandbox.tsx');
+  assert.match(transferSandbox, /useInlineFocusHandoff/);
+
+  const pitchBuilder = read('src/components/InteractivePitchBuilder.tsx');
+  assert.match(
+    pitchBuilder,
+    /data-testid="discard-sandbox-draft-guardrail"[\s\S]*?onDiscardSandboxDraft|pitchBannerFocusHandoff\.requestFocus\([\s\S]*?onDiscardSandboxDraft\?\.\(\)/,
+  );
+});
+
+test('WCAG 2.2 SC 2.4.3 / 4.1.2 / 4.1.3: shared steppers use boundary-safe aria-disabled and MatchXgMomentumChart exposes a polite status live region', () => {
+  const inspector = read('src/components/charts/ChartPointInspector.tsx');
+  const stepperSlice = inspector.slice(inspector.indexOf('const StepperInspector'));
+  assert.match(stepperSlice, /aria-disabled=\{!canStepBack\}/);
+  assert.match(stepperSlice, /aria-disabled=\{!canStepForward\}/);
+  assert.match(stepperSlice, /aria-disabled:opacity-35/);
+  assert.match(stepperSlice, /aria-disabled:cursor-not-allowed/);
+  assert.doesNotMatch(
+    stepperSlice,
+    /(?<!aria-)\bdisabled=\{!canStep(?:Back|Forward)\}/,
+    'StepperInspector must not use native disabled on boundary stepper buttons',
+  );
+
+  const switcher = read('src/components/DetailEntitySwitcherBar.tsx');
+  assert.match(switcher, /aria-disabled=\{!neighbors\.prev\}/);
+  assert.match(switcher, /aria-disabled=\{!neighbors\.next\}/);
+  assert.match(switcher, /aria-disabled:opacity-40/);
+  assert.match(switcher, /aria-disabled:cursor-not-allowed/);
+  assert.doesNotMatch(
+    switcher,
+    /(?<!aria-)\bdisabled=\{!neighbors\.(?:prev|next)\}/,
+    'DetailEntitySwitcherBar must not use native disabled on Previous/Next buttons',
+  );
+
+  const momentum = read('src/components/charts/MatchXgMomentumChart.tsx');
+  assert.match(momentum, /<ChartPointInspector\b/);
+  assert.match(momentum, /mode="stepper"/);
+  assert.match(momentum, /previousLabel="Previous match"/);
+  assert.match(momentum, /nextLabel="Next match"/);
+  assert.match(momentum, /role="status"[\s\S]*?aria-live="polite"[\s\S]*?aria-atomic="true"/);
+  assert.doesNotMatch(
+    momentum,
+    /\bdisabled=\{selectedIndex\s*<=|\bdisabled=\{selectedIndex\s*>=/,
+    'MatchXgMomentumChart must delegate stepping to ChartPointInspector',
+  );
+
+  const rolling = read('src/components/charts/RollingXgTrendChart.tsx');
+  assert.match(rolling, /<ChartPointInspector\b/);
+  assert.match(rolling, /mode="stepper"/);
+  assert.doesNotMatch(
+    rolling,
+    /\bdisabled=\{activePoint\.index\s*<=|\bdisabled=\{activePoint\.index\s*>=/,
+    'RollingXgTrendChart must delegate stepping to ChartPointInspector',
+  );
 });

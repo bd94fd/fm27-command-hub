@@ -3458,7 +3458,16 @@ const InteractivePitchBuilderInner: React.FC<InteractivePitchBuilderProps> = ({
               confirmLabel="Confirm Discard"
               cancelLabel="Cancel"
               disabled={sandboxDraftChangeCount === 0 || !onDiscardSandboxDraft}
-              onConfirm={() => onDiscardSandboxDraft?.()}
+              onConfirm={() => {
+                pitchBannerFocusHandoff.requestFocus([
+                  'reset-slots',
+                  'lineup-mode-save',
+                  'lineup-mode-custom',
+                  'lineup-mode-best',
+                  'setup-toggle',
+                ]);
+                onDiscardSandboxDraft?.();
+              }}
               heightClassName="min-h-[44px] desktop-shell:min-h-[32px]"
               armedMessage="Confirm discarding unsaved sandbox draft edits. Press Escape or Cancel to keep them."
               cancelledMessage="Discard draft cancelled."

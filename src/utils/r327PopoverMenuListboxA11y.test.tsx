@@ -5,6 +5,7 @@
 
 import assert from 'node:assert/strict';
 import { afterEach, beforeEach, describe, test } from 'node:test';
+import React from 'react';
 import {
   createComponentTestHarness,
   fireEvent,
@@ -136,6 +137,56 @@ describe('R327: Popover menu and listbox accessibility', () => {
       window.removeEventListener('keydown', onParentKeyDown);
       removeModalLayer(parentModalId);
     }
+  });
+
+  test('DetailEntitySwitcherBar keeps keyboard focus on Previous/Next buttons at boundaries using aria-disabled and click guards', () => {
+    const selections: string[] = [];
+    function StatefulSwitcher() {
+      const [currentId, setCurrentId] = React.useState('p2');
+      return (
+        <DetailEntitySwitcherBar
+          entityLabel="player"
+          items={PLAYERS.slice(0, 3)}
+          currentId={currentId}
+          onSelectId={(id) => {
+            selections.push(id);
+            setCurrentId(id);
+          }}
+        />
+      );
+    }
+
+    render(<StatefulSwitcher />);
+    const prevBtn = screen.getByRole('button', { name: 'Previous player' });
+    const nextBtn = screen.getByRole('button', { name: 'Next player' });
+
+    assert.equal(prevBtn.hasAttribute('disabled'), false);
+    assert.equal(prevBtn.getAttribute('aria-disabled'), 'false');
+    assert.equal(nextBtn.hasAttribute('disabled'), false);
+    assert.equal(nextBtn.getAttribute('aria-disabled'), 'false');
+
+    // Step to first player: focus stays on Previous button, aria-disabled becomes true, further click is blocked
+    prevBtn.focus();
+    fireEvent.click(prevBtn);
+    assert.deepEqual(selections, ['p1']);
+    assert.equal(prevBtn.hasAttribute('disabled'), false);
+    assert.equal(prevBtn.getAttribute('aria-disabled'), 'true');
+    assert.equal(document.activeElement, prevBtn);
+
+    fireEvent.click(prevBtn);
+    assert.deepEqual(selections, ['p1']);
+
+    // Step to last player: focus stays on Next button, aria-disabled becomes true, further click is blocked
+    nextBtn.focus();
+    fireEvent.click(nextBtn);
+    fireEvent.click(nextBtn);
+    assert.deepEqual(selections, ['p1', 'p2', 'p3']);
+    assert.equal(nextBtn.hasAttribute('disabled'), false);
+    assert.equal(nextBtn.getAttribute('aria-disabled'), 'true');
+    assert.equal(document.activeElement, nextBtn);
+
+    fireEvent.click(nextBtn);
+    assert.deepEqual(selections, ['p1', 'p2', 'p3']);
   });
 
   test('CommandPaletteModal scopes combobox keys to input, preserves Home/End caret navigation, sets tabIndex=-1 on options, and handles empty search', () => {

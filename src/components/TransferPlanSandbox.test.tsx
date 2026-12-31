@@ -116,12 +116,20 @@ describe('R797 TransferPlanSandbox telemetry', () => {
     assert.equal(captured[2].properties?.kind, 'sign');
     assert.equal(captured[2].properties?.remaining_move_count, 1);
 
-    // 3. Clear remaining plan (armed confirm button: click twice)
+    // 3. Clear remaining plan (armed confirm button: click twice) and verify focus handoff
     fireEvent.click(screen.getByRole('button', { name: /Clear plan/i }));
     fireEvent.click(screen.getByRole('button', { name: /Confirm clear/i }));
     assert.equal(captured.length, 4);
     assert.equal(captured[3].event, 'transfer_plan_cleared');
     assert.equal(captured[3].properties?.cleared_count, 1);
+    const moveTypeGroup = screen.getByRole('group', { name: 'Type of planned move' });
+    const firstMoveTypeBtn = moveTypeGroup.querySelector('button');
+    assert.ok(firstMoveTypeBtn, 'Expected first move-type button in group');
+    assert.equal(
+      document.activeElement,
+      firstMoveTypeBtn,
+      'Confirming Clear plan must move focus to the first move-type button when the control unmounts',
+    );
 
     // 4. Opt-out suppresses subsequent sandbox events
     setUsageSignalsEnabled(false);

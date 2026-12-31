@@ -407,20 +407,22 @@ describe('R603 Poisson Match Odds, Projections & Season Charts UI', () => {
     const totalMds = hitboxes.length;
     assert.ok(totalMds >= 2, 'Expected at least 2 matchdays for stepper testing');
     assert.ok(tooltip.textContent?.includes(`Matchday ${totalMds}`));
-    assert.equal(nextBtn.hasAttribute('disabled'), true);
+    assert.equal(nextBtn.hasAttribute('disabled'), false);
+    assert.equal(nextBtn.getAttribute('aria-disabled'), 'true');
     assert.equal(prevBtn.hasAttribute('disabled'), false);
+    assert.equal(prevBtn.getAttribute('aria-disabled'), 'false');
 
     // Step backward with Previous button, then forward with Next button
     fireEvent.click(prevBtn);
     assert.ok(tooltip.textContent?.includes(`Matchday ${totalMds - 1}`));
-    assert.equal(nextBtn.hasAttribute('disabled'), false);
+    assert.equal(nextBtn.getAttribute('aria-disabled'), 'false');
     fireEvent.click(nextBtn);
     assert.ok(tooltip.textContent?.includes(`Matchday ${totalMds}`));
 
     // Keyboard Home, ArrowRight, ArrowLeft, End, and Escape
     fireEvent.keyDown(stepperGroup, { key: 'Home' });
     assert.ok(tooltip.textContent?.includes('Matchday 1'));
-    assert.equal(prevBtn.hasAttribute('disabled'), true);
+    assert.equal(prevBtn.getAttribute('aria-disabled'), 'true');
     fireEvent.keyDown(stepperGroup, { key: 'ArrowRight' });
     assert.ok(tooltip.textContent?.includes('Matchday 2'));
     fireEvent.keyDown(stepperGroup, { key: 'ArrowLeft' });
