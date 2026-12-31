@@ -4523,12 +4523,20 @@ def extract_club_facilities_fast(
                 return None
 
             class _MiniClubs:
-                __slots__ = ("clubs", "table_layout", "uid_by_club_index")
+                __slots__ = (
+                    "clubs",
+                    "table_layout",
+                    "uid_by_club_index",
+                    "table_row_count",
+                    "record_spans",
+                )
 
                 def __init__(self, c: Any, src_ci: Any) -> None:
                     self.clubs = (c,)
                     self.table_layout = getattr(src_ci, "table_layout", None)
                     self.uid_by_club_index = getattr(src_ci, "uid_by_club_index", {})
+                    self.table_row_count = getattr(src_ci, "table_row_count", 0)
+                    self.record_spans = getattr(src_ci, "record_spans", ())
 
             last_span = spans[-1]
             facility_spans = (
