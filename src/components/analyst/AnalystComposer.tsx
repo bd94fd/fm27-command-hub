@@ -5,7 +5,7 @@ import { assignRef } from '../../hooks/useInlineFocusHandoff';
 import { useIsMobileViewport } from '../../hooks/useIsMobileViewport';
 import { usePopoverDialog } from '../../hooks/usePopoverDialog';
 import { DECODE_HELP } from '../../utils/onboardingCopy';
-import { getAnalystCloudNotice } from '../../utils/privacyCopy';
+import { getAnalystCloudNotice, PRIVACY_COPY } from '../../utils/privacyCopy';
 import { FM_IMPORT_ACCEPT } from '../../utils/sectionLabels';
 import { createLazyModuleLoader } from '../../utils/lazyModuleCache';
 import { DisclosureButton } from '../DisclosureButton';
@@ -336,76 +336,80 @@ const AnalystComposerInner: React.FC<AnalystComposerProps> = ({
         </PrimaryButton>
       </div>
 
-      {hasLoadedSave && (
-        <div className="space-y-1.5">
-          <p className="type-meta text-slate-400 leading-snug">
-            {getAnalystCloudNotice(decodeTarget)}
-          </p>
-          <div className="flex items-center justify-between gap-2 type-meta">
-            <button
-              type="button"
-              onClick={() => setShowSyncOptions((prev) => !prev)}
-              aria-expanded={showSyncOptions}
-              aria-controls="analyst-composer-sync-options"
-              className="inline-flex items-center gap-1.5 min-h-[44px] desktop-shell:min-h-[32px] px-3 py-1 rounded-lg border border-slate-700 bg-slate-800 hover:bg-slate-700 text-slate-200 font-semibold cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
-            >
-              <SlidersHorizontal className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
-              <span>{showSyncOptions ? 'Hide sync options' : 'Sync options'}</span>
-            </button>
-            <span
-              className={`truncate ${
-                syncStatusWarning
-                  ? `${getStatusTextClass('warning')} font-medium`
-                  : fullSyncHighlighted
-                    ? 'text-emerald-400 font-semibold'
-                    : 'text-slate-400'
-              }`}
-            >
-              {syncStatusLabel}
-            </span>
-          </div>
-
-          <div
-            id="analyst-composer-sync-options"
-            className={`${
-              showSyncOptions ? 'flex' : 'hidden'
-            } flex-wrap items-center justify-between gap-2 type-meta text-slate-400`}
-          >
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-              <label
-                htmlFor="fm-ondevice-composer-toggle"
-                className="inline-flex min-h-[44px] desktop-shell:min-h-[36px] items-center gap-1.5 cursor-pointer select-none hover:text-slate-200"
+      <div className="space-y-1.5">
+        <p className="type-meta text-slate-400 leading-snug">
+          {hasLoadedSave
+            ? getAnalystCloudNotice(decodeTarget)
+            : PRIVACY_COPY.analystPreSaveCloudNotice}
+        </p>
+        {hasLoadedSave && (
+          <>
+            <div className="flex items-center justify-between gap-2 type-meta">
+              <button
+                type="button"
+                onClick={() => setShowSyncOptions((prev) => !prev)}
+                aria-expanded={showSyncOptions}
+                aria-controls="analyst-composer-sync-options"
+                className="inline-flex items-center gap-1.5 min-h-[44px] desktop-shell:min-h-[32px] px-3 py-1 rounded-lg border border-slate-700 bg-slate-800 hover:bg-slate-700 text-slate-200 font-semibold cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
               >
-                <input
-                  id="fm-ondevice-composer-toggle"
-                  type="checkbox"
-                  checked={decodeTarget === 'local'}
-                  onChange={(e) => onDecodeTargetChange(e.target.checked ? 'local' : 'server')}
-                  className="accent-emerald-500 w-3.5 h-3.5 cursor-pointer"
-                />
-                <span>On-device decode</span>
-              </label>
-              <label
-                htmlFor="fm-fast-sync-composer-toggle"
-                className="inline-flex min-h-[44px] desktop-shell:min-h-[36px] items-center gap-1.5 cursor-pointer select-none hover:text-slate-200"
+                <SlidersHorizontal className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
+                <span>{showSyncOptions ? 'Hide sync options' : 'Sync options'}</span>
+              </button>
+              <span
+                className={`truncate ${
+                  syncStatusWarning
+                    ? `${getStatusTextClass('warning')} font-medium`
+                    : fullSyncHighlighted
+                      ? 'text-emerald-400 font-semibold'
+                      : 'text-slate-400'
+                }`}
               >
-                <input
-                  id="fm-fast-sync-composer-toggle"
-                  type="checkbox"
-                  checked={fastSync}
-                  onChange={(e) => onFastSyncToggle(e.target.checked)}
-                  className="accent-amber-500 w-3.5 h-3.5 cursor-pointer"
-                />
-                <Zap className="w-3 h-3 text-amber-400" />
-                <span>Fast Sync on next .fm upload</span>
-              </label>
+                {syncStatusLabel}
+              </span>
             </div>
-            {decodeTarget === 'server' && (
-              <p className="w-full type-meta text-amber-300">{DECODE_HELP.server}</p>
-            )}
-          </div>
-        </div>
-      )}
+
+            <div
+              id="analyst-composer-sync-options"
+              className={`${
+                showSyncOptions ? 'flex' : 'hidden'
+              } flex-wrap items-center justify-between gap-2 type-meta text-slate-400`}
+            >
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                <label
+                  htmlFor="fm-ondevice-composer-toggle"
+                  className="inline-flex min-h-[44px] desktop-shell:min-h-[36px] items-center gap-1.5 cursor-pointer select-none hover:text-slate-200"
+                >
+                  <input
+                    id="fm-ondevice-composer-toggle"
+                    type="checkbox"
+                    checked={decodeTarget === 'local'}
+                    onChange={(e) => onDecodeTargetChange(e.target.checked ? 'local' : 'server')}
+                    className="accent-emerald-500 w-3.5 h-3.5 cursor-pointer"
+                  />
+                  <span>On-device decode</span>
+                </label>
+                <label
+                  htmlFor="fm-fast-sync-composer-toggle"
+                  className="inline-flex min-h-[44px] desktop-shell:min-h-[36px] items-center gap-1.5 cursor-pointer select-none hover:text-slate-200"
+                >
+                  <input
+                    id="fm-fast-sync-composer-toggle"
+                    type="checkbox"
+                    checked={fastSync}
+                    onChange={(e) => onFastSyncToggle(e.target.checked)}
+                    className="accent-amber-500 w-3.5 h-3.5 cursor-pointer"
+                  />
+                  <Zap className="w-3 h-3 text-amber-400" />
+                  <span>Fast Sync on next .fm upload</span>
+                </label>
+              </div>
+              {decodeTarget === 'server' && (
+                <p className="w-full type-meta text-amber-300">{DECODE_HELP.server}</p>
+              )}
+            </div>
+          </>
+        )}
+      </div>
     </form>
   );
 };

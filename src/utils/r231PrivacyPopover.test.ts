@@ -94,20 +94,42 @@ test('R231: privacy disclosure copy is centralized and shared across AppHeader, 
   assert.match(docsSrc, /Server\s+Decode/);
 
   // R383: "Never sent" is explicitly scoped to usage signals and error reports,
-  // and distinguishes user-initiated AI Analyst and Server Decode features.
+  // and distinguishes user-initiated AI Analyst, Save Journey Briefing, Match Log Deep AI Debrief, and Server Decode features.
   assert.match(PRIVACY_COPY.neverSentSummary, /usage signals or error reports/i);
   assert.match(PRIVACY_COPY.neverSentSummary, /AI Analyst/);
+  assert.match(PRIVACY_COPY.neverSentSummary, /Save Journey Briefing/);
+  assert.match(PRIVACY_COPY.neverSentSummary, /Match Log Deep AI Debrief/);
   assert.match(PRIVACY_COPY.neverSentSummary, /club save summary/i);
   assert.match(PRIVACY_COPY.neverSentSummary, /raw CA\/PA/i);
   assert.match(PRIVACY_COPY.neverSentSummary, /Server Decode/);
   assert.match(PRIVACY_COPY.commandPaletteOnSubtitle, /AI Analyst/);
+  assert.match(PRIVACY_COPY.commandPaletteOnSubtitle, /Save Journey Briefing/);
+  assert.match(PRIVACY_COPY.commandPaletteOnSubtitle, /Match Log Deep AI Debrief/);
   assert.match(PRIVACY_COPY.commandPaletteOnSubtitle, /club save summary/i);
   assert.match(PRIVACY_COPY.commandPaletteOnSubtitle, /raw CA\/PA/i);
   assert.match(PRIVACY_COPY.commandPaletteOnSubtitle, /Server Decode/);
   assert.match(PRIVACY_COPY.commandPaletteOffSubtitle, /error reports/i);
   assert.match(PRIVACY_COPY.commandPaletteBrowserOptOutSubtitle, /error reports/i);
 
-  // R869: Shared inline cloud disclosure notices for AI Analyst composer and quick-prompt chips
+  // R869 + Cloud AI opt-in disclosures: Shared inline cloud notices for AI Analyst, Save Journey, and Match Debrief
+  assert.match(PRIVACY_COPY.analystPreSaveCloudNotice, /message|image/i);
+  assert.match(PRIVACY_COPY.analystPreSaveCloudNotice, /cloud AI/i);
+  assert.doesNotMatch(PRIVACY_COPY.analystPreSaveCloudNotice, /club save summary/i);
+  assert.match(PRIVACY_COPY.analystQuickPromptPreSaveCloudNotice, /cloud AI/i);
+  assert.doesNotMatch(PRIVACY_COPY.analystQuickPromptPreSaveCloudNotice, /club save summary/i);
+  assert.match(PRIVACY_COPY.journeyBriefingCloudNotice, /club name/i);
+  assert.match(PRIVACY_COPY.journeyBriefingCloudNotice, /player names/i);
+  assert.match(PRIVACY_COPY.journeyBriefingCloudNotice, /wages/i);
+  assert.match(PRIVACY_COPY.journeyBriefingCloudNotice, /tactical shifts/i);
+  assert.match(PRIVACY_COPY.journeyBriefingCloudNotice, /raw CA\/PA removed/i);
+  assert.match(PRIVACY_COPY.journeyBriefingCloudNotice, /cloud AI/i);
+  assert.match(PRIVACY_COPY.journeyBriefingCloudNotice, /caches the result locally/i);
+  assert.match(PRIVACY_COPY.matchDebriefCloudNotice, /club/i);
+  assert.match(PRIVACY_COPY.matchDebriefCloudNotice, /tactic/i);
+  assert.match(PRIVACY_COPY.matchDebriefCloudNotice, /squad/i);
+  assert.match(PRIVACY_COPY.matchDebriefCloudNotice, /playbook/i);
+  assert.match(PRIVACY_COPY.matchDebriefCloudNotice, /manager notes/i);
+  assert.match(PRIVACY_COPY.matchDebriefCloudNotice, /cloud AI/i);
   assert.match(PRIVACY_COPY.analystCloudNotice, /club save summary/i);
   assert.match(PRIVACY_COPY.analystCloudNotice, /raw CA\/PA removed/i);
   assert.match(PRIVACY_COPY.analystCloudNotice, /cloud AI/i);

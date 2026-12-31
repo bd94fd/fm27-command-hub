@@ -3580,12 +3580,20 @@ describe('AutoSyncWorkspace interactive component tests', () => {
     );
 
     assert.ok(
+      screen.getByText(PRIVACY_COPY.analystQuickPromptPreSaveCloudNotice),
+      'Pre-save quick-prompt cloud caption must be visible when players is empty',
+    );
+    assert.ok(
       screen.queryByText(PRIVACY_COPY.analystQuickPromptCloudNotice) === null,
-      'Quick-prompt cloud caption must stay hidden when players is empty',
+      'Loaded-save quick-prompt cloud caption must stay hidden when players is empty',
+    );
+    assert.ok(
+      screen.getByText(PRIVACY_COPY.analystPreSaveCloudNotice),
+      'Pre-save composer cloud notice must be visible when no save is loaded',
     );
     assert.ok(
       screen.queryByText(PRIVACY_COPY.analystCloudNotice) === null,
-      'Composer cloud notice must stay hidden when no save is loaded',
+      'Loaded-save composer cloud notice must stay hidden when no save is loaded',
     );
 
     const squad = makeComponentSquad();
@@ -3600,6 +3608,10 @@ describe('AutoSyncWorkspace interactive component tests', () => {
       />,
     );
 
+    assert.ok(
+      screen.queryByText(PRIVACY_COPY.analystQuickPromptPreSaveCloudNotice) === null,
+      'Pre-save quick-prompt notice must switch to loaded-save notice once players load',
+    );
     assert.ok(
       screen.getByText(PRIVACY_COPY.analystQuickPromptCloudNotice),
       'Expected quick-prompt cloud caption when players.length > 0',
@@ -3616,6 +3628,231 @@ describe('AutoSyncWorkspace interactive component tests', () => {
         'Clicking a save-aware quick-prompt chip should submit immediately',
       );
     });
+  });
+
+  test('confirming Clear Chat during an active Analyst request aborts it without stale replies, restored drafts, or error banners on late success or failure', async () => {
+    const squad = makeComponentSquad();
+
+    // Case 1: Late success after Clear Chat must be aborted and never land in cleared chat
+    let capturedSignal: AbortSignal | undefined;
+    let resolveLateSuccess: ((res: Response) => void) | null = null;
+    harness.fetchStub.reset();
+    harness.fetchStub.setHandler((url, init) => {
+      if (url.includes('/api/fm27/decode-status')) {
+        return new Response(JSON.stringify({ serverDecodeAvailable: true }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      }
+      if (!url.includes('/api/fm27/tactical-chat')) return undefined;
+      capturedSignal = init?.signal ?? undefined;
+      return new Promise<Response>((resolve) => {
+        resolveLateSuccess = resolve;
+      });
+    });
+
+    const { unmount } = render(
+      <AutoSyncWorkspace
+        matches={[]}
+        players={squad}
+        clubName="Arsenal FC"
+        currentSaveDate="14/03/2027"
+        panel="analyst"
+        onAddMatch={() => {}}
+      />,
+    );
+
+    const textarea = screen.getByRole('textbox') as HTMLTextAreaElement;
+    fireEvent.change(textarea, { target: { value: 'Check our midfield press' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Send message' }));
+
+    await waitFor(() => {
+      assert.ok(resolveLateSuccess, 'Expected in-flight tactical-chat request');
+    });
+    assert.equal(capturedSignal?.aborted, false);
+    assert.equal(textarea.value, '', 'Composer should clear on submit');
+
+    // Confirm Clear Chat while the request is still in-flight
+    fireEvent.click(screen.getByRole('button', { name: /^Clear Chat$/i }));
+    fireEvent.click(screen.getByRole('button', { name: /^Confirm Clear$/i }));
+
+    assert.equal(
+      capturedSignal?.aborted,
+      true,
+      'Confirming Clear Chat must abort the active Analyst AbortController',
+    );
+
+    // Resolve the superseded promise late with a 200 response
+    await act(async () => {
+      resolveLateSuccess?.(
+        new Response(
+          JSON.stringify({
+            analysisMarkdown: 'Late orphaned reply that must never appear',
+            sourceCitations: ['Squad'],
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        ),
+      );
+      await harness.flushMicrotasks(15);
+    });
+
+    assert.equal(
+      screen.queryByText(/Late orphaned reply that must never appear/),
+      null,
+      'Late success after Clear Chat must not render in cleared chat',
+    );
+    assert.equal(
+      textarea.value,
+      '',
+      'Cleared prompt must not be restored into composer after Clear Chat',
+    );
+
+    // Case 2: Late rejection/abort after Clear Chat must not restore draft or show error banner
+    let rejectLateFailure: ((err: Error) => void) | null = null;
+    harness.fetchStub.reset();
+    harness.fetchStub.setHandler((url, init) => {
+      if (url.includes('/api/fm27/decode-status')) {
+        return new Response(JSON.stringify({ serverDecodeAvailable: true }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      }
+      if (!url.includes('/api/fm27/tactical-chat')) return undefined;
+      capturedSignal = init?.signal ?? undefined;
+      return new Promise<Response>((_resolve, reject) => {
+        rejectLateFailure = reject;
+      });
+    });
+
+    fireEvent.change(textarea, { target: { value: 'Check wingback recovery runs' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Send message' }));
+
+    await waitFor(() => {
+      assert.ok(rejectLateFailure, 'Expected second in-flight tactical-chat request');
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: /^Clear Chat$/i }));
+    fireEvent.click(screen.getByRole('button', { name: /^Confirm Clear$/i }));
+    assert.equal(capturedSignal?.aborted, true);
+
+    await act(async () => {
+      const abortErr = new Error('The operation was aborted.');
+      abortErr.name = 'AbortError';
+      rejectLateFailure?.(abortErr);
+      await harness.flushMicrotasks(15);
+    });
+
+    assert.equal(
+      textarea.value,
+      '',
+      'Superseded abort from Clear Chat must not restore draft into composer',
+    );
+    assert.equal(
+      screen.queryByRole('alert'),
+      null,
+      'Superseded abort from Clear Chat must not render an error alert banner',
+    );
+
+    // Case 3: Manual Stop (handleCancelAnalyst) still restores composer draft
+    let rejectManualStop: ((err: Error) => void) | null = null;
+    harness.fetchStub.reset();
+    harness.fetchStub.setHandler((url, init) => {
+      if (url.includes('/api/fm27/decode-status')) {
+        return new Response(JSON.stringify({ serverDecodeAvailable: true }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      }
+      if (!url.includes('/api/fm27/tactical-chat')) return undefined;
+      return new Promise<Response>((_resolve, reject) => {
+        rejectManualStop = reject;
+        init?.signal?.addEventListener('abort', () => {
+          const abortErr = new Error('The operation was aborted.');
+          abortErr.name = 'AbortError';
+          reject(abortErr);
+        });
+      });
+    });
+
+    fireEvent.change(textarea, { target: { value: 'Keep this draft on manual stop' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Send message' }));
+
+    await waitFor(() => {
+      assert.ok(rejectManualStop, 'Expected third in-flight tactical-chat request');
+    });
+
+    const stopBtn = await screen.findByRole('button', { name: /^Cancel$/i });
+    await act(async () => {
+      fireEvent.click(stopBtn);
+      await harness.flushMicrotasks(15);
+    });
+
+    await waitFor(() => {
+      assert.equal(
+        textarea.value,
+        'Keep this draft on manual stop',
+        'Manual Stop must continue to restore the composer draft',
+      );
+    });
+    unmount();
+  });
+
+  test('shows fallback notice when clicking Paste without browser clipboard read APIs', async () => {
+    harness.fetchStub.respondJson('/api/fm27/decode-status', { serverDecodeAvailable: true });
+    const origClipboardDesc = Object.getOwnPropertyDescriptor(
+      harness.window.navigator,
+      'clipboard',
+    );
+    Object.defineProperty(harness.window.navigator, 'clipboard', {
+      value: {},
+      configurable: true,
+    });
+    const origGlobalClipboardDesc = Object.getOwnPropertyDescriptor(
+      globalThis.navigator,
+      'clipboard',
+    );
+    Object.defineProperty(globalThis.navigator, 'clipboard', {
+      value: {},
+      configurable: true,
+    });
+
+    try {
+      const { unmount } = render(
+        <AutoSyncWorkspace
+          matches={[]}
+          players={makeComponentSquad()}
+          clubName="Arsenal FC"
+          currentSaveDate="14/03/2027"
+          panel="analyst"
+          onAddMatch={() => {}}
+        />,
+      );
+
+      const attachTrigger = screen.getByRole('button', {
+        name: 'Attach .fm save, squad view, image, or paste',
+      });
+      fireEvent.click(attachTrigger);
+      fireEvent.click(screen.getByRole('menuitem', { name: 'Paste text or screenshot' }));
+
+      await waitFor(() => {
+        assert.ok(
+          screen.getByText(/Clipboard reading is unavailable in this browser/i),
+          'Expected fallback notice when clipboard read/readText APIs are missing',
+        );
+      });
+      unmount();
+    } finally {
+      if (origClipboardDesc) {
+        Object.defineProperty(harness.window.navigator, 'clipboard', origClipboardDesc);
+      } else {
+        delete (harness.window.navigator as { clipboard?: unknown }).clipboard;
+      }
+      if (origGlobalClipboardDesc) {
+        Object.defineProperty(globalThis.navigator, 'clipboard', origGlobalClipboardDesc);
+      } else {
+        delete (globalThis.navigator as { clipboard?: unknown }).clipboard;
+      }
+    }
   });
 
   test('R872: unmounts chat panel off-tab while preserving unsent composer drafts and pendingPrompt values on return', async () => {

@@ -846,19 +846,19 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
     setCacheHitFile(null);
   };
 
+  const abortActiveDispatchForContextSwitch = useCallback(() => {
+    const controller = analystAbortRef.current;
+    if (!controller) return;
+    analystAbortRef.current = null;
+    activeDispatchClubKeyRef.current = null;
+    activeDispatchSessionRef.current = null;
+    setIsSending(false);
+    controller.abort();
+  }, []);
+
   // Hydrate club-specific chat history when switching clubs, toggling Demo Mode, or resetting memory.
   // Mutations persist directly via updateTurnsForClub and handleConfirmClearChat.
   useEffect(() => {
-    const abortActiveDispatchForContextSwitch = () => {
-      const controller = analystAbortRef.current;
-      if (!controller) return;
-      analystAbortRef.current = null;
-      activeDispatchClubKeyRef.current = null;
-      activeDispatchSessionRef.current = null;
-      setIsSending(false);
-      controller.abort();
-    };
-
     const resetTransientImportState = () => {
       clearChatDispatchNotices();
       setUploadedImages([]);
@@ -939,6 +939,7 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
     effectiveIsDemoMode,
     sessionResetNonce,
     sessionStorage,
+    abortActiveDispatchForContextSwitch,
   ]);
 
   const { wakeLockActive } = useUploadWakeLock({
@@ -1549,6 +1550,7 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
   }, [turns.length, clearChatArmed, clearChatConfirm]);
 
   const handleConfirmClearChat = useCallback(() => {
+    abortActiveDispatchForContextSwitch();
     const activeStorage = sessionStorageRef.current;
     if (!isDemoModeRef.current || isMemoryStorage(activeStorage)) {
       clearClubChatHistory(chatClubKey, activeStorage);
@@ -1556,7 +1558,7 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
     setTurns([]);
     clearChatDispatchNotices();
     clearChatConfirm.complete();
-  }, [chatClubKey, setTurns, clearChatConfirm]);
+  }, [abortActiveDispatchForContextSwitch, chatClubKey, setTurns, clearChatConfirm]);
 
   const decodedSavePayload = hydratedFmSave?.decodedPayload ?? null;
 
@@ -1632,7 +1634,11 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
       }
       if (navigator.clipboard?.readText) {
         appendPastedText(await navigator.clipboard.readText());
+        return;
       }
+      setComposerNotice(
+        'Clipboard reading is unavailable in this browser — tap inside the message box and paste directly (Ctrl+V / long-press Paste).',
+      );
     } catch {
       setComposerNotice(
         'Clipboard paste was blocked by the browser — tap inside the message box and paste directly (Ctrl+V / long-press Paste).',
@@ -2820,15 +2826,15 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
                   </button>
                 ))}
               </div>
-              {players.length > 0 && (
-                <p
-                  className={`${
-                    turns.length > 0 ? 'hidden desktop-shell:block' : 'block'
-                  } type-meta text-slate-400 leading-snug`}
-                >
-                  {PRIVACY_COPY.analystQuickPromptCloudNotice}
-                </p>
-              )}
+              <p
+                className={`${
+                  turns.length > 0 ? 'hidden desktop-shell:block' : 'block'
+                } type-meta text-slate-400 leading-snug`}
+              >
+                {players.length > 0
+                  ? PRIVACY_COPY.analystQuickPromptCloudNotice
+                  : PRIVACY_COPY.analystQuickPromptPreSaveCloudNotice}
+              </p>
 
               {(turns.length > 0 || isSending) &&
                 lazyCard(

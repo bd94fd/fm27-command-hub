@@ -28,6 +28,7 @@ import { CurrencyProvider } from '../context/CurrencyContext';
 import type { RecruitmentDossierState } from '../hooks/useRecruitmentDossierState';
 import { initTelemetry, resetTelemetryStateForTests } from '../utils/telemetry';
 import { resetUsageSignalStateForTests } from '../utils/usageSignals';
+import { PRIVACY_COPY } from '../utils/privacyCopy';
 
 /**
  * Minimal deterministic in-memory IndexedDB stub supporting the `saveCache.ts`
@@ -304,7 +305,7 @@ describe('SaveSnapshotDiffPanel interactive component tests', () => {
       />,
     );
 
-    // Wait for snapshots to load, diff selectors to mount, and auto-triggered AI briefing to settle
+    // Wait for snapshots to load and diff selectors to mount without auto-triggering cloud AI
     const baselineSelect = (await screen.findByLabelText('Baseline snapshot')) as HTMLSelectElement;
     const comparisonSelect = screen.getByLabelText('Comparison snapshot') as HTMLSelectElement;
     assert.equal(baselineSelect.value, older.cacheKey);
@@ -312,7 +313,24 @@ describe('SaveSnapshotDiffPanel interactive component tests', () => {
     await waitFor(() => {
       assert.ok(reports.some((r) => r !== null));
     });
+    await act(async () => {
+      await harness.flushMicrotasks(10);
+    });
+    assert.equal(
+      harness.fetchStub.calls.some((c) => c.url.includes('/api/fm27/journey-report')),
+      false,
+      'Mounting SaveSnapshotDiffPanel with uncached snapshots must not auto-send to /api/fm27/journey-report',
+    );
+    assert.ok(
+      screen.getByText(PRIVACY_COPY.journeyBriefingCloudNotice),
+      'Expected inline Journey cloud notice before generating briefing',
+    );
+    fireEvent.click(screen.getByRole('button', { name: /Generate AI Briefing/i }));
     await screen.findByText('Strong promotion push');
+    assert.ok(
+      screen.getByText(PRIVACY_COPY.journeyBriefingCloudNotice),
+      'Expected inline Journey cloud notice to remain visible after generating briefing',
+    );
 
     // Switch timeline metric button
     fireEvent.click(screen.getByRole('button', { name: 'Player Wages' }));
@@ -370,13 +388,16 @@ describe('SaveSnapshotDiffPanel interactive component tests', () => {
     const comparisonSelect = screen.getByLabelText('Comparison snapshot') as HTMLSelectElement;
     assert.equal(baselineSelect.value, older.cacheKey);
     assert.equal(comparisonSelect.value, newer.cacheKey);
-    await screen.findByText('Strong promotion push');
     await act(async () => {
       await harness.flushMicrotasks(10);
     });
+    assert.equal(
+      harness.fetchStub.calls.some((c) => c.url.includes('/api/fm27/journey-report')),
+      false,
+    );
   });
 
-  test('R440: emits AI Journey Briefing auto and manual trigger telemetry on completion and failure with zero PII', async () => {
+  test('R440: emits AI Journey Briefing manual trigger telemetry on completion and failure with zero PII', async () => {
     const events: Array<{ event: string; properties?: Record<string, unknown> }> = [];
     resetTelemetryStateForTests();
     resetUsageSignalStateForTests();
@@ -398,7 +419,18 @@ describe('SaveSnapshotDiffPanel interactive component tests', () => {
 
       render(<SaveSnapshotDiffPanel refreshToken="r440-journey" />);
 
-      // Auto-triggered briefing settles on mount
+      // No auto-trigger on mount; user must explicitly click Generate AI Briefing
+      await screen.findByLabelText('Baseline snapshot');
+      await act(async () => {
+        await harness.flushMicrotasks(10);
+      });
+      assert.equal(
+        events.some((e) => e.event === 'ai_journey_briefing_requested'),
+        false,
+        'Mounting SaveSnapshotDiffPanel must not auto-request an AI Journey Briefing',
+      );
+
+      fireEvent.click(screen.getByRole('button', { name: /Generate AI Briefing/i }));
       await screen.findByText('Strong promotion push');
       await waitFor(() => {
         assert.ok(events.some((e) => e.event === 'ai_journey_briefing_completed'));
@@ -407,15 +439,15 @@ describe('SaveSnapshotDiffPanel interactive component tests', () => {
         events.some(
           (e) =>
             e.event === 'ai_journey_briefing_requested' &&
-            e.properties?.trigger === 'auto' &&
-            e.properties?.force_refresh === true,
+            e.properties?.trigger === 'manual' &&
+            e.properties?.force_refresh === false,
         ),
       );
       assert.ok(
         events.some(
           (e) =>
             e.event === 'ai_journey_briefing_completed' &&
-            e.properties?.trigger === 'auto' &&
+            e.properties?.trigger === 'manual' &&
             e.properties?.action_count === 1,
         ),
       );
@@ -467,6 +499,8 @@ describe('SaveSnapshotDiffPanel interactive component tests', () => {
       </CurrencyProvider>,
     );
 
+    await screen.findByLabelText('Baseline snapshot');
+    fireEvent.click(screen.getByRole('button', { name: /Generate AI Briefing/i }));
     await screen.findByText('Strong promotion push');
     const journeyCall = harness.fetchStub.calls.find((c) =>
       c.url.includes('/api/fm27/journey-report'),
@@ -486,6 +520,8 @@ describe('SaveSnapshotDiffPanel interactive component tests', () => {
       </CurrencyProvider>,
     );
 
+    await screen.findByLabelText('Baseline snapshot');
+    fireEvent.click(screen.getByRole('button', { name: /Generate AI Briefing/i }));
     await screen.findByText('Strong promotion push');
     const journeyCall = harness.fetchStub.calls.find((c) =>
       c.url.includes('/api/fm27/journey-report'),
@@ -521,6 +557,8 @@ describe('SaveSnapshotDiffPanel interactive component tests', () => {
       </CurrencyProvider>,
     );
 
+    await screen.findByLabelText('Baseline snapshot');
+    fireEvent.click(screen.getByRole('button', { name: /Generate AI Briefing/i }));
     await screen.findByText('Strong promotion push');
     const matchingCall = harness.fetchStub.calls.find((c) =>
       c.url.includes('/api/fm27/journey-report'),
@@ -556,6 +594,8 @@ describe('SaveSnapshotDiffPanel interactive component tests', () => {
       </CurrencyProvider>,
     );
 
+    await screen.findByLabelText('Baseline snapshot');
+    fireEvent.click(screen.getByRole('button', { name: /Generate AI Briefing/i }));
     await screen.findByText('Strong promotion push');
     const otherClubCall = harness.fetchStub.calls.find((c) =>
       c.url.includes('/api/fm27/journey-report'),
@@ -667,7 +707,6 @@ describe('SaveSnapshotDiffPanel interactive component tests', () => {
     assert.ok(screen.getByRole('button', { name: /Former Players/ }));
     assert.equal(screen.queryByRole('button', { name: /Sell-High Timing/ }), null);
     assert.equal(screen.queryByRole('button', { name: /Relegated Club Raids/ }), null);
-    await screen.findByText('Strong promotion push');
     await act(async () => {
       await harness.flushMicrotasks(10);
     });
@@ -965,16 +1004,26 @@ describe('SaveSnapshotDiffPanel interactive component tests', () => {
         </CurrencyProvider>,
       );
 
-      // Auto-triggered briefing starts with an AbortSignal
+      const baselineSelect = (await screen.findByLabelText(
+        'Baseline snapshot',
+      )) as HTMLSelectElement;
+      await act(async () => {
+        await harness.flushMicrotasks(10);
+      });
+      assert.equal(
+        capturedSignals.length,
+        0,
+        'Mount must not auto-trigger /api/fm27/journey-report',
+      );
+
+      // Manual click starts briefing with an AbortSignal
+      fireEvent.click(screen.getByRole('button', { name: /Generate AI Briefing/i }));
       await waitFor(() => {
         assert.equal(capturedSignals.length, 1);
       });
       assert.equal(capturedSignals[0].aborted, false);
 
-      // Switching the baseline snapshot pair aborts the first in-flight request
-      const baselineSelect = (await screen.findByLabelText(
-        'Baseline snapshot',
-      )) as HTMLSelectElement;
+      // Switching the baseline snapshot pair aborts the first in-flight request without auto-retriggering
       const nextBaselineKey =
         baselineSelect.value === older.cacheKey ? middle.cacheKey : older.cacheKey;
       await act(async () => {
@@ -986,7 +1035,14 @@ describe('SaveSnapshotDiffPanel interactive component tests', () => {
         true,
         'Switching snapshot pair must abort the previous /api/fm27/journey-report request',
       );
+      assert.equal(
+        capturedSignals.length,
+        1,
+        'Switching snapshot pair must not auto-trigger a new /api/fm27/journey-report request',
+      );
 
+      // Second manual click starts a fresh request for the new pair
+      fireEvent.click(screen.getByRole('button', { name: /Generate AI Briefing/i }));
       await waitFor(() => {
         assert.equal(capturedSignals.length, 2);
       });
@@ -1013,7 +1069,7 @@ describe('SaveSnapshotDiffPanel interactive component tests', () => {
     }
   });
 
-  test('in-flight auto-briefing survives refreshToken update for the same snapshot pair and renders HTTP 200', async () => {
+  test('in-flight manual briefing survives refreshToken update for the same snapshot pair and renders HTTP 200', async () => {
     const [older, newer] = makeComponentSaveHistoryPoints();
     restoreIdb = installInMemoryIndexedDb([newer, older]);
 
@@ -1039,8 +1095,15 @@ describe('SaveSnapshotDiffPanel interactive component tests', () => {
       </CurrencyProvider>,
     );
 
+    await screen.findByLabelText('Baseline snapshot');
+    await act(async () => {
+      await harness.flushMicrotasks(10);
+    });
+    assert.equal(resolveFetch, null, 'Mount must not auto-trigger /api/fm27/journey-report');
+
+    fireEvent.click(screen.getByRole('button', { name: /Generate AI Briefing/i }));
     await waitFor(() => {
-      assert.ok(resolveFetch, 'Expected auto-triggered /api/fm27/journey-report request');
+      assert.ok(resolveFetch, 'Expected manual /api/fm27/journey-report request');
     });
     assert.equal(capturedSignal?.aborted, false);
 
@@ -1081,6 +1144,54 @@ describe('SaveSnapshotDiffPanel interactive component tests', () => {
     });
 
     await screen.findByText('Journey briefing survived refreshToken update');
+    unmount();
+  });
+
+  test('Demo Mode never auto-sends /api/fm27/journey-report on mount and renders inline cloud notice', async () => {
+    const { WorkspaceSessionProvider } = await import('../context/WorkspaceSessionContext');
+    const { createMemoryStorage } = await import('../utils/browserStorage');
+    const { createSnapshotHistoryStorageAdapter } =
+      await import('../services/snapshotHistoryStorage');
+    const [older, newer] = makeComponentSaveHistoryPoints();
+    const demoStorage = createMemoryStorage();
+    const demoAdapter = createSnapshotHistoryStorageAdapter({
+      isDemoMode: true,
+      storage: demoStorage,
+      sessionResetNonce: 1,
+    });
+    await demoAdapter.putSaveHistoryPoint(older);
+    await demoAdapter.putSaveHistoryPoint(newer);
+
+    const { unmount } = render(
+      <WorkspaceSessionProvider
+        isDemoMode={true}
+        clubKey="club:zelzate"
+        sessionResetNonce={1}
+        storage={demoStorage}
+      >
+        <CurrencyProvider currencySymbol="€">
+          <SaveSnapshotDiffPanel refreshToken="demo-mode-no-auto-send" />
+        </CurrencyProvider>
+      </WorkspaceSessionProvider>,
+    );
+
+    await screen.findByLabelText('Baseline snapshot');
+    await act(async () => {
+      await harness.flushMicrotasks(12);
+    });
+    assert.equal(
+      harness.fetchStub.calls.some((c) => c.url.includes('/api/fm27/journey-report')),
+      false,
+      'Demo Mode visit must not auto-trigger /api/fm27/journey-report',
+    );
+    assert.ok(screen.getByText(PRIVACY_COPY.journeyBriefingCloudNotice));
+
+    fireEvent.click(screen.getByRole('button', { name: /Generate AI Briefing/i }));
+    await screen.findByText('Strong promotion push');
+    assert.equal(
+      harness.fetchStub.calls.filter((c) => c.url.includes('/api/fm27/journey-report')).length,
+      1,
+    );
     unmount();
   });
 
@@ -1243,7 +1354,6 @@ describe('SaveSnapshotDiffPanel interactive component tests', () => {
     );
 
     await screen.findByLabelText('Baseline snapshot');
-    await screen.findByText('Strong promotion push');
 
     const formerTab = screen.getByRole('button', { name: /Former Players \(4\)/ });
     fireEvent.click(formerTab);

@@ -498,6 +498,9 @@ export function useAnalystDispatch(options: AnalystDispatchOptions): AnalystDisp
     };
 
     const commitAssistantTurn = (nextTurn: ChatTurnPayload) => {
+      if (!isCurrentRequest() || requestAbort?.signal.aborted) {
+        return;
+      }
       updateTurnsForClub(
         targetClubKey,
         (prev) => {
@@ -767,7 +770,7 @@ export function useAnalystDispatch(options: AnalystDispatchOptions): AnalystDisp
       primaryModeLabel = formatAnalystModeLabel(effectiveReasoningMode);
 
       if (isDeviceOffline()) {
-        return finishOfflineFallback(
+        return await finishOfflineFallback(
           new ApiResponseError('Device is offline', {
             status: 0,
             kind: 'network',
@@ -945,7 +948,7 @@ export function useAnalystDispatch(options: AnalystDispatchOptions): AnalystDisp
 
         if (keyMissing || failure.status === 404) {
           const classified = classifyAiFailure(failure);
-          return finishOfflineFallback(
+          return await finishOfflineFallback(
             failure,
             keyMissing ? 'missing_api_key' : classified.reason,
             classified.httpStatus,
@@ -1006,7 +1009,7 @@ export function useAnalystDispatch(options: AnalystDispatchOptions): AnalystDisp
         if (failure) {
           const classified = classifyAiFailure(failure);
           if (isRecoverableAnalystFailure(failure)) {
-            return finishOfflineFallback(
+            return await finishOfflineFallback(
               failure,
               classified.reason,
               classified.httpStatus,

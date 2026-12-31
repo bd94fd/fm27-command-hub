@@ -405,7 +405,7 @@ describe('R521 Sell-High Timing UI components', () => {
       priorityNextActions: [],
     });
 
-    const { findByText, queryByRole } = render(
+    const { findByLabelText, queryByRole } = render(
       <WorkspaceSessionProvider
         isDemoMode={true}
         clubKey="club:test-fc"
@@ -418,7 +418,7 @@ describe('R521 Sell-High Timing UI components', () => {
       </WorkspaceSessionProvider>,
     );
 
-    await findByText('Journey briefing ready');
+    await findByLabelText('Baseline snapshot');
     assert.equal(queryByRole('button', { name: /Sell-High Timing/ }), null);
   });
 });

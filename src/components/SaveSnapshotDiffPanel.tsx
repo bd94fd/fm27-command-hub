@@ -8,6 +8,7 @@ import {
   parseJsonApiResponse,
 } from '../utils/apiResponse';
 import { captureEvent, reportStorageWriteFailure } from '../utils/telemetry';
+import { PRIVACY_COPY } from '../utils/privacyCopy';
 import { InlineAiErrorBanner } from './InlineAiErrorBanner';
 import { LazyBoundary } from './LazyBoundary';
 import { SectionHeading } from './ui/SectionHeading';
@@ -207,7 +208,7 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
   const [formerFilter, setFormerFilter] = useState<FormerPlayerFilter>('all');
   const [timelineMetric, setTimelineMetric] = useState<TimelineMetric>('avgAbility');
 
-  // AI Journey Briefing state (cached locally + auto-triggered once per uncached save pair)
+  // AI Journey Briefing state (cached locally, generated strictly on user click)
   const [aiBriefing, setAiBriefing] = useState<AiJourneyBriefingResult | null>(null);
   const [aiLoading, setAiLoading] = useState(false);
   const [aiError, setAiError] = useState<string | null>(null);
@@ -220,7 +221,6 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
     restoreFocusOnCancel: true,
   });
   const cancelClearAllSnapshots = clearAllConfirm.cancel;
-  const autoTriggeredPairsRef = useRef<Set<string>>(new Set());
   const latestSeenTopKeyRef = useRef<string>('');
   const aiBriefingRef = useRef<AiJourneyBriefingResult | null>(null);
   aiBriefingRef.current = aiBriefing;
@@ -484,23 +484,21 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
   }, [loading, snapshots.length, journey, fromSnapshot, toSnapshot, reopenedTargetsReport]);
 
   const handleGenerateAiBriefing = useCallback(
-    async (forceRefresh = false, silentOnFailure = false) => {
+    async (forceRefresh = false) => {
       if (!journey || !fromSnapshot || !toSnapshot) return;
       if (!forceRefresh && aiBriefingRef.current) return;
       if (isDeviceOffline()) {
-        if (!silentOnFailure) {
-          const offlineError = new ApiResponseError('Device is offline', {
-            status: 0,
-            kind: 'network',
-            retryable: true,
-            reason: 'Device is offline',
-          });
-          setAiError(formatAiErrorMessage(offlineError, { surface: 'journey' }));
-        }
+        const offlineError = new ApiResponseError('Device is offline', {
+          status: 0,
+          kind: 'network',
+          retryable: true,
+          reason: 'Device is offline',
+        });
+        setAiError(formatAiErrorMessage(offlineError, { surface: 'journey' }));
         return;
       }
       const { signal, isCurrent, resolveFailure, finish } = beginBriefingRequest();
-      const trigger: 'auto' | 'manual' = silentOnFailure ? 'auto' : 'manual';
+      const trigger = 'manual' as const;
       setAiLoading(true);
       setAiError(null);
       captureEvent('ai_journey_briefing_requested', {
@@ -576,9 +574,7 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
           reason: failure.classified.reason,
           http_status: failure.classified.httpStatus,
         });
-        if (!silentOnFailure) {
-          setAiError(formatAiErrorMessage(failure.error, { surface: 'journey' }));
-        }
+        setAiError(formatAiErrorMessage(failure.error, { surface: 'journey' }));
       } finally {
         finish();
         if (isCurrent()) {
@@ -597,14 +593,11 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
     ],
   );
 
-  const handleGenerateAiBriefingRef = useRef(handleGenerateAiBriefing);
-  handleGenerateAiBriefingRef.current = handleGenerateAiBriefing;
-
   const fromCacheKey = fromSnapshot?.cacheKey ?? '';
   const toCacheKey = toSnapshot?.cacheKey ?? '';
   const hasJourneyReport = Boolean(journey);
 
-  // Load cached AI briefing when pair changes — and auto-trigger once for newly synced uncached pairs.
+  // Load locally cached AI briefing when pair changes (never auto-send to cloud AI).
   // Keyed on primitive pair identity rather than object references so background refreshToken or
   // liveMatches updates do not abort an in-flight briefing for the same pair or leave aiLoading stuck.
   useEffect(() => {
@@ -614,7 +607,6 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
       setAiBriefing(null);
       return;
     }
-    const pairKey = `${fromCacheKey}::${toCacheKey}`;
     const cachedPromise = isDemoMode
       ? Promise.resolve<AiJourneyBriefingResult | null>(null)
       : getCachedJourneyBriefing(fromCacheKey, toCacheKey);
@@ -646,10 +638,6 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
           }
         }
         setAiBriefing(null);
-        if (!autoTriggeredPairsRef.current.has(pairKey) && !isDeviceOffline()) {
-          autoTriggeredPairsRef.current.add(pairKey);
-          void handleGenerateAiBriefingRef.current(true, true);
-        }
       })
       .catch(() => {
         if (!active || !isMountedRef.current) return;
@@ -1505,7 +1493,7 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
                       <PrimaryButton
                         size="sm"
                         disabled={aiLoading}
-                        onClick={() => void handleGenerateAiBriefing(Boolean(aiBriefing), false)}
+                        onClick={() => void handleGenerateAiBriefing(Boolean(aiBriefing))}
                         className="desktop-shell:min-h-[38px] whitespace-nowrap"
                       >
                         {aiLoading ? (
@@ -1540,10 +1528,14 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
                     </div>
                   </div>
 
+                  <p className="type-meta text-slate-400 leading-snug">
+                    {PRIVACY_COPY.journeyBriefingCloudNotice}
+                  </p>
+
                   {aiError && (
                     <InlineAiErrorBanner
                       message={aiError}
-                      onRetry={() => void handleGenerateAiBriefing(true, false)}
+                      onRetry={() => void handleGenerateAiBriefing(true)}
                       retryDisabled={aiLoading}
                       onDismiss={() => setAiError(null)}
                     />

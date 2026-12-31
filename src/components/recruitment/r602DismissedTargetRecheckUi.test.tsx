@@ -477,7 +477,7 @@ describe('R602: ShortlistView Worth Another Try banner & SaveSnapshotDiffPanel R
     });
 
     let openedShortlistCount = 0;
-    const { findByText, getByText, queryByText, getByRole, rerender } = render(
+    const { findByLabelText, getByText, queryByText, getByRole, rerender } = render(
       <WorkspaceSessionProvider
         isDemoMode={true}
         clubKey="club:brighton"
@@ -496,7 +496,7 @@ describe('R602: ShortlistView Worth Another Try banner & SaveSnapshotDiffPanel R
       </WorkspaceSessionProvider>,
     );
 
-    await findByText('Journey briefing ready');
+    await findByLabelText('Baseline snapshot');
     await act(async () => {
       harness.animationFrame.flush();
       await harness.flushMicrotasks(4);
@@ -660,7 +660,7 @@ describe('R602: ShortlistView Worth Another Try banner & SaveSnapshotDiffPanel R
         priorityNextActions: [],
       });
 
-      const { findByText, rerender } = render(
+      const { findByLabelText, rerender } = render(
         <WorkspaceSessionProvider
           isDemoMode={true}
           clubKey="club:brighton"
@@ -673,7 +673,7 @@ describe('R602: ShortlistView Worth Another Try banner & SaveSnapshotDiffPanel R
         </WorkspaceSessionProvider>,
       );
 
-      await findByText('Journey briefing ready');
+      await findByLabelText('Baseline snapshot');
       await act(async () => {
         harness.animationFrame.flush();
         await harness.flushMicrotasks(4);
