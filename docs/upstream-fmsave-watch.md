@@ -1,10 +1,10 @@
 # Upstream fmsave watch
 
-The Hub pins the `fmsave` decoder (currently `0.26.2`) in `config/fmsave-release.json` and across seven active pin sites:
+The Hub pins the `fmsave` decoder (currently `0.26.3`) in `config/fmsave-release.json` and across seven active pin sites:
 
-- `Dockerfile`: native server decode (`fmsave==0.26.2`).
-- `requirements-fmsave.txt`: shared CI/release Python venv pin (`fmsave==0.26.2`).
-- `public/fm-save-worker.js` (`FMSAVE_VERSION`): browser Pyodide decode version (`0.26.2`).
+- `Dockerfile`: native server decode (`fmsave==0.26.3`).
+- `requirements-fmsave.txt`: shared CI/release Python venv pin (`fmsave==0.26.3`).
+- `public/fm-save-worker.js` (`FMSAVE_VERSION`): browser Pyodide decode version (`0.26.3`).
 - `public/fm-save-worker.js` (`FMSAVE_WHEEL_URL` and `FMSAVE_WHEEL_SHA256`): direct PyPI wheel URL and integrity digest.
 - `.github/workflows/ci.yml` (`verify` and `real-save-regression` jobs): CI Python contract, unit test, and real-save regression venvs (`-r requirements-fmsave.txt`).
 - `.github/workflows/smoke-e2e.yml`: real-save E2E smoke runner (`-r requirements-fmsave.txt`).
@@ -96,6 +96,11 @@ When a release is relevant:
 - Verified private-surface contracts (`tests/python/test_fmsave_private_surface.py`, 19/19) and Python 3.14.10 tests (314 passed, 1 skipped) cleanly under `FM27_REQUIRE_FMSAVE=1` with `fmsave 0.26.1` (restored FM27 `27.2.1+2536568` facility grades `#138`, submitted loan wage percentages `#142`, and individual training intensity `#151`; zero `_layouts/` changes) with zero save-parser internal changes required; unlocking the fast-extractor `27.2.1+2536568` gates in `public/fm_fmsave_adapter.py` subsequently landed in PR `#1136` (`?v=110`).
 - `fmsave 0.26.2` pinned across `config/fmsave-release.json` (wheel `fmsave-0.26.2-py3-none-any.whl`, SHA-256 `260353f669d0d57740375b73fd4eee75f4952154d08ebcb26fa28ba15dd662b1`) and all seven active pin sites (`Dockerfile`, `requirements-fmsave.txt`, `public/fm-save-worker.js` `FMSAVE_VERSION` + `FMSAVE_WHEEL_URL` + `FMSAVE_WHEEL_SHA256`, `.github/workflows/ci.yml`, `.github/workflows/smoke-e2e.yml`, and `.github/workflows/release.yml`), with worker Python cache-busters bumped to `?v=111` and `PINNED_FMSAVE_VERSION` updated to `0.26.2` (R925).
 - Verified private-surface contracts (`tests/python/test_fmsave_private_surface.py`) and Python 3.14.10 tests cleanly under `FM27_REQUIRE_FMSAVE=1` with `fmsave 0.26.2` (`allow_calendar_variants` facility recovery for `27.2.0`/`27.2.1`, multi-header facility bounding fixes, `YouthRecruitment.FAIRLY_BASIC` (8) and `EXCELLENT` (17), and optional `SeasonStatsLayout.goalkeeper_xg_offsets` with nullable `expected_goals_prevented` on `27.2.1`) with zero save-parser internal changes required, and aligned FM27 `27.2.1` build-gate catalogs/docs/KB/tests with `fmsave 0.26.2` and live `main` adapter behavior.
+
+## 30 December 2026
+
+- `fmsave 0.26.3` pinned across `config/fmsave-release.json` (wheel `fmsave-0.26.3-py3-none-any.whl`, SHA-256 `94ef75a915093935dc8b4aeca68e8e03ab1863a2b13a0089804f3c93857a26d6`) and all seven active pin sites (`Dockerfile`, `requirements-fmsave.txt`, `public/fm-save-worker.js` `FMSAVE_VERSION` + `FMSAVE_WHEEL_URL` + `FMSAVE_WHEEL_SHA256`, `.github/workflows/ci.yml`, `.github/workflows/smoke-e2e.yml`, and `.github/workflows/release.yml`), with worker Python cache-busters bumped to `?v=113` and `PINNED_FMSAVE_VERSION` updated to `0.26.3` (R931).
+- Forwarded `table_row_count` and `record_spans` on `_MiniClubs` in `public/fm_fmsave_adapter.py` so `fmsave 0.26.3` fast-path facility grade decoding (`#138`) passes cleanly across FM27 `27.2.0` and `27.2.1` under `FM27_REQUIRE_FMSAVE=1`.
 
 ## FM27 Steam Patch Watch & Knowledge Sync (R282)
 
