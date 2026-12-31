@@ -1028,4 +1028,78 @@ describe('SquadTrainingView Individual Focus & Traits tab and OverviewTab sync (
       expectedDescription: 'search input fallback',
     });
   });
+
+  test('displays partial-coverage note and adapts Flagged Only empty state on Fast Sync and Squad View imports', () => {
+    const cleanPlayer = makeComponentPlayer({
+      id: 'audit-clean-1',
+      name: 'Clean Starter',
+      position: 'MC',
+      status: 'Starter',
+    });
+
+    // 1. Fast Sync
+    const { rerender } = render(
+      <IndividualTrainingAuditPanel
+        players={[cleanPlayer]}
+        activeInjuries={[]}
+        isFastSync
+        importCoverage="full_save"
+      />,
+    );
+    assert.ok(
+      screen
+        .getByTestId('individual-training-coverage-note')
+        .textContent?.includes('Fast Sync skips global injuries'),
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Flagged Only' }));
+    assert.equal(
+      screen.queryByText(
+        'No players in this unit currently have an unsafe training intensity mismatch.',
+      ),
+      null,
+    );
+    assert.ok(screen.getByText(/global injuries were skipped/i));
+
+    // 2. Squad View
+    rerender(
+      <IndividualTrainingAuditPanel
+        players={[cleanPlayer]}
+        activeInjuries={[]}
+        isFastSync={false}
+        importCoverage="squad_view"
+      />,
+    );
+    assert.ok(
+      screen
+        .getByTestId('individual-training-coverage-note')
+        .textContent?.includes('Squad View omits active injuries'),
+    );
+    assert.equal(
+      screen.queryByText(
+        'No players in this unit currently have an unsafe training intensity mismatch.',
+      ),
+      null,
+    );
+    assert.ok(
+      screen.getByText(
+        /require active injuries and live training intensities from a full \.fm save/i,
+      ),
+    );
+
+    // 3. Full save -> no coverage note, standard Flagged Only empty state
+    rerender(
+      <IndividualTrainingAuditPanel
+        players={[cleanPlayer]}
+        activeInjuries={[]}
+        isFastSync={false}
+        importCoverage="full_save"
+      />,
+    );
+    assert.equal(screen.queryByTestId('individual-training-coverage-note'), null);
+    assert.ok(
+      screen.getByText(
+        'No players in this unit currently have an unsafe training intensity mismatch.',
+      ),
+    );
+  });
 });

@@ -2982,6 +2982,7 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
                       )}
                       onNavigate={onNavigate ? handleRadarNavigate : undefined}
                       onAskAnalyst={handleAskAnalystFromBriefing}
+                      onRequestFullSync={onRequestFullSync}
                     />,
                     { rows: 3 },
                   )}

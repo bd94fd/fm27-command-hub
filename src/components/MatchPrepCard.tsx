@@ -5,6 +5,7 @@
 
 import React, { useMemo } from 'react';
 import { EmptyStatePanel } from './EmptyStatePanel';
+import { PartialSaveNotice } from './ui/PartialSaveNotice';
 import { SectionHeading } from './ui/SectionHeading';
 import { StatusBadge } from './ui/StatusBadge';
 import { PrimaryButton } from './ui/PrimaryButton';
@@ -92,12 +93,26 @@ export const MatchPrepCard: React.FC<MatchPrepCardProps> = ({
 }) => {
   const decoded = hydratedFmSave?.decodedPayload ?? null;
   const hasLiveSave = Boolean(decoded) || players.length > 0;
+  const effectiveCoverage =
+    importCoverage ??
+    resolveImportCoverage({
+      hasHydratedFmSave: Boolean(hydratedFmSave),
+      playerCount: players.length,
+    });
+  const isSquadViewImport = effectiveCoverage === 'squad_view' && players.length > 0;
 
   const nextFixtureObj = decoded?.upcomingFixtures?.[0] ?? null;
   const leagueStanding = decoded?.leagueStanding ?? null;
   const isFastSync = Boolean(
     hydratedFmSave?.fastSync ?? decoded?.fastSync ?? decoded?.meta?.fastSync,
   );
+  const fullSyncAction = onRequestFullSync ?? onRequestImport;
+  const handleFullSyncClick = fullSyncAction
+    ? () => {
+        captureEvent('full_sync_cta_clicked', { source: 'match_prep' });
+        fullSyncAction();
+      }
+    : undefined;
 
   const fixtureRunIn = useMemo(
     () => buildFixtureRunInSummary(decoded?.upcomingFixtures, leagueStanding),
@@ -397,20 +412,10 @@ export const MatchPrepCard: React.FC<MatchPrepCardProps> = ({
   }, [nextOpponentScout, nextFixtureObj, opponentStanding, leagueStanding, fixtureRunIn]);
 
   if (!hasLiveSave) {
-    const effectiveCoverage =
-      importCoverage ??
-      resolveImportCoverage({
-        hasHydratedFmSave: Boolean(hydratedFmSave),
-        playerCount: players.length,
-      });
     return (
       <div className="rounded-xl border p-2 border-slate-800 bg-slate-900">
         <EmptyStatePanel
-          copy={
-            effectiveCoverage === 'squad_view'
-              ? PARTIAL_IMPORT_EMPTY_STATES.matchPrep
-              : EMPTY_STATES.matchPrep
-          }
+          copy={EMPTY_STATES.matchPrep}
           onRequestImport={onRequestImport}
           onTrySampleClub={onTrySampleClub}
           isLoadingSampleClub={isLoadingSampleClub}
@@ -442,6 +447,8 @@ export const MatchPrepCard: React.FC<MatchPrepCardProps> = ({
                   {nextFixtureObj.venue === 'H' ? 'HOME' : 'AWAY'}
                 </span>
               </>
+            ) : isSquadViewImport ? (
+              'Squad View Matchday Prep'
             ) : (
               'Next Fixture: -- (No upcoming fixture in save)'
             )}
@@ -475,6 +482,18 @@ export const MatchPrepCard: React.FC<MatchPrepCardProps> = ({
           )}
         </div>
       </div>
+
+      {isSquadViewImport && (
+        <PartialSaveNotice
+          variant="inline"
+          tone="amber"
+          testId="match-prep-partial-save-notice"
+          title={PARTIAL_IMPORT_EMPTY_STATES.matchPrep.title}
+          description={PARTIAL_IMPORT_EMPTY_STATES.matchPrep.detail}
+          actionLabel="Import Full Save"
+          onAction={onRequestImport}
+        />
+      )}
 
       {/* Pre-Match Poisson Odds (R603) */}
       {poissonOdds && <PoissonMatchOddsBlock odds={poissonOdds} variant="full" />}
@@ -545,15 +564,9 @@ export const MatchPrepCard: React.FC<MatchPrepCardProps> = ({
                   ? 'Fast Sync skips opponent squad, recent form, and injury/suspension lookups to stay fast. Run Full Sync to load the next opponent’s last 5 results, unavailable players, and visible 1-20 outfield attribute matchups.'
                   : 'Table context and the 8-match fixture run-in remain available above. Run a Full Sync of a complete .fm save to populate opponent form, absences, and visible 1-20 outfield attribute comparisons.'}
               </p>
-              {(onRequestFullSync || onRequestImport) && (
+              {handleFullSyncClick && (
                 <div className="pt-1.5">
-                  <PrimaryButton
-                    size="sm"
-                    onClick={() => {
-                      captureEvent('full_sync_cta_clicked', { source: 'match_prep' });
-                      (onRequestFullSync ?? onRequestImport)?.();
-                    }}
-                  >
+                  <PrimaryButton size="sm" onClick={handleFullSyncClick}>
                     Run Full Sync
                   </PrimaryButton>
                 </div>
@@ -802,49 +815,98 @@ export const MatchPrepCard: React.FC<MatchPrepCardProps> = ({
             Active XI Warnings ({xiWarnings.length})
           </div>
           {xiWarnings.length === 0 ? (
-            <p className="text-xs text-emerald-400">
-              All 11 starters are uninjured, eligible for this match, and carry no durability or
-              sharpness warnings.
-            </p>
+            isSquadViewImport ? (
+              <div
+                data-testid="xi-readiness-squad-view"
+                className="rounded-lg border border-slate-700/80 bg-slate-900/70 p-3 space-y-2 text-xs text-slate-300"
+              >
+                <p>
+                  Injury, suspension, and match sharpness checks are unavailable in Squad View.
+                  Import a full .fm save to verify starter availability.
+                </p>
+                {onRequestImport && (
+                  <PrimaryButton size="sm" onClick={onRequestImport}>
+                    Import Full Save
+                  </PrimaryButton>
+                )}
+              </div>
+            ) : isFastSync ? (
+              <div
+                data-testid="xi-readiness-fast-sync"
+                className="rounded-lg border border-amber-500/35 bg-amber-500/10 p-3 space-y-2 text-xs text-amber-100"
+              >
+                <p>
+                  Partial check: no suspension or sharpness warnings found, but Fast Sync skips
+                  global injuries. Run Full Sync to verify all starters are fit.
+                </p>
+                {handleFullSyncClick && (
+                  <PrimaryButton size="sm" onClick={handleFullSyncClick}>
+                    Run Full Sync
+                  </PrimaryButton>
+                )}
+              </div>
+            ) : activeXiPlayers.length < 11 ? (
+              <p data-testid="xi-readiness-incomplete" className="text-xs text-slate-300">
+                {activeXiPlayers.length} of 11 starters checked — no injury, suspension, durability,
+                or sharpness warnings for the {activeXiPlayers.length} loaded starter
+                {activeXiPlayers.length === 1 ? '' : 's'}.
+              </p>
+            ) : (
+              <p className="text-xs text-emerald-400">
+                All 11 starters are uninjured, eligible for this match, and carry no durability or
+                sharpness warnings.
+              </p>
+            )
           ) : (
-            <ul className="space-y-1.5 text-xs">
-              {xiWarnings.map((w, idx) => (
-                <li
-                  key={`${w.playerId}-${w.badge}-${idx}`}
-                  className={`p-2 rounded-md border flex flex-wrap items-center justify-between gap-2 ${
-                    w.severity === 'error'
-                      ? 'bg-rose-500/10 border-rose-500/40 text-rose-200'
-                      : 'bg-amber-500/10 border-amber-500/40 text-amber-200'
-                  }`}
+            <div className="space-y-2">
+              {isFastSync && (
+                <p
+                  data-testid="xi-warnings-fast-sync-caveat"
+                  className="rounded-md border border-amber-500/35 bg-amber-500/10 px-3 py-2 text-xs text-amber-200"
                 >
-                  {onSelectPlayer ? (
-                    <button
-                      type="button"
-                      onClick={() => onSelectPlayer(w.playerRecord)}
-                      className="min-h-[44px] desktop-shell:min-h-[36px] flex-1 min-w-0 text-left hover:underline cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 rounded-md"
-                    >
-                      <strong>{w.player}</strong>{' '}
-                      <span className="font-mono font-bold">[{w.badge}]</span> — {w.detail}
-                    </button>
-                  ) : (
-                    <div className="flex-1 min-w-0">
-                      <strong>{w.player}</strong>{' '}
-                      <span className="font-mono font-bold">[{w.badge}]</span> — {w.detail}
-                    </div>
-                  )}
-                  {onJumpToPitch && (
-                    <button
-                      type="button"
-                      onClick={onJumpToPitch}
-                      aria-label={`Jump to pitch lineup for ${w.player}`}
-                      className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center rounded-lg border border-current/30 bg-slate-900/50 px-2 py-1 text-xs font-semibold hover:opacity-90 transition-opacity cursor-pointer shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
-                    >
-                      Pitch
-                    </button>
-                  )}
-                </li>
-              ))}
-            </ul>
+                  Fast Sync skips global injuries — run Full Sync to confirm no other starters are
+                  injured.
+                </p>
+              )}
+              <ul className="space-y-1.5 text-xs">
+                {xiWarnings.map((w, idx) => (
+                  <li
+                    key={`${w.playerId}-${w.badge}-${idx}`}
+                    className={`p-2 rounded-md border flex flex-wrap items-center justify-between gap-2 ${
+                      w.severity === 'error'
+                        ? 'bg-rose-500/10 border-rose-500/40 text-rose-200'
+                        : 'bg-amber-500/10 border-amber-500/40 text-amber-200'
+                    }`}
+                  >
+                    {onSelectPlayer ? (
+                      <button
+                        type="button"
+                        onClick={() => onSelectPlayer(w.playerRecord)}
+                        className="min-h-[44px] desktop-shell:min-h-[36px] flex-1 min-w-0 text-left hover:underline cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 rounded-md"
+                      >
+                        <strong>{w.player}</strong>{' '}
+                        <span className="font-mono font-bold">[{w.badge}]</span> — {w.detail}
+                      </button>
+                    ) : (
+                      <div className="flex-1 min-w-0">
+                        <strong>{w.player}</strong>{' '}
+                        <span className="font-mono font-bold">[{w.badge}]</span> — {w.detail}
+                      </div>
+                    )}
+                    {onJumpToPitch && (
+                      <button
+                        type="button"
+                        onClick={onJumpToPitch}
+                        aria-label={`Jump to pitch lineup for ${w.player}`}
+                        className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center rounded-lg border border-current/30 bg-slate-900/50 px-2 py-1 text-xs font-semibold hover:opacity-90 transition-opacity cursor-pointer shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+                      >
+                        Pitch
+                      </button>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            </div>
           )}
         </div>
 

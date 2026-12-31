@@ -153,6 +153,12 @@ export function useManagerActionRadar({
             sinceLabel: null,
             isPartialSync: false,
             dismissedCount: 0,
+            coverage: {
+              mode: 'empty' as const,
+              isComplete: false,
+              skippedDomains: [],
+              unverifiedPlayingTimePromiseCount: 0,
+            },
           },
     [
       enabled,

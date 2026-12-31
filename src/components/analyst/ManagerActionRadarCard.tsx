@@ -9,7 +9,7 @@
  */
 
 import React, { useId, useMemo, useState } from 'react';
-import { ChevronDown, ChevronUp, RotateCcw, Sparkles, X } from 'lucide-react';
+import { ChevronDown, ChevronUp, RefreshCw, RotateCcw, Sparkles, X } from 'lucide-react';
 import type { SemanticTone } from '../../design/statusTokens';
 import { resolveNeighborFocusKeys, useInlineFocusHandoff } from '../../hooks/useInlineFocusHandoff';
 import { useIsMobileViewport } from '../../hooks/useIsMobileViewport';
@@ -44,6 +44,7 @@ export interface ManagerActionRadarCardProps {
   currencySymbol?: CurrencySymbol;
   onNavigate?: SectionFocusNavigateHandler;
   onAskAnalyst?: (prompt: string, source?: AnalystPromptSourceValue) => void;
+  onRequestFullSync?: () => void;
 }
 
 const COLLAPSED_VISIBLE_ROW_LIMIT = 5;
@@ -78,6 +79,7 @@ const ManagerActionRadarCardInner: React.FC<ManagerActionRadarCardProps> = ({
   currencySymbol,
   onNavigate,
   onAskAnalyst,
+  onRequestFullSync,
 }) => {
   const isCompactViewport = useIsMobileViewport('compact');
   const [isExpanded, setIsExpanded] = useState<boolean>(() => isCompactViewport);
@@ -216,17 +218,49 @@ const ManagerActionRadarCardInner: React.FC<ManagerActionRadarCardProps> = ({
     { id: 'fyi', label: 'FYI', count: radar.counts.fyi },
   ];
 
+  const coverageMode = radar.coverage.mode;
+  const isFastSyncCoverage = coverageMode === 'fast_sync';
+  const isSquadViewCoverage = coverageMode === 'squad_view';
+  const isPartialCoverage = isFastSyncCoverage || isSquadViewCoverage;
+
+  const coverageSubtitle = isFastSyncCoverage
+    ? 'Fast Sync partial check · skipped loan minutes & playing-time promises'
+    : isSquadViewCoverage
+      ? 'Squad View only · checks squad contracts & staff gaps'
+      : null;
+
+  const subtitleText = coverageSubtitle
+    ? radar.sinceLabel
+      ? `${radar.sinceLabel} · ${coverageSubtitle}`
+      : coverageSubtitle
+    : (radar.sinceLabel ?? 'Post-sync club risk triage');
+
+  const unverifiedPromisesCount = radar.coverage.unverifiedPlayingTimePromiseCount;
   const emptyAllMessage =
     radar.dismissedCount > 0
-      ? `All ${radar.dismissedCount} alert${radar.dismissedCount === 1 ? '' : 's'} dismissed for this save.`
-      : 'No urgent club risks detected on this save.';
+      ? isFastSyncCoverage
+        ? `All ${radar.dismissedCount} alert${radar.dismissedCount === 1 ? '' : 's'} dismissed for this save. Fast Sync skipped loan minutes and playing-time promise audits.`
+        : isSquadViewCoverage
+          ? `All ${radar.dismissedCount} alert${radar.dismissedCount === 1 ? '' : 's'} dismissed for this save. Squad View checks squad contracts and staff gaps only.`
+          : `All ${radar.dismissedCount} alert${radar.dismissedCount === 1 ? '' : 's'} dismissed for this save.`
+      : isFastSyncCoverage
+        ? unverifiedPromisesCount > 0
+          ? `No active alerts in Fast Sync, but loan minutes and ${unverifiedPromisesCount} playing-time promise audit${unverifiedPromisesCount === 1 ? '' : 's'} were skipped. Run Full Sync for complete club diagnostics.`
+          : 'No active alerts in Fast Sync, but loan minutes and playing-time promise audits were skipped. Run Full Sync for complete club diagnostics.'
+        : isSquadViewCoverage
+          ? 'Squad View checks squad contracts and staff gaps only. Promises, mentoring, loans, finances, and shortlist targets require a full .fm save.'
+          : 'No urgent club risks detected on this save.';
 
-  const radarStatusKey = `${activeFilter}|${filteredAlerts.length}|${radar.counts.all}|${radar.dismissedCount}`;
+  const radarStatusKey = `${activeFilter}|${filteredAlerts.length}|${radar.counts.all}|${radar.dismissedCount}|${coverageMode}`;
   const radarStatusMessage =
     radar.counts.all === 0
       ? radar.dismissedCount > 0
         ? `0 active alerts (${radar.dismissedCount} dismissed).`
-        : '0 active alerts.'
+        : isFastSyncCoverage
+          ? '0 active alerts (Partial Check — Fast Sync skipped loan minutes and playing-time promises).'
+          : isSquadViewCoverage
+            ? '0 active alerts (Squad View Only — unchecked club domains require a full save).'
+            : '0 active alerts.'
       : filteredAlerts.length === 0
         ? `0 ${RADAR_TIER_LABELS[activeFilter as ManagerActionRadarTier]} alerts active of ${radar.counts.all} total.`
         : activeFilter === 'all'
@@ -243,6 +277,19 @@ const ManagerActionRadarCardInner: React.FC<ManagerActionRadarCardProps> = ({
       >
         <RotateCcw className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
         <span>Restore {radar.dismissedCount} dismissed</span>
+      </button>
+    ) : null;
+
+  const renderRecoveryButton = () =>
+    isPartialCoverage && onRequestFullSync ? (
+      <button
+        type="button"
+        onClick={onRequestFullSync}
+        data-testid="radar-recovery-action"
+        className="inline-flex items-center gap-1.5 min-h-[44px] desktop-shell:min-h-[32px] px-3 py-1 rounded-lg border border-amber-500/40 bg-amber-500/15 text-xs font-semibold text-amber-200 hover:bg-amber-500/25 transition-colors cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+      >
+        <RefreshCw className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+        <span>{isFastSyncCoverage ? 'Run Full Sync' : 'Import Full Save'}</span>
       </button>
     ) : null;
 
@@ -279,13 +326,7 @@ const ManagerActionRadarCardInner: React.FC<ManagerActionRadarCardProps> = ({
           <SectionHeading level={isCompactViewport ? 2 : 3} scale="card" className="text-white">
             Since Last Save · Manager Action Radar
           </SectionHeading>
-          <p className="mt-1 text-xs font-mono tabular-nums text-slate-400">
-            {radar.sinceLabel
-              ? radar.sinceLabel
-              : radar.isPartialSync
-                ? 'Fast Sync triage · Full Sync unlocks season loan stats'
-                : 'Post-sync club risk triage'}
-          </p>
+          <p className="mt-1 text-xs font-mono tabular-nums text-slate-400">{subtitleText}</p>
         </div>
         <div className="flex flex-wrap items-center gap-2 shrink-0">
           {!isExpanded && radar.counts.all > 0 ? (
@@ -321,6 +362,23 @@ const ManagerActionRadarCardInner: React.FC<ManagerActionRadarCardProps> = ({
               className="font-mono tabular-nums"
             >
               {radar.counts.all} Active
+            </StatusBadge>
+          ) : radar.dismissedCount > 0 ? (
+            <StatusBadge
+              tone="neutral"
+              size="sm"
+              className="font-mono tabular-nums"
+              data-testid="radar-dismissed-badge"
+            >
+              {radar.dismissedCount} Dismissed
+            </StatusBadge>
+          ) : isFastSyncCoverage ? (
+            <StatusBadge tone="warning" size="sm" data-testid="radar-coverage-badge">
+              Partial Check
+            </StatusBadge>
+          ) : isSquadViewCoverage ? (
+            <StatusBadge tone="neutral" size="sm" data-testid="radar-coverage-badge">
+              Squad View Only
             </StatusBadge>
           ) : (
             <StatusBadge tone="positive" size="sm">
@@ -390,7 +448,10 @@ const ManagerActionRadarCardInner: React.FC<ManagerActionRadarCardProps> = ({
         ) : (
           <div className="px-4 py-2 surface-strip flex flex-wrap items-center justify-between gap-2 text-xs text-slate-400">
             <span>{emptyAllMessage}</span>
-            {renderRestoreButton()}
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              {renderRecoveryButton()}
+              {renderRestoreButton()}
+            </div>
           </div>
         ))}
 
@@ -502,7 +563,12 @@ const ManagerActionRadarCardInner: React.FC<ManagerActionRadarCardProps> = ({
                   ? emptyAllMessage
                   : `No ${RADAR_TIER_LABELS[activeFilter as ManagerActionRadarTier]} alerts active right now.`}
               </span>
-              {radar.counts.all === 0 && renderRestoreButton()}
+              {radar.counts.all === 0 && (
+                <div className="flex flex-wrap items-center gap-2 shrink-0">
+                  {renderRecoveryButton()}
+                  {renderRestoreButton()}
+                </div>
+              )}
             </div>
           )}
 
