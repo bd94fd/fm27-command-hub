@@ -13,6 +13,13 @@ import type { SemanticTone } from '../../design/statusTokens';
 import type { MatchLogEntry } from '../../types/fm27';
 import { buildRollingXgTrend, type RollingXgDirection } from '../../utils/rollingXgTrend';
 import { ChartPointInspector } from './ChartPointInspector';
+import {
+  DominancePatternDefs,
+  getSeriesEncoding,
+  SeriesLegendSwatch,
+  SeriesMarker,
+  useDominancePatternIds,
+} from './chartSeriesEncoding';
 import { ResponsiveChartFrame } from './ResponsiveChartFrame';
 
 export interface RollingXgTrendChartProps {
@@ -126,6 +133,9 @@ export const RollingXgTrendChart: React.FC<RollingXgTrendChartProps> = ({
   }, [model]);
 
   const badge = DIRECTION_BADGE[model.direction];
+  const dominancePatterns = useDominancePatternIds();
+  const xgForEncoding = getSeriesEncoding(0);
+  const xgAgainstEncoding = getSeriesEncoding(1);
 
   return (
     <div className="rounded-xl border border-slate-800 bg-slate-900 p-4 space-y-3">
@@ -139,19 +149,19 @@ export const RollingXgTrendChart: React.FC<RollingXgTrendChartProps> = ({
           </div>
           <p className="type-body text-slate-400 mt-0.5">
             {scopeLabel
-              ? `${scopeLabel} · green bands = xG control, red = under pressure`
-              : 'Competitive fixtures only (League + Cup) · green bands = xG control, red = under pressure'}
+              ? `${scopeLabel} · green diagonal bands = xG control, red crosshatch = under pressure`
+              : 'Competitive fixtures only (League + Cup) · green diagonal bands = xG control, red crosshatch = under pressure'}
           </p>
         </div>
 
         {model.hasEnoughData && model.latest && (
           <div className="flex items-center gap-3 text-xs font-mono tabular-nums shrink-0">
-            <span className="inline-flex items-center gap-1 text-emerald-300 font-semibold">
-              <span className="h-2 w-2 rounded-full bg-emerald-500" />
+            <span className="inline-flex items-center gap-1.5 text-emerald-300 font-semibold">
+              <SeriesLegendSwatch seriesIndex={0} color="#10b981" stroke="#064e3b" />
               xGF {model.latest.rollingXgFor.toFixed(2)}
             </span>
-            <span className="inline-flex items-center gap-1 text-rose-300 font-semibold">
-              <span className="h-2 w-2 rounded-full bg-rose-500" />
+            <span className="inline-flex items-center gap-1.5 text-rose-300 font-semibold">
+              <SeriesLegendSwatch seriesIndex={1} color="#f43f5e" stroke="#881337" />
               xGA {model.latest.rollingXgAgainst.toFixed(2)}
             </span>
           </div>
@@ -222,6 +232,10 @@ export const RollingXgTrendChart: React.FC<RollingXgTrendChartProps> = ({
                   }
                   className="block w-full select-none"
                 >
+                  <DominancePatternDefs
+                    positiveId={dominancePatterns.positiveId}
+                    negativeId={dominancePatterns.negativeId}
+                  />
                   {yTicks.map((tick) => {
                     const y = padTop + innerH - (tick / maxY) * innerH;
                     return (
@@ -253,8 +267,12 @@ export const RollingXgTrendChart: React.FC<RollingXgTrendChartProps> = ({
                     <polygon
                       key={band.key}
                       points={band.points}
-                      fill={band.positive ? '#10b981' : '#f43f5e'}
-                      fillOpacity={0.22}
+                      fill={
+                        band.positive
+                          ? `url(#${dominancePatterns.positiveId})`
+                          : `url(#${dominancePatterns.negativeId})`
+                      }
+                      data-dominance={band.positive ? 'control' : 'pressure'}
                     />
                   ))}
 
@@ -263,6 +281,7 @@ export const RollingXgTrendChart: React.FC<RollingXgTrendChartProps> = ({
                     fill="none"
                     stroke="#10b981"
                     strokeWidth={2.2}
+                    strokeDasharray={xgForEncoding.strokeDasharray}
                     strokeLinecap="round"
                     strokeLinejoin="round"
                   />
@@ -271,6 +290,7 @@ export const RollingXgTrendChart: React.FC<RollingXgTrendChartProps> = ({
                     fill="none"
                     stroke="#f43f5e"
                     strokeWidth={2.2}
+                    strokeDasharray={xgAgainstEncoding.strokeDasharray}
                     strokeLinecap="round"
                     strokeLinejoin="round"
                   />
@@ -309,7 +329,8 @@ export const RollingXgTrendChart: React.FC<RollingXgTrendChartProps> = ({
                             className="text-slate-400"
                           />
                         )}
-                        <circle
+                        <SeriesMarker
+                          shape={xgForEncoding.shape}
                           cx={c.x}
                           cy={c.yFor}
                           r={isSelected ? 4.5 : 3}
@@ -317,7 +338,8 @@ export const RollingXgTrendChart: React.FC<RollingXgTrendChartProps> = ({
                           stroke={isSelected ? '#ffffff' : '#064e3b'}
                           strokeWidth={isSelected ? 1.8 : 0.9}
                         />
-                        <circle
+                        <SeriesMarker
+                          shape={xgAgainstEncoding.shape}
                           cx={c.x}
                           cy={c.yAgainst}
                           r={isSelected ? 4.5 : 3}

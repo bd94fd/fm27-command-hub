@@ -15,6 +15,7 @@ import {
   formatShortChartDate,
 } from './chartScaleHelpers';
 import { formatDisplayDate } from '../../utils/formatting';
+import { getSeriesEncoding, SeriesLegendSwatch, SeriesMarker } from './chartSeriesEncoding';
 import { RadialConcentricRings, ResponsiveChartFrame } from './ResponsiveChartFrame';
 import { captureEvent, type PlayerChartSliceCategoryValue } from '../../utils/telemetry';
 
@@ -65,6 +66,8 @@ export const AttributeRadarChart: React.FC<AttributeRadarChartProps> = ({
 
   const activeAxisKey = resolveTouchTooltipSelection(pinnedAxisKey, hoveredAxisKey);
   const activeAxis = axes.find((a) => a.key === activeAxisKey) ?? null;
+  const primaryEncoding = getSeriesEncoding(0);
+  const compareEncoding = getSeriesEncoding(1);
 
   const handlePinAxis = (nextKey: string | null) => {
     if (nextKey === pinnedAxisKey) return;
@@ -204,6 +207,7 @@ export const AttributeRadarChart: React.FC<AttributeRadarChartProps> = ({
                   fill="rgba(56, 189, 248, 0.22)"
                   stroke="#38bdf8"
                   strokeWidth={2}
+                  strokeDasharray={compareEncoding.strokeDasharray}
                 />
               )}
 
@@ -213,9 +217,10 @@ export const AttributeRadarChart: React.FC<AttributeRadarChartProps> = ({
                 fill="rgba(16, 185, 129, 0.28)"
                 stroke="#10b981"
                 strokeWidth={2}
+                strokeDasharray={primaryEncoding.strokeDasharray}
               />
 
-              {/* Vertex dots with generous touch hit areas */}
+              {/* Vertex markers with generous touch hit areas */}
               {axes.map((ax, idx) => {
                 const [x, y] = getPoint(idx, Number(player.attributes?.[ax.key] ?? 10));
                 const isSelected = activeAxisKey === ax.key;
@@ -230,7 +235,8 @@ export const AttributeRadarChart: React.FC<AttributeRadarChartProps> = ({
                     className="cursor-pointer"
                   >
                     <circle cx={x} cy={y} r={14} fill="transparent" />
-                    <circle
+                    <SeriesMarker
+                      shape={primaryEncoding.shape}
                       cx={x}
                       cy={y}
                       r={isSelected ? 4.8 : 3.2}
@@ -246,8 +252,9 @@ export const AttributeRadarChart: React.FC<AttributeRadarChartProps> = ({
                   const [x, y] = getPoint(idx, Number(comparePlayer.attributes?.[ax.key] ?? 10));
                   const isSelected = activeAxisKey === ax.key;
                   return (
-                    <circle
+                    <SeriesMarker
                       key={`dot-p2-${ax.key}`}
+                      shape={compareEncoding.shape}
                       cx={x}
                       cy={y}
                       r={isSelected ? 4.2 : 3}
@@ -300,12 +307,12 @@ export const AttributeRadarChart: React.FC<AttributeRadarChartProps> = ({
         ) : (
           <div className="flex flex-wrap items-center justify-center gap-3 type-meta">
             <span className="inline-flex items-center gap-1.5 text-emerald-300 font-semibold">
-              <span className="h-2.5 w-2.5 rounded-full bg-emerald-400" />
+              <SeriesLegendSwatch seriesIndex={0} color="#34d399" stroke="#022c22" />
               {player.name} ({player.position})
             </span>
             {comparePlayer && (
               <span className="inline-flex items-center gap-1.5 text-sky-300 font-semibold">
-                <span className="h-2.5 w-2.5 rounded-full bg-sky-400" />
+                <SeriesLegendSwatch seriesIndex={1} color="#38bdf8" stroke="#082f49" />
                 {comparePlayer.name} ({comparePlayer.position})
               </span>
             )}

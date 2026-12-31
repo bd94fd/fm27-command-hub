@@ -242,7 +242,7 @@ test('R240: MatchdayXgPulseRibbon and RollingXgTrendChart render scopeLabel and 
   );
   assert.match(
     scopedTrendHtml,
-    /2026\/27 · Friendlies Only · Home · 4-3-3 DM Wide \(3 GP\) · green bands = xG control/,
+    /2026\/27 · Friendlies Only · Home · 4-3-3 DM Wide \(3 GP\) · green diagonal bands = xG control, red crosshatch = under pressure/,
   );
   assert.match(
     scopedTrendHtml,

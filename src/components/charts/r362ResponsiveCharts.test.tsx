@@ -12,6 +12,13 @@ import {
   doesDateRangeSpanYears,
   formatShortChartDate,
 } from './chartScaleHelpers.ts';
+import {
+  CHART_SERIES_ENCODINGS,
+  DominancePatternDefs,
+  getSeriesEncoding,
+  SeriesLegendSwatch,
+  SeriesMarker,
+} from './chartSeriesEncoding.tsx';
 import { ResponsiveChartFrame } from './ResponsiveChartFrame.tsx';
 import { MatchXgMomentumChart } from './MatchXgMomentumChart.tsx';
 import { RollingXgTrendChart } from './RollingXgTrendChart.tsx';
@@ -424,4 +431,264 @@ test('R476: PlayerProgressionSparkline renders 1:1 ResponsiveChartFrame SVG with
     html.includes('>2027-06-30<'),
     'expected normalized ISO date in selected point summary',
   );
+});
+
+function relativeLuminance(hex: string): number {
+  const clean = hex.replace('#', '');
+  const [r, g, b] = [0, 2, 4].map((offset) => {
+    const channel = parseInt(clean.slice(offset, offset + 2), 16) / 255;
+    return channel <= 0.03928 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4;
+  });
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+
+function contrastRatio(hexA: string, hexB: string): number {
+  const l1 = relativeLuminance(hexA);
+  const l2 = relativeLuminance(hexB);
+  const lighter = Math.max(l1, l2);
+  const darker = Math.min(l1, l2);
+  return (lighter + 0.05) / (darker + 0.05);
+}
+
+test('R932: OutputPercentilePizzaChart renders high-contrast stacked outer spoke labels without in-wedge dark text', () => {
+  const lowPlayer = makePlayer({
+    id: 'p-low',
+    name: 'Low Output Mid',
+    xGPer90: 0.01,
+    xAPer90: 0.01,
+    prPassesPer90: 0.5,
+    drbPer90: 0.1,
+    intPer90: 0.1,
+    tckPct: 10,
+    hdrPct: 10,
+  });
+  const squad = [
+    lowPlayer,
+    makePlayer({
+      id: 'p-hi-1',
+      name: 'High One',
+      xGPer90: 0.45,
+      xAPer90: 0.35,
+      prPassesPer90: 8.2,
+      drbPer90: 3.8,
+      intPer90: 2.5,
+      tckPct: 82,
+      hdrPct: 78,
+    }),
+    makePlayer({
+      id: 'p-hi-2',
+      name: 'High Two',
+      xGPer90: 0.35,
+      xAPer90: 0.28,
+      prPassesPer90: 6.4,
+      drbPer90: 2.9,
+      intPer90: 1.9,
+      tckPct: 72,
+      hdrPct: 68,
+    }),
+    makePlayer({
+      id: 'p-hi-3',
+      name: 'High Three',
+      xGPer90: 0.25,
+      xAPer90: 0.2,
+      prPassesPer90: 5.1,
+      drbPer90: 2.1,
+      intPer90: 1.4,
+      tckPct: 64,
+      hdrPct: 58,
+    }),
+  ];
+
+  const html = renderToStaticMarkup(
+    React.createElement(OutputPercentilePizzaChart, { player: lowPlayer, squadPlayers: squad }),
+  );
+  assert.doesNotMatch(html, /fill-slate-950/);
+  assert.match(html, /fill="#6ee7b7"[^>]*>\d+p<\/text>/);
+  assert.match(html, /fill="#7dd3fc"[^>]*>\d+p<\/text>/);
+  assert.match(html, /fill="#fcd34d"[^>]*>\d+p<\/text>/);
+
+  for (const labelFill of ['#6ee7b7', '#7dd3fc', '#fcd34d', '#e2e8f0']) {
+    assert.ok(
+      contrastRatio(labelFill, '#070b14') >= 4.5,
+      `Expected ${labelFill} on #070b14 to meet WCAG AA >= 4.5:1`,
+    );
+    assert.ok(
+      contrastRatio(labelFill, '#0f172a') >= 4.5,
+      `Expected ${labelFill} on #0f172a to meet WCAG AA >= 4.5:1`,
+    );
+  }
+
+  for (const width of [280, 340, 380]) {
+    const cx = width / 2;
+    const cy = width / 2;
+    const maxR = Math.min(width * 0.24, width * 0.25);
+    const sliceCount = 7;
+    const sliceAngle = (Math.PI * 2) / sliceCount;
+    for (let idx = 0; idx < sliceCount; idx += 1) {
+      const startAngle = idx * sliceAngle - Math.PI / 2 + 0.03;
+      const endAngle = (idx + 1) * sliceAngle - Math.PI / 2 - 0.03;
+      const midAngle = (startAngle + endAngle) / 2;
+      const layout = computeRadialSpokeLabelLayout({
+        cx,
+        cy,
+        radius: maxR,
+        angle: midAngle,
+        offsetX: 12,
+        offsetY: 36,
+        lineGap: 16,
+        stacked: true,
+      });
+      assert.ok(layout.labelY >= 12, `labelY ${layout.labelY} clips top at width ${width}`);
+      assert.ok(
+        layout.valueY <= width - 12,
+        `valueY ${layout.valueY} clips bottom at width ${width}`,
+      );
+      assert.ok(layout.valueY - layout.labelY >= 16, 'stacked rows must maintain >= 16px gap');
+    }
+  }
+});
+
+test('R932: src/index.css defines high-contrast slider track tokens and forced-colors rules', () => {
+  const indexCss = fs.readFileSync(path.join(process.cwd(), 'src/index.css'), 'utf8');
+  assert.match(indexCss, /--slider-track-bg:\s*#64748b;/);
+  assert.match(indexCss, /--slider-track-border:\s*#94a3b8;/);
+  assert.match(
+    indexCss,
+    /\.role-weight-slider::-webkit-slider-runnable-track\s*\{[\s\S]*?background:\s*var\(--slider-track-bg\);/,
+  );
+  assert.match(
+    indexCss,
+    /\.role-weight-slider::-moz-range-track\s*\{[\s\S]*?background:\s*var\(--slider-track-bg\);/,
+  );
+  assert.match(
+    indexCss,
+    /\.role-weight-slider::-webkit-slider-thumb\s*\{[\s\S]*?border:\s*2px solid rgb\(15 23 42\);/,
+  );
+  assert.match(
+    indexCss,
+    /@media \(forced-colors: active\)\s*\{[\s\S]*?\.role-weight-slider::-webkit-slider-runnable-track[\s\S]*?CanvasText[\s\S]*?Highlight/,
+  );
+  assert.ok(
+    contrastRatio('#64748b', '#0f172a') >= 3.0,
+    'Expected slider track #64748b on #0f172a to meet WCAG 1.4.11 >= 3.0:1',
+  );
+});
+
+test('R932: chartSeriesEncoding exports presets, markers, aria-hidden swatches, and unique useId patterns', () => {
+  assert.equal(CHART_SERIES_ENCODINGS.length, 3);
+  assert.equal(getSeriesEncoding(0).shape, 'circle');
+  assert.equal(getSeriesEncoding(0).strokeDasharray, undefined);
+  assert.equal(getSeriesEncoding(1).shape, 'diamond');
+  assert.equal(getSeriesEncoding(1).strokeDasharray, '5 4');
+  assert.equal(getSeriesEncoding(2).shape, 'triangle');
+  assert.equal(getSeriesEncoding(2).strokeDasharray, '2 3');
+  assert.equal(getSeriesEncoding(3).shape, 'circle');
+  assert.equal(getSeriesEncoding(-1).shape, 'circle');
+
+  const markerHtml = renderToStaticMarkup(
+    React.createElement(
+      'svg',
+      null,
+      React.createElement(SeriesMarker, { shape: 'circle', cx: 10, cy: 10, r: 3, fill: '#10b981' }),
+      React.createElement(SeriesMarker, {
+        shape: 'diamond',
+        cx: 20,
+        cy: 10,
+        r: 3,
+        fill: '#38bdf8',
+      }),
+      React.createElement(SeriesMarker, {
+        shape: 'triangle',
+        cx: 30,
+        cy: 10,
+        r: 3,
+        fill: '#f59e0b',
+      }),
+    ),
+  );
+  assert.match(markerHtml, /<circle[^>]*data-marker-shape="circle"/);
+  assert.match(markerHtml, /<polygon[^>]*data-marker-shape="diamond"/);
+  assert.match(markerHtml, /<polygon[^>]*data-marker-shape="triangle"/);
+
+  const swatchHtml = renderToStaticMarkup(
+    React.createElement(SeriesLegendSwatch, {
+      seriesIndex: 1,
+      color: '#38bdf8',
+      stroke: '#082f49',
+    }),
+  );
+  assert.match(swatchHtml, /aria-hidden="true"/);
+  assert.match(swatchHtml, /stroke-dasharray="5 4"/);
+  assert.match(swatchHtml, /data-marker-shape="diamond"/);
+
+  const dualPatternsHtml = renderToStaticMarkup(
+    React.createElement(
+      'div',
+      null,
+      React.createElement('svg', null, React.createElement(DominancePatternDefs, null)),
+      React.createElement('svg', null, React.createElement(DominancePatternDefs, null)),
+    ),
+  );
+  const patternIds = [...dualPatternsHtml.matchAll(/<pattern id="([^"]+)"/g)].map((m) => m[1]);
+  assert.equal(patternIds.length, 4);
+  assert.equal(new Set(patternIds).size, 4, 'Expected collision-free useId() SVG pattern IDs');
+});
+
+test('R932: RollingXgTrendChart, MultiPlayerComparisonChart, and AttributeRadarChart encode series without color alone', () => {
+  const matches = [
+    makeMatch({ id: 'm-1', eventNumber: 1, date: '2026-10-01', xGFor: 2.1, xGAgainst: 0.7 }),
+    makeMatch({ id: 'm-2', eventNumber: 2, date: '2026-10-05', xGFor: 1.9, xGAgainst: 0.9 }),
+    makeMatch({ id: 'm-3', eventNumber: 3, date: '2026-10-09', xGFor: 0.6, xGAgainst: 2.2 }),
+    makeMatch({ id: 'm-4', eventNumber: 4, date: '2026-10-13', xGFor: 0.5, xGAgainst: 2.4 }),
+    makeMatch({ id: 'm-5', eventNumber: 5, date: '2026-10-17', xGFor: 0.4, xGAgainst: 2.3 }),
+    makeMatch({ id: 'm-6', eventNumber: 6, date: '2026-10-21', xGFor: 2.3, xGAgainst: 0.8 }),
+  ];
+  const rollingHtml = renderToStaticMarkup(React.createElement(RollingXgTrendChart, { matches }));
+  assert.match(rollingHtml, /green diagonal bands = xG control, red crosshatch = under pressure/);
+  assert.match(rollingHtml, /fill="url\(#dominance-positive-[^"]+\)"/);
+  assert.match(rollingHtml, /fill="url\(#dominance-negative-[^"]+\)"/);
+  assert.match(rollingHtml, /<path[^>]*stroke="#f43f5e"[^>]*stroke-dasharray="5 4"/);
+  assert.match(rollingHtml, /data-marker-shape="circle"/);
+  assert.match(rollingHtml, /data-marker-shape="diamond"/);
+  assert.match(rollingHtml, /aria-hidden="true"[^>]*data-series-swatch="circle"/);
+  assert.match(rollingHtml, /aria-hidden="true"[^>]*data-series-swatch="diamond"/);
+
+  const p1 = makePlayer({ id: 'cmp-1', name: 'Liam Carter' });
+  const p2 = makePlayer({ id: 'cmp-2', name: 'Noah Brooks', position: 'M (C)' });
+  const p3 = makePlayer({ id: 'cmp-3', name: 'Eli Grant', position: 'M (C)' });
+
+  const oneDataset = buildMultiPlayerComparison([p1], [p1, p2, p3]);
+  const oneHtml = renderToStaticMarkup(
+    React.createElement(MultiPlayerComparisonChart, { dataset: oneDataset }),
+  );
+  assert.match(oneHtml, /data-marker-shape="circle"/);
+  assert.doesNotMatch(oneHtml, /data-marker-shape="diamond"/);
+
+  const twoDataset = buildMultiPlayerComparison([p1, p2], [p1, p2, p3]);
+  const twoHtml = renderToStaticMarkup(
+    React.createElement(MultiPlayerComparisonChart, { dataset: twoDataset }),
+  );
+  assert.match(twoHtml, /stroke-dasharray="5 4"/);
+  assert.match(twoHtml, /data-marker-shape="diamond"/);
+  assert.doesNotMatch(twoHtml, /data-marker-shape="triangle"/);
+
+  const threeDataset = buildMultiPlayerComparison([p1, p2, p3], [p1, p2, p3]);
+  const threeHtml = renderToStaticMarkup(
+    React.createElement(MultiPlayerComparisonChart, { dataset: threeDataset }),
+  );
+  assert.match(threeHtml, /stroke-dasharray="5 4"/);
+  assert.match(threeHtml, /stroke-dasharray="2 3"/);
+  assert.match(threeHtml, /data-marker-shape="circle"/);
+  assert.match(threeHtml, /data-marker-shape="diamond"/);
+  assert.match(threeHtml, /data-marker-shape="triangle"/);
+  assert.match(threeHtml, /aria-hidden="true"[^>]*data-series-swatch="triangle"/);
+
+  const radarCompareHtml = renderToStaticMarkup(
+    React.createElement(AttributeRadarChart, { player: p1, comparePlayer: p2 }),
+  );
+  assert.match(radarCompareHtml, /stroke="#38bdf8"[^>]*stroke-dasharray="5 4"/);
+  assert.match(radarCompareHtml, /data-marker-shape="circle"/);
+  assert.match(radarCompareHtml, /data-marker-shape="diamond"/);
+  assert.match(radarCompareHtml, /aria-hidden="true"[^>]*data-series-swatch="circle"/);
+  assert.match(radarCompareHtml, /aria-hidden="true"[^>]*data-series-swatch="diamond"/);
 });
