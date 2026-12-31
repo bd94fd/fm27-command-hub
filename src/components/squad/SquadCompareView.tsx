@@ -326,7 +326,7 @@ export const SquadCompareView: React.FC<SquadCompareViewProps> = ({
         ref={focusHandoff.registerTarget(isA ? 'slot-a' : 'slot-b')}
         type="button"
         onClick={() => handleOpenPicker(slot)}
-        className={`min-h-[44px] min-w-0 rounded-xl border surface-recessed hover:bg-slate-800 px-3 py-2 text-left transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 ${
+        className={`min-h-[44px] min-w-0 rounded-xl border surface-recessed hover:bg-slate-800 px-3 py-2 desktop-shell:py-1 text-left transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 ${
           isA
             ? 'border-emerald-500/40 focus-visible:ring-emerald-400'
             : 'border-sky-500/40 focus-visible:ring-sky-400'
@@ -364,7 +364,7 @@ export const SquadCompareView: React.FC<SquadCompareViewProps> = ({
           {/* Single Sticky VS Header (replaces stacked selects & duplicate snapshot cards) */}
           <div
             ref={vsHeaderRef}
-            className="sticky top-[var(--app-header-offset,0px)] desktop-shell:top-16 z-20 transition-[top] duration-200 rounded-xl border border-slate-800 bg-slate-900 p-3 space-y-2 shadow-sm"
+            className="sticky top-[var(--app-header-offset,0px)] desktop-shell:top-16 z-20 transition-[top] duration-200 rounded-xl border border-slate-800 bg-slate-900 p-3 desktop-shell:py-2 space-y-2 desktop-shell:space-y-1 shadow-sm"
           >
             {compareTrayTargets && compareTrayActions && compareTrayTargets.length > 0 && (
               <div className="flex items-center justify-between gap-2 pb-1 border-b border-slate-800/80">
@@ -378,81 +378,81 @@ export const SquadCompareView: React.FC<SquadCompareViewProps> = ({
                     compareTrayActions.clear();
                     setH2hPairKey('ab');
                   }}
-                  className="min-h-[44px] desktop-shell:min-h-[28px] px-3 rounded-lg border border-slate-700 bg-slate-800 type-meta font-semibold text-slate-300 hover:text-white cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+                  className="min-h-[44px] desktop-shell:min-h-[36px] px-3 rounded-lg border border-slate-700 bg-slate-800 type-meta font-semibold text-slate-300 hover:text-white cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
                 >
                   Clear Tray
                 </button>
               </div>
             )}
 
-            <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-stretch gap-2">
+            <div
+              data-testid="compare-slots-grid"
+              className={
+                comparePlayerC
+                  ? 'grid grid-cols-1 desktop-shell:grid-cols-3 items-stretch gap-2'
+                  : 'grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-stretch gap-2'
+              }
+            >
               {renderSlotChip('a', comparePlayerA)}
 
-              {/* Centre VS Badge + optional +3rd */}
-              <div className="flex flex-col items-center justify-center gap-1 shrink-0">
-                <span className="inline-flex items-center justify-center rounded-lg border border-slate-700 bg-slate-800 px-2 py-1 type-meta font-bold tracking-wider text-slate-200">
-                  VS
-                </span>
-                {!comparePlayerC && players.length >= 3 && (
-                  <button
-                    ref={focusHandoff.registerTarget('add-third')}
-                    type="button"
-                    onClick={handleAddThirdPlayer}
-                    aria-label="Add 3rd player to comparison"
-                    className="min-h-[44px] desktop-shell:min-h-[26px] inline-flex items-center gap-0.5 rounded-lg border border-amber-500/35 bg-amber-500/10 px-2 type-meta font-semibold text-amber-300 hover:bg-amber-500/20 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400"
-                  >
-                    <Plus aria-hidden="true" className="h-3 w-3" />
-                    3rd
-                  </button>
-                )}
-              </div>
+              {/* Centre VS Badge + optional +3rd (2-player mode) */}
+              {!comparePlayerC && (
+                <div className="flex flex-col items-center justify-center gap-1 shrink-0">
+                  <span className="inline-flex items-center justify-center rounded-lg border border-slate-700 bg-slate-800 px-2 py-1 type-meta font-bold tracking-wider text-slate-200">
+                    VS
+                  </span>
+                  {players.length >= 3 && (
+                    <button
+                      ref={focusHandoff.registerTarget('add-third')}
+                      type="button"
+                      onClick={handleAddThirdPlayer}
+                      aria-label="Add 3rd player to comparison"
+                      className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center gap-1 rounded-lg border border-amber-500/35 bg-amber-500/10 px-2 type-meta font-semibold text-amber-300 hover:bg-amber-500/20 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400"
+                    >
+                      <Plus aria-hidden="true" className="h-3 w-3" />
+                      3rd
+                    </button>
+                  )}
+                </div>
+              )}
 
               {renderSlotChip('b', comparePlayerB)}
-            </div>
 
-            {/* Optional 3rd Player Bar */}
-            {comparePlayerC && (
-              <div className="flex items-center gap-2 pt-1 border-t border-slate-800">
-                <button
-                  ref={focusHandoff.registerTarget('slot-c')}
-                  type="button"
-                  onClick={() => handleOpenPicker('c')}
-                  className="flex-1 min-h-[44px] desktop-shell:min-h-[40px] min-w-0 flex items-center justify-between gap-2 rounded-lg border border-amber-500/40 surface-recessed hover:bg-slate-800 px-3 py-2 text-left cursor-pointer"
+              {/* 3rd Player Card (inline 3rd column on desktop, stacked on mobile) */}
+              {comparePlayerC && (
+                <div
+                  data-testid="compare-slot-c-card"
+                  className="min-h-[44px] min-w-0 flex items-center gap-1 rounded-xl border border-amber-500/40 surface-recessed pr-1 transition"
                 >
-                  <div className="min-w-0 flex items-center gap-2">
-                    <span className="type-label font-bold uppercase tracking-wider text-amber-300 shrink-0">
-                      3rd
-                    </span>{' '}
-                    <span className="text-xs font-bold text-amber-200 truncate">
-                      {comparePlayerC.name}
-                    </span>{' '}
-                    <span className="type-meta font-mono text-slate-400 shrink-0">
-                      {resolveComparisonPosition(comparePlayerC, MISSING_VALUE)}{' '}
-                      <span aria-hidden="true">·</span>{' '}
-                      {isPlayerRecord(comparePlayerC)
-                        ? `${comparePlayerC.ability.toFixed(1)}★`
-                        : 'Shortlist'}{' '}
-                      <span aria-hidden="true">·</span>{' '}
-                      {formatWeeklyWage(
-                        resolveComparisonWagePw(comparePlayerC) ?? 0,
-                        currencySymbol,
-                      )}
-                    </span>
-                  </div>
-                  <ChevronDown aria-hidden="true" className="h-3.5 w-3.5 text-amber-400 shrink-0" />
-                  <span className="sr-only">, change Player C</span>
-                </button>
-                <button
-                  type="button"
-                  aria-label="Remove third player"
-                  onClick={handleRemoveThirdPlayer}
-                  className="min-h-[44px] desktop-shell:min-h-[40px] inline-flex items-center gap-1 rounded-lg border border-slate-700 bg-slate-800 px-3 type-meta font-semibold text-slate-300 hover:text-white cursor-pointer"
-                >
-                  <X aria-hidden="true" className="h-3.5 w-3.5" />
-                  Remove
-                </button>
-              </div>
-            )}
+                  <button
+                    ref={focusHandoff.registerTarget('slot-c')}
+                    type="button"
+                    onClick={() => handleOpenPicker('c')}
+                    className="flex-1 min-h-[44px] min-w-0 rounded-l-xl hover:bg-slate-800 px-3 py-2 desktop-shell:py-1 text-left transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400"
+                  >
+                    <div className="flex items-center justify-between gap-1">
+                      <span className="text-xs font-bold truncate text-amber-300">
+                        {comparePlayerC.name}
+                      </span>
+                      <ChevronDown
+                        aria-hidden="true"
+                        className="h-3.5 w-3.5 shrink-0 text-amber-400"
+                      />
+                    </div>
+                    {renderSlotMeta(comparePlayerC, 'text-amber-200')}
+                    <span className="sr-only">, change Player C</span>
+                  </button>
+                  <button
+                    type="button"
+                    aria-label="Remove third player"
+                    onClick={handleRemoveThirdPlayer}
+                    className="min-h-[44px] desktop-shell:min-h-[36px] min-w-[44px] desktop-shell:min-w-[36px] shrink-0 inline-flex items-center justify-center rounded-lg border border-slate-700 bg-slate-800 text-slate-300 hover:text-white hover:bg-slate-700 transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400"
+                  >
+                    <X aria-hidden="true" className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+              )}
+            </div>
           </div>
 
           {comparePlayerA && comparePlayerB && (
@@ -621,7 +621,7 @@ export const SquadCompareView: React.FC<SquadCompareViewProps> = ({
                             const leaderIndex = computeMultiAttributeLeader(values);
                             return `font-semibold ${
                               leaderIndex === 1
-                                ? 'text-sky-300 bg-sky-500/10 rounded-r'
+                                ? `text-sky-300 bg-sky-500/10${comparePlayerC ? '' : ' rounded-r'}`
                                 : 'text-slate-200'
                             }`;
                           },

@@ -584,4 +584,102 @@ describe('R583: Unified Compare Tray across Squad Compare and Shortlist', () => 
       expectedDescription: '+ 3rd player button',
     });
   });
+
+  test('R947: renders 3 players in one desktop row with rounded-xl Player C sibling remove, 36px secondary controls, and conditional Player B leader rounded-r', () => {
+    const p1 = makePlayer({
+      id: 'p1',
+      uid: 3001,
+      name: 'Callum Mercer',
+      position: 'ST (C)',
+      attributes: { pace: 12, finishing: 13, acceleration: 11 },
+    });
+    const p2 = makePlayer({
+      id: 'p2',
+      uid: 3002,
+      name: 'Lukas Lindner',
+      position: 'ST (C)',
+      attributes: { pace: 18, finishing: 12, acceleration: 17 },
+    });
+    const p3 = makePlayer({
+      id: 'p3',
+      uid: 3003,
+      name: 'Kieran Okafor',
+      position: 'AM (C)',
+      attributes: { pace: 14, finishing: 17, acceleration: 13 },
+    });
+
+    const { container } = render(
+      <WorkspaceSessionProvider isDemoMode={false} clubKey="club:northbridge" sessionResetNonce={1}>
+        <CurrencyProvider currencySymbol="£">
+          <CompareTrayProvider>
+            <SquadCompareView players={[p1, p2, p3]} clubName="FC Northbridge" />
+          </CompareTrayProvider>
+        </CurrencyProvider>
+      </WorkspaceSessionProvider>,
+    );
+
+    // 2-player mode: + 3rd uses 36px desktop control height and rounded-lg
+    const slotsGrid = screen.getByTestId('compare-slots-grid');
+    assert.match(slotsGrid.className, /\bgrid-cols-\[minmax\(0,1fr\)_auto_minmax\(0,1fr\)\]/);
+    const addThirdBtn = screen.getByRole('button', { name: 'Add 3rd player to comparison' });
+    assert.match(addThirdBtn.className, /\bmin-h-\[44px\]/);
+    assert.match(addThirdBtn.className, /\bdesktop-shell:min-h-\[36px\]/);
+    assert.match(addThirdBtn.className, /\brounded-lg\b/);
+
+    // Switch to Attributes tab in 2-player mode: Player B leader cell keeps rounded-r
+    fireEvent.click(screen.getByRole('tab', { name: 'Attributes' }));
+    const paceRow2p = screen.getByText('Pace').closest('tr');
+    assert.ok(paceRow2p);
+    const paceCells2p = paceRow2p.querySelectorAll('td');
+    assert.match(
+      paceCells2p[1]?.className ?? '',
+      /\brounded-r\b/,
+      'Player B leader cell should keep rounded-r in 2-player mode',
+    );
+
+    // Add 3rd player: grid switches to 1-col mobile / 3-col desktop single row
+    fireEvent.click(addThirdBtn);
+    assert.match(slotsGrid.className, /\bgrid-cols-1\b/);
+    assert.match(slotsGrid.className, /\bdesktop-shell:grid-cols-3\b/);
+
+    // Clear Tray uses 36px desktop height and rounded-lg
+    const clearTrayBtn = screen.getByRole('button', { name: 'Clear Tray' });
+    assert.match(clearTrayBtn.className, /\bmin-h-\[44px\]/);
+    assert.match(clearTrayBtn.className, /\bdesktop-shell:min-h-\[36px\]/);
+    assert.match(clearTrayBtn.className, /\brounded-lg\b/);
+
+    // Player C card matches rounded-xl surface-recessed structure with sibling remove button (no nested buttons)
+    const slotCCard = screen.getByTestId('compare-slot-c-card');
+    assert.match(slotCCard.className, /\brounded-xl\b/);
+    assert.match(slotCCard.className, /\bsurface-recessed\b/);
+    assert.match(slotCCard.className, /\bborder-amber-500\/40\b/);
+
+    const slotCBtn = screen.getByRole('button', { name: /Kieran Okafor.*change Player C/ });
+    const removeThirdBtn = screen.getByRole('button', { name: 'Remove third player' });
+    assert.equal(slotCBtn.parentElement, slotCCard);
+    assert.equal(removeThirdBtn.parentElement, slotCCard);
+    assert.equal(slotCBtn.contains(removeThirdBtn), false);
+    assert.match(removeThirdBtn.className, /\bmin-h-\[44px\]/);
+    assert.match(removeThirdBtn.className, /\bdesktop-shell:min-h-\[36px\]/);
+    assert.match(removeThirdBtn.className, /\brounded-lg\b/);
+
+    // Attributes table in 3-player mode: Player B leader cell drops rounded-r while Player C keeps rounded-r
+    const paceRow3p = screen.getByText('Pace').closest('tr');
+    assert.ok(paceRow3p);
+    const paceCells3p = paceRow3p.querySelectorAll('td');
+    assert.doesNotMatch(
+      paceCells3p[1]?.className ?? '',
+      /\brounded-r\b/,
+      'Player B leader cell should omit rounded-r when Player C is active',
+    );
+    const finishingRow3p = screen.getByText('Finishing').closest('tr');
+    assert.ok(finishingRow3p);
+    const finishingCells3p = finishingRow3p.querySelectorAll('td');
+    assert.match(
+      finishingCells3p[2]?.className ?? '',
+      /\brounded-r\b/,
+      'Player C leader cell should retain rounded-r in 3-player mode',
+    );
+    assert.ok(container.querySelector('[data-testid="compare-slots-grid"]'));
+  });
 });

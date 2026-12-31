@@ -1215,4 +1215,94 @@ describe('R717: RoleWeightEditorDrawer, useRoleWeightProfiles & roleWeightProfil
     const accelSlider = screen.getByRole('slider', { name: /Acceleration weight/i });
     assert.match(accelSlider.className, /\bmin-h-\[44px\]/);
   });
+
+  test('R947: widens desktop modal to lg:max-w-4xl, aligns phase and profile controls side by side at lg, and uses 2-column slider grid', () => {
+    const squad = makeComponentSquad();
+    let exportedProfile = false;
+    const savedCalls: Array<{ phase: string; roleName: string }> = [];
+    render(
+      <RoleWeightEditorDrawer
+        isOpen={true}
+        onClose={() => {}}
+        slotLabel="ST"
+        ipRoleName="Channel Forward"
+        oopRoleName="Central Outlet Centre Forward"
+        players={squad}
+        profiles={[]}
+        activeProfileId={DEFAULT_ROLE_WEIGHT_PROFILE_ID}
+        activeProfile={null}
+        activeRoleWeights={{}}
+        onSelectProfile={() => {}}
+        onCreateProfile={(name) => ({
+          id: 'p-new',
+          name,
+          updatedAt: '2027-02-14T12:00:00.000Z',
+          roles: {},
+        })}
+        onDeleteProfile={() => {}}
+        onSaveRoleWeights={(phase, roleName) => {
+          savedCalls.push({ phase, roleName });
+        }}
+        onResetRoleWeights={() => {}}
+        onResetAllWeights={() => {}}
+        onImportProfileJson={(raw) => {
+          exportedProfile = true;
+          return parseImportedRoleWeightProfileJson(raw);
+        }}
+      />,
+    );
+
+    const dialog = screen.getByRole('dialog', { name: /Role weight editor for Channel Forward/i });
+    const sheetSurface = dialog.firstElementChild as HTMLElement;
+    assert.ok(sheetSurface, 'Expected dialog sheet surface element');
+    assert.match(sheetSurface.className, /\bsm:max-w-2xl\b/);
+    assert.match(sheetSurface.className, /\blg:max-w-4xl\b/);
+    assert.doesNotMatch(sheetSurface.className, /\bsm:max-w-xl\b/);
+
+    // Phase switcher and profile bar sit inside responsive 1-col / lg:12-col control row
+    const controlsRow = screen.getByTestId('role-weight-controls-row');
+    assert.match(controlsRow.className, /\bgrid-cols-1\b/);
+    assert.match(controlsRow.className, /\blg:grid-cols-12\b/);
+
+    const ipBtn = screen.getByRole('button', { name: /IP: Channel Forward/i });
+    const oopBtn = screen.getByRole('button', { name: /OOP: Central Outlet Centre Forward/i });
+    assert.match(oopBtn.className, /\bbreak-words\b/);
+    assert.match(oopBtn.className, /\bmax-w-full\b/);
+
+    // Import/Export JSON sit inline on lg inside the profile control row
+    const profileSelect = screen.getByLabelText('Profile');
+    const importBtn = screen.getByRole('button', { name: /Import JSON/i });
+    const exportBtn = screen.getByRole('button', { name: /Export JSON/i });
+    assert.equal(
+      profileSelect.parentElement,
+      importBtn.parentElement?.parentElement,
+      'Import/Export JSON group should share the top profile control row on lg',
+    );
+    assert.match(importBtn.parentElement?.className ?? '', /\blg:w-auto\b/);
+    assert.ok(exportBtn);
+
+    // Slider panel switches to 1-col mobile / 2-col desktop grid
+    const tabPanel = screen.getByRole('tabpanel');
+    assert.match(tabPanel.className, /\bgrid\b/);
+    assert.match(tabPanel.className, /\bgrid-cols-1\b/);
+    assert.match(tabPanel.className, /\blg:grid-cols-2\b/);
+    assert.match(tabPanel.className, /\bgap-2\b/);
+
+    // Interactive phase switching, import panel toggle, and slider editing remain wired
+    fireEvent.click(oopBtn);
+    assert.equal(oopBtn.getAttribute('aria-pressed'), 'true');
+    assert.equal(ipBtn.getAttribute('aria-pressed'), 'false');
+
+    fireEvent.click(importBtn);
+    const jsonTextarea = screen.getByLabelText('Paste role weight profile JSON');
+    fireEvent.change(jsonTextarea, { target: { value: '{bad-json' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Apply Import' }));
+    assert.equal(exportedProfile, true);
+
+    const accelSlider = screen.getByRole('slider', { name: /Acceleration weight/i });
+    fireEvent.change(accelSlider, { target: { value: '4.5' } });
+    fireEvent.click(screen.getByTestId('save-role-weights-btn'));
+    assert.equal(savedCalls.length, 1);
+    assert.equal(savedCalls[0]?.phase, 'out');
+  });
 });

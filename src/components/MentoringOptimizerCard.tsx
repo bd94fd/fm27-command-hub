@@ -1060,8 +1060,21 @@ export const MentoringOptimizerCard: React.FC<MentoringOptimizerCardProps> = ({
                   id="mentoring-explorer-panel"
                   className="grid grid-cols-1 xl:grid-cols-12 gap-4 p-3"
                 >
-                  <div className="xl:col-span-7 min-w-0 space-y-4">
+                  <div className="xl:col-span-7 min-w-0">
                     <MentoringInfluenceMap data={influenceMapData} />
+                  </div>
+                  <div className="xl:col-span-5 min-w-0 space-y-4 xl:border-l xl:border-slate-800 xl:pl-4 pt-3 xl:pt-0 border-t xl:border-t-0 border-slate-800">
+                    <MentoringMarketFinder
+                      key={snapshotResetNonce}
+                      players={players}
+                      recruitmentTargets={recruitmentTargets}
+                      existingGroups={existingGroups}
+                      finances={finances}
+                      saveDate={saveDate}
+                      trackedTargets={trackedTargets}
+                      onToggleTrackTarget={onToggleTrackTarget}
+                      onAskAnalyst={onAskAnalyst}
+                    />
                     {captaincyAudit && (
                       <CaptaincyAuditPanel
                         report={captaincyAudit}
@@ -1076,19 +1089,6 @@ export const MentoringOptimizerCard: React.FC<MentoringOptimizerCardProps> = ({
                         }
                       />
                     )}
-                  </div>
-                  <div className="xl:col-span-5 min-w-0 xl:border-l xl:border-slate-800 xl:pl-4 pt-3 xl:pt-0 border-t xl:border-t-0 border-slate-800">
-                    <MentoringMarketFinder
-                      key={snapshotResetNonce}
-                      players={players}
-                      recruitmentTargets={recruitmentTargets}
-                      existingGroups={existingGroups}
-                      finances={finances}
-                      saveDate={saveDate}
-                      trackedTargets={trackedTargets}
-                      onToggleTrackTarget={onToggleTrackTarget}
-                      onAskAnalyst={onAskAnalyst}
-                    />
                   </div>
                 </div>
               )}
