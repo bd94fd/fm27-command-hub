@@ -240,10 +240,21 @@ test('R263/R484/R572: vite.config.ts keeps durable version-pinned Pyodide and wh
       /url:["']fm27-starter-squad-template\.csv["']/,
       'dist/sw.js must precache fm27-starter-squad-template.csv for offline onboarding downloads',
     );
+    const reactBootChunkMatch = swSrc.match(/url:["'](assets\/(?:react|index)-[^"']+\.js)["']/);
+    assert.ok(
+      reactBootChunkMatch,
+      'dist/sw.js must keep React core precached for offline boot (assets/react-*.js or assets/index-*.js)',
+    );
+    const reactBootChunkPath = path.join(repoRoot, 'dist', reactBootChunkMatch[1]);
+    assert.ok(
+      existsSync(reactBootChunkPath),
+      `precached React boot chunk must exist on disk: ${reactBootChunkMatch[1]}`,
+    );
+    const reactBootChunkSrc = readFileSync(reactBootChunkPath, 'utf8');
     assert.match(
-      swSrc,
-      /url:["']assets\/react-[^"']+\.js["']/,
-      'dist/sw.js must keep React core precached for offline boot',
+      reactBootChunkSrc,
+      /react-dom/,
+      `precached boot chunk ${reactBootChunkMatch[1]} must include react-dom for offline boot`,
     );
     for (const omittedPattern of [
       /url:["']icons\/icon-[^"']+\.png["']/,

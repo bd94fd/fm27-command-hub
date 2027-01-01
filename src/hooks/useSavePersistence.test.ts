@@ -6733,3 +6733,266 @@ test('R922: visibilitychange (hidden) flushes without flushOnUnload while pagehi
     }
   }
 });
+
+test('R969: pagehide escalates unsettled visibilitychange and debounce timer flushes to flushOnUnload and skips already settled flushes', async () => {
+  const prevWindow = (globalThis as { window?: unknown }).window;
+  const prevDocument = (globalThis as { document?: unknown }).document;
+
+  const empty = (): PersistableSnapshot => ({
+    saveDate: '2027-01-01',
+    nextFixture: 'vs Initial',
+    leagueStandingSub: '1st',
+    wageSpend: '£10k',
+    balance: '£1m',
+    players: [],
+    matches: [],
+    staff: [],
+    recruitmentCases: [],
+    shortlists: [],
+    hydratedFmSave: null,
+  });
+
+  const seededIdb: FmHubPersistedState = {
+    version: 1,
+    schemaVersion: 3,
+    lastSyncedAt: '2027-01-01T10:00:00.000Z',
+    syncRevision: 3,
+    saveDate: '2027-01-01',
+    nextFixture: 'vs Seeded IDB Only',
+    leagueStandingSub: '1st',
+    wageSpend: '£10k',
+    balance: '£1m',
+    players: [{ id: 'p-1', name: 'IDB Striker' }] as never,
+    matches: [],
+    staff: [],
+    recruitmentCases: [],
+    shortlists: [],
+    hydratedFmSave: null,
+  };
+
+  const idbStore = new Map<string, unknown>([[FM27_STORAGE_KEY, seededIdb]]);
+  const pageHideListeners = new Set<() => void>();
+  const visibilityListeners = new Set<() => void>();
+  const scheduledTimers = new Map<number, () => void>();
+  let nextTimerId = 1;
+  const txModes: string[] = [];
+  let docVisibility = 'visible';
+
+  const flushAsync = async () => {
+    for (let i = 0; i < 20; i += 1) {
+      await new Promise<void>((resolve) => queueMicrotask(resolve));
+    }
+  };
+
+  (globalThis as { document?: unknown }).document = {
+    get visibilityState() {
+      return docVisibility;
+    },
+    addEventListener: (ev: string, cb: () => void) => {
+      if (ev === 'visibilitychange') visibilityListeners.add(cb);
+    },
+    removeEventListener: (ev: string, cb: () => void) => {
+      if (ev === 'visibilitychange') visibilityListeners.delete(cb);
+    },
+  };
+
+  (globalThis as { window?: unknown }).window = {
+    setTimeout: (cb: () => void) => {
+      const id = nextTimerId++;
+      scheduledTimers.set(id, cb);
+      return id;
+    },
+    clearTimeout: (id: number) => {
+      scheduledTimers.delete(id);
+    },
+    addEventListener: (ev: string, cb: () => void) => {
+      if (ev === 'pagehide') pageHideListeners.add(cb);
+    },
+    removeEventListener: (ev: string, cb: () => void) => {
+      if (ev === 'pagehide') pageHideListeners.delete(cb);
+    },
+    localStorage: {
+      getItem: () => null,
+      setItem: () => {
+        const err = new Error('QuotaExceededError');
+        err.name = 'QuotaExceededError';
+        throw err;
+      },
+      removeItem: () => {},
+    },
+    indexedDB: {
+      open: () => {
+        const req: Record<string, unknown> = {
+          result: {
+            objectStoreNames: { contains: () => true },
+            close: () => {},
+            transaction: (_stores?: string | string[], mode = 'readonly') => {
+              txModes.push(mode);
+              const staged: Array<{ op: 'put' | 'delete'; key: string; val?: unknown }> = [];
+              const tx: Record<string, unknown> = {
+                objectStore: () => ({
+                  get: (key: string) => {
+                    const getReq: Record<string, unknown> = {};
+                    queueMicrotask(() => {
+                      getReq.result = idbStore.get(key);
+                      if (typeof getReq.onsuccess === 'function') {
+                        (getReq.onsuccess as () => void)();
+                      }
+                    });
+                    return getReq;
+                  },
+                  put: (val: unknown, key: string) => {
+                    staged.push({ op: 'put', key, val });
+                    if (staged.length === 1) {
+                      queueMicrotask(() => {
+                        for (const item of staged) {
+                          if (item.op === 'put') idbStore.set(item.key, item.val);
+                          else idbStore.delete(item.key);
+                        }
+                        if (typeof tx.oncomplete === 'function') {
+                          (tx.oncomplete as () => void)();
+                        }
+                      });
+                    }
+                  },
+                  delete: (key: string) => {
+                    staged.push({ op: 'delete', key });
+                  },
+                }),
+              };
+              return tx;
+            },
+          },
+        };
+        queueMicrotask(() => {
+          if (typeof req.onsuccess === 'function') (req.onsuccess as () => void)();
+        });
+        return req;
+      },
+    },
+  };
+
+  const runner = createPersistenceHookRunner();
+  const conflicts: Array<CrossTabConflict | null> = [];
+  const persistFailures: string[] = [];
+  let persistedCount = 0;
+  let currentSnapshot: PersistableSnapshot = empty();
+  const handlers = {
+    onRestore: (saved: FmHubPersistedState) => {
+      const { version: _v, lastSyncedAt: _l, syncRevision: _r, ...rest } = saved;
+      currentSnapshot = rest;
+    },
+    onJourneyReport: () => {},
+    onPersisted: () => {
+      persistedCount += 1;
+    },
+    onPersistFailed: (reason: string) => persistFailures.push(reason),
+    onConflict: (c: CrossTabConflict | null) => conflicts.push(c),
+  };
+
+  try {
+    // Cold start hydrates from IndexedDB rev 3 and caches the IDB handle.
+    runner.render({ ...handlers, snapshot: currentSnapshot });
+    await flushAsync();
+    runner.render({ ...handlers, snapshot: currentSnapshot });
+
+    // 1. visibilitychange (hidden) followed immediately by pagehide before settlement escalates synchronously.
+    const edit1: PersistableSnapshot = {
+      ...currentSnapshot,
+      nextFixture: 'vs VisThenPageHide Edit',
+    };
+    runner.render({ ...handlers, snapshot: edit1 });
+    const txBeforeVisPageHide = txModes.length;
+    const persistedBefore1 = persistedCount;
+    docVisibility = 'hidden';
+    for (const cb of visibilityListeners) cb();
+    assert.equal(
+      txModes.slice(txBeforeVisPageHide).includes('readwrite'),
+      false,
+      'visibilitychange (hidden) alone must remain async without opening readwrite synchronously',
+    );
+    for (const cb of pageHideListeners) cb();
+    assert.equal(
+      txModes.slice(txBeforeVisPageHide).includes('readwrite'),
+      true,
+      'pagehide must escalate unsettled visibilitychange flush to a synchronous readwrite transaction',
+    );
+    await flushAsync();
+    assert.equal(conflicts.filter(Boolean).length, 0);
+    assert.equal(persistFailures.length, 0);
+    assert.equal(
+      persistedCount - persistedBefore1,
+      1,
+      'superseded attempt must not duplicate onPersisted',
+    );
+    assert.equal((idbStore.get(FM27_STORAGE_KEY) as FmHubPersistedState).syncRevision, 4);
+    assert.equal(
+      (idbStore.get(FM27_STORAGE_KEY) as FmHubPersistedState).nextFixture,
+      'vs VisThenPageHide Edit',
+    );
+
+    // 2. 180ms debounce timer flush followed immediately by pagehide before settlement escalates synchronously.
+    docVisibility = 'visible';
+    const edit2: PersistableSnapshot = { ...edit1, nextFixture: 'vs TimerThenPageHide Edit' };
+    runner.render({ ...handlers, snapshot: edit2 });
+    const txBeforeTimerPageHide = txModes.length;
+    const persistedBefore2 = persistedCount;
+    const timerCallbacks = Array.from(scheduledTimers.values());
+    scheduledTimers.clear();
+    assert.equal(timerCallbacks.length, 1, 'expected one pending 180ms debounce timer');
+    timerCallbacks[0]!();
+    assert.equal(
+      txModes.slice(txBeforeTimerPageHide).includes('readwrite'),
+      false,
+      'debounce timer flush alone must remain async',
+    );
+    for (const cb of pageHideListeners) cb();
+    assert.equal(
+      txModes.slice(txBeforeTimerPageHide).includes('readwrite'),
+      true,
+      'pagehide must escalate unsettled debounce timer flush to a synchronous readwrite transaction',
+    );
+    await flushAsync();
+    assert.equal(conflicts.filter(Boolean).length, 0);
+    assert.equal(persistFailures.length, 0);
+    assert.equal(persistedCount - persistedBefore2, 1);
+    assert.equal((idbStore.get(FM27_STORAGE_KEY) as FmHubPersistedState).syncRevision, 5);
+    assert.equal(
+      (idbStore.get(FM27_STORAGE_KEY) as FmHubPersistedState).nextFixture,
+      'vs TimerThenPageHide Edit',
+    );
+
+    // 3. Settled visibilitychange (hidden) followed later by pagehide performs zero additional storage writes.
+    const edit3: PersistableSnapshot = { ...edit2, nextFixture: 'vs SettledVisThenPageHide' };
+    runner.render({ ...handlers, snapshot: edit3 });
+    const persistedBefore3 = persistedCount;
+    docVisibility = 'hidden';
+    for (const cb of visibilityListeners) cb();
+    await flushAsync();
+    assert.equal((idbStore.get(FM27_STORAGE_KEY) as FmHubPersistedState).syncRevision, 6);
+    assert.equal(persistedCount - persistedBefore3, 1);
+
+    const txBeforeLatePageHide = txModes.length;
+    for (const cb of pageHideListeners) cb();
+    await flushAsync();
+    assert.equal(
+      txModes.length,
+      txBeforeLatePageHide,
+      'pagehide after settled visibilitychange must trigger zero additional IndexedDB transactions',
+    );
+    assert.equal((idbStore.get(FM27_STORAGE_KEY) as FmHubPersistedState).syncRevision, 6);
+    assert.equal(persistedCount - persistedBefore3, 1);
+  } finally {
+    runner.unmount();
+    if (prevWindow === undefined) {
+      delete (globalThis as { window?: unknown }).window;
+    } else {
+      (globalThis as { window?: unknown }).window = prevWindow;
+    }
+    if (prevDocument === undefined) {
+      delete (globalThis as { document?: unknown }).document;
+    } else {
+      (globalThis as { document?: unknown }).document = prevDocument;
+    }
+  }
+});

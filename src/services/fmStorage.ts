@@ -1105,6 +1105,15 @@ export function savePersistedFmState(
     }
     const initialExpectedRevision = options?.expectedRevision;
     let effectiveExpectedRevision = initialExpectedRevision;
+    let isDeferredUnloadClearedCheck = false;
+    const emitStorageClearedConflict = () => {
+      options?.onConflict?.({
+        expectedRevision: initialExpectedRevision!,
+        storedRevision: 0,
+        storedSyncedAt: null,
+        reason: 'storage_cleared',
+      });
+    };
     if (effectiveExpectedRevision !== undefined && !options?.force) {
       if (storedMeta.revision > effectiveExpectedRevision) {
         const candidates = new Set<InFlightCampaignWrite>(overlappingWrites);
@@ -1132,17 +1141,23 @@ export function savePersistedFmState(
         }
       }
       const isNewer = storedMeta.revision > effectiveExpectedRevision;
+      isDeferredUnloadClearedCheck =
+        effectiveExpectedRevision > 0 && storedMeta.revision === 0 && isSyncUnload && hasIndexedDb;
       const isLocalStorageCleared =
         effectiveExpectedRevision > 0 &&
         storedMeta.revision === 0 &&
         !(isSyncUnload && hasIndexedDb);
-      if (isNewer || isLocalStorageCleared) {
+      if (isNewer) {
         options?.onConflict?.({
           expectedRevision: initialExpectedRevision!,
-          storedRevision: isNewer ? storedMeta.revision : 0,
-          storedSyncedAt: isNewer ? storedMeta.syncedAt : null,
-          reason: isNewer ? 'newer_revision' : 'storage_cleared',
+          storedRevision: storedMeta.revision,
+          storedSyncedAt: storedMeta.syncedAt,
+          reason: 'newer_revision',
         });
+        return false;
+      }
+      if (isLocalStorageCleared) {
+        emitStorageClearedConflict();
         return false;
       }
     }
@@ -1395,6 +1410,11 @@ export function savePersistedFmState(
           return false;
         }
 
+        if (isDeferredUnloadClearedCheck) {
+          emitStorageClearedConflict();
+          return false;
+        }
+
         if (
           storage &&
           tryCommitLocalTiers(
@@ -1419,6 +1439,15 @@ export function savePersistedFmState(
 
       const idbSaved = await awaitIdbSave();
       if (idbConflictDetected) {
+        return false;
+      }
+      if (
+        deferLocalWriteForIdbGuard &&
+        !idbSaved &&
+        isStillCurrent() &&
+        isDeferredUnloadClearedCheck
+      ) {
+        emitStorageClearedConflict();
         return false;
       }
       if (deferLocalWriteForIdbGuard && isStillCurrent() && storage) {

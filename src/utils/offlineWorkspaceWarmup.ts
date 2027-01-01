@@ -119,6 +119,8 @@ export function getCoreOfflineWorkspaceLoaders(): readonly ChunkLoader[] {
     () => import('../components/TacticalWarRoom'),
     () => import('../components/PlayVsInstructionsCard'),
     () => import('../components/RecruitmentWorkspace'),
+    () => import('../components/recruitment/ContractExpiryCentre'),
+    () => import('../components/recruitment/ShortlistView'),
     () => import('../components/MatchLogArchive'),
     () => import('../components/charts/WageValueAndPulseCharts'),
     () => import('../components/charts/RollingXgTrendChart'),

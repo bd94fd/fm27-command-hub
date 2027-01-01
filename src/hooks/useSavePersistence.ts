@@ -881,12 +881,23 @@ export function useSavePersistence(options: SavePersistenceOptions): SavePersist
     hasUnsavedEditsRef.current = true;
 
     let cancelled = false;
-    let flushed = false;
+    let nonUnloadStarted = false;
+    let unloadStarted = false;
+    let flushSettled = false;
+    let activeFlushAttempt = 0;
     const flushSave = (flushOnUnload = false) => {
-      if (cancelled || flushed || autosavePausedRef.current || isDemoModeRef.current) return;
-      flushed = true;
+      if (cancelled || flushSettled || autosavePausedRef.current || isDemoModeRef.current) return;
+      if (flushOnUnload) {
+        if (unloadStarted) return;
+        unloadStarted = true;
+      } else {
+        if (nonUnloadStarted || unloadStarted) return;
+        nonUnloadStarted = true;
+      }
+      const attemptId = ++activeFlushAttempt;
       pendingTimerRef.current = null;
       const flushExpectedRevision = knownRevisionRef.current;
+      const isAttemptCancelled = () => cancelled || activeFlushAttempt !== attemptId;
       const syncCommittedRevision = (committedRevision?: number) =>
         advanceKnownRevision(committedRevision, flushExpectedRevision + 1);
       const snapshotToPersist: PersistableSnapshot =
@@ -907,7 +918,11 @@ export function useSavePersistence(options: SavePersistenceOptions): SavePersist
           hasUnsavedEditsRef.current = true;
           callbacksRef.current.onConflict?.(conflict);
         },
-        isCancelled: () => cancelled,
+        isCancelled: isAttemptCancelled,
+      }).finally(() => {
+        if (!isAttemptCancelled()) {
+          flushSettled = true;
+        }
       });
     };
 

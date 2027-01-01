@@ -309,6 +309,7 @@ for (const entryUrl of precachedJsUrls) {
 // and verify lazy-backup-transfer is in the shell warmup closure with all dynamic imports covered.
 let verifiedBriefingDynamicCount = 0;
 let verifiedBackupTransferDynamicCount = 0;
+let verifiedTransfersWarmupCount = 0;
 if (!existsSync(ASSETS_DIR)) {
   problems.push(`${ASSETS_DIR} directory is missing`);
 } else {
@@ -322,6 +323,15 @@ if (!existsSync(ASSETS_DIR)) {
   const backupTransferFile = assetFiles.find(
     (name) => name.startsWith('lazy-backup-transfer-') && name.endsWith('.js'),
   );
+  const transferDecisionQueuesFile = assetFiles.find(
+    (name) => name.startsWith('lazy-transfer-decision-queues-') && name.endsWith('.js'),
+  );
+  const transfersShortlistFile = assetFiles.find(
+    (name) => name.startsWith('lazy-transfers-shortlist-') && name.endsWith('.js'),
+  );
+  const reportExportFile = assetFiles.find(
+    (name) => name.startsWith('shared-lazy-report-export-') && name.endsWith('.js'),
+  );
 
   if (!briefingFile) {
     problems.push(`no built offlineBriefingAsync-*.js chunk found in ${ASSETS_DIR}`);
@@ -331,6 +341,15 @@ if (!existsSync(ASSETS_DIR)) {
   }
   if (!backupTransferFile) {
     problems.push(`no built lazy-backup-transfer-*.js chunk found in ${ASSETS_DIR}`);
+  }
+  if (!transferDecisionQueuesFile) {
+    problems.push(`no built lazy-transfer-decision-queues-*.js chunk found in ${ASSETS_DIR}`);
+  }
+  if (!transfersShortlistFile) {
+    problems.push(`no built lazy-transfers-shortlist-*.js chunk found in ${ASSETS_DIR}`);
+  }
+  if (!reportExportFile) {
+    problems.push(`no built shared-lazy-report-export-*.js chunk found in ${ASSETS_DIR}`);
   }
 
   if (briefingFile && warmupFile) {
@@ -486,6 +505,23 @@ if (!existsSync(ASSETS_DIR)) {
         verifiedBackupTransferDynamicCount = backupTransferDynamicTargets.size;
       }
     }
+
+    const requiredTransfersWarmupChunks = [
+      ['lazy-transfer-decision-queues', transferDecisionQueuesFile],
+      ['lazy-transfers-shortlist', transfersShortlistFile],
+      ['shared-lazy-report-export', reportExportFile],
+    ];
+    for (const [label, fileName] of requiredTransfersWarmupChunks) {
+      if (!fileName) continue;
+      const chunkRel = path.posix.join('assets', fileName);
+      if (!coveredSet.has(chunkRel)) {
+        problems.push(
+          `${label} (${chunkRel}) is missing from precache and offlineWorkspaceWarmup closure in ${warmupRel}`,
+        );
+      } else {
+        verifiedTransfersWarmupCount += 1;
+      }
+    }
   }
 }
 
@@ -497,5 +533,5 @@ if (problems.length > 0) {
 
 const bytes = Buffer.byteLength(source);
 console.log(
-  `ok: ${urls.length} files precached (${precachedJsUrls.length} JS chunks with verified static closure; ${verifiedBriefingDynamicCount} offlineBriefingAsync dynamic imports covered; lazy-backup-transfer in shell tier with ${verifiedBackupTransferDynamicCount} dynamic imports covered), sw.js is ${(bytes / 1024).toFixed(1)} KiB`,
+  `ok: ${urls.length} files precached (${precachedJsUrls.length} JS chunks with verified static closure; ${verifiedBriefingDynamicCount} offlineBriefingAsync dynamic imports covered; lazy-backup-transfer in shell tier with ${verifiedBackupTransferDynamicCount} dynamic imports covered; ${verifiedTransfersWarmupCount}/3 Transfers decision queues, Shortlist, and report export chunks verified), sw.js is ${(bytes / 1024).toFixed(1)} KiB`,
 );
