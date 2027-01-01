@@ -3155,3 +3155,76 @@ export function buildProgressionArchiveSeed({
     },
   ]);
 }
+
+/**
+ * Deterministic Medical & Fitness enriched campaign seed for browser E2E checks
+ * (R915 / R961). Clones `buildBuiltinCampaignSeed()` without mutating it and adds
+ * active injuries (1 first-team + 1 U21 for First Team vs Full Pool scope delta),
+ * an active suspension, low condition (< 90%), and low match sharpness (< 70%)
+ * while keeping core starter assertions intact.
+ */
+export function buildMedicalFitnessCampaignSeed() {
+  const base = JSON.parse(buildBuiltinCampaignSeed());
+
+  const enrichedPlayers = (base.players || []).map((player) => {
+    if (player.uid === 1010) {
+      // Kai Havertz — First Team, low condition (< 90%)
+      return { ...player, condition: 82 };
+    }
+    if (player.uid === 1014) {
+      // Ayden Heaven — First Team, low match sharpness (< 70%)
+      return { ...player, sharpness: 61 };
+    }
+    if (player.uid === 1013) {
+      // Raheem Sterling — Reserves, low condition & low match sharpness for Full Pool delta
+      return { ...player, condition: 84, sharpness: 58 };
+    }
+    return player;
+  });
+
+  const activeInjuries = [
+    {
+      playerUid: 1005,
+      playerName: 'Myles Lewis-Skelly',
+      typeName: 'Hamstring Strain',
+      severity: 'Minor',
+      cause: 'Training',
+      expectedReturn: '2026-11-28',
+    },
+    {
+      playerUid: 1012,
+      playerName: 'Oleksandr Zinchenko',
+      typeName: 'Twisted Knee',
+      severity: 'Moderate',
+      cause: 'Match',
+      expectedReturn: '2026-12-05',
+    },
+  ];
+
+  const activeSuspensions = [
+    {
+      playerUid: 1004,
+      playerName: 'Jurrien Timber',
+      matchesRemaining: 1,
+      competitionName: 'Premier League',
+      scope: 'league',
+      reason: '5 Yellow Cards',
+    },
+  ];
+
+  const hydrated = {
+    ...base.hydratedFmSave,
+    activeSuspensions,
+    decodedPayload: {
+      ...base.hydratedFmSave.decodedPayload,
+      activeInjuries,
+      activeSuspensions,
+    },
+  };
+
+  return JSON.stringify({
+    ...base,
+    players: enrichedPlayers,
+    hydratedFmSave: hydrated,
+  });
+}
