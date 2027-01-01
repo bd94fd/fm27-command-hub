@@ -3807,4 +3807,81 @@ describe('SeasonRecapAwardsCard (R767)', () => {
     assert.equal(screen.queryByTestId('season-recap-compact-telemetry'), null);
     assert.ok(screen.getByText('Clean Sheets'));
   });
+
+  test('R959: injectLazyModuleFault covers ManagerReportCardPanel, SeasonDataGraphicsPanel, SeasonTurningPointsPanel, and SeasonPlayerSpotlightPanel with Reload View recovery', async () => {
+    const origError = console.error;
+    console.error = () => {};
+
+    const cases: Array<{ key: string; tabName: RegExp; scopeLabel: string }> = [
+      {
+        key: 'SeasonRecapAwardsCard:ManagerReportCardPanel',
+        tabName: /^Manager Card/i,
+        scopeLabel: 'Manager Report Card',
+      },
+      {
+        key: 'SeasonRecapAwardsCard:SeasonDataGraphicsPanel',
+        tabName: /^Data Graphics$/i,
+        scopeLabel: 'Season Data Graphics',
+      },
+      {
+        key: 'SeasonRecapAwardsCard:SeasonTurningPointsPanel',
+        tabName: /^Turning Points$/i,
+        scopeLabel: 'Turning Points Simulator',
+      },
+      {
+        key: 'SeasonRecapAwardsCard:SeasonPlayerSpotlightPanel',
+        tabName: /^Player Spotlight$/i,
+        scopeLabel: 'Player Spotlight',
+      },
+    ];
+
+    try {
+      for (const spec of cases) {
+        const clearFault = injectLazyModuleFault({
+          kind: 'component',
+          key: spec.key,
+          error: new Error(`Simulated ${spec.key} chunk failure`),
+          times: Number.POSITIVE_INFINITY,
+        });
+
+        const view = render(
+          <SeasonRecapAwardsCard
+            clubName="AFC Richmond"
+            saveDate="2027-05-24"
+            players={makeFullSquad()}
+            matches={makeMatches()}
+            loansOut={makeLoansOut()}
+            tacticFormation="4-3-3 DM Wide"
+          />,
+        );
+
+        fireEvent.click(screen.getByRole('tab', { name: spec.tabName }));
+
+        const fallbackPattern = new RegExp(
+          `${spec.scopeLabel} encountered an unexpected data issue`,
+          'i',
+        );
+        await screen.findByText(fallbackPattern, undefined, { timeout: 5000 });
+
+        clearFault();
+        fireEvent.click(screen.getByRole('button', { name: 'Reload View' }));
+
+        await waitFor(
+          () => {
+            assert.equal(
+              screen.queryByText(fallbackPattern),
+              null,
+              `Expected ${spec.key} to recover cleanly after Reload View`,
+            );
+          },
+          { timeout: 5000 },
+        );
+
+        view.unmount();
+      }
+    } finally {
+      console.error = origError;
+      resetLazyModuleFaults();
+    }
+  });
 });

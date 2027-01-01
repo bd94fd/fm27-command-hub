@@ -1360,4 +1360,138 @@ describe('R591 RecruitmentWorkspace behavioral DOM suite', () => {
     assert.ok(loanOutClubReads > 0, 'Switching to Decisions tab must evaluate loan watch');
     view.unmount();
   });
+
+  test('R959: injectLazyModuleFault covers ShortlistView, SquadAdviceView, RelegatedClubRaidsTab, and AgentQuoteEditorModal with Reload View recovery', async () => {
+    const origError = console.error;
+    console.error = () => {};
+    const target = makeScoutedTarget({ uid: 8810, name: 'Jules Mercier' });
+
+    try {
+      const inlineCases: Array<{
+        key: string;
+        view: 'shortlist' | 'audit' | 'raids';
+        scopeLabel: string;
+      }> = [
+        {
+          key: 'RecruitmentWorkspace:ShortlistView',
+          view: 'shortlist',
+          scopeLabel: 'Shortlist Hub',
+        },
+        {
+          key: 'RecruitmentWorkspace:SquadAdviceView',
+          view: 'audit',
+          scopeLabel: 'Squad Audit',
+        },
+        {
+          key: 'RecruitmentWorkspace:RelegatedClubRaidsTab',
+          view: 'raids',
+          scopeLabel: 'Relegated Club Raids',
+        },
+      ];
+
+      for (const spec of inlineCases) {
+        const clearFault = injectLazyModuleFault({
+          kind: 'component',
+          key: spec.key,
+          error: new Error(`Simulated ${spec.key} chunk failure`),
+          times: Number.POSITIVE_INFINITY,
+        });
+
+        const storage = createMemoryStorage();
+        if (spec.view === 'raids') {
+          const older = createSaveHistoryPoint({
+            saveName: 'season1.fm',
+            inGameDate: '2026-05-20',
+            clubName: 'KVV Zelzate',
+            capturedAt: '2026-05-20T10:00:00Z',
+            players: makeComponentSquad(),
+            divisionName: 'Premier Division',
+            divisionClubs: [
+              { clubUid: 101, clubName: 'KVV Zelzate', position: 4, reputation: 6200 },
+              { clubUid: 102, clubName: 'Thornton United', position: 15, reputation: 5800 },
+            ],
+          });
+          const newer = createSaveHistoryPoint({
+            saveName: 'season2.fm',
+            inGameDate: '2026-08-12',
+            clubName: 'KVV Zelzate',
+            capturedAt: '2026-08-12T10:00:00Z',
+            players: makeComponentSquad(),
+            divisionName: 'Premier Division',
+            divisionClubs: [
+              { clubUid: 101, clubName: 'KVV Zelzate', position: 2, reputation: 6400 },
+              { clubUid: 201, clubName: 'Newcomer Athletic', position: 9, reputation: 5100 },
+            ],
+          });
+          storage.setItem(
+            `${DEMO_SNAPSHOT_HISTORY_STORAGE_KEY}::0`,
+            JSON.stringify([newer, older]),
+          );
+        }
+
+        const view = renderWorkspace({
+          storage,
+          isDemoMode: spec.view === 'raids',
+          scoutedTargets: [target],
+          externalViewRequest: { view: spec.view, requestId: 959 },
+        });
+
+        const fallbackPattern = new RegExp(
+          `${spec.scopeLabel} encountered an unexpected data issue`,
+          'i',
+        );
+        await screen.findByText(fallbackPattern, undefined, { timeout: 5000 });
+
+        clearFault();
+        fireEvent.click(screen.getByRole('button', { name: 'Reload View' }));
+
+        await waitFor(
+          () => {
+            assert.equal(
+              screen.queryByText(fallbackPattern),
+              null,
+              `Expected ${spec.key} to recover cleanly after Reload View`,
+            );
+          },
+          { timeout: 5000 },
+        );
+
+        view.unmount();
+      }
+
+      // AgentQuoteEditorModal (OverlayBoundary)
+      const clearQuoteFault = injectLazyModuleFault({
+        kind: 'component',
+        key: 'RecruitmentWorkspace:AgentQuoteEditorModal',
+        error: new Error('Simulated AgentQuoteEditorModal chunk failure'),
+        times: Number.POSITIVE_INFINITY,
+      });
+
+      const quoteView = renderWorkspace({
+        scoutedTargets: [target],
+        externalViewRequest: { view: 'shortlist', requestId: 960 },
+      });
+
+      await screen.findByText('Jules Mercier', undefined, { timeout: 5000 });
+      fireEvent.click(screen.getByRole('button', { name: /Log Quote|Agent Quote/i }));
+
+      await screen.findByText('Agent Quote Editor could not load', undefined, { timeout: 5000 });
+
+      clearQuoteFault();
+      fireEvent.click(screen.getByRole('button', { name: 'Reload View' }));
+
+      await waitFor(
+        () => {
+          assert.equal(screen.queryByText('Agent Quote Editor could not load'), null);
+          assert.ok(screen.getByRole('button', { name: /Save Quote/i }));
+        },
+        { timeout: 5000 },
+      );
+
+      quoteView.unmount();
+    } finally {
+      console.error = origError;
+      resetLazyModuleFaults();
+    }
+  });
 });

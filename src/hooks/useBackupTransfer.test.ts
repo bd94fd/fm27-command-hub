@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { waitForCondition } from '../testUtils/asyncSync.ts';
+import { injectLazyModuleFault, resetLazyModuleFaults } from '../utils/lazyModuleCache.ts';
 import {
   BACKUP_IMPORT_ERROR_MESSAGES,
   createLazyBackupControllerBridge,
@@ -3203,5 +3204,63 @@ test('downloadBackupJsonFile downloads a UTF-8 JSON Blob with noopener and 4s Sa
     URL.createObjectURL = originalCreateObjectURL;
     URL.revokeObjectURL = originalRevokeObjectURL;
     globalThis.setTimeout = originalSetTimeout;
+  }
+});
+
+test('R959: injectLazyModuleFault intercepts useBackupTransfer:backupTransferRuntime and recovers cleanly on retry', async () => {
+  const originalWarn = console.warn;
+  console.warn = () => {};
+  const feedback: Array<{ text: string; tone?: string }> = [];
+  const importFailures: BackupImportErrorCode[] = [];
+  let exportCalls = 0;
+
+  try {
+    const bridge = createLazyBackupControllerBridge({
+      loadController: async () =>
+        ({
+          exportBackup: async () => {
+            exportCalls += 1;
+          },
+          importBackup: () => {},
+          importBackupFile: () => {},
+          confirmPendingRestore: async () => {},
+          cancelPendingRestore: () => {},
+        }) as unknown as LazyBackupController,
+      onImportFailed: () => (reason) => {
+        importFailures.push(reason);
+      },
+      notifyFeedback: (msg) => {
+        feedback.push(msg);
+        return {
+          id: feedback.length,
+          tone: msg.tone ?? 'info',
+          text: msg.text,
+          durationMs: 4000,
+          createdAt: 0,
+        };
+      },
+      captureException: () => {},
+      captureEvent: () => {},
+    });
+
+    injectLazyModuleFault({
+      kind: 'module',
+      key: 'useBackupTransfer:backupTransferRuntime',
+      error: new Error('Simulated backupTransferRuntime chunk failure'),
+      times: 1,
+    });
+
+    await bridge.exportBackup();
+    assert.equal(exportCalls, 0);
+    assert.equal(feedback.at(-1)?.tone, 'error');
+    assert.match(feedback.at(-1)?.text ?? '', /Could not export campaign backup/i);
+
+    // Retry after 1-shot fault expires succeeds cleanly
+    await bridge.exportBackup();
+    assert.equal(exportCalls, 1);
+    assert.deepEqual(importFailures, []);
+  } finally {
+    resetLazyModuleFaults();
+    console.warn = originalWarn;
   }
 });

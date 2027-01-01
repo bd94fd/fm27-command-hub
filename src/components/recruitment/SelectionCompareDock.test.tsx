@@ -11,9 +11,11 @@ import {
   fireEvent,
   render,
   screen,
+  waitFor,
   within,
   type ComponentTestHarness,
 } from '../../test/domTestHarness';
+import { injectLazyModuleFault, resetLazyModuleFaults } from '../../utils/lazyModuleCache';
 import { CompareTrayProvider, useCompareTray } from '../../context/CompareTrayContext';
 import type { PlayerRecord } from '../../types/fm27';
 import type { RecruitmentTarget } from '../../types/fmSave';
@@ -298,6 +300,53 @@ describe('SelectionCompareDock floating dock and multi-player comparison sheet',
     fireEvent.click(clearButtons[0]!);
     assert.equal(screen.queryByLabelText('Player comparison dock'), null);
     assert.equal(singleFlags[singleFlags.length - 1], false);
+  });
+
+  test('R959: injectLazyModuleFault catches LazySelectionCompareDock:SelectionCompareDock in LazyBoundary and recovers via Reload View', async () => {
+    const origError = console.error;
+    console.error = () => {};
+    const t1 = makeTarget({ uid: 952, name: 'Sander Peeters', primaryPosition: 'ST (C)' });
+
+    try {
+      const clearFault = injectLazyModuleFault({
+        kind: 'component',
+        key: 'LazySelectionCompareDock:SelectionCompareDock',
+        error: new Error('Simulated SelectionCompareDock chunk failure'),
+        times: Number.POSITIVE_INFINITY,
+      });
+
+      render(
+        <CompareTrayProvider>
+          <TrayDriver seedTargets={[t1]} />
+          <LazySelectionCompareDock auditPlayers={[]} trackedTargets={[]} />
+        </CompareTrayProvider>,
+      );
+
+      fireEvent.click(screen.getByRole('button', { name: 'Seed Tray' }));
+
+      await screen.findByText(
+        /Player Compare Tray encountered an unexpected data issue/i,
+        undefined,
+        { timeout: 5000 },
+      );
+
+      clearFault();
+      fireEvent.click(screen.getByRole('button', { name: 'Reload View' }));
+
+      await waitFor(
+        () => {
+          assert.equal(
+            screen.queryByText(/Player Compare Tray encountered an unexpected data issue/i),
+            null,
+          );
+          assert.ok(screen.getByLabelText('Player comparison dock'));
+        },
+        { timeout: 5000 },
+      );
+    } finally {
+      console.error = origError;
+      resetLazyModuleFaults();
+    }
   });
 
   test('emits compare_view_tab_changed and compare_analyst_handoff with compare_tray source forwarding', async () => {

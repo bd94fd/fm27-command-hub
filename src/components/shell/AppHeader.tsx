@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { Suspense, useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { createLazyModuleLoader, createRetryableLazy } from '../../utils/lazyModuleCache';
 import {
@@ -36,7 +36,7 @@ import { CANONICAL_LABELS, FM_IMPORT_ACCEPT, TAB_LABELS } from '../../utils/sect
 import { buildVisiblePrefixAriaLabel } from '../../utils/accessibleName';
 import { PRIVACY_COPY } from '../../utils/privacyCopy';
 import { hasPrivacyOptOutSignal, isUsageSignalsEnabled } from '../../utils/usageSignals';
-import { AppErrorBoundary } from '../AppErrorBoundary';
+import { LazyBoundary } from '../LazyBoundary';
 import { DisclosureButton } from '../DisclosureButton';
 import { SectionHeading } from '../ui/SectionHeading';
 
@@ -908,31 +908,31 @@ export function AppHeader({
 
                       {/* Right column: Local Storage diagnostics and Developer diagnostics switch */}
                       <div className="min-w-0 md:border-l md:border-slate-800 md:pl-4">
-                        <AppErrorBoundary scopeLabel="Privacy Diagnostics" headingLevel={2}>
-                          <Suspense
-                            fallback={<div className="py-2 text-xs text-slate-400">Checking…</div>}
-                          >
-                            <DesktopPrivacyDiagnostics
-                              hasData={hasData}
-                              clubName={clubName}
-                              saveDate={saveDate}
-                              squadCount={squadCount}
-                              matchCount={matchCount}
-                              staffCount={staffCount}
-                              isOnline={isOnline}
-                              isRestoredFromMemory={isRestoredFromMemory}
-                              isDemoMode={isDemoMode}
-                              developerDiagnosticsEnabled={developerDiagnosticsEnabled}
-                              onToggleDeveloperDiagnostics={onToggleDeveloperDiagnostics}
-                              isClearingMemory={isClearingMemory}
-                              onResetMemory={() => {
-                                privacyTriggerRef.current?.focus();
-                                setPrivacyOpen(false);
-                                onResetMemory();
-                              }}
-                            />
-                          </Suspense>
-                        </AppErrorBoundary>
+                        <LazyBoundary
+                          scopeLabel="Privacy Diagnostics"
+                          headingLevel={2}
+                          fallback={<div className="py-2 text-xs text-slate-400">Checking…</div>}
+                        >
+                          <DesktopPrivacyDiagnostics
+                            hasData={hasData}
+                            clubName={clubName}
+                            saveDate={saveDate}
+                            squadCount={squadCount}
+                            matchCount={matchCount}
+                            staffCount={staffCount}
+                            isOnline={isOnline}
+                            isRestoredFromMemory={isRestoredFromMemory}
+                            isDemoMode={isDemoMode}
+                            developerDiagnosticsEnabled={developerDiagnosticsEnabled}
+                            onToggleDeveloperDiagnostics={onToggleDeveloperDiagnostics}
+                            isClearingMemory={isClearingMemory}
+                            onResetMemory={() => {
+                              privacyTriggerRef.current?.focus();
+                              setPrivacyOpen(false);
+                              onResetMemory();
+                            }}
+                          />
+                        </LazyBoundary>
                       </div>
                     </div>
                   </div>,
@@ -967,17 +967,17 @@ export function AppHeader({
         {/* Mobile persistent Demo Mode banner (desktop renders this in ClubBaselineStrip) */}
         {isDemoMode && (
           <div className="desktop-shell:hidden">
-            <AppErrorBoundary scopeLabel="Demo Mode Banner" headingLevel={2}>
-              <Suspense
-                fallback={<div className="desktop-shell:hidden min-h-[44px]" aria-hidden="true" />}
-              >
-                <DemoModeBanner
-                  variant="mobile"
-                  onImportOwnSave={onImportOwnSave ?? onQuickSync}
-                  onExitDemoMode={onExitDemoMode}
-                />
-              </Suspense>
-            </AppErrorBoundary>
+            <LazyBoundary
+              scopeLabel="Demo Mode Banner"
+              headingLevel={2}
+              fallback={<div className="desktop-shell:hidden min-h-[44px]" aria-hidden="true" />}
+            >
+              <DemoModeBanner
+                variant="mobile"
+                onImportOwnSave={onImportOwnSave ?? onQuickSync}
+                onExitDemoMode={onExitDemoMode}
+              />
+            </LazyBoundary>
           </div>
         )}
       </header>

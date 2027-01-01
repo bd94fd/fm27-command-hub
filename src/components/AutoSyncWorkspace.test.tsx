@@ -4157,4 +4157,178 @@ describe('AutoSyncWorkspace interactive component tests', () => {
       resetLazyModuleFaults();
     }
   });
+
+  test('R959: injectLazyModuleFault covers all 11 untested AutoSyncWorkspace lazy panels with Reload View recovery', async () => {
+    const origError = console.error;
+    console.error = () => {};
+
+    const cases: Array<{
+      key: string;
+      panel: HubPanel;
+      scopeLabel: string;
+      triggerChat?: boolean;
+    }> = [
+      {
+        key: 'AutoSyncWorkspace:AnalystLevelPicker',
+        panel: 'analyst',
+        scopeLabel: 'Analyst Level',
+      },
+      {
+        key: 'AutoSyncWorkspace:AnalystChatFeed',
+        panel: 'analyst',
+        scopeLabel: 'Analyst Chat Feed',
+        triggerChat: true,
+      },
+      {
+        key: 'AutoSyncWorkspace:ManagerActionRadarCard',
+        panel: 'analyst',
+        scopeLabel: 'Manager Action Radar',
+      },
+      {
+        key: 'AutoSyncWorkspace:NextMatchBriefingCard',
+        panel: 'analyst',
+        scopeLabel: 'Next Match Briefing',
+      },
+      { key: 'AutoSyncWorkspace:HubLeagueSubTab', panel: 'league', scopeLabel: 'League Report' },
+      { key: 'AutoSyncWorkspace:HubFinancesPanel', panel: 'finances', scopeLabel: 'Club Finances' },
+      {
+        key: 'AutoSyncWorkspace:ClubGovernanceBanner',
+        panel: 'finances',
+        scopeLabel: 'Club Governance',
+      },
+      {
+        key: 'AutoSyncWorkspace:LiveFmSaveProofCard',
+        panel: 'quality',
+        scopeLabel: 'Save Verification',
+      },
+      {
+        key: 'AutoSyncWorkspace:DataQualityPanel',
+        panel: 'quality',
+        scopeLabel: 'Save Diagnostics',
+      },
+      {
+        key: 'AutoSyncWorkspace:SaveCompatibilityPanel',
+        panel: 'quality',
+        scopeLabel: 'Save Diagnostics',
+      },
+      { key: 'AutoSyncWorkspace:HubJourneySubTab', panel: 'journey', scopeLabel: 'Journey' },
+    ];
+
+    try {
+      harness.fetchStub.respondJson('/api/fm27/decode-status', { serverDecodeAvailable: true });
+      harness.fetchStub.respondJson('/api/fm27/tactical-chat', {
+        analysisMarkdown: '## Tactical Note\nControl the half-spaces.',
+        immediateClicks: [],
+      });
+
+      const players = makeComponentSquad();
+      const baseHydrated = makeComponentHydratedSave({ updatedSquad: players });
+      const basePayload = baseHydrated.decodedPayload!;
+      const hydrated = {
+        ...baseHydrated,
+        decodedPayload: {
+          ...basePayload,
+          meta: {
+            ...basePayload.meta,
+            patchCompatibility: {
+              ...(basePayload.meta.patchCompatibility ?? {}),
+              detectedBuild: '27.2.1',
+              status: 'supported' as const,
+              summary: 'Verified FM27 27.2.1 save',
+              notes: [],
+            },
+          },
+          upcomingFixtures: basePayload.upcomingFixtures?.length
+            ? basePayload.upcomingFixtures
+            : [
+                {
+                  dateIso: '2027-03-20',
+                  dateDmy: '20/03/2027',
+                  opponent: 'KAA Gent',
+                  venue: 'H' as const,
+                  competition: 'First Division A',
+                },
+              ],
+        },
+      } as unknown as React.ComponentProps<typeof AutoSyncWorkspace>['hydratedFmSave'];
+      const liveGovernance = (basePayload.governance ?? {
+        boardObjectives: [],
+        promises: [],
+        clubCulture: [],
+        supporterExpectations: [],
+      }) as unknown as React.ComponentProps<typeof AutoSyncWorkspace>['liveGovernance'];
+
+      for (const spec of cases) {
+        const clearFault = injectLazyModuleFault({
+          kind: 'component',
+          key: spec.key,
+          error: new Error(`Simulated ${spec.key} chunk failure`),
+          times: Number.POSITIVE_INFINITY,
+        });
+
+        const view = render(
+          <AutoSyncWorkspace
+            matches={baseHydrated.updatedMatches}
+            players={players}
+            staff={baseHydrated.updatedStaff}
+            currentSaveDate={baseHydrated.saveDateLabel}
+            clubName={basePayload.meta.clubName}
+            hydratedFmSave={hydrated}
+            liveGovernance={
+              spec.key === 'AutoSyncWorkspace:ClubGovernanceBanner' ? liveGovernance : null
+            }
+            panel={spec.panel}
+            developerDiagnosticsEnabled
+            onAddMatch={() => {}}
+          />,
+        );
+
+        if (spec.triggerChat) {
+          const input = screen.getByLabelText('Message your FM27 Tactical Analyst');
+          await act(async () => {
+            fireEvent.change(input, { target: { value: 'How should we press?' } });
+          });
+          fireEvent.click(screen.getByRole('button', { name: 'Send message' }));
+        }
+
+        const fallbackPattern = new RegExp(
+          `${spec.scopeLabel} encountered an unexpected data issue`,
+          'i',
+        );
+        await waitFor(
+          () => {
+            assert.ok(
+              screen.getAllByText(fallbackPattern).length >= 1,
+              `Expected LazyBoundary fallback for ${spec.key}`,
+            );
+          },
+          { timeout: 5000 },
+        );
+
+        clearFault();
+        for (const reloadBtn of screen.getAllByRole('button', { name: 'Reload View' })) {
+          fireEvent.click(reloadBtn);
+        }
+
+        await waitFor(
+          () => {
+            assert.equal(
+              screen.queryByText(fallbackPattern),
+              null,
+              `Expected ${spec.key} to recover cleanly after Reload View`,
+            );
+          },
+          { timeout: 5000 },
+        );
+
+        await act(async () => {
+          view.unmount();
+          await Promise.resolve();
+        });
+      }
+    } finally {
+      console.error = origError;
+      resetLazyModuleFaults();
+    }
+  });
 });

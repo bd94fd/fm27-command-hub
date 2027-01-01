@@ -17,7 +17,8 @@ import {
 import { CurrencyProvider } from '../../context/CurrencyContext';
 import type { MatchLogEntry, PlayerRecord } from '../../types/fm27';
 import { injectLazyModuleFault, resetLazyModuleFaults } from '../../utils/lazyModuleCache';
-import { HubJourneySubTab } from './HubJourneySubTab';
+import { LazyBoundary } from '../LazyBoundary';
+import { HubJourneySubTab, HubLeagueSubTab } from './HubJourneySubTab';
 
 const SAMPLE_PLAYER: PlayerRecord = {
   id: 'p-1',
@@ -203,4 +204,51 @@ describe('HubJourneySubTab lazy sub-view fault recovery tests', () => {
       }
     });
   }
+
+  test('R959: HubJourneySubTab:LeagueReportPanel chunk rejection triggers League Report LazyBoundary and recovers on Reload View', async () => {
+    const origError = console.error;
+    console.error = () => {};
+    try {
+      const clearFault = injectLazyModuleFault({
+        kind: 'component',
+        key: 'HubJourneySubTab:LeagueReportPanel',
+        error: new Error('Simulated HubJourneySubTab:LeagueReportPanel chunk failure'),
+        times: Number.POSITIVE_INFINITY,
+      });
+
+      render(
+        <CurrencyProvider currencySymbol="£">
+          <LazyBoundary scopeLabel="League Report" fallback={<div>Loading…</div>}>
+            <HubLeagueSubTab
+              clubName="Arsenal FC"
+              decodedSavePayload={null}
+              hydratedFmSave={null}
+              players={[SAMPLE_PLAYER]}
+              customSlots={[]}
+              snapshotResetNonce={0}
+              leagueRelegatedClubsCount={0}
+              onAskAnalyst={() => {}}
+              onRequestImport={() => {}}
+            />
+          </LazyBoundary>
+        </CurrencyProvider>,
+      );
+
+      const fallbackPattern = /League Report encountered an unexpected data issue/i;
+      await waitFor(() => {
+        assert.ok(screen.getByText(fallbackPattern));
+      });
+
+      clearFault();
+      fireEvent.click(screen.getByRole('button', { name: 'Reload View' }));
+
+      await waitFor(() => {
+        assert.equal(screen.queryByText(fallbackPattern), null);
+        assert.equal(screen.queryByRole('button', { name: 'Reload View' }), null);
+      });
+    } finally {
+      console.error = origError;
+      resetLazyModuleFaults();
+    }
+  });
 });

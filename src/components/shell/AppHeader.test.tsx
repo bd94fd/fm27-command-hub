@@ -7,6 +7,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import React from 'react';
 import {
+  act,
   createComponentTestHarness,
   fireEvent,
   render,
@@ -218,6 +219,101 @@ test('R888: AppHeader catches usePopoverDialog dynamic import rejection silently
   } finally {
     process.off('unhandledRejection', onUnhandled);
     resetLazyModuleFaults();
+    harness.cleanup();
+  }
+});
+
+test('R959: injectLazyModuleFault catches AppHeader:DemoModeBanner and AppHeader:DesktopPrivacyDiagnostics in LazyBoundary (h2) and recovers via Reload View', async () => {
+  const harness = createComponentTestHarness({ width: 1280, height: 800 });
+  const originalConsoleError = console.error;
+  console.error = () => {};
+  let unmount: (() => void) | null = null;
+
+  try {
+    // 1. AppHeader:DemoModeBanner fault + Reload View recovery
+    const disposeDemoFault = injectLazyModuleFault({
+      kind: 'component',
+      key: 'AppHeader:DemoModeBanner',
+      error: new Error('Simulated DemoModeBanner chunk failure'),
+      times: Infinity,
+    });
+
+    const rendered = render(
+      <AppHeader
+        {...makeAppHeaderProps({
+          isDemoMode: true,
+          onExitDemoMode: () => {},
+        })}
+      />,
+    );
+    unmount = rendered.unmount;
+
+    const demoAlert = await screen.findByRole('alert', undefined, { timeout: 5000 });
+    assert.match(
+      demoAlert.textContent ?? '',
+      /Demo Mode Banner encountered an unexpected data issue/,
+    );
+    assert.ok(
+      demoAlert.querySelector('h2'),
+      'Expected headingLevel={2} in LazyBoundary for DemoModeBanner',
+    );
+
+    disposeDemoFault();
+
+    const demoReload = await screen.findByRole('button', { name: /Reload View/i });
+    await act(async () => {
+      fireEvent.click(demoReload);
+    });
+
+    await waitFor(
+      () => {
+        assert.equal(screen.queryByRole('alert'), null);
+      },
+      { timeout: 5000 },
+    );
+
+    // 2. AppHeader:DesktopPrivacyDiagnostics fault + Reload View recovery
+    const disposePrivacyFault = injectLazyModuleFault({
+      kind: 'component',
+      key: 'AppHeader:DesktopPrivacyDiagnostics',
+      error: new Error('Simulated DesktopPrivacyDiagnostics chunk failure'),
+      times: Infinity,
+    });
+
+    const privacyBtn = screen.getByRole('button', { name: PRIVACY_COPY.title });
+    fireEvent.click(privacyBtn);
+
+    const privacyAlert = await screen.findByRole('alert', undefined, { timeout: 5000 });
+    assert.match(
+      privacyAlert.textContent ?? '',
+      /Privacy Diagnostics encountered an unexpected data issue/,
+    );
+    assert.ok(
+      privacyAlert.querySelector('h2'),
+      'Expected headingLevel={2} in LazyBoundary for DesktopPrivacyDiagnostics',
+    );
+
+    disposePrivacyFault();
+
+    const privacyReload = await screen.findByRole('button', { name: /Reload View/i });
+    await act(async () => {
+      fireEvent.click(privacyReload);
+    });
+
+    await waitFor(
+      () => {
+        assert.equal(screen.queryByRole('alert'), null);
+      },
+      { timeout: 5000 },
+    );
+  } finally {
+    if (unmount) {
+      await act(async () => {
+        unmount?.();
+      });
+    }
+    resetLazyModuleFaults();
+    console.error = originalConsoleError;
     harness.cleanup();
   }
 });

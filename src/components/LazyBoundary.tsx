@@ -77,6 +77,7 @@ export interface LazyBoundaryProps {
   fallback: React.ReactNode;
   scopeLabel: string;
   mode?: 'inline' | 'overlay';
+  headingLevel?: 1 | 2;
   onClose?: () => void;
   onResetTab?: () => void;
 }
@@ -90,10 +91,17 @@ export const LazyBoundary: React.FC<LazyBoundaryProps> = ({
   fallback,
   scopeLabel,
   mode = 'inline',
+  headingLevel,
   onClose,
   onResetTab,
 }) => (
-  <AppErrorBoundary scopeLabel={scopeLabel} mode={mode} onClose={onClose} onResetTab={onResetTab}>
+  <AppErrorBoundary
+    scopeLabel={scopeLabel}
+    mode={mode}
+    headingLevel={headingLevel}
+    onClose={onClose}
+    onResetTab={onResetTab}
+  >
     <Suspense fallback={fallback}>{children}</Suspense>
   </AppErrorBoundary>
 );

@@ -17,6 +17,7 @@ import {
 import { makeComponentMatch, makeComponentSquad } from '../test/componentFixtures';
 import type { FormationPresetKey } from '../utils/bestXiSolver';
 import type { CustomTacticPreset } from '../services/fmStorage';
+import { injectLazyModuleFault, resetLazyModuleFaults } from '../utils/lazyModuleCache';
 import { TacticalWarRoom, type TacticsSubTab } from './TacticalWarRoom';
 
 describe('TacticalWarRoom interactive component tests', () => {
@@ -803,5 +804,127 @@ describe('TacticalWarRoom interactive component tests', () => {
     assert.equal(screen.queryByRole('button', { name: 'Back to Matchday Prep' }), null);
     assert.equal(screen.queryAllByRole('checkbox').length, 0);
     emptyMount.unmount();
+  });
+
+  test('R959: injectLazyModuleFault covers all 5 untested TacticalWarRoom lazy panels with Reload View recovery', async () => {
+    const origError = console.error;
+    console.error = () => {};
+    const players = makeComponentSquad();
+    const matches = [makeComponentMatch()];
+    const hydratedFmSave = {
+      lastMatchTactic: {
+        tacticName: 'Vertical Tiki-Taka',
+        inPossessionFormation: '4-3-3 DM Wide',
+        outOfPossessionFormation: '4-4-2',
+        mentality: 'Positive',
+        inPossessionInstructions: ['Shorter Passing'],
+        inTransitionInstructions: ['Counter-Press'],
+        outOfPossessionInstructions: ['High Press'],
+        tacticalEffectivenessScore: 78,
+        startingXi: [],
+      },
+      decodedPayload: {
+        tactics: [],
+      },
+    } as unknown as Parameters<typeof TacticalWarRoom>[0]['hydratedFmSave'];
+
+    const cases: Array<{
+      key: string;
+      scopeLabel: string;
+      initialSubTab: TacticsSubTab;
+      openLastMatch?: boolean;
+      openCompanion?: boolean;
+    }> = [
+      {
+        key: 'TacticalWarRoom:LastMatchTacticBlueprintCard',
+        scopeLabel: 'Last Match Blueprint',
+        initialSubTab: 'pitch',
+        openLastMatch: true,
+      },
+      {
+        key: 'TacticalWarRoom:PlayVsInstructionsCard',
+        scopeLabel: 'Play vs Instructions',
+        initialSubTab: 'pitch',
+      },
+      {
+        key: 'TacticalWarRoom:MatchPrepCard',
+        scopeLabel: 'Match Prep',
+        initialSubTab: 'prep',
+      },
+      {
+        key: 'TacticalWarRoom:MatchdayCompanionView',
+        scopeLabel: 'Matchday Touchline Companion',
+        initialSubTab: 'prep',
+        openCompanion: true,
+      },
+      {
+        key: 'TacticalWarRoom:SetPiecesAndTraining',
+        scopeLabel: 'Set Pieces',
+        initialSubTab: 'setpieces',
+      },
+    ];
+
+    try {
+      for (const spec of cases) {
+        const clearFault = injectLazyModuleFault({
+          kind: 'component',
+          key: spec.key,
+          error: new Error(`Simulated ${spec.key} chunk failure`),
+          times: Number.POSITIVE_INFINITY,
+        });
+
+        const view = render(
+          <TacticalWarRoom
+            players={players}
+            matches={matches}
+            saveDate="14/03/2027"
+            nextFixture="vs Lommel SK (H)"
+            clubName="KVV Zelzate"
+            activeShape="4-3-3 DM Wide"
+            initialSubTab={spec.initialSubTab}
+            hydratedFmSave={hydratedFmSave}
+            matchdayCompanionRequest={spec.openCompanion ? { requestId: 959 } : null}
+            onConsumeMatchdayCompanionRequest={() => {}}
+          />,
+        );
+
+        if (spec.openLastMatch) {
+          fireEvent.click(screen.getByRole('button', { name: /Last Match Tactic Blueprint/i }));
+        }
+
+        const fallbackPattern = new RegExp(
+          `${spec.scopeLabel} encountered an unexpected data issue`,
+          'i',
+        );
+        await waitFor(
+          () => {
+            assert.ok(
+              screen.getByText(fallbackPattern),
+              `Expected LazyBoundary fallback for ${spec.key}`,
+            );
+          },
+          { timeout: 5000 },
+        );
+
+        clearFault();
+        fireEvent.click(screen.getByRole('button', { name: 'Reload View' }));
+
+        await waitFor(
+          () => {
+            assert.equal(
+              screen.queryByText(fallbackPattern),
+              null,
+              `Expected ${spec.key} to recover cleanly after Reload View`,
+            );
+          },
+          { timeout: 5000 },
+        );
+
+        view.unmount();
+      }
+    } finally {
+      console.error = origError;
+      resetLazyModuleFaults();
+    }
   });
 });

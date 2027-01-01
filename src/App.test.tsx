@@ -18,6 +18,7 @@ import {
 import App, { preloadCommandHubApp, setCommandHubAppLoaderForTests } from './App';
 import { AppErrorBoundary } from './components/AppErrorBoundary';
 import { resetActivationFunnelStateForTests } from './utils/activationFunnel';
+import { injectLazyModuleFault, resetLazyModuleFaults } from './utils/lazyModuleCache';
 import { buildShareSummary, encodeShareSummary } from './utils/shareSummary';
 import { initTelemetry, resetTelemetryStateForTests } from './utils/telemetry';
 import { resetUsageSignalStateForTests, setUsageSignalsEnabled } from './utils/usageSignals';
@@ -264,6 +265,77 @@ describe('R359 root entry App router', () => {
     } finally {
       process.off('unhandledRejection', onUnhandledRejection);
       console.error = originalConsoleError;
+    }
+  });
+
+  test('R959: injectLazyModuleFault catches App:SharedReportView in LazyBoundary and recovers via Reload View', async () => {
+    const originalConsoleError = console.error;
+    console.error = () => {};
+    let unmount: (() => void) | null = null;
+
+    try {
+      const summary = buildShareSummary({
+        clubName: 'KVV Zelzate',
+        saveDate: '14 Feb 2027',
+        players: [{ name: 'Alex Mercer', position: 'ST', rating: 7.45 }],
+        staff: [{ id: 1 }],
+        generatedAt: new Date('2026-12-15T10:00:00Z'),
+      });
+      const token = encodeShareSummary(summary);
+      assert.ok(token);
+
+      harness.window.history.replaceState({}, '', `/?share=${encodeURIComponent(token)}`);
+
+      const disposeFault = injectLazyModuleFault({
+        kind: 'component',
+        key: 'App:SharedReportView',
+        error: new Error('Simulated SharedReportView chunk failure'),
+        times: Infinity,
+      });
+
+      const rendered = render(<App />);
+      unmount = rendered.unmount;
+
+      const alert = await screen.findByRole('alert', undefined, { timeout: 5000 });
+      assert.match(alert.textContent ?? '', /Shared Report encountered an unexpected data issue/);
+
+      disposeFault();
+
+      const reloadBtn = await screen.findByRole('button', { name: /Reload View/i });
+      await act(async () => {
+        fireEvent.click(reloadBtn);
+      });
+
+      const heading = await screen.findByText('KVV Zelzate', undefined, { timeout: 5000 });
+      assert.ok(heading);
+      assert.equal(screen.queryByRole('alert'), null);
+    } finally {
+      if (unmount) {
+        await act(async () => {
+          unmount?.();
+        });
+      }
+      resetLazyModuleFaults();
+      console.error = originalConsoleError;
+    }
+  });
+
+  test('R959: injectLazyModuleFault intercepts App:CommandHubApp preload and recovers on retry', async () => {
+    try {
+      injectLazyModuleFault({
+        kind: 'module',
+        key: 'App:CommandHubApp',
+        error: new Error('Simulated CommandHubApp chunk failure'),
+        times: 1,
+      });
+
+      await assert.rejects(() => preloadCommandHubApp(), /Simulated CommandHubApp chunk failure/);
+
+      const mod = await preloadCommandHubApp();
+      assert.equal(typeof mod.CommandHubApp, 'function');
+      assert.equal(mod.default, mod.CommandHubApp);
+    } finally {
+      resetLazyModuleFaults();
     }
   });
 });

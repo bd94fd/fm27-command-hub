@@ -25,6 +25,7 @@ import { PitchPositionCoverSheet } from './pitch/PitchPositionCoverSheet';
 import { PreMatchDiagnosticsPanel } from './pitch/PreMatchDiagnosticsPanel';
 import { initTelemetry, resetTelemetryStateForTests } from '../utils/telemetry';
 import { resetUsageSignalStateForTests } from '../utils/usageSignals';
+import { injectLazyModuleFault, resetLazyModuleFaults } from '../utils/lazyModuleCache';
 
 interface HarnessStateSnapshot {
   shape: FormationPresetKey;
@@ -1752,5 +1753,100 @@ describe('InteractivePitchBuilder interactive DOM tests (R410)', () => {
     assertFocusOnEnabledToolbarButton('Dismiss swap notice');
 
     view.unmount();
+  });
+
+  test('R959: injectLazyModuleFault covers FormationFitRetrainingDrawer, PitchPositionCoverSheet, and RoleWeightEditorDrawer with Reload View recovery', async () => {
+    const origError = console.error;
+    console.error = () => {};
+    const players = makeComponentSquad();
+
+    try {
+      // 1. FormationFitRetrainingDrawer (inline LazyBoundary)
+      const clearFitFault = injectLazyModuleFault({
+        kind: 'component',
+        key: 'InteractivePitchBuilder:FormationFitRetrainingDrawer',
+        error: new Error('Simulated FormationFitRetrainingDrawer chunk failure'),
+        times: Number.POSITIVE_INFINITY,
+      });
+
+      const view1 = render(<StatefulPitchBuilder initialPlayers={players} onSnapshot={() => {}} />);
+
+      fireEvent.click(screen.getByRole('button', { name: /Fit & Retraining/i }));
+      await screen.findByText(
+        /Formation Fit and Retraining encountered an unexpected data issue/i,
+        undefined,
+        {
+          timeout: 5000,
+        },
+      );
+
+      clearFitFault();
+      fireEvent.click(screen.getByRole('button', { name: 'Reload View' }));
+      await waitFor(
+        () => {
+          assert.equal(
+            screen.queryByText(
+              /Formation Fit and Retraining encountered an unexpected data issue/i,
+            ),
+            null,
+          );
+        },
+        { timeout: 5000 },
+      );
+      view1.unmount();
+
+      // 2. PitchPositionCoverSheet (OverlayBoundary)
+      const clearCoverFault = injectLazyModuleFault({
+        kind: 'component',
+        key: 'InteractivePitchBuilder:PitchPositionCoverSheet',
+        error: new Error('Simulated PitchPositionCoverSheet chunk failure'),
+        times: Number.POSITIVE_INFINITY,
+      });
+
+      const view2 = render(<StatefulPitchBuilder initialPlayers={players} onSnapshot={() => {}} />);
+
+      fireEvent.click(getPitchTileBySlotPrefix(document, 'ST'));
+      fireEvent.click(screen.getAllByRole('button', { name: /^Cover \(\d+\)$/i })[0]);
+      await screen.findByText('Position Depth and Cover could not load', undefined, {
+        timeout: 5000,
+      });
+
+      clearCoverFault();
+      fireEvent.click(screen.getByRole('button', { name: 'Reload View' }));
+      await waitFor(
+        () => {
+          assert.equal(screen.queryByText('Position Depth and Cover could not load'), null);
+        },
+        { timeout: 5000 },
+      );
+      view2.unmount();
+
+      // 3. RoleWeightEditorDrawer (OverlayBoundary)
+      const clearWeightsFault = injectLazyModuleFault({
+        kind: 'component',
+        key: 'InteractivePitchBuilder:RoleWeightEditorDrawer',
+        error: new Error('Simulated RoleWeightEditorDrawer chunk failure'),
+        times: Number.POSITIVE_INFINITY,
+      });
+
+      const view3 = render(<StatefulPitchBuilder initialPlayers={players} onSnapshot={() => {}} />);
+
+      fireEvent.click(getPitchTileBySlotPrefix(document, 'ST'));
+      fireEvent.click(screen.getByTestId('open-role-weights-btn'));
+      await screen.findByText('Role Weight Editor could not load', undefined, { timeout: 5000 });
+
+      clearWeightsFault();
+      fireEvent.click(screen.getByRole('button', { name: 'Reload View' }));
+      await waitFor(
+        () => {
+          assert.equal(screen.queryByText('Role Weight Editor could not load'), null);
+        },
+        { timeout: 5000 },
+      );
+      view3.unmount();
+    } finally {
+      console.error = origError;
+      resetLazyModuleFaults();
+    }
   });
 });

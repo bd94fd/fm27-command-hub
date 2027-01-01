@@ -17,6 +17,7 @@ import {
 import { CompareTrayProvider } from '../../context/CompareTrayContext';
 import { CurrencyProvider } from '../../context/CurrencyContext';
 import { subscribeFeedback, type FeedbackMessage } from '../../utils/feedbackBus';
+import { injectLazyModuleFault, resetLazyModuleFaults } from '../../utils/lazyModuleCache';
 import type { PlayerRecord, ShortlistRecord } from '../../types/fm27';
 import {
   EMPTY_SQUAD_NUMERIC_RANGES,
@@ -602,6 +603,57 @@ describe('SquadListView interactive flows', () => {
     } finally {
       resetTelemetryStateForTests();
       resetUsageSignalStateForTests();
+    }
+  });
+
+  test('R959: injectLazyModuleFault catches SquadListView:BulkSelectionBar in LazyBoundary and recovers via Reload View', async () => {
+    const origError = console.error;
+    console.error = () => {};
+    const players = [
+      makePlayer('p1', 1001, 'Sam Peeters', 'ST (C)'),
+      makePlayer('p2', 1002, 'Lukas De Vries', 'M (C)'),
+    ];
+
+    try {
+      const clearFault = injectLazyModuleFault({
+        kind: 'component',
+        key: 'SquadListView:BulkSelectionBar',
+        error: new Error('Simulated BulkSelectionBar chunk failure'),
+        times: Number.POSITIVE_INFINITY,
+      });
+
+      render(
+        <CurrencyProvider currencySymbol="£">
+          <CompareTrayProvider>
+            <SquadListView {...buildViewProps(players)} />
+          </CompareTrayProvider>
+        </CurrencyProvider>,
+      );
+
+      fireEvent.click(screen.getByRole('checkbox', { name: 'Select Sam Peeters' }));
+
+      await screen.findByText(
+        /Bulk Selection Bar encountered an unexpected data issue/i,
+        undefined,
+        { timeout: 5000 },
+      );
+
+      clearFault();
+      fireEvent.click(screen.getByRole('button', { name: 'Reload View' }));
+
+      await waitFor(
+        () => {
+          assert.equal(
+            screen.queryByText(/Bulk Selection Bar encountered an unexpected data issue/i),
+            null,
+          );
+          assert.ok(screen.getByText(/1 selected/i));
+        },
+        { timeout: 5000 },
+      );
+    } finally {
+      console.error = origError;
+      resetLazyModuleFaults();
     }
   });
 });

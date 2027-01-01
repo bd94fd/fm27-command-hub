@@ -97,7 +97,7 @@ const EMPTY_STANDING_ROWS: readonly LeagueTableRow[] = [];
 
 const LeagueMatchEvidenceTray = createRetryableLazy(
   () => import('./LeagueMatchEvidenceTray').then((m) => ({ default: m.LeagueMatchEvidenceTray })),
-  'LeagueMatchEvidenceTray',
+  'LeagueReportPanel:LeagueMatchEvidenceTray',
 );
 
 const StandingsRaceReplay = createRetryableLazy(

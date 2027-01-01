@@ -16,6 +16,7 @@ import {
 } from '../test/domTestHarness';
 import { SetPiecesAndTraining } from './SetPiecesAndTraining';
 import { SetPieceImportAuditDrawer } from './SetPieceImportAuditDrawer';
+import { injectLazyModuleFault, resetLazyModuleFaults } from '../utils/lazyModuleCache';
 import {
   SET_PIECE_PACK_HANDLER,
   buildAomDetails,
@@ -1385,5 +1386,46 @@ describe('R371: SetPiecesAndTraining 10-category hub and FMF v8 export', () => {
     assert.ok(variantButtons.length >= 2);
     fireEvent.click(variantButtons[1]);
     assert.equal(document.getElementById('set-piece-variant-name-status'), null);
+  });
+
+  test('R959: injectLazyModuleFault catches SetPiecesAndTraining:SetPieceImportAuditDrawer in OverlayBoundary and recovers via Reload View', async () => {
+    const origError = console.error;
+    console.error = () => {};
+    try {
+      const clearFault = injectLazyModuleFault({
+        kind: 'component',
+        key: 'SetPiecesAndTraining:SetPieceImportAuditDrawer',
+        error: new Error('Simulated SetPieceImportAuditDrawer chunk failure'),
+        times: Number.POSITIVE_INFINITY,
+      });
+
+      const { container } = render(
+        <SetPiecesAndTraining players={SAMPLE_SQUAD} clubName="KVV Zelzate" />,
+      );
+
+      const fileInput = container.querySelector('input[type="file"]') as HTMLInputElement | null;
+      assert.ok(fileInput, 'Expected hidden .fmf file input');
+      const badFile = new harness.window.File([new Uint8Array([0x01, 0x02, 0x03])], 'audit.fmf', {
+        type: 'application/octet-stream',
+      });
+      fireEvent.change(fileInput, { target: { files: [badFile] } });
+
+      await screen.findByText('Imported Routine Audit could not load', undefined, {
+        timeout: 5000,
+      });
+
+      clearFault();
+      fireEvent.click(screen.getByRole('button', { name: 'Reload View' }));
+
+      await waitFor(
+        () => {
+          assert.equal(screen.queryByText('Imported Routine Audit could not load'), null);
+        },
+        { timeout: 5000 },
+      );
+    } finally {
+      console.error = origError;
+      resetLazyModuleFaults();
+    }
   });
 });

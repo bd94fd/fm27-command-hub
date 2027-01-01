@@ -28,6 +28,7 @@ import { CurrencyProvider } from '../context/CurrencyContext';
 import type { RecruitmentDossierState } from '../hooks/useRecruitmentDossierState';
 import { initTelemetry, resetTelemetryStateForTests } from '../utils/telemetry';
 import { resetUsageSignalStateForTests } from '../utils/usageSignals';
+import { injectLazyModuleFault, resetLazyModuleFaults } from '../utils/lazyModuleCache';
 import { PRIVACY_COPY } from '../utils/privacyCopy';
 
 /**
@@ -2709,6 +2710,58 @@ describe('SaveSnapshotDiffPanel interactive component tests', () => {
       );
     } finally {
       uninstallIdb();
+    }
+  });
+
+  test('R959: injectLazyModuleFault catches SaveSnapshotDiffPanel:SaveSnapshotAiBriefingBody in LazyBoundary and recovers via Reload View', async () => {
+    const origError = console.error;
+    console.error = () => {};
+    const snapshots = makeComponentSaveHistoryPoints();
+    restoreIdb = installInMemoryIndexedDb(snapshots);
+
+    try {
+      const clearFault = injectLazyModuleFault({
+        kind: 'component',
+        key: 'SaveSnapshotDiffPanel:SaveSnapshotAiBriefingBody',
+        error: new Error('Simulated SaveSnapshotAiBriefingBody chunk failure'),
+        times: Number.POSITIVE_INFINITY,
+      });
+
+      render(
+        <CurrencyProvider currencySymbol="£">
+          <SaveSnapshotDiffPanel refreshToken="r959-ai-briefing" initialSnapshots={snapshots} />
+        </CurrencyProvider>,
+      );
+
+      const generateBtn = await screen.findByRole(
+        'button',
+        { name: /Generate AI Briefing/i },
+        { timeout: 5000 },
+      );
+      fireEvent.click(generateBtn);
+
+      await screen.findByText(
+        /AI Journey Briefing encountered an unexpected data issue/i,
+        undefined,
+        { timeout: 5000 },
+      );
+
+      clearFault();
+      fireEvent.click(screen.getByRole('button', { name: 'Reload View' }));
+
+      await waitFor(
+        () => {
+          assert.equal(
+            screen.queryByText(/AI Journey Briefing encountered an unexpected data issue/i),
+            null,
+          );
+          assert.ok(screen.getByText(/Strong promotion push/));
+        },
+        { timeout: 5000 },
+      );
+    } finally {
+      console.error = origError;
+      resetLazyModuleFaults();
     }
   });
 });
