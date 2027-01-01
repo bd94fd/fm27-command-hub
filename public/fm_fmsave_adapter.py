@@ -65,6 +65,26 @@ def _normalize_status_token(raw: str) -> str:
     return re.sub(r"[\s\-]+", "_", raw.strip().lower())
 
 
+def _candidate_decode_errors() -> tuple[type[BaseException], ...]:
+    """Return per-candidate decode exception types including fmsave.CorruptSaveError when available."""
+    errors: tuple[type[BaseException], ...] = (
+        ValueError,
+        TypeError,
+        IndexError,
+        struct.error,
+    )
+    try:
+        import fmsave as _fmsave_pkg
+    except ImportError:
+        return errors
+    corrupt_save_error = getattr(_fmsave_pkg, "CorruptSaveError", None)
+    if isinstance(corrupt_save_error, type) and issubclass(
+        corrupt_save_error, BaseException
+    ):
+        return (*errors, corrupt_save_error)
+    return errors
+
+
 def is_accepted_offer_status(raw_status: Any) -> bool:
     """Return True when a contract offer_status is ACCEPTED or absent (None).
 
@@ -996,20 +1016,33 @@ def extract_agreed_incoming_deals_fast(
                 layout, ci, np, clock, person_layout, contract_layout, save_info.file_name
             )
             last_pos = len(offsets) - 1
+            decode_person_errors = _candidate_decode_errors()
             candidates: list[Any] = []
+            skipped_corrupt_candidates = 0
+            first_decode_exc: Exception | None = None
             for pos in candidate_positions:
                 if (monotonic_fn() - t0) >= budget_sec:
                     break
                 off = offsets[pos]
-                p_obj, _ = decoder.decode(
-                    game_db,
-                    off,
-                    window_end(pr, pos, db_len),
-                    is_last_record=(pos == last_pos),
-                    next_record_ambiguous=(pos + 1) in ambiguous,
-                    suspension_entries=(),
-                )
+                try:
+                    p_obj, _ = decoder.decode(
+                        game_db,
+                        off,
+                        window_end(pr, pos, db_len),
+                        is_last_record=(pos == last_pos),
+                        next_record_ambiguous=(pos + 1) in ambiguous,
+                        suspension_entries=(),
+                    )
+                except decode_person_errors as exc:
+                    skipped_corrupt_candidates += 1
+                    if first_decode_exc is None:
+                        first_decode_exc = (
+                            exc if isinstance(exc, Exception) else RuntimeError(str(exc))
+                        )
+                    continue
                 candidates.append(p_obj)
+            if skipped_corrupt_candidates > 0 and first_decode_exc is not None:
+                record_fallback("agreed_incoming_deals_candidate", first_decode_exc)
 
         if not candidates:
             return []
@@ -2404,19 +2437,7 @@ def extract_club_players_fast(
             game_db_length = len(game_db)
             last_position = len(record_offsets) - 1
 
-            import fmsave as _fmsave_pkg
-
-            corrupt_save_error = getattr(_fmsave_pkg, "CorruptSaveError", None)
-            decode_person_errors: tuple[type[BaseException], ...] = (
-                ValueError,
-                TypeError,
-                IndexError,
-                struct.error,
-            )
-            if isinstance(corrupt_save_error, type) and issubclass(
-                corrupt_save_error, BaseException
-            ):
-                decode_person_errors = (*decode_person_errors, corrupt_save_error)
+            decode_person_errors = _candidate_decode_errors()
 
             decode_person_fn = decoder.decode_person
             try:
@@ -2568,6 +2589,8 @@ def extract_club_players_fast(
                             seen_cand.add(pos_cand)
                             cand_positions.append(pos_cand)
 
+                    skipped_corrupt_loans = 0
+                    first_loan_decode_exc: Exception | None = None
                     for pos_cand in cand_positions:
                         if len(raw_loans_out) >= 40 or (time.monotonic() - scan_t0) >= 2.5:
                             break
@@ -2582,7 +2605,14 @@ def extract_club_players_fast(
                                 next_record_ambiguous=((pos_cand + 1) in ambiguous_positions),
                                 suspension_entries=(),
                             )
-                        except (ValueError, TypeError, IndexError, struct.error):
+                        except decode_person_errors as exc:
+                            skipped_corrupt_loans += 1
+                            if first_loan_decode_exc is None:
+                                first_loan_decode_exc = (
+                                    exc
+                                    if isinstance(exc, Exception)
+                                    else RuntimeError(str(exc))
+                                )
                             continue
                         if (
                             bool(getattr(p_lo, "on_loan", False))
@@ -2600,6 +2630,8 @@ def extract_club_players_fast(
                                     rec_end_c,
                                     history_layout,
                                 )
+                    if skipped_corrupt_loans > 0 and first_loan_decode_exc is not None:
+                        record_fallback("players_loans_out_candidate", first_loan_decode_exc)
             except Exception as exc:
                 record_fallback("players_loans_out", exc)
                 raw_loans_out = []
@@ -3892,14 +3924,9 @@ def _decode_staff_rows_from_membership(
     row_persons = {person_id for _c_uid, person_id in rows_by_club_and_person}
     objects: dict[int, Any] = {}
     hdr_reader = _header_reader(staff_layout)
-    for idx, person_id in enumerate(sorted(row_persons)):
-        if (
-            time_budget_s is not None
-            and t0 is not None
-            and (idx & 31) == 0
-            and (monotonic_fn() - t0) >= time_budget_s
-        ):
-            break
+    human_entries: list[tuple[int, int, int, bool]] = []
+    regular_entries: list[tuple[int, int, int, bool]] = []
+    for person_id in sorted(row_persons):
         header = header_by_person[person_id]
         header_values = _header_values(game_db, header, hdr_reader, staff_layout)
         if header_values is None:
@@ -3908,6 +3935,21 @@ def _decode_staff_rows_from_membership(
         is_human_manager = kind == staff_layout.human_kind
         if skip_humans and is_human_manager:
             continue
+        if is_human_manager:
+            human_entries.append((person_id, header, uid, True))
+        else:
+            regular_entries.append((person_id, header, uid, False))
+
+    for idx, (person_id, header, uid, is_human_manager) in enumerate(
+        human_entries + regular_entries
+    ):
+        if (
+            time_budget_s is not None
+            and t0 is not None
+            and (idx & 31) == 0
+            and (monotonic_fn() - t0) >= time_budget_s
+        ):
+            break
         block = None
         if not is_human_manager:
             block, *_ = _read_ability_block(game_db, header, staff_layout)
@@ -3970,9 +4012,11 @@ def _decode_staff_rows_from_membership(
             ),
         )
 
-    filtered_rows = {
-        k: v for k, v in rows_by_club_and_person.items() if k[1] in objects
-    }
+    ordered_row_keys = sorted(
+        (k for k in rows_by_club_and_person if k[1] in objects),
+        key=lambda k: (0 if objects[k[1]].is_human_manager else 1, k[1], k[0]),
+    )
+    filtered_rows = {k: rows_by_club_and_person[k] for k in ordered_row_keys}
     if not filtered_rows:
         return []
     roles = _row_roles(game_db, filtered_rows, no_contract_roles, layouts)
@@ -3985,7 +4029,21 @@ def _decode_staff_rows_from_membership(
         contract_decoder,
         staff_layout,
     )
-    return list(rows)
+    rows_list = list(rows)
+    if len(rows_list) > 1:
+        person_sort_by_uid: dict[int, tuple[int, int]] = {}
+        for person_id, obj in objects.items():
+            sort_key = (0 if obj.is_human_manager else 1, person_id)
+            for candidate_uid in (obj.unique_id, obj.uid):
+                if candidate_uid is not None and candidate_uid not in person_sort_by_uid:
+                    person_sort_by_uid[candidate_uid] = sort_key
+        rows_list.sort(
+            key=lambda row: person_sort_by_uid.get(
+                _to_int(getattr(row, "uid", None), None),  # type: ignore[arg-type]
+                (1, 1 << 62),
+            )
+        )
+    return rows_list
 
 
 def _is_first_team_manager_staff_row(st: Any) -> bool:

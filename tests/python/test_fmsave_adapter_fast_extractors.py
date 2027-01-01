@@ -2512,5 +2512,358 @@ class TestR540SharedWageBenchmarksOptimization(unittest.TestCase):
         self.assertIsNone(fast_idx.get("player_weekly_wages"))
 
 
+class TestR967CorruptSaveErrorPerCandidate(unittest.TestCase):
+    """Regression tests for R967: per-candidate CorruptSaveError handling in loans_out and agreed incoming deals."""
+
+    def test_candidate_decode_errors_includes_corrupt_save_error_and_falls_back(self) -> None:
+        class _FakeCorruptSaveError(Exception):
+            pass
+
+        stubs_with = _make_stub_packages()
+        stubs_with["fmsave"].CorruptSaveError = _FakeCorruptSaveError  # type: ignore[attr-defined]
+        with _patch_fmsave_modules(stubs_with):
+            errs = adapter._candidate_decode_errors()
+        self.assertIn(_FakeCorruptSaveError, errs)
+        self.assertIn(ValueError, errs)
+        self.assertIn(struct.error, errs)
+
+        stubs_without = _make_stub_packages()
+        with _patch_fmsave_modules(stubs_without):
+            errs_no_attr = adapter._candidate_decode_errors()
+        self.assertEqual(errs_no_attr, (ValueError, TypeError, IndexError, struct.error))
+
+    def test_loans_out_survives_corrupt_save_error_on_second_candidate(self) -> None:
+        class _FakeCorruptSaveError(Exception):
+            pass
+
+        stubs = _make_stub_packages("fmsave._layouts", "fmsave._save")
+        stubs["fmsave"].CorruptSaveError = _FakeCorruptSaveError  # type: ignore[attr-defined]
+
+        contract_layout = types.SimpleNamespace(
+            tag=b"\x01\x00l\x07",
+            selector_offset=5,
+            team_id_offset=9,
+            wage_offset=13,
+        )
+        layouts_mod = stubs["fmsave._layouts"]
+        layouts_mod.ContractLayout = type("ContractLayout", (), {})
+        layouts_mod.PersonBlockLayout = type("PersonBlockLayout", (), {})
+        layouts_mod.SuspensionLayout = type("SuspensionLayout", (), {})
+        layouts_mod.StaffLayout = type("StaffLayout", (), {})
+        layouts_mod.find_layout = lambda cls, *_a, **_kw: types.SimpleNamespace(
+            layout=contract_layout if cls is layouts_mod.ContractLayout else types.SimpleNamespace()
+        )
+        stubs["fmsave._save"].GAME_DB_SECTION = "game_db"
+        stubs["fmsave._save"].HISTORY_SELECTORS_CACHE_KEY = "hist_sel"
+        stubs["fmsave._save"].OMITTED_HISTORY_SELECTORS_CACHE_KEY = "omitted_hist_sel"
+        stubs["fmsave._save"].PLAYERS_TABLE_CACHE_KEY = "players_table"
+
+        clock_mod = types.ModuleType("fmsave._clock")
+        clock_mod.SaveClock = lambda d: types.SimpleNamespace(game_date=d)
+        stubs["fmsave._clock"] = clock_mod
+
+        pscan_mod = types.ModuleType("fmsave.readers.player_scan")
+        pscan_mod.window_end = _stub_window_end
+        stubs["fmsave.readers.player_scan"] = pscan_mod
+
+        hist_mod = types.ModuleType("fmsave.readers.season_history")
+        hist_mod.find_history_layout = lambda _b: types.SimpleNamespace()
+        hist_mod.history_selector = lambda _db, _lbs, off, _end, _hl: off + 7
+        stubs["fmsave.readers.season_history"] = hist_mod
+
+        models_players_mod = types.ModuleType("fmsave.models.players")
+        models_players_mod.Player = types.SimpleNamespace
+        stubs["fmsave.models.players"] = models_players_mod
+
+        table_mod = types.ModuleType("fmsave.table")
+        table_mod.Table = lambda rows, *_a, **_kw: list(rows)
+        stubs["fmsave.table"] = table_mod
+
+        susp_mod = types.ModuleType("fmsave.readers.suspensions")
+        susp_mod.named_entries = lambda by_pos, _fn: by_pos
+        stubs["fmsave.readers.suspensions"] = susp_mod
+
+        class _Decoder:
+            person_decoder = types.SimpleNamespace(last_block_start=0)
+
+            def closing_header(self, *_a: Any, **_kw: Any) -> Any:
+                return types.SimpleNamespace()
+
+            def decode_person(self, *_a: Any, **_kw: Any) -> None:
+                return None
+
+            def decode(self, _db: Any, off: int, *_a: Any, **_kw: Any) -> tuple[Any, Any]:
+                if off == 20:
+                    return (
+                        types.SimpleNamespace(
+                            uid=1001,
+                            club_uid=50,
+                            on_loan=False,
+                            loan_parent_club_uid=None,
+                        ),
+                        None,
+                    )
+                if off == 120:
+                    return (
+                        types.SimpleNamespace(
+                            uid=2002,
+                            club_uid=99,
+                            on_loan=True,
+                            loan_parent_club_uid=50,
+                        ),
+                        None,
+                    )
+                if off == 220:
+                    raise _FakeCorruptSaveError("corrupt loan candidate")
+                raise AssertionError(f"unexpected decode offset {off}")
+
+        players_mod = types.ModuleType("fmsave.readers.players")
+        players_mod.build_player_decoder = lambda *_a, **_kw: _Decoder()
+        stubs["fmsave.readers.players"] = players_mod
+
+        buf = bytearray(340)
+        struct.pack_into("<I", buf, 20, 101)   # pos 0: managed club player
+        struct.pack_into("<I", buf, 120, 202)  # pos 1: valid loaned-out player
+        struct.pack_into("<I", buf, 220, 202)  # pos 2: corrupt loan candidate
+        # Contract tag offsets for pos 1 (sel=2) and pos 2 (sel=3)
+        buf[150:154] = contract_layout.tag
+        struct.pack_into("<II", buf, 155, 2, 101)
+        buf[250:254] = contract_layout.tag
+        struct.pack_into("<II", buf, 255, 3, 101)
+
+        ci = types.SimpleNamespace(
+            team_to_club={101: (50, 0), 202: (99, 0)},
+            clubs=(types.SimpleNamespace(uid=50, parent_club_uid=None),),
+            record_spans=(),
+        )
+        pr = types.SimpleNamespace(
+            layout=types.SimpleNamespace(team_id_offset=0),
+            record_offsets=(20, 120, 220),
+            ambiguous_positions=frozenset(),
+            pindexes=(0, 1, 2),
+            uids=(1001, 2002, 3003),
+            position_by_pindex={0: 0, 1: 1, 2: 2},
+        )
+
+        class _Ctx:
+            info = types.SimpleNamespace(
+                game="FM27",
+                game_date=datetime.date(2026, 8, 1),
+                section_schemas={"game_db": 4000},
+                build="27.2.1",
+                file_name="test.fm",
+            )
+            competition_names = False
+
+            def __init__(self) -> None:
+                self._cache: dict[str, Any] = {}
+
+            @contextlib.contextmanager
+            def section(self, _name: str) -> Any:
+                yield bytes(buf)
+
+            def club_index(self) -> Any:
+                return ci
+
+            def player_records(self) -> Any:
+                return pr
+
+            def name_pools(self) -> Any:
+                return types.SimpleNamespace()
+
+        ctx = _Ctx()
+        save = types.SimpleNamespace(_context=ctx, competitions=lambda: [])
+        state: dict[str, Any] = {
+            "shared_contract_index": {
+                "club_uid": 50,
+                "club_team_ids": frozenset({101}),
+                "club_loan_tag_offsets": [150, 250],
+            }
+        }
+        fallbacks: list[tuple[str, str]] = []
+
+        with (
+            _patch_fmsave_modules(stubs),
+            mock.patch.object(adapter, "locate_club_suspensions_fast", return_value={}),
+        ):
+            players = adapter.extract_club_players_fast(
+                save,
+                50,
+                state,
+                record_fallback=lambda step, exc: fallbacks.append((step, type(exc).__name__)),
+            )
+
+        assert players is not None
+        self.assertEqual([p.uid for p in players], [1001])
+        # Valid loaned-out player MUST survive CorruptSaveError on the following candidate
+        self.assertEqual([p.uid for p in state["raw_loans_out"]], [2002])
+        self.assertEqual(state["loans_out_pos_by_uid"], {2002: 1})
+        self.assertEqual(ctx._cache["hist_sel"], {1001: 27, 2002: 127})
+        self.assertIn(("players_loans_out_candidate", "_FakeCorruptSaveError"), fallbacks)
+        self.assertNotIn("players_loans_out", [step for step, _ in fallbacks])
+
+    def test_agreed_incoming_deals_fast_survives_corrupt_save_error_and_preserves_outer_fallback(self) -> None:
+        class _FakeCorruptSaveError(Exception):
+            pass
+
+        managed_uid = 40
+        managed_tid = 400
+        foreign_uid = 999
+        foreign_tid = 9990
+        game_dt = datetime.date(2026, 11, 1)
+        tag = b"\x01\x00\x6c\x07"
+
+        buf = bytearray(256)
+        # Pos 0 (off 16): valid foreign candidate with agreed deal to managed_uid
+        struct.pack_into("<I", buf, 16 + 4, foreign_tid)
+        buf[32:36] = tag
+        struct.pack_into("<II", buf, 36, 1, managed_tid)  # sel = pindex 0 + 1
+        # Pos 1 (off 96): corrupt candidate
+        struct.pack_into("<I", buf, 96 + 4, foreign_tid)
+        buf[112:116] = tag
+        struct.pack_into("<II", buf, 116, 2, managed_tid)  # sel = pindex 1 + 1
+        game_db_bytes = bytes(buf)
+
+        fake_pr = types.SimpleNamespace(
+            record_offsets=(16, 96),
+            pindexes=(0, 1),
+            position_by_pindex={0: 0, 1: 1},
+            ambiguous_positions=frozenset(),
+            layout=types.SimpleNamespace(team_id_offset=4),
+        )
+        fake_ci = types.SimpleNamespace(
+            team_to_club={
+                managed_tid: (managed_uid, 0),
+                foreign_tid: (foreign_uid, 0),
+            }
+        )
+        fake_contract_layout = types.SimpleNamespace(
+            tag=tag,
+            selector_offset=4,
+            team_id_offset=8,
+            chain_window_start_offset=0,
+        )
+        fake_info = types.SimpleNamespace(
+            game_date=game_dt,
+            build="27.2.1",
+            file_name="test.fm",
+            section_schemas={"game_db": 4000},
+        )
+        fake_ctx = types.SimpleNamespace(
+            info=fake_info,
+            section=lambda _name: contextlib.nullcontext(game_db_bytes),
+            club_index=lambda: fake_ci,
+            player_records=lambda: fake_pr,
+            name_pools=lambda: types.SimpleNamespace(),
+        )
+        fake_save = types.SimpleNamespace(info=fake_info, _context=fake_ctx)
+
+        valid_player = types.SimpleNamespace(
+            uid=701,
+            name="Joao Neves",
+            club_uid=foreign_uid,
+            positions="MC",
+            age=21,
+            wage=22000,
+            value=35_000_000,
+            contract=types.SimpleNamespace(
+                chain=(
+                    types.SimpleNamespace(
+                        club_uid=managed_uid,
+                        wage=30000,
+                        start=datetime.date(2027, 7, 1),
+                        end=datetime.date(2031, 6, 30),
+                        has_terms=True,
+                        transfer_fee=12_000_000,
+                    ),
+                )
+            ),
+        )
+
+        def _make_stubs(decode_fn: Any) -> dict[str, types.ModuleType]:
+            stubs = _make_stub_packages("fmsave._layouts", "fmsave._save")
+            stubs["fmsave"].CorruptSaveError = _FakeCorruptSaveError  # type: ignore[attr-defined]
+            stubs["fmsave._layouts"].ContractLayout = type("ContractLayout", (), {})
+            stubs["fmsave._layouts"].PersonBlockLayout = type("PersonBlockLayout", (), {})
+            stubs["fmsave._layouts"].find_layout = lambda cls, *_a, **_kw: types.SimpleNamespace(
+                layout=fake_contract_layout
+                if cls is stubs["fmsave._layouts"].ContractLayout
+                else types.SimpleNamespace()
+            )
+            stubs["fmsave._save"].GAME_DB_SECTION = "game_db"
+            pscan_mod = types.ModuleType("fmsave.readers.player_scan")
+            pscan_mod.window_end = _stub_window_end
+            stubs["fmsave.readers.player_scan"] = pscan_mod
+            players_mod = types.ModuleType("fmsave.readers.players")
+            players_mod.build_player_decoder = lambda *_a, **_kw: types.SimpleNamespace(
+                decode=decode_fn
+            )
+            stubs["fmsave.readers.players"] = players_mod
+            return stubs
+
+        # Case 1: One valid candidate + one CorruptSaveError candidate -> valid deal survives + telemetry recorded
+        fallbacks: list[tuple[str, str]] = []
+
+        def _decode_mixed(_db: Any, off: int, *_a: Any, **_kw: Any) -> tuple[Any, Any]:
+            if off == 16:
+                return valid_player, None
+            raise _FakeCorruptSaveError("corrupt transfer candidate")
+
+        with _patch_fmsave_modules(_make_stubs(_decode_mixed)):
+            deals = adapter.extract_agreed_incoming_deals_fast(
+                fake_save,
+                managed_uid,
+                game_dt,
+                club_names={foreign_uid: "SL Benfica"},
+                budget_sec=4.0,
+                record_fallback=lambda k, e: fallbacks.append((k, type(e).__name__)),
+            )
+
+        assert deals is not None
+        self.assertEqual(len(deals), 1)
+        self.assertEqual(deals[0]["playerName"], "Joao Neves")
+        self.assertEqual(fallbacks, [("agreed_incoming_deals_candidate", "_FakeCorruptSaveError")])
+
+        # Case 2: Every candidate raises CorruptSaveError -> returns [] (not None) + telemetry recorded
+        all_corrupt_fb: list[tuple[str, str]] = []
+
+        def _decode_all_corrupt(_db: Any, _off: int, *_a: Any, **_kw: Any) -> tuple[Any, Any]:
+            raise _FakeCorruptSaveError("all corrupt")
+
+        with _patch_fmsave_modules(_make_stubs(_decode_all_corrupt)):
+            empty_deals = adapter.extract_agreed_incoming_deals_fast(
+                fake_save,
+                managed_uid,
+                game_dt,
+                club_names={foreign_uid: "SL Benfica"},
+                budget_sec=4.0,
+                record_fallback=lambda k, e: all_corrupt_fb.append((k, type(e).__name__)),
+            )
+
+        self.assertEqual(empty_deals, [])
+        self.assertEqual(
+            all_corrupt_fb, [("agreed_incoming_deals_candidate", "_FakeCorruptSaveError")]
+        )
+
+        # Case 3: Unexpected non-decode RuntimeError still hits outer fallback and returns None
+        unexpected_fb: list[tuple[str, str]] = []
+
+        def _decode_runtime_err(_db: Any, _off: int, *_a: Any, **_kw: Any) -> tuple[Any, Any]:
+            raise RuntimeError("unexpected decoder bug")
+
+        with _patch_fmsave_modules(_make_stubs(_decode_runtime_err)):
+            none_deals = adapter.extract_agreed_incoming_deals_fast(
+                fake_save,
+                managed_uid,
+                game_dt,
+                club_names={foreign_uid: "SL Benfica"},
+                budget_sec=4.0,
+                record_fallback=lambda k, e: unexpected_fb.append((k, type(e).__name__)),
+            )
+
+        self.assertIsNone(none_deals)
+        self.assertEqual(unexpected_fb, [("agreed_incoming_deals_fast", "RuntimeError")])
+
+
 if __name__ == "__main__":
     unittest.main()
