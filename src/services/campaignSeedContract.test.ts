@@ -10,6 +10,7 @@ import { resolve } from 'node:path';
 import {
   buildBuiltinCampaignSeed,
   buildFastSyncCampaignSeed,
+  buildMedicalFitnessCampaignSeed,
   buildProgressionArchiveSeed,
 } from '../../scripts/lib/campaign-seed.mjs';
 import { buildCashflowLedgerSummary } from '../utils/clubFinances';
@@ -687,4 +688,34 @@ test('R915: buildBuiltinCampaignSeed populates visible seasonStats on shortlistT
   assert.ok(tiers.has('Step-Up'));
   assert.ok(tiers.has('Realistic'));
   assert.ok(tiers.has('Rebuilding'));
+});
+
+test('R961: buildMedicalFitnessCampaignSeed() populates medical readiness lists without mutating buildBuiltinCampaignSeed()', () => {
+  const baseline = parseSeed();
+  const baselineDecoded = (baseline.hydratedFmSave as Record<string, unknown>)
+    .decodedPayload as Record<string, unknown>;
+  assert.deepEqual(baselineDecoded.activeInjuries, []);
+
+  const medical = JSON.parse(buildMedicalFitnessCampaignSeed()) as Record<string, unknown>;
+  const core = validateCoreStateSchema(medical);
+  assert.equal(core.valid, true, `Medical seed core schema errors: ${core.errors.join('; ')}`);
+  const full = validateStateSchema(medical);
+  assert.equal(full.valid, true, `Medical seed state schema errors: ${full.errors.join('; ')}`);
+
+  const hydrated = medical.hydratedFmSave as Record<string, unknown>;
+  const decoded = hydrated.decodedPayload as Record<string, unknown>;
+  const activeInjuries = decoded.activeInjuries as Array<Record<string, unknown>>;
+  const activeSuspensions = decoded.activeSuspensions as Array<Record<string, unknown>>;
+  const players = medical.players as Array<Record<string, unknown>>;
+
+  assert.ok(Array.isArray(activeInjuries) && activeInjuries.length >= 2);
+  assert.ok(Array.isArray(activeSuspensions) && activeSuspensions.length >= 1);
+  assert.ok(
+    players.some((p) => typeof p.condition === 'number' && p.condition < 90),
+    'must seed at least one player below LOW_CONDITION_THRESHOLD (90)',
+  );
+  assert.ok(
+    players.some((p) => typeof p.sharpness === 'number' && p.sharpness < 70),
+    'must seed at least one player below LOW_SHARPNESS_THRESHOLD (70)',
+  );
 });
