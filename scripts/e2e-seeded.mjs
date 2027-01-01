@@ -104,6 +104,7 @@ import { runShortlistPassportRecheckScenario } from './lib/e2e-scenarios/shortli
 import { runSquadAnalyticsWageValueScenario } from './lib/e2e-scenarios/squad-analytics-wage-value.mjs';
 import { runStaffMarketScenario } from './lib/e2e-scenarios/staff-market.mjs';
 import { runTacticsMutationsScenario } from './lib/e2e-scenarios/tactics-mutations.mjs';
+import { runVirtualizedListsAndWindowingScenario } from './lib/e2e-scenarios/virtualized-lists-and-windowing.mjs';
 import { runVirtualizedShortlistScenario } from './lib/e2e-scenarios/virtualized-shortlist.mjs';
 
 const AXE_PATH = resolve(process.cwd(), 'node_modules/axe-core/axe.min.js');
@@ -1318,6 +1319,7 @@ async function runProfile(client, profile, args, seedJson, bundleName, axeSource
     await runBackupRestoreConfirmScenario(scenarioCtx);
     await runFastSyncRecoveryScenario(scenarioCtx);
     await runVirtualizedShortlistScenario(scenarioCtx);
+    await runVirtualizedListsAndWindowingScenario(scenarioCtx);
     await runCancellableAiRequestsScenario(scenarioCtx);
     await runHubAuthAndDecodeRecoveryScenario(scenarioCtx);
     await runFinanceShortlistPlannerScenario(scenarioCtx);

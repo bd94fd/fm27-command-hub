@@ -533,6 +533,47 @@ export async function runCommandPaletteScenario({ client, seedJson, check }) {
       Boolean(overlayResults.every((r) => r.ok) && !overlayBoundary),
       overlayResults.map((r) => `${r.label}:${r.ok}(${r.detail})`).join(', '),
     );
+
+    // 8. Matchday Companion handoff into TacticalWarRoom companion mode
+    await client
+      .waitFor(`!document.querySelector('[role="dialog"]')`, {
+        timeout: 5000,
+        interval: 100,
+        label: 'no open dialog before Matchday Companion command',
+      })
+      .catch(() => false);
+    const companionSelected = await selectPaletteCommand(client, {
+      query: 'Matchday Companion',
+      optionPattern: '^Matchday Companion',
+      label: 'Matchday Companion',
+    });
+    const companionActivated =
+      companionSelected &&
+      Boolean(
+        await client
+          .waitFor(
+            `(() => {
+              const main = document.querySelector('main[data-active-tab="tactics"]');
+              if (!main) return false;
+              const text = (main.innerText || '').replace(/\\s+/g, ' ');
+              return /Matchday Touchline Companion/i.test(text);
+            })()`,
+            {
+              timeout: 15000,
+              interval: 150,
+              label: 'TacticalWarRoom Matchday Companion mode activated',
+            },
+          )
+          .catch(() => false),
+      );
+    const companionBoundary = await hasErrorBoundary(client);
+    check(
+      'CommandPaletteModal Matchday Companion activates TacticalWarRoom companion mode cleanly',
+      Boolean(companionSelected && companionActivated && !companionBoundary),
+      companionBoundary
+        ? 'AppErrorBoundary rendered'
+        : `selected=${companionSelected}, activated=${companionActivated}`,
+    );
   } finally {
     await seedAndReload(client, seedJson, 're-seed Arsenal after CommandPaletteModal scenario');
   }
