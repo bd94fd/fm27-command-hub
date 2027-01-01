@@ -1,4 +1,5 @@
-import React, { useMemo, useState } from 'react';
+import React, { useId, useMemo, useState } from 'react';
+import { DisclosureButton } from '../DisclosureButton';
 import { SectionHeading } from '../ui/SectionHeading';
 import { isContractDecisionAllowed, type ContractDecision } from '../../utils/contractDecision';
 import type { ContractCentreRow, ContractCentreSummary } from '../../utils/contractExpiryCentre';
@@ -67,6 +68,7 @@ export const ContractExpiryCentre: React.FC<ContractExpiryCentreProps> = ({
   const { currencySymbol } = useCurrency();
   const plannedCount = summary.renewedCount + summary.soldCount + summary.releasedCount;
   const [expanded, setExpanded] = useState(false);
+  const contractListId = useId();
   const [confirmClear, setConfirmClear] = useState(false);
   const [kindFilter, setKindFilter] = useState<ContractExpiryKindFilter>('all');
   const [search, setSearch] = useState('');
@@ -269,7 +271,7 @@ export const ContractExpiryCentre: React.FC<ContractExpiryCentreProps> = ({
               }}
             />
           ) : (
-            <ul className="divide-y divide-slate-800/80">
+            <ul id={contractListId} className="divide-y divide-slate-800/80">
               {visibleRows.map((row) => {
                 const badge = urgencyBadge(row);
                 const activeDecision = row.decision;
@@ -400,16 +402,17 @@ export const ContractExpiryCentre: React.FC<ContractExpiryCentreProps> = ({
           )}
 
           {(hiddenCount > 0 || expanded) && filteredRows.length > COLLAPSED_ROW_COUNT && (
-            <button
-              type="button"
+            <DisclosureButton
               onClick={() => setExpanded((open) => !open)}
-              aria-expanded={expanded}
+              expanded={expanded}
+              controlsId={contractListId}
+              alwaysMounted
               className="min-h-11 desktop-shell:min-h-8 w-full rounded-lg border border-slate-700 px-3 text-xs font-semibold text-slate-300 hover:bg-slate-800 cursor-pointer"
             >
               {expanded
                 ? `Show fewer (${COLLAPSED_ROW_COUNT} of ${filteredRows.length})`
                 : `Show all ${filteredRows.length} expiring contracts (${hiddenCount} more)`}
-            </button>
+            </DisclosureButton>
           )}
         </>
       )}

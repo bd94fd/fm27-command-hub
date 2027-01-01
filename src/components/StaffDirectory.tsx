@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { createRetryableLazy } from '../utils/lazyModuleCache';
 import { LazyBoundary } from './LazyBoundary';
 import type { StaffPanel } from '../utils/navigationUrl';
@@ -229,6 +229,7 @@ const StaffDirectoryInner: React.FC<StaffDirectoryProps> = ({
   const [mobileStaffLimit, setMobileStaffLimit] = useState(8);
   const [desktopStaffLimit, setDesktopStaffLimit] = useState(DESKTOP_STAFF_PAGE_SIZE);
   const [showMobileSummary, setShowMobileSummary] = useState(false);
+  const mobileSummaryPanelId = useId();
   const [vacanciesOpen, setVacanciesOpen] = useState(false);
   const [activeView, setActiveView] = useState<StaffDirectoryView>(() =>
     externalViewRequest && externalViewRequest.requestId > 0
@@ -674,6 +675,8 @@ const StaffDirectoryInner: React.FC<StaffDirectoryProps> = ({
       {/* Mobile-only 1-line tap-to-expand Backroom Summary bar (sits below sub-tabs on phones) */}
       <MobileSummaryBar
         expanded={showMobileSummary}
+        controlsId={mobileSummaryPanelId}
+        alwaysMounted
         onToggle={() => setShowMobileSummary((prev) => !prev)}
         hideAt="none"
         className="desktop-shell:hidden"
@@ -685,7 +688,10 @@ const StaffDirectoryInner: React.FC<StaffDirectoryProps> = ({
         }
       />
 
-      <div className={showMobileSummary ? 'desktop-shell:hidden space-y-3' : 'hidden'}>
+      <div
+        id={mobileSummaryPanelId}
+        className={showMobileSummary ? 'desktop-shell:hidden space-y-3' : 'hidden'}
+      >
         <StaffMetrics kpi={kpi} />
 
         <StaffActionPlanPanel

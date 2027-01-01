@@ -30,6 +30,7 @@ export interface LeagueTrajectoryChartProps {
   mode?: TrajectoryChartMode;
   onModeChange?: (mode: TrajectoryChartMode) => void;
   onSelectStandingsRace?: () => void;
+  hideModeSwitcher?: boolean;
 }
 
 const RIVAL_PALETTE = [
@@ -60,6 +61,7 @@ export const LeagueTrajectoryChart: React.FC<LeagueTrajectoryChartProps> = ({
   mode: controlledMode,
   onModeChange,
   onSelectStandingsRace,
+  hideModeSwitcher = false,
 }) => {
   const [uncontrolledMode, setUncontrolledMode] = useState<TrajectoryChartMode>('points');
   const [hoveredMd, setHoveredMd] = useState<number | null>(null);
@@ -254,58 +256,60 @@ export const LeagueTrajectoryChart: React.FC<LeagueTrajectoryChartProps> = ({
           {competitionName} · Matchday {trajectory.currentMatchday} of{' '}
           {Math.max(trajectory.totalMatchdays, trajectory.currentMatchday, 2)}
         </div>
-        <div
-          role="group"
-          aria-label="Season trajectory chart mode"
-          className="inline-flex flex-wrap max-w-full rounded-lg border border-slate-700 bg-slate-900/70 p-0.5"
-        >
-          <button
-            type="button"
-            aria-pressed={mode === 'points'}
-            onClick={() => handleModeChange('points')}
-            className={`min-h-[44px] desktop-shell:min-h-[36px] px-3 py-1 rounded-md text-xs font-medium transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${
-              mode === 'points'
-                ? 'bg-slate-800/70 text-white shadow-xs font-semibold'
-                : 'text-slate-400 hover:text-white'
-            }`}
+        {!hideModeSwitcher && (
+          <div
+            role="group"
+            aria-label="Season trajectory chart mode"
+            className="inline-flex flex-wrap max-w-full rounded-lg border border-slate-700 bg-slate-900/70 p-0.5"
           >
-            Points Race
-          </button>
-          <button
-            type="button"
-            aria-pressed={mode === 'position'}
-            onClick={() => handleModeChange('position')}
-            className={`min-h-[44px] desktop-shell:min-h-[36px] px-3 py-1 rounded-md text-xs font-medium transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${
-              mode === 'position'
-                ? 'bg-slate-800/70 text-white shadow-xs font-semibold'
-                : 'text-slate-400 hover:text-white'
-            }`}
-          >
-            Matchday Position
-          </button>
-          <button
-            type="button"
-            aria-pressed={mode === 'elo'}
-            onClick={() => handleModeChange('elo')}
-            className={`min-h-[44px] desktop-shell:min-h-[36px] px-3 py-1 rounded-md text-xs font-medium transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${
-              mode === 'elo'
-                ? 'bg-slate-800/70 text-white shadow-xs font-semibold'
-                : 'text-slate-400 hover:text-white'
-            }`}
-          >
-            Elo Power Rating
-          </button>
-          {onSelectStandingsRace && (
             <button
               type="button"
-              aria-pressed={false}
-              onClick={onSelectStandingsRace}
-              className="min-h-[44px] desktop-shell:min-h-[36px] px-3 py-1 rounded-md text-xs font-medium text-slate-400 hover:text-white transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+              aria-pressed={mode === 'points'}
+              onClick={() => handleModeChange('points')}
+              className={`min-h-[44px] desktop-shell:min-h-[36px] px-3 py-1 rounded-md text-xs font-medium transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${
+                mode === 'points'
+                  ? 'bg-slate-800/70 text-white shadow-xs font-semibold'
+                  : 'text-slate-400 hover:text-white'
+              }`}
             >
-              Standings Race
+              Points Race
             </button>
-          )}
-        </div>
+            <button
+              type="button"
+              aria-pressed={mode === 'position'}
+              onClick={() => handleModeChange('position')}
+              className={`min-h-[44px] desktop-shell:min-h-[36px] px-3 py-1 rounded-md text-xs font-medium transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${
+                mode === 'position'
+                  ? 'bg-slate-800/70 text-white shadow-xs font-semibold'
+                  : 'text-slate-400 hover:text-white'
+              }`}
+            >
+              Matchday Position
+            </button>
+            <button
+              type="button"
+              aria-pressed={mode === 'elo'}
+              onClick={() => handleModeChange('elo')}
+              className={`min-h-[44px] desktop-shell:min-h-[36px] px-3 py-1 rounded-md text-xs font-medium transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${
+                mode === 'elo'
+                  ? 'bg-slate-800/70 text-white shadow-xs font-semibold'
+                  : 'text-slate-400 hover:text-white'
+              }`}
+            >
+              Elo Power Rating
+            </button>
+            {onSelectStandingsRace && (
+              <button
+                type="button"
+                aria-pressed={false}
+                onClick={onSelectStandingsRace}
+                className="min-h-[44px] desktop-shell:min-h-[36px] px-3 py-1 rounded-md text-xs font-medium text-slate-400 hover:text-white transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+              >
+                Standings Race
+              </button>
+            )}
+          </div>
+        )}
       </div>
 
       {isEloMode && !hasEnoughEloMatches ? (

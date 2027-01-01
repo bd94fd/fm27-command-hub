@@ -1,4 +1,5 @@
-import React, { useMemo, useState } from 'react';
+import React, { useId, useMemo, useState } from 'react';
+import { DisclosureButton } from '../DisclosureButton';
 import {
   AlertTriangle,
   ChevronDown,
@@ -111,6 +112,7 @@ const DepartmentCard: React.FC<{
 }> = ({ department, staffById, onSelectStaff, onFindMissingRole }) => {
   const { currencySymbol } = useCurrency();
   const [expanded, setExpanded] = useState(false);
+  const memberListId = useId();
   const visible = expanded
     ? department.members
     : department.members.slice(0, COLLAPSED_MEMBER_COUNT);
@@ -183,7 +185,7 @@ const DepartmentCard: React.FC<{
                 ? `Reports to ${department.lead.name}`
                 : 'Department members'}
             </div>
-            <div className="divide-y divide-slate-800/70">
+            <div id={memberListId} className="divide-y divide-slate-800/70">
               {visible.map((person) => (
                 <PersonButton key={person.id} person={person} onSelect={() => select(person)} />
               ))}
@@ -192,10 +194,11 @@ const DepartmentCard: React.FC<{
         )}
 
         {(hidden > 0 || expanded) && (
-          <button
-            type="button"
+          <DisclosureButton
             onClick={() => setExpanded((open) => !open)}
-            aria-expanded={expanded}
+            expanded={expanded}
+            controlsId={memberListId}
+            alwaysMounted
             className="min-h-11 w-full inline-flex items-center justify-center gap-1.5 rounded-lg border border-slate-700 px-3 text-xs font-semibold text-slate-300 hover:bg-slate-800/70 transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500"
           >
             {expanded ? (
@@ -209,7 +212,7 @@ const DepartmentCard: React.FC<{
                 Show {hidden} more in {department.label}
               </>
             )}
-          </button>
+          </DisclosureButton>
         )}
 
         {department.id !== 'board' && department.missingRoles.length > 0 && (

@@ -3,7 +3,8 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { DisclosureButton } from './DisclosureButton';
 import { useModalDialog } from '../hooks/useModalDialog';
 import { trapTabKey } from '../utils/focusTrap';
 import { formatDisplayDate } from '../utils/dateFormat';
@@ -176,6 +177,7 @@ export const MobileMoreSheet: React.FC<MobileMoreSheetProps> = ({
     useState<StoragePersistenceStatus>('unsupported');
   const [loadingCache, setLoadingCache] = useState<boolean>(false);
   const [storageDetailsOpen, setStorageDetailsOpen] = useState<boolean>(false);
+  const storageDetailsPanelId = useId();
 
   // Refresh lightweight IndexedDB / StorageManager diagnostics whenever sheet opens
   useEffect(() => {
@@ -559,9 +561,9 @@ export const MobileMoreSheet: React.FC<MobileMoreSheetProps> = ({
             aria-label="Phone storage and privacy"
             className="rounded-xl border border-slate-700/80 bg-slate-950/60 overflow-hidden"
           >
-            <button
-              type="button"
-              aria-expanded={storageDetailsOpen}
+            <DisclosureButton
+              expanded={storageDetailsOpen}
+              controlsId={storageDetailsPanelId}
               onClick={() => setStorageDetailsOpen((prev) => !prev)}
               className="w-full min-h-[46px] px-3.5 py-2 flex flex-wrap items-center justify-between gap-2 text-left cursor-pointer hover:bg-slate-900/50 transition-colors"
             >
@@ -589,7 +591,7 @@ export const MobileMoreSheet: React.FC<MobileMoreSheetProps> = ({
                   <ChevronDown className="w-4 h-4 text-slate-400" />
                 )}
               </div>
-            </button>
+            </DisclosureButton>
 
             {/* Always-visible Privacy & usage signals row so mobile users never hunt inside collapsed storage details */}
             <div className="px-3.5 py-2.5 border-t border-slate-800/80 space-y-1.5">
@@ -735,7 +737,10 @@ export const MobileMoreSheet: React.FC<MobileMoreSheetProps> = ({
             </div>
 
             {storageDetailsOpen && (
-              <div className="px-3.5 pb-3.5 pt-2 border-t border-slate-800/80 space-y-2.5">
+              <div
+                id={storageDetailsPanelId}
+                className="px-3.5 pb-3.5 pt-2 border-t border-slate-800/80 space-y-2.5"
+              >
                 <p className="type-body text-slate-300 leading-snug">{cacheSummary.subline}</p>
                 <div className="grid grid-cols-2 gap-2 text-micro">
                   <div className="rounded-lg bg-slate-900 border border-slate-800 px-2.5 py-1.5 min-w-0">

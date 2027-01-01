@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { SectionHeading } from './ui/SectionHeading';
 import { StatusBadge } from './ui/StatusBadge';
 import { PrimaryButton } from './ui/PrimaryButton';
@@ -282,6 +282,7 @@ export const MentoringOptimizerCard: React.FC<MentoringOptimizerCardProps> = ({
 
   const isMobileViewport = useIsMobileViewport('md');
   const [expandedOnMobile, setExpandedOnMobile] = useState(false);
+  const mobileDetailsPanelId = useId();
   const [explorerExpanded, setExplorerExpanded] = useState(true);
   const [isEditing, setIsEditing] = useState(false);
   const [showUnsavedExitPrompt, setShowUnsavedExitPrompt] = useState(false);
@@ -991,10 +992,10 @@ export const MentoringOptimizerCard: React.FC<MentoringOptimizerCardProps> = ({
             </DisclosureButton>
           )}
           {hasDetails && (
-            <button
-              type="button"
+            <DisclosureButton
               onClick={() => setExpandedOnMobile((v) => !v)}
-              aria-expanded={expandedOnMobile}
+              expanded={expandedOnMobile}
+              controlsId={mobileDetailsPanelId}
               className="md:hidden min-h-[44px] px-3 py-1.5 rounded-lg border border-slate-700 bg-slate-900 text-slate-200 text-xs font-semibold inline-flex items-center gap-1 cursor-pointer"
             >
               <span>{expandedOnMobile ? 'Hide' : 'Details'}</span>
@@ -1003,7 +1004,7 @@ export const MentoringOptimizerCard: React.FC<MentoringOptimizerCardProps> = ({
               ) : (
                 <ChevronDown className="w-3.5 h-3.5" aria-hidden="true" />
               )}
-            </button>
+            </DisclosureButton>
           )}
         </div>
       </div>
@@ -1044,7 +1045,7 @@ export const MentoringOptimizerCard: React.FC<MentoringOptimizerCardProps> = ({
       )}
 
       {hasDetails && (!isMobileViewport || expandedOnMobile) && (
-        <div className="space-y-4">
+        <div id={mobileDetailsPanelId} className="space-y-4">
           {/* 0. Two-Row Influence vs Personality Map + Sign a Mentor Market Finder + Full-Width Captaincy Audit (R605, R952) */}
           {players.length > 0 && explorerExpanded && (
             <div

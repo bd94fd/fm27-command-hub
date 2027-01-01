@@ -1267,7 +1267,9 @@ test('EngineTab memoizes progression series by player.uid across comparePlayerId
       const toggleBtn = findElementProps(
         tree2,
         (el) =>
-          typeof el.props['aria-expanded'] === 'boolean' && typeof el.props.onClick === 'function',
+          (typeof el.props['aria-expanded'] === 'boolean' ||
+            typeof el.props.expanded === 'boolean') &&
+          typeof el.props.onClick === 'function',
       );
       assert.ok(toggleBtn);
       (toggleBtn.onClick as () => void)();

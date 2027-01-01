@@ -523,18 +523,35 @@ describe('R603 Poisson Match Odds, Projections & Season Charts UI', () => {
     fireEvent.click(prevBtn);
     assert.match(tooltip.textContent ?? '', /Matchday \d+/);
 
-    // Switch to lazy-loaded Standings Race
+    // Switch to lazy-loaded Standings Race while retaining keyboard focus on the mode button
+    raceBtn.focus();
+    assert.equal(harness.document.activeElement, raceBtn);
     fireEvent.click(raceBtn);
     const raceRoot = await screen.findByTestId('standings-race-replay');
     assert.ok(raceRoot);
     assert.ok(screen.getByTestId('standings-race-heading'));
-
-    // Switch back to Points Race from Standings Race
-    fireEvent.click(screen.getByRole('button', { name: 'Points Race' }));
-    assert.ok(screen.getByTestId('league-trajectory-chart'));
+    assert.equal(raceBtn.getAttribute('aria-pressed'), 'true');
     assert.equal(
-      screen.getByRole('button', { name: 'Points Race' }).getAttribute('aria-pressed'),
-      'true',
+      harness.document.activeElement,
+      raceBtn,
+      'Expected focus to stay on Standings Race button after lazy chart mount',
+    );
+    assert.equal(
+      screen.getAllByRole('group', { name: 'Season trajectory chart mode' }).length,
+      1,
+      'Expected a single lifted Season trajectory chart mode switcher',
+    );
+
+    // Switch back to Points Race from Standings Race while retaining focus
+    const pointsBtn = screen.getByRole('button', { name: 'Points Race' });
+    pointsBtn.focus();
+    fireEvent.click(pointsBtn);
+    assert.ok(screen.getByTestId('league-trajectory-chart'));
+    assert.equal(pointsBtn.getAttribute('aria-pressed'), 'true');
+    assert.equal(
+      harness.document.activeElement,
+      pointsBtn,
+      'Expected focus to stay on Points Race button when leaving Standings Race',
     );
   });
 

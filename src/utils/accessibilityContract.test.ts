@@ -1952,7 +1952,7 @@ test('WCAG 2.2 SC 4.1.3 & 2.4.3: InteractivePitchBuilder and PwaStatusBanners ad
   );
 });
 
-test('WCAG 2.2 SC 4.1.2 & 4.1.3: AST contract enforces DisclosureButton controlsId and forbids interactive descendants inside role="status" and role="alert"', async () => {
+test('WCAG 2.2 SC 4.1.2 & 4.1.3: AST contract enforces DisclosureButton controlsId and forbids interactive descendants inside role="status", role="alert", and aria-live regions', async () => {
   const { parseSync } = await import('oxc-parser');
 
   const INTERACTIVE_TAGS = new Set([
@@ -2015,14 +2015,14 @@ test('WCAG 2.2 SC 4.1.2 & 4.1.3: AST contract enforces DisclosureButton controls
     const missingControls: string[] = [];
     const liveInteractive: string[] = [];
 
-    const visit = (node: unknown, liveRole: 'status' | 'alert' | null) => {
+    const visit = (node: unknown, liveRegionLabel: string | null) => {
       if (!node || typeof node !== 'object') return;
       if (Array.isArray(node)) {
-        for (const item of node) visit(item, liveRole);
+        for (const item of node) visit(item, liveRegionLabel);
         return;
       }
       const rec = node as Record<string, unknown>;
-      let nextLiveRole = liveRole;
+      let nextLiveRegionLabel = liveRegionLabel;
 
       if (rec.type === 'JSXElement') {
         const opening = rec.openingElement as Record<string, unknown> | undefined;
@@ -2034,21 +2034,27 @@ test('WCAG 2.2 SC 4.1.2 & 4.1.3: AST contract enforces DisclosureButton controls
           missingControls.push(`${rel}:${line}: <DisclosureButton> must specify controlsId`);
         }
 
-        if (liveRole && tag && INTERACTIVE_TAGS.has(tag)) {
+        if (liveRegionLabel && tag && INTERACTIVE_TAGS.has(tag)) {
           liveInteractive.push(
-            `${rel}:${line}: <${tag}> must not sit inside a role="${liveRole}" live region`,
+            `${rel}:${line}: <${tag}> must not sit inside a ${liveRegionLabel} live region`,
           );
         }
 
         const roleAttr = getStringLiteralAttr(getAttr(opening, 'role'));
+        const ariaLiveAttr = getStringLiteralAttr(getAttr(opening, 'aria-live'));
         if (roleAttr === 'status' || roleAttr === 'alert') {
-          nextLiveRole = roleAttr;
+          nextLiveRegionLabel = `role="${roleAttr}"`;
+        } else if (
+          (ariaLiveAttr === 'polite' || ariaLiveAttr === 'assertive') &&
+          roleAttr !== 'log'
+        ) {
+          nextLiveRegionLabel = `aria-live="${ariaLiveAttr}"`;
         }
       }
 
       for (const key of Object.keys(rec)) {
         if (key === 'type' || key === 'start' || key === 'end' || key === 'loc') continue;
-        if (rec[key] && typeof rec[key] === 'object') visit(rec[key], nextLiveRole);
+        if (rec[key] && typeof rec[key] === 'object') visit(rec[key], nextLiveRegionLabel);
       }
     };
 
@@ -2074,6 +2080,17 @@ test('WCAG 2.2 SC 4.1.2 & 4.1.3: AST contract enforces DisclosureButton controls
           <button type="button">Retry</button>
           <PrimaryButton>Reload</PrimaryButton>
         </div>
+        <div aria-live="polite">
+          <span>Selected player</span>
+          <button type="button">Open Profile</button>
+        </div>
+        <div aria-live="assertive">
+          <span>Critical error</span>
+          <PrimaryButton>Fix Now</PrimaryButton>
+        </div>
+        <div role="log" aria-live="polite">
+          <button type="button">Copy transcript entry</button>
+        </div>
         <div>
           <span role="status">Saved</span>
           <button type="button">Undo</button>
@@ -2082,11 +2099,15 @@ test('WCAG 2.2 SC 4.1.2 & 4.1.3: AST contract enforces DisclosureButton controls
           <span role="alert">Error occurred</span>
           <button type="button">Retry</button>
         </div>
+        <div>
+          <span aria-live="polite">Selected player</span>
+          <button type="button">Open Profile</button>
+        </div>
       </>
     );`,
   );
   assert.equal(synthetic.missingControls.length, 2);
-  assert.equal(synthetic.liveInteractive.length, 4);
+  assert.equal(synthetic.liveInteractive.length, 6);
 
   const repoMissingControls: string[] = [];
   const repoLiveInteractive: string[] = [];
@@ -2100,7 +2121,12 @@ test('WCAG 2.2 SC 4.1.2 & 4.1.3: AST contract enforces DisclosureButton controls
       if (!entry.name.endsWith('.tsx') || entry.name.includes('.test.')) continue;
       const rel = full.replace(/\\/g, '/');
       const src = read(rel);
-      if (!src.includes('DisclosureButton') && !src.includes('status') && !src.includes('alert')) {
+      if (
+        !src.includes('DisclosureButton') &&
+        !src.includes('status') &&
+        !src.includes('alert') &&
+        !src.includes('aria-live')
+      ) {
         continue;
       }
       const { missingControls, liveInteractive } = scanFile(rel, src);
@@ -2112,6 +2138,131 @@ test('WCAG 2.2 SC 4.1.2 & 4.1.3: AST contract enforces DisclosureButton controls
 
   assert.deepEqual(repoMissingControls, []);
   assert.deepEqual(repoLiveInteractive, []);
+});
+
+test('R974 WCAG 2.2 SC 4.1.2: AST contract forbids raw <button aria-expanded> outside allowlisted aria-haspopup popover/menu triggers and flags unconditional aria-controls', async () => {
+  const { parseSync } = await import('oxc-parser');
+
+  const POPOVER_TRIGGER_ALLOWLIST = new Set([
+    'src/components/MetricInfoPopover.tsx',
+    'src/components/StatusPillOverflow.tsx',
+    'src/components/analyst/AnalystLevelPicker.tsx',
+    'src/components/meta/MetaRatingBadge.tsx',
+    'src/components/mobile/MobileViewLensPicker.tsx',
+    'src/components/shell/AppHeader.tsx',
+  ]);
+
+  const getTagName = (opening: Record<string, unknown> | undefined): string | null => {
+    const name = opening?.name as Record<string, unknown> | undefined;
+    return name?.type === 'JSXIdentifier' && typeof name.name === 'string' ? name.name : null;
+  };
+
+  const getAttr = (opening: Record<string, unknown> | undefined, attrName: string) => {
+    const attrs = (opening?.attributes ?? []) as Array<Record<string, unknown>>;
+    return attrs.find(
+      (a) =>
+        a.type === 'JSXAttribute' &&
+        (a.name as Record<string, unknown> | undefined)?.type === 'JSXIdentifier' &&
+        (a.name as Record<string, unknown>).name === attrName,
+    );
+  };
+
+  const isConditionalExpressionAttr = (attr: Record<string, unknown> | undefined): boolean => {
+    const value = attr?.value as Record<string, unknown> | undefined;
+    if (!value || value.type !== 'JSXExpressionContainer') return false;
+    const expr = value.expression as Record<string, unknown> | undefined;
+    return expr?.type === 'ConditionalExpression' || expr?.type === 'LogicalExpression';
+  };
+
+  const scanFile = (rel: string, src: string) => {
+    const parsed = parseSync(rel, src, { lang: 'tsx' });
+    const violations: string[] = [];
+
+    const visit = (node: unknown) => {
+      if (!node || typeof node !== 'object') return;
+      if (Array.isArray(node)) {
+        for (const item of node) visit(item);
+        return;
+      }
+      const rec = node as Record<string, unknown>;
+      if (rec.type === 'JSXElement') {
+        const opening = rec.openingElement as Record<string, unknown> | undefined;
+        const tag = getTagName(opening);
+        if (tag === 'button' && getAttr(opening, 'aria-expanded')) {
+          const start = typeof opening?.start === 'number' ? opening.start : 0;
+          const line = src.slice(0, start).split('\n').length;
+          const hasPopup = Boolean(getAttr(opening, 'aria-haspopup'));
+          if (!POPOVER_TRIGGER_ALLOWLIST.has(rel) || !hasPopup) {
+            violations.push(
+              `${rel}:${line}: raw <button aria-expanded> must migrate to <DisclosureButton expanded={...} controlsId={...}>`,
+            );
+          } else {
+            const controlsAttr = getAttr(opening, 'aria-controls');
+            if (controlsAttr && !isConditionalExpressionAttr(controlsAttr)) {
+              violations.push(
+                `${rel}:${line}: allowlisted <button aria-expanded> must not set unconditional aria-controls`,
+              );
+            }
+          }
+        }
+      }
+
+      for (const key of Object.keys(rec)) {
+        if (key === 'type' || key === 'start' || key === 'end' || key === 'loc') continue;
+        if (rec[key] && typeof rec[key] === 'object') visit(rec[key]);
+      }
+    };
+
+    visit(parsed.program);
+    return violations;
+  };
+
+  // Synthetic positive & negative fixture self-checks
+  assert.equal(
+    scanFile(
+      'src/components/ExampleInline.tsx',
+      `export const Bad = () => (
+        <>
+          <button type="button" aria-expanded={open}>Toggle</button>
+          <button type="button" aria-expanded={open} aria-haspopup="dialog">Unallowlisted</button>
+          <DisclosureButton expanded={open} controlsId="panel-1">Valid</DisclosureButton>
+        </>
+      );`,
+    ).length,
+    2,
+  );
+  assert.equal(
+    scanFile(
+      'src/components/MetricInfoPopover.tsx',
+      `export const BadPopover = () => (
+        <>
+          <button type="button" aria-expanded={open} aria-haspopup="dialog" aria-controls="pop-1">Bad</button>
+          <button type="button" aria-expanded={open} aria-haspopup="dialog" aria-controls={open ? popId : undefined}>Good</button>
+        </>
+      );`,
+    ).length,
+    1,
+  );
+
+  const repoViolations: string[] = [];
+  const scanDir = (dir: string) => {
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      const full = path.join(dir, entry.name);
+      if (entry.isDirectory()) {
+        scanDir(full);
+        continue;
+      }
+      if (!entry.name.endsWith('.tsx') || entry.name.includes('.test.')) continue;
+      const rel = full.replace(/\\/g, '/');
+      if (rel === 'src/components/DisclosureButton.tsx') continue;
+      const src = read(rel);
+      if (!src.includes('aria-expanded')) continue;
+      repoViolations.push(...scanFile(rel, src));
+    }
+  };
+  scanDir('src/components');
+
+  assert.deepEqual(repoViolations, []);
 });
 
 test('WCAG 2.2 SC 1.3.1: recursive AST scan enforces rowHeader on all DataTable consumers and <th scope="row"> on all standalone tables', async () => {

@@ -169,7 +169,7 @@ test('R185: AutoSyncWorkspace renders desktop Hub sub-tabs, lazy-loads baseline 
   // AnalystComposer collapses decode and Fast Sync toggles behind Sync options on desktop too
   assert.doesNotMatch(composer, /flex md:hidden items-center justify-between/);
   assert.doesNotMatch(composer, /hidden md:flex/);
-  assert.match(composer, /aria-controls="analyst-composer-sync-options"/);
+  assert.match(composer, /controlsId="analyst-composer-sync-options"/);
 });
 
 test('R180: user-facing copy replaces internal decoder and QA jargon across shell, proof, governance, sync, and reset flows', () => {

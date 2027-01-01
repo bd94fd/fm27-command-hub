@@ -560,7 +560,7 @@ describe('R602: ShortlistView Worth Another Try banner & SaveSnapshotDiffPanel R
       harness.animationFrame.flush();
       await harness.flushMicrotasks(6);
     });
-    fireEvent.click(getByRole('button', { name: 'Keep Tomas Araujo hidden' }));
+    fireEvent.click(getByRole('button', { name: 'Keep Hidden for Tomas Araujo' }));
     await act(async () => {
       harness.animationFrame.flush();
       await harness.flushMicrotasks(6);

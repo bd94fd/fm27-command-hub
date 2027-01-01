@@ -3,7 +3,8 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useId, useState } from 'react';
+import { DisclosureButton } from './DisclosureButton';
 import { AlertCircle, ChevronDown, ChevronRight, X } from 'lucide-react';
 import { isShareLinkSession } from '../hooks/useShareSummary';
 import {
@@ -59,6 +60,7 @@ export const InlineAiErrorBanner: React.FC<InlineAiErrorBannerProps> = ({
   className = '',
 }) => {
   const [showTechnicalDetails, setShowTechnicalDetails] = useState(false);
+  const technicalDetailsPanelId = useId();
 
   useEffect(() => {
     setShowTechnicalDetails(false);
@@ -94,9 +96,9 @@ export const InlineAiErrorBanner: React.FC<InlineAiErrorBannerProps> = ({
           <p className="min-w-0 break-words font-medium leading-snug text-rose-200">{message}</p>
           {trimmedDetail && (
             <div className="pt-0.5">
-              <button
-                type="button"
-                aria-expanded={showTechnicalDetails}
+              <DisclosureButton
+                expanded={showTechnicalDetails}
+                controlsId={technicalDetailsPanelId}
                 onClick={() => {
                   const nextExpanded = !showTechnicalDetails;
                   setShowTechnicalDetails(nextExpanded);
@@ -110,9 +112,12 @@ export const InlineAiErrorBanner: React.FC<InlineAiErrorBannerProps> = ({
                 ) : (
                   <ChevronRight className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                 )}
-              </button>
+              </DisclosureButton>
               {showTechnicalDetails && (
-                <div className="mt-1 rounded-md border border-rose-900/60 bg-rose-950/60 px-3 py-1.5 font-mono type-meta text-rose-200 break-words">
+                <div
+                  id={technicalDetailsPanelId}
+                  className="mt-1 rounded-md border border-rose-900/60 bg-rose-950/60 px-3 py-1.5 font-mono type-meta text-rose-200 break-words"
+                >
                   {trimmedDetail}
                 </div>
               )}

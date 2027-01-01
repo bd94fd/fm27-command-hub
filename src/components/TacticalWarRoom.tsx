@@ -3,10 +3,12 @@ import React, {
   useCallback,
   useContext,
   useEffect,
+  useId,
   useMemo,
   useRef,
   useState,
 } from 'react';
+import { DisclosureButton } from './DisclosureButton';
 import { getTacticsMountRequestKey, useSubtabTelemetry } from '../hooks/useSubtabTelemetry';
 import { captureEvent } from '../utils/telemetry';
 import { createRetryableLazy } from '../utils/lazyModuleCache';
@@ -483,9 +485,11 @@ const TacticalWarRoomInner: React.FC<TacticalWarRoomProps> = ({
   const [solvedSlots, setSolvedSlots] = useState<SolvedSlot[]>([]);
   const [includeYouthInWarRoom, setIncludeYouthInWarRoom] = useState<boolean>(false);
   const [showMobileSuspensions, setShowMobileSuspensions] = useState<boolean>(false);
+  const mobileSuspensionsPanelId = useId();
   const [showLastMatchBlueprint, setShowLastMatchBlueprint] = useState<boolean>(false);
   const isMobileViewport = useIsMobileViewport('compact');
   const [showMobilePlayCheck, setShowMobilePlayCheck] = useState<boolean>(false);
+  const mobilePlayCheckPanelId = useId();
 
   useEffect(() => {
     setShowLastMatchBlueprint(false);
@@ -737,10 +741,11 @@ const TacticalWarRoomInner: React.FC<TacticalWarRoomProps> = ({
                         hydratedFmSave?.decodedPayload?.upcomingFixtures?.[0]?.competition ?? null;
                       return (
                         <div className="p-3 sm:p-4 rounded-xl border border-amber-500/40 bg-slate-900/70 space-y-2">
-                          <button
-                            type="button"
+                          <DisclosureButton
                             onClick={() => setShowMobileSuspensions((prev) => !prev)}
-                            aria-expanded={showMobileSuspensions}
+                            expanded={showMobileSuspensions}
+                            controlsId={mobileSuspensionsPanelId}
+                            alwaysMounted
                             className="desktop-shell:hidden w-full min-h-[44px] flex items-center justify-between gap-2 text-left text-xs font-bold text-amber-300 cursor-pointer"
                           >
                             <span className="flex items-center gap-1.5 truncate">
@@ -753,12 +758,13 @@ const TacticalWarRoomInner: React.FC<TacticalWarRoomProps> = ({
                             <span className="shrink-0 font-mono type-meta text-amber-200">
                               {showMobileSuspensions ? 'Hide ▲' : 'View ▼'}
                             </span>
-                          </button>
+                          </DisclosureButton>
                           <div className="hidden desktop-shell:flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-amber-300">
                             <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0" />
                             <span>Active Suspensions ({combinedSuspensions.length})</span>
                           </div>
                           <div
+                            id={mobileSuspensionsPanelId}
                             className={
                               showMobileSuspensions
                                 ? 'flex flex-wrap gap-1.5'
@@ -833,10 +839,10 @@ const TacticalWarRoomInner: React.FC<TacticalWarRoomProps> = ({
 
                         return (
                           <div className="order-2 desktop-shell:order-1 space-y-2">
-                            <button
-                              type="button"
-                              aria-expanded={showLastMatchBlueprint}
-                              aria-controls="last-match-tactic-blueprint-panel"
+                            <DisclosureButton
+                              expanded={showLastMatchBlueprint}
+                              controlsId="last-match-tactic-blueprint-panel"
+                              alwaysMounted
                               className="w-full min-h-[44px] px-4 py-2 rounded-xl border border-slate-800 bg-slate-900 hover:bg-slate-800/70 text-left flex items-center justify-between gap-2 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 transition-colors"
                               onClick={() => {
                                 const nextExpanded = !showLastMatchBlueprint;
@@ -871,7 +877,7 @@ const TacticalWarRoomInner: React.FC<TacticalWarRoomProps> = ({
                                   <ChevronDown className="w-4 h-4" aria-hidden="true" />
                                 )}
                               </span>
-                            </button>
+                            </DisclosureButton>
                             <div
                               id="last-match-tactic-blueprint-panel"
                               className={showLastMatchBlueprint ? 'block' : 'hidden'}
@@ -942,9 +948,10 @@ const TacticalWarRoomInner: React.FC<TacticalWarRoomProps> = ({
                   </div>
 
                   <div className="space-y-2 desktop-shell:space-y-0">
-                    <button
-                      type="button"
-                      aria-expanded={showMobilePlayCheck}
+                    <DisclosureButton
+                      expanded={showMobilePlayCheck}
+                      controlsId={mobilePlayCheckPanelId}
+                      alwaysMounted
                       className="desktop-shell:hidden w-full min-h-[44px] px-4 py-2 rounded-xl border border-slate-800 bg-slate-900 text-left flex items-center justify-between gap-2 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 transition-colors"
                       onClick={() => setShowMobilePlayCheck((prev) => !prev)}
                     >
@@ -972,8 +979,11 @@ const TacticalWarRoomInner: React.FC<TacticalWarRoomProps> = ({
                           <ChevronDown className="w-4 h-4" aria-hidden="true" />
                         )}
                       </span>
-                    </button>
-                    <div className={showMobilePlayCheck ? 'block' : 'hidden desktop-shell:block'}>
+                    </DisclosureButton>
+                    <div
+                      id={mobilePlayCheckPanelId}
+                      className={showMobilePlayCheck ? 'block' : 'hidden desktop-shell:block'}
+                    >
                       {(!isMobileViewport || showMobilePlayCheck) && (
                         <LazyBoundary
                           scopeLabel="Play vs Instructions"

@@ -7,7 +7,8 @@
  * interactive elements).
  */
 
-import React, { useState } from 'react';
+import React, { useId, useState } from 'react';
+import { DisclosureButton } from '../DisclosureButton';
 import { Plus, Trash2, X } from 'lucide-react';
 import type { ShortlistRecord } from '../../types/fm27';
 import { useCurrency } from '../../context/CurrencyContext';
@@ -46,6 +47,7 @@ export const ShortlistSwitcherStrip: React.FC<ShortlistSwitcherStripProps> = ({
 }) => {
   const { currencySymbol } = useCurrency();
   const [isCreating, setIsCreating] = useState(false);
+  const createFormId = useId();
   const [draftName, setDraftName] = useState('');
   const [draftNote, setDraftNote] = useState('');
   const focusHandoff = useInlineFocusHandoff();
@@ -172,21 +174,22 @@ export const ShortlistSwitcherStrip: React.FC<ShortlistSwitcherStripProps> = ({
         })}
 
         {onCreateShortlist && (
-          <button
+          <DisclosureButton
             ref={focusHandoff.registerTarget('new-list')}
-            type="button"
-            aria-expanded={isCreating}
+            expanded={isCreating}
+            controlsId={createFormId}
             onClick={() => setIsCreating((prev) => !prev)}
             className="min-h-[44px] desktop-shell:min-h-[30px] inline-flex items-center gap-1 px-4 desktop-shell:px-2 py-1.5 desktop-shell:py-1 rounded-lg bg-slate-800/70 hover:bg-slate-800 border border-dashed border-slate-600 text-slate-200 text-xs font-medium transition cursor-pointer shrink-0 whitespace-nowrap"
           >
             <Plus className="h-3.5 w-3.5" aria-hidden="true" />
             <span>New List</span>
-          </button>
+          </DisclosureButton>
         )}
       </div>
 
       {isCreating && onCreateShortlist && (
         <form
+          id={createFormId}
           onSubmit={handleSubmit}
           aria-label="Create custom shortlist"
           className="rounded-xl border border-emerald-500/35 bg-slate-900/70 p-3 flex flex-wrap items-center gap-2"

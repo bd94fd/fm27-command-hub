@@ -345,16 +345,16 @@ const AnalystComposerInner: React.FC<AnalystComposerProps> = ({
         {hasLoadedSave && (
           <>
             <div className="flex items-center justify-between gap-2 type-meta">
-              <button
-                type="button"
+              <DisclosureButton
                 onClick={() => setShowSyncOptions((prev) => !prev)}
-                aria-expanded={showSyncOptions}
-                aria-controls="analyst-composer-sync-options"
+                expanded={showSyncOptions}
+                controlsId="analyst-composer-sync-options"
+                alwaysMounted
                 className="inline-flex items-center gap-1.5 min-h-[44px] desktop-shell:min-h-[32px] px-3 py-1 rounded-lg border border-slate-700 bg-slate-800 hover:bg-slate-700 text-slate-200 font-semibold cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
               >
                 <SlidersHorizontal className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
                 <span>{showSyncOptions ? 'Hide sync options' : 'Sync options'}</span>
-              </button>
+              </DisclosureButton>
               <span
                 className={`truncate ${
                   syncStatusWarning

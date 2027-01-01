@@ -73,6 +73,17 @@ function getDeltaTone(delta: number): 'positive' | 'critical' | 'neutral' {
   return 'neutral';
 }
 
+function formatRankDeltaAriaLabel(delta: number): string {
+  if (delta > 0) {
+    return `5-round rank change: up ${delta} ${delta === 1 ? 'place' : 'places'}`;
+  }
+  if (delta < 0) {
+    const places = Math.abs(delta);
+    return `5-round rank change: down ${places} ${places === 1 ? 'place' : 'places'}`;
+  }
+  return '5-round rank change: unchanged';
+}
+
 export const StandingsRaceReplay: React.FC<StandingsRaceReplayProps> = ({
   race,
   competitionName,
@@ -81,6 +92,7 @@ export const StandingsRaceReplay: React.FC<StandingsRaceReplayProps> = ({
   const maxCompletedMd = Math.max(1, race.frames.length);
   const [currentMd, setCurrentMd] = useState<number>(maxCompletedMd);
   const [isPlaying, setIsPlaying] = useState<boolean>(false);
+  const [playbackStatus, setPlaybackStatus] = useState<string>('');
   const [speed, setSpeed] = useState<PlaybackSpeed>(1);
   const [focusMode, setFocusMode] = useState<FocusMode>(
     race.managedClubUid !== null ? 'club' : 'top10',
@@ -117,11 +129,17 @@ export const StandingsRaceReplay: React.FC<StandingsRaceReplayProps> = ({
       setCurrentMd((prev) => {
         if (prev >= maxCompletedMd) {
           setIsPlaying(false);
+          setPlaybackStatus(
+            `Playback completed at Matchday ${maxCompletedMd} of ${maxCompletedMd}.`,
+          );
           return maxCompletedMd;
         }
         const next = prev + 1;
         if (next >= maxCompletedMd) {
           setIsPlaying(false);
+          setPlaybackStatus(
+            `Playback completed at Matchday ${maxCompletedMd} of ${maxCompletedMd}.`,
+          );
         }
         return next;
       });
@@ -137,31 +155,47 @@ export const StandingsRaceReplay: React.FC<StandingsRaceReplayProps> = ({
   );
 
   const handleTogglePlay = useCallback(() => {
-    setIsPlaying((prev) => {
-      if (prev) return false;
-      if (activeMd >= maxCompletedMd) {
-        setCurrentMd(1);
-      }
-      return true;
-    });
-  }, [activeMd, maxCompletedMd]);
+    if (isPlaying) {
+      setIsPlaying(false);
+      setPlaybackStatus(`Playback paused at Matchday ${activeMd} of ${maxCompletedMd}.`);
+      return;
+    }
+    const startMd = activeMd >= maxCompletedMd ? 1 : activeMd;
+    if (activeMd >= maxCompletedMd) {
+      setCurrentMd(1);
+    }
+    setIsPlaying(true);
+    setPlaybackStatus(`Playback started at Matchday ${startMd} of ${maxCompletedMd}.`);
+  }, [isPlaying, activeMd, maxCompletedMd]);
 
   const handlePrev = useCallback(() => {
+    if (activeMd <= 1) return;
+    if (isPlaying) {
+      setPlaybackStatus(`Playback paused at Matchday ${activeMd - 1} of ${maxCompletedMd}.`);
+    }
     setIsPlaying(false);
     setMatchday(activeMd - 1);
-  }, [activeMd, setMatchday]);
+  }, [activeMd, isPlaying, maxCompletedMd, setMatchday]);
 
   const handleNext = useCallback(() => {
+    if (activeMd >= maxCompletedMd) return;
+    if (isPlaying) {
+      setPlaybackStatus(`Playback paused at Matchday ${activeMd + 1} of ${maxCompletedMd}.`);
+    }
     setIsPlaying(false);
     setMatchday(activeMd + 1);
-  }, [activeMd, setMatchday]);
+  }, [activeMd, isPlaying, maxCompletedMd, setMatchday]);
 
   const handleSliderChange = useCallback(
     (event: React.ChangeEvent<HTMLInputElement>) => {
+      const nextMd = Math.min(maxCompletedMd, Math.max(1, Number(event.target.value)));
+      if (isPlaying) {
+        setPlaybackStatus(`Playback paused at Matchday ${nextMd} of ${maxCompletedMd}.`);
+      }
       setIsPlaying(false);
-      setMatchday(Number(event.target.value));
+      setMatchday(nextMd);
     },
-    [setMatchday],
+    [isPlaying, maxCompletedMd, setMatchday],
   );
 
   const handleKeyDown = useCallback(
@@ -315,6 +349,7 @@ export const StandingsRaceReplay: React.FC<StandingsRaceReplayProps> = ({
           size="xs"
           wrap={false}
           title="5-round rank change"
+          ariaLabel={formatRankDeltaAriaLabel(club.rankDelta5)}
           className="w-10 justify-center font-mono tabular-nums shrink-0"
         >
           {deltaLabel}
@@ -331,10 +366,20 @@ export const StandingsRaceReplay: React.FC<StandingsRaceReplayProps> = ({
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div
           data-testid="standings-race-heading"
-          aria-live="polite"
+          aria-live={isPlaying ? 'off' : 'polite'}
+          aria-atomic="true"
           className="text-xs text-slate-300 font-mono tabular-nums"
         >
           {competitionName} · Matchday {activeFrame.matchday} of {race.totalMatchdays}
+        </div>
+        <div
+          data-testid="standings-race-playback-status"
+          role="status"
+          aria-live="polite"
+          aria-atomic="true"
+          className="sr-only"
+        >
+          {playbackStatus}
         </div>
         {onSelectChartMode && (
           <div
@@ -385,7 +430,6 @@ export const StandingsRaceReplay: React.FC<StandingsRaceReplayProps> = ({
             <button
               type="button"
               onClick={handleTogglePlay}
-              aria-pressed={isPlaying}
               className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center gap-2 px-3 py-1 rounded-lg border border-emerald-500/70 text-emerald-300 hover:bg-emerald-500/15 text-xs font-semibold transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
             >
               {isPlaying ? (
@@ -398,18 +442,18 @@ export const StandingsRaceReplay: React.FC<StandingsRaceReplayProps> = ({
             <button
               type="button"
               aria-label="Previous matchday"
-              disabled={activeMd <= 1}
+              aria-disabled={activeMd <= 1}
               onClick={handlePrev}
-              className="min-h-[44px] min-w-[44px] desktop-shell:min-h-[36px] desktop-shell:min-w-[36px] inline-flex items-center justify-center rounded-lg bg-slate-800/70 border border-slate-700 text-slate-300 hover:text-white disabled:opacity-40 disabled:cursor-not-allowed transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+              className="min-h-[44px] min-w-[44px] desktop-shell:min-h-[36px] desktop-shell:min-w-[36px] inline-flex items-center justify-center rounded-lg bg-slate-800/70 border border-slate-700 text-slate-300 hover:text-white aria-disabled:opacity-40 aria-disabled:cursor-not-allowed transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
             >
               <SkipBack aria-hidden="true" className="w-4 h-4" />
             </button>
             <button
               type="button"
               aria-label="Next matchday"
-              disabled={activeMd >= maxCompletedMd}
+              aria-disabled={activeMd >= maxCompletedMd}
               onClick={handleNext}
-              className="min-h-[44px] min-w-[44px] desktop-shell:min-h-[36px] desktop-shell:min-w-[36px] inline-flex items-center justify-center rounded-lg bg-slate-800/70 border border-slate-700 text-slate-300 hover:text-white disabled:opacity-40 disabled:cursor-not-allowed transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+              className="min-h-[44px] min-w-[44px] desktop-shell:min-h-[36px] desktop-shell:min-w-[36px] inline-flex items-center justify-center rounded-lg bg-slate-800/70 border border-slate-700 text-slate-300 hover:text-white aria-disabled:opacity-40 aria-disabled:cursor-not-allowed transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
             >
               <SkipForward aria-hidden="true" className="w-4 h-4" />
             </button>
@@ -426,7 +470,7 @@ export const StandingsRaceReplay: React.FC<StandingsRaceReplayProps> = ({
               max={maxCompletedMd}
               value={activeMd}
               onChange={handleSliderChange}
-              className="w-full accent-emerald-500 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 rounded-md"
+              className="w-full fm-range-slider role-weight-slider cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 rounded-md"
             />
             <span className="font-mono tabular-nums text-xs text-slate-400 shrink-0">
               MD {maxMdLabel}

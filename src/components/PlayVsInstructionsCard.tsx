@@ -3,8 +3,9 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useMemo, useState } from 'react';
+import React, { useId, useMemo, useState } from 'react';
 import { BookOpen, ChevronDown, ChevronUp, MessageSquare } from 'lucide-react';
+import { DisclosureButton } from './DisclosureButton';
 import type { MatchLogEntry, PlayerRecord } from '../types/fm27';
 import type { LastMatchTacticBlueprint } from '../types/fmSave';
 import {
@@ -58,6 +59,7 @@ const PlayVsInstructionsCardInner: React.FC<PlayVsInstructionsCardProps> = ({
     [matches, tactic, players],
   );
   const [expandedOnMobile, setExpandedOnMobile] = useState(false);
+  const detailsPanelId = useId();
   const isFastSyncPending = isFastSync && matches.length === 0;
   const headerStatus = isFastSyncPending ? 'fast_sync' : report.overallStatus;
 
@@ -123,10 +125,11 @@ const PlayVsInstructionsCardInner: React.FC<PlayVsInstructionsCardProps> = ({
             </button>
           )}
           {report.checks.length > 0 && (
-            <button
-              type="button"
+            <DisclosureButton
               onClick={() => setExpandedOnMobile((v) => !v)}
-              aria-expanded={expandedOnMobile}
+              expanded={expandedOnMobile}
+              controlsId={detailsPanelId}
+              alwaysMounted
               className="md:hidden min-h-[44px] px-3 py-1.5 rounded-lg border border-slate-700 bg-slate-900 text-slate-200 text-xs font-semibold inline-flex items-center gap-1 cursor-pointer"
             >
               <span>{expandedOnMobile ? 'Hide' : 'Details'}</span>
@@ -135,7 +138,7 @@ const PlayVsInstructionsCardInner: React.FC<PlayVsInstructionsCardProps> = ({
               ) : (
                 <ChevronDown className="w-3.5 h-3.5" aria-hidden="true" />
               )}
-            </button>
+            </DisclosureButton>
           )}
         </div>
       </div>
@@ -156,6 +159,7 @@ const PlayVsInstructionsCardInner: React.FC<PlayVsInstructionsCardProps> = ({
 
       {report.checks.length > 0 && (
         <div
+          id={detailsPanelId}
           className={`${
             expandedOnMobile ? 'grid' : 'hidden md:grid'
           } grid-cols-1 sm:grid-cols-2 gap-3`}

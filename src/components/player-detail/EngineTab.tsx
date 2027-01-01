@@ -3,8 +3,9 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { useMemo, useState } from 'react';
+import { useId, useMemo, useState } from 'react';
 import { ChevronDown, ChevronUp, Sparkles } from 'lucide-react';
+import { DisclosureButton } from '../DisclosureButton';
 import { KpiStrip, KpiTile } from '../KpiTile';
 import { SectionHeading } from '../ui/SectionHeading';
 import { StatusBadge } from '../ui/StatusBadge';
@@ -61,6 +62,7 @@ export function EngineTab({
   const a = player.attributes;
   const { storage: sessionStorage, sessionResetNonce } = useWorkspaceSession();
   const [showMoreVisuals, setShowMoreVisuals] = useState(false);
+  const moreVisualsPanelId = useId();
 
   const roleProfile = useMemo(
     () =>
@@ -207,10 +209,11 @@ export function EngineTab({
       />
 
       {/* Mobile Progressive Disclosure for Secondary Charts (always open on sm+ desktop) */}
-      <button
-        type="button"
+      <DisclosureButton
         onClick={() => setShowMoreVisuals((prev) => !prev)}
-        aria-expanded={showMoreVisuals}
+        expanded={showMoreVisuals}
+        controlsId={moreVisualsPanelId}
+        alwaysMounted
         className="sm:hidden w-full min-h-[44px] rounded-xl border border-slate-700 bg-slate-900 px-4 py-2 flex items-center justify-between gap-2 text-xs font-semibold text-slate-200 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
       >
         <span>More visuals &amp; teammate radar</span>
@@ -222,9 +225,12 @@ export function EngineTab({
             <ChevronDown aria-hidden="true" className="h-3.5 w-3.5" />
           )}
         </span>
-      </button>
+      </DisclosureButton>
 
-      <div className={showMoreVisuals ? 'space-y-4' : 'hidden sm:block space-y-4'}>
+      <div
+        id={moreVisualsPanelId}
+        className={showMoreVisuals ? 'space-y-4' : 'hidden sm:block space-y-4'}
+      >
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
           <div className="rounded-xl border border-slate-800 surface-recessed p-3 sm:p-4 flex items-center justify-center min-w-0">
             <RolePercentilePizzaChart

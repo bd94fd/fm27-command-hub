@@ -1359,6 +1359,7 @@ const MatchLogArchiveInner: React.FC<MatchLogArchiveProps> = ({
       <MobileSummaryBar
         hideAt="desktop-shell"
         expanded={showMobileSummary}
+        controlsId="match-analytics-mobile-panel"
         onToggle={() => setShowMobileSummary((prev) => !prev)}
         summaryTitle={mobileSummaryTitle}
         summaryContent={

@@ -4,6 +4,7 @@
  */
 
 import React, { useId, useState } from 'react';
+import { DisclosureButton } from './DisclosureButton';
 import {
   SlidersHorizontal,
   Shield,
@@ -129,11 +130,11 @@ export const PitchInspectStrip: React.NamedExoticComponent<PitchInspectStripProp
           </p>
 
           <div className="flex flex-wrap items-center gap-2 min-w-0">
-            <button
-              type="button"
+            <DisclosureButton
               onClick={() => setIsMobileExpanded((prev) => !prev)}
-              aria-expanded={isMobileExpanded}
-              aria-controls={detailsId}
+              expanded={isMobileExpanded}
+              controlsId={detailsId}
+              alwaysMounted
               className="flex-1 min-w-0 max-w-full inline-flex items-center justify-center gap-1.5 rounded-lg border border-slate-700 bg-slate-900 hover:bg-slate-800 px-3 min-h-[44px] text-xs font-semibold text-slate-200 transition cursor-pointer whitespace-normal sm:whitespace-nowrap"
             >
               <span>{isMobileExpanded ? 'Hide' : 'Details'}</span>
@@ -142,7 +143,7 @@ export const PitchInspectStrip: React.NamedExoticComponent<PitchInspectStripProp
               ) : (
                 <ChevronDown aria-hidden="true" className="w-3.5 h-3.5 shrink-0" />
               )}
-            </button>
+            </DisclosureButton>
             {onJumpToEditor && (
               <button
                 type="button"

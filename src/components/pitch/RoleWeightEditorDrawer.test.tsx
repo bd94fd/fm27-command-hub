@@ -1360,4 +1360,68 @@ describe('R717: RoleWeightEditorDrawer, useRoleWeightProfiles & roleWeightProfil
       'High Press Gegenpress System (1 role)',
     );
   });
+
+  test('R974: Reset Role hands focus to Save Role Weights when disabled and announces reset in polite status region', () => {
+    const squad = makeComponentSquad();
+    let resetCalls = 0;
+
+    render(
+      <RoleWeightEditorDrawer
+        isOpen={true}
+        onClose={() => {}}
+        slotLabel="ST"
+        ipRoleName="Channel Forward"
+        oopRoleName="Central Outlet Centre Forward"
+        players={squad}
+        profiles={[]}
+        activeProfileId={DEFAULT_ROLE_WEIGHT_PROFILE_ID}
+        activeProfile={null}
+        activeRoleWeights={{}}
+        onSelectProfile={() => {}}
+        onCreateProfile={(name) => ({
+          id: 'p-new',
+          name,
+          updatedAt: '2027-02-14T12:00:00.000Z',
+          roles: {},
+        })}
+        onDeleteProfile={() => {}}
+        onSaveRoleWeights={() => {}}
+        onResetRoleWeights={() => {
+          resetCalls += 1;
+        }}
+        onResetAllWeights={() => {}}
+        onImportProfileJson={(raw) => parseImportedRoleWeightProfileJson(raw)}
+      />,
+    );
+
+    const resetRoleBtn = screen.getByRole('button', { name: 'Reset Role' }) as HTMLButtonElement;
+    assert.equal(resetRoleBtn.disabled, true);
+
+    // Edit an attribute weight so Reset Role becomes enabled
+    const accelSlider = screen.getByRole('slider', { name: /Acceleration weight/i });
+    fireEvent.change(accelSlider, { target: { value: '5' } });
+    assert.equal(resetRoleBtn.disabled, false);
+
+    // Focus and activate Reset Role
+    resetRoleBtn.focus();
+    assert.equal(document.activeElement, resetRoleBtn);
+    fireEvent.click(resetRoleBtn);
+
+    assert.equal(resetCalls, 1);
+    assert.equal(resetRoleBtn.disabled, true);
+
+    // Focus must move deterministically to Save Role Weights (not document.body)
+    const saveBtn = screen.getByTestId('save-role-weights-btn');
+    assert.equal(document.activeElement, saveBtn);
+    assert.notEqual(document.activeElement, document.body);
+
+    // Polite status region announces the reset
+    const statusRegions = screen.getAllByRole('status');
+    assert.ok(
+      statusRegions.some((node: HTMLElement) =>
+        /Reset Channel Forward weights to default 3:1\./.test(node.textContent ?? ''),
+      ),
+      'Expected polite status region to announce role weight reset',
+    );
+  });
 });

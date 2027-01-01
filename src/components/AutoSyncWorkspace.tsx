@@ -746,6 +746,7 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
   const [showSyncDetails, setShowSyncDetails] = useState<boolean>(false);
   const syncStatusPanelId = useId();
   const [showMobileHeaderActions, setShowMobileHeaderActions] = useState<boolean>(false);
+  const mobileHeaderActionsPanelId = useId();
   const [lastStepTimingsMs, setLastStepTimingsMs] = useState<Record<string, number>>({});
   const [preFlightDispatchValidation, setPreFlightDispatchValidation] =
     useState<PreFlightPayloadValidationResult | null>(null);
@@ -1962,36 +1963,12 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
           : undefined,
         retryDisabled: isSending || Boolean(fmDecodeStage),
         secondaryAction: secondary ? (
-          <button
-            ref={
-              secondary.kind === 'view_export_guide'
-                ? registerNoticeFocusTarget('export-guide-trigger')
-                : undefined
-            }
-            type="button"
-            disabled={secondary.kind !== 'view_export_guide' && Boolean(fmDecodeStage)}
-            aria-expanded={
-              secondary.kind === 'view_export_guide' && !isOnboardingActive
-                ? showInlineExportGuide
-                : undefined
-            }
-            aria-controls={
-              secondary.kind === 'view_export_guide' && !isOnboardingActive && showInlineExportGuide
-                ? 'inline-squad-view-export-guide'
-                : undefined
-            }
-            onClick={() => {
-              if (secondary.kind === 'decode_on_device') runLocalDecode(secondary.file);
-              else if (secondary.kind === 'try_fast_sync') {
-                fastSyncManuallyToggledRef.current = true;
-                setFastSync(true);
-                if (!isDeviceOnline) handleChangeDecodeTarget('local');
-                retryImport(secondary.file, {
-                  fastSyncOverride: true,
-                  ...(!isDeviceOnline ? { forceLocal: true } : {}),
-                });
-              } else if (secondary.kind === 'choose_another_file') openChooseAnotherFile();
-              else {
+          secondary.kind === 'view_export_guide' && !isOnboardingActive ? (
+            <DisclosureButton
+              ref={registerNoticeFocusTarget('export-guide-trigger')}
+              expanded={showInlineExportGuide}
+              controlsId="inline-squad-view-export-guide"
+              onClick={() => {
                 setMobileOnboardingExpanded(true);
                 const guideEl = document.getElementById(
                   'squad-view-export-guide',
@@ -2000,16 +1977,51 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
                   guideEl.open = true;
                   guideEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
                 } else setShowInlineExportGuide((prev) => !prev);
+              }}
+              className={secondaryBtnCls}
+            >
+              {secondary.label}
+            </DisclosureButton>
+          ) : (
+            <button
+              ref={
+                secondary.kind === 'view_export_guide'
+                  ? registerNoticeFocusTarget('export-guide-trigger')
+                  : undefined
               }
-            }}
-            className={secondaryBtnCls}
-          >
-            {secondary.kind === 'decode_on_device'
-              ? 'Decode on this device'
-              : secondary.kind === 'try_fast_sync'
-                ? 'Try Fast Sync'
-                : secondary.label}
-          </button>
+              type="button"
+              disabled={secondary.kind !== 'view_export_guide' && Boolean(fmDecodeStage)}
+              onClick={() => {
+                if (secondary.kind === 'decode_on_device') runLocalDecode(secondary.file);
+                else if (secondary.kind === 'try_fast_sync') {
+                  fastSyncManuallyToggledRef.current = true;
+                  setFastSync(true);
+                  if (!isDeviceOnline) handleChangeDecodeTarget('local');
+                  retryImport(secondary.file, {
+                    fastSyncOverride: true,
+                    ...(!isDeviceOnline ? { forceLocal: true } : {}),
+                  });
+                } else if (secondary.kind === 'choose_another_file') openChooseAnotherFile();
+                else {
+                  setMobileOnboardingExpanded(true);
+                  const guideEl = document.getElementById(
+                    'squad-view-export-guide',
+                  ) as HTMLDetailsElement | null;
+                  if (guideEl) {
+                    guideEl.open = true;
+                    guideEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                  } else setShowInlineExportGuide((prev) => !prev);
+                }
+              }}
+              className={secondaryBtnCls}
+            >
+              {secondary.kind === 'decode_on_device'
+                ? 'Decode on this device'
+                : secondary.kind === 'try_fast_sync'
+                  ? 'Try Fast Sync'
+                  : secondary.label}
+            </button>
+          )
         ) : undefined,
         onDismiss: () => {
           setChatError(null);
@@ -2188,11 +2200,11 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
                       <span>{isLoadingSampleClub ? 'Loading…' : 'Try Sample Club'}</span>
                     </button>
                   )}
-                  <button
-                    type="button"
+                  <DisclosureButton
                     onClick={() => setMobileOnboardingExpanded((prev) => !prev)}
-                    aria-expanded={mobileOnboardingExpanded}
-                    aria-controls="mobile-onboarding-details"
+                    expanded={mobileOnboardingExpanded}
+                    controlsId="mobile-onboarding-details"
+                    alwaysMounted
                     aria-label={
                       mobileOnboardingExpanded ? 'Hide save import guide' : 'Show save import guide'
                     }
@@ -2204,7 +2216,7 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
                     ) : (
                       <ChevronDown aria-hidden="true" className="w-4 h-4 shrink-0" />
                     )}
-                  </button>
+                  </DisclosureButton>
                 </div>
                 {isCompactShell && !mobileOnboardingExpanded && activeImportErrorProps && (
                   <InlineAiErrorBanner {...activeImportErrorProps} />
@@ -2270,10 +2282,11 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
                       <AnalystLevelPicker value={reasoningMode} onChange={setReasoningMode} />
                     </LazyBoundary>
                     {(showSyncStatusControl || turns.length > 0) && (
-                      <button
-                        type="button"
+                      <DisclosureButton
                         aria-label="Chat tools and sync status"
-                        aria-expanded={showMobileHeaderActions || clearChatArmed}
+                        expanded={showMobileHeaderActions || clearChatArmed}
+                        controlsId={mobileHeaderActionsPanelId}
+                        alwaysMounted
                         onClick={() => setShowMobileHeaderActions((prev) => !prev)}
                         className="relative min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-lg border border-slate-700 bg-slate-900 text-slate-200 cursor-pointer transition"
                       >
@@ -2284,7 +2297,7 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
                             className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-amber-500"
                           />
                         )}
-                      </button>
+                      </DisclosureButton>
                     )}
                   </>
                 }
@@ -2292,6 +2305,7 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
             </div>
 
             <div
+              id={mobileHeaderActionsPanelId}
               className={`${
                 showMobileHeaderActions || clearChatArmed ? 'flex' : 'hidden desktop-shell:flex'
               } px-3 py-2 desktop-shell:px-4 desktop-shell:py-3 border-b surface-recessed flex-wrap items-center justify-between gap-2`}

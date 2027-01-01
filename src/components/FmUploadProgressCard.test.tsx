@@ -467,14 +467,18 @@ describe('R591 FmUploadProgressCard behavioral DOM suite', () => {
       assert.equal(statusRegion.contains(btn), false);
     }
 
-    // Technical Details button links programmatically to the diagnostics panel via useId() + aria-controls
+    // Technical Details button uses DisclosureButton: omits dangling aria-controls while collapsed, links programmatically when expanded
     const detailsToggle = screen.getByRole('button', { name: /Technical details/i });
-    const controlsId = detailsToggle.getAttribute('aria-controls');
-    assert.ok(controlsId && controlsId.length > 0, 'Expected non-empty aria-controls');
     assert.equal(detailsToggle.getAttribute('aria-expanded'), 'false');
+    assert.equal(detailsToggle.getAttribute('aria-controls'), null);
 
     fireEvent.click(detailsToggle);
     assert.equal(detailsToggle.getAttribute('aria-expanded'), 'true');
+    const controlsId = detailsToggle.getAttribute('aria-controls');
+    assert.ok(
+      controlsId && controlsId.length > 0,
+      'Expected non-empty aria-controls when expanded',
+    );
     const panel = screen.getByText(/pyodide_worker_stage=players/i);
     assert.equal(panel.id, controlsId);
     assert.equal(statusRegion.contains(panel), false);

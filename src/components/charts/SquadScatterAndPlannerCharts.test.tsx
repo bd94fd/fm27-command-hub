@@ -312,4 +312,135 @@ describe('SquadScatterAndPlannerCharts interaction telemetry', () => {
     assert.equal(JSON.stringify(captured).includes('Declan Rice'), false);
     assert.equal(JSON.stringify(captured).includes('Bukayo Saka'), false);
   });
+
+  test('R974: encodes squad categories with distinct shapes in plot, legend, and overlay, and keeps Open Profile button outside aria-live', () => {
+    const players: PlayerRecord[] = [
+      makeScatterPlayer({
+        id: 'p-starter',
+        name: 'Declan Rice',
+        position: 'DM, M (C)',
+        age: 26,
+        rating: 7.5,
+        status: 'Starter',
+        squadUnit: 'First Team',
+      }),
+      makeScatterPlayer({
+        id: 'p-youth',
+        name: 'Ethan Nwaneri',
+        position: 'AM (C)',
+        age: 19,
+        rating: 7.1,
+        status: 'Youth',
+        squadUnit: 'U21',
+      }),
+      makeScatterPlayer({
+        id: 'p-rotation',
+        name: 'Leandro Trossard',
+        position: 'AM (L)',
+        age: 29,
+        rating: 7.3,
+        status: 'Rotation',
+        squadUnit: 'First Team',
+      }),
+      makeScatterPlayer({
+        id: 'p-surplus',
+        name: 'Raheem Sterling',
+        position: 'AM (R)',
+        age: 30,
+        rating: 6.7,
+        status: 'Surplus',
+        squadUnit: 'First Team',
+      }),
+    ];
+
+    const recruitmentTargets = [
+      {
+        uid: 99001,
+        name: 'Viktor Gyokeres',
+        club: 'Sporting CP',
+        position: 'ST (C)',
+        primaryPosition: 'ST',
+        nationality: 'SWE',
+        age: 26,
+        ability: 4.5,
+        potential: 4.5,
+        wagePw: 120_000,
+        demandedWageEur: 120_000,
+        estimatedValueM: 65,
+        isFreeAgent: false,
+        contractExpiryMonths: 24,
+        expires: '2028',
+        nation: 'SWE',
+        inShortlist: true,
+        attributes: {
+          pace: 16,
+          acceleration: 16,
+          finishing: 17,
+          stamina: 16,
+          strength: 17,
+        },
+      },
+    ];
+
+    let selectedProfileName: string | null = null;
+    const { container } = render(
+      <CurrencyProvider currencySymbol="£">
+        <InteractiveScatterExplorer
+          players={players}
+          recruitmentTargets={recruitmentTargets}
+          onSelectPlayer={(player) => {
+            selectedProfileName = player.name;
+          }}
+        />
+      </CurrencyProvider>,
+    );
+
+    // Ensure shortlist overlay is enabled so all 5 shapes are rendered
+    const shortlistToggle = screen.getByRole('button', { name: /Shortlist/i });
+    if (shortlistToggle.getAttribute('aria-pressed') !== 'true') {
+      fireEvent.click(shortlistToggle);
+    }
+
+    // Verify all 5 distinct shapes exist in the plot/legend SVGs
+    const shapeNodes = Array.from(container.querySelectorAll('[data-scatter-shape]'));
+    const uniqueShapes = new Set(shapeNodes.map((node) => node.getAttribute('data-scatter-shape')));
+    assert.ok(uniqueShapes.has('circle'), 'Expected circle shape for Starter');
+    assert.ok(uniqueShapes.has('square'), 'Expected square shape for Youth');
+    assert.ok(uniqueShapes.has('triangle'), 'Expected triangle shape for Rotation');
+    assert.ok(
+      uniqueShapes.has('inverted-triangle'),
+      'Expected inverted-triangle shape for Surplus',
+    );
+    assert.ok(uniqueShapes.has('diamond'), 'Expected diamond shape for Shortlist Target');
+
+    // Legend icons should be decorative inline SVGs with aria-hidden="true"
+    const legendSvgs = Array.from(container.querySelectorAll('svg[aria-hidden="true"]')).filter(
+      (svg) => svg.querySelector('[data-scatter-shape]') !== null,
+    );
+    assert.ok(legendSvgs.length >= 5, 'Expected aria-hidden inline SVG icons for all legend items');
+
+    // Select a squad player point and inspect the docked inspection strip
+    const firstDotGroup = container.querySelector('svg g.cursor-pointer');
+    assert.ok(firstDotGroup, 'Expected scatter plot dot group');
+    fireEvent.click(firstDotGroup);
+
+    const liveRegion = screen.getByTestId('scatter-inspection-live-region');
+    assert.equal(liveRegion.getAttribute('aria-live'), 'polite');
+    assert.equal(liveRegion.getAttribute('aria-atomic'), 'true');
+    assert.equal(
+      liveRegion.querySelectorAll('button, a[href], input, select, textarea').length,
+      0,
+      'aria-live region must not contain interactive buttons or links',
+    );
+
+    // Open Profile button must sit outside the aria-live region and still work
+    const openProfileBtn = screen.getByRole('button', { name: /Open Profile/i });
+    assert.equal(
+      liveRegion.contains(openProfileBtn),
+      false,
+      'Open Profile button must be outside scatter-inspection-live-region',
+    );
+    fireEvent.click(openProfileBtn);
+    assert.ok(selectedProfileName !== null);
+  });
 });

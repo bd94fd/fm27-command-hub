@@ -51,6 +51,7 @@ import {
 } from '../../utils/telemetry';
 import { useRovingTablist } from '../../hooks/useRovingTablist';
 import { useInlineConfirm } from '../../hooks/useInlineConfirm';
+import { useInlineFocusHandoff } from '../../hooks/useInlineFocusHandoff';
 import { MobileSheetFrame } from '../MobileSheetFrame';
 import { SectionHeading } from '../ui/SectionHeading';
 import { StatusBadge } from '../ui/StatusBadge';
@@ -266,7 +267,10 @@ export const RoleWeightEditorDrawer: React.FC<RoleWeightEditorDrawerProps> = ({
   const prevDiscardStatusRef = useRef(discardConfirm.statusMessage);
   const prevResetAllStatusRef = useRef(resetAllConfirm.statusMessage);
   const prevDeleteStatusRef = useRef(deleteProfileConfirm.statusMessage);
+  const [resetRoleStatusMessage, setResetRoleStatusMessage] = useState('');
+  const prevResetRoleStatusRef = useRef(resetRoleStatusMessage);
   const liveStatusMessageRef = useRef('');
+  const focusHandoff = useInlineFocusHandoff({ enabled: isOpen });
 
   if (discardConfirm.statusMessage !== prevDiscardStatusRef.current) {
     prevDiscardStatusRef.current = discardConfirm.statusMessage;
@@ -284,6 +288,12 @@ export const RoleWeightEditorDrawer: React.FC<RoleWeightEditorDrawerProps> = ({
     prevDeleteStatusRef.current = deleteProfileConfirm.statusMessage;
     if (deleteProfileConfirm.statusMessage) {
       liveStatusMessageRef.current = deleteProfileConfirm.statusMessage;
+    }
+  }
+  if (resetRoleStatusMessage !== prevResetRoleStatusRef.current) {
+    prevResetRoleStatusRef.current = resetRoleStatusMessage;
+    if (resetRoleStatusMessage) {
+      liveStatusMessageRef.current = resetRoleStatusMessage;
     }
   }
 
@@ -429,6 +439,7 @@ export const RoleWeightEditorDrawer: React.FC<RoleWeightEditorDrawerProps> = ({
 
   const handleSliderChange = (key: PlayerAttributeKey, rawValue: number) => {
     const next = clampRoleAttributeWeight(rawValue);
+    setResetRoleStatusMessage('');
     setDraftWeights((prev) => ({
       ...prev,
       [key]: next,
@@ -438,6 +449,8 @@ export const RoleWeightEditorDrawer: React.FC<RoleWeightEditorDrawerProps> = ({
   const handleResetCurrentRole = () => {
     setDraftWeights({ ...defaultWeights });
     onResetRoleWeights(selectedPhase, activeRoleName);
+    setResetRoleStatusMessage(`Reset ${activeRoleName} weights to default 3:1.`);
+    focusHandoff.requestFocus('save-role-weights');
   };
 
   const handleSave = () => {
@@ -814,6 +827,7 @@ export const RoleWeightEditorDrawer: React.FC<RoleWeightEditorDrawerProps> = ({
                 <span>Reset Role</span>
               </button>
               <PrimaryButton
+                ref={focusHandoff.registerTarget('save-role-weights')}
                 type="button"
                 variant="primary"
                 onClick={handleSave}
