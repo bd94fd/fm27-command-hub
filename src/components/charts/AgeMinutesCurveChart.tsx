@@ -15,11 +15,13 @@ import type { PlayerRecord } from '../../types/fm27';
 import { buildAgeMinutesProfile, type AgeBandId } from '../../utils/mobileAnalyticsSelectors';
 import { formatAge } from '../../utils/displayValue';
 import { formatPlayedMinutes } from '../../utils/formatting';
+import type { ImportCoverage } from '../../utils/sectionLabels';
 
 interface AgeMinutesCurveChartProps {
   players: readonly PlayerRecord[];
   onSelectPlayer?: (player: PlayerRecord) => void;
   isFastSync?: boolean;
+  importCoverage?: ImportCoverage;
 }
 
 const BAND_ACCENT: Record<AgeBandId, { bar: string; tone: SemanticTone; heavyPill: string }> = {
@@ -52,15 +54,18 @@ function shortSurname(fullName: string): string {
 }
 
 export const AgeMinutesCurveChart: React.FC<AgeMinutesCurveChartProps> = React.memo(
-  ({ players, onSelectPlayer, isFastSync = false }) => {
+  ({ players, onSelectPlayer, isFastSync = false, importCoverage }) => {
+    const isSquadView = importCoverage === 'squad_view';
     const profile = useMemo(() => buildAgeMinutesProfile(players), [players]);
     const hasMinutes = profile.totalMinutes > 0;
     const peakBandCount = profile.bands.find((b) => b.id === 'peak')?.count ?? 0;
     const veteranBandCount = profile.bands.find((b) => b.id === 'veteran')?.count ?? 0;
     const displayVerdict =
-      !hasMinutes && isFastSync && profile.totalPlayers > 0
-        ? `Squad age mix: ${peakBandCount} peak-age players (25–28) and ${veteranBandCount} veterans (29+). Fast Sync skipped season minutes — run Full Sync to populate minutes share.`
-        : profile.verdict;
+      !hasMinutes && isSquadView && profile.totalPlayers > 0
+        ? `Squad age mix: ${peakBandCount} peak-age players (25–28) and ${veteranBandCount} veterans (29+). Squad View exports omit season minutes — import a full .fm save to populate minutes share.`
+        : !hasMinutes && isFastSync && profile.totalPlayers > 0
+          ? `Squad age mix: ${peakBandCount} peak-age players (25–28) and ${veteranBandCount} veterans (29+). Fast Sync skipped season minutes — run Full Sync to populate minutes share.`
+          : profile.verdict;
     const maxPlayerMinutes = useMemo(() => {
       let maxVal = 0;
       for (const p of players) {
@@ -81,9 +86,11 @@ export const AgeMinutesCurveChart: React.FC<AgeMinutesCurveChartProps> = React.m
             <p className="type-body text-slate-400">
               {hasMinutes
                 ? 'Share of real season minutes across football age bands — select any player'
-                : isFastSync
-                  ? 'Squad age distribution — Fast Sync skipped season minutes; run Full Sync to populate minutes share'
-                  : 'Squad age distribution — minutes share updates once matches are played'}
+                : isSquadView
+                  ? 'Squad age distribution — Squad View exports omit season minutes; import a full .fm save to populate minutes share'
+                  : isFastSync
+                    ? 'Squad age distribution — Fast Sync skipped season minutes; run Full Sync to populate minutes share'
+                    : 'Squad age distribution — minutes share updates once matches are played'}
             </p>
           </div>
           {profile.averageAge !== null && (

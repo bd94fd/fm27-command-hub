@@ -4813,4 +4813,147 @@ describe('R374 LeagueReportPanel & ClubBaselineStrip integration', () => {
       resetLazyModuleFaults();
     }
   });
+
+  test('R976: Season Charts branches cleanly across Fast Sync, Full Sync pre-season Matchday 0 (no Run Full Sync CTA), and unavailable schedule snapshots', () => {
+    let fullSyncClicks = 0;
+    const onRequestFullSync = () => {
+      fullSyncClicks += 1;
+    };
+
+    // 1. Fast Sync save -> amber Full Sync required card with Run Full Sync CTA
+    const view = render(
+      <CurrencyProvider currencySymbol="£">
+        <LeagueReportPanel
+          clubName="FC Northbridge"
+          players={[]}
+          leagueStanding={null}
+          divisionBenchmarks={null}
+          crossLeagueValueIndex={null}
+          isFastSync={true}
+          onRequestFullSync={onRequestFullSync}
+        />
+      </CurrencyProvider>,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Season Charts' }));
+    assert.ok(screen.getByTestId('league-charts-fallback'));
+    assert.ok(screen.getByText(/Full Sync required for season trajectory charts/i));
+    fireEvent.click(screen.getByRole('button', { name: 'Run Full Sync' }));
+    assert.equal(fullSyncClicks, 1);
+
+    // 2. Full Sync pre-season save with unplayed fixtures -> slate Matchday 0 empty state with NO Run Full Sync CTA
+    const basePreseasonStanding = {
+      competitionName: 'Premier League',
+      position: 1,
+      totalTeams: 2,
+      played: 0,
+      won: 0,
+      drawn: 0,
+      lost: 0,
+      goalsFor: 0,
+      goalsAgainst: 0,
+      goalDiff: 0,
+      points: 0,
+      homeSplit: { played: 0, won: 0, drawn: 0, lost: 0, goalsFor: 0, goalsAgainst: 0, points: 0 },
+      awaySplit: { played: 0, won: 0, drawn: 0, lost: 0, goalsFor: 0, goalsAgainst: 0, points: 0 },
+      top5: [],
+      nextOpponentStanding: null,
+    };
+    view.rerender(
+      <CurrencyProvider currencySymbol="£">
+        <LeagueReportPanel
+          clubName="FC Northbridge"
+          players={[]}
+          leagueStanding={{
+            ...basePreseasonStanding,
+            rows: [
+              {
+                clubUid: 1001,
+                clubName: 'FC Northbridge',
+                position: 1,
+                played: 0,
+                won: 0,
+                drawn: 0,
+                lost: 0,
+                goalsFor: 0,
+                goalsAgainst: 0,
+                goalDifference: 0,
+                points: 0,
+                form: [],
+              },
+              {
+                clubUid: 1002,
+                clubName: 'Albion City',
+                position: 2,
+                played: 0,
+                won: 0,
+                drawn: 0,
+                lost: 0,
+                goalsFor: 0,
+                goalsAgainst: 0,
+                goalDifference: 0,
+                points: 0,
+                form: [],
+              },
+            ],
+            fixtures: [
+              {
+                homeClubUid: 1001,
+                awayClubUid: 1002,
+                homeGoals: null,
+                awayGoals: null,
+                dateIso: '2026-08-15',
+                played: false,
+              },
+            ],
+          }}
+          divisionBenchmarks={null}
+          crossLeagueValueIndex={null}
+          isFastSync={false}
+          onRequestFullSync={onRequestFullSync}
+        />
+      </CurrencyProvider>,
+    );
+    assert.ok(screen.getByTestId('league-charts-fallback'));
+    assert.ok(screen.getByText(/Pre-season schedule loaded \(Matchday 0\)/i));
+    assert.equal(screen.queryByRole('button', { name: 'Run Full Sync' }) === null, true);
+
+    // 3. Non-Fast Sync snapshot with missing fixtures -> amber unavailable schedule card with Run Full Sync CTA
+    view.rerender(
+      <CurrencyProvider currencySymbol="£">
+        <LeagueReportPanel
+          clubName="FC Northbridge"
+          players={[]}
+          leagueStanding={{
+            ...basePreseasonStanding,
+            totalTeams: 1,
+            rows: [
+              {
+                clubUid: 1001,
+                clubName: 'FC Northbridge',
+                position: 1,
+                played: 0,
+                won: 0,
+                drawn: 0,
+                lost: 0,
+                goalsFor: 0,
+                goalsAgainst: 0,
+                goalDifference: 0,
+                points: 0,
+                form: [],
+              },
+            ],
+            fixtures: [],
+          }}
+          divisionBenchmarks={null}
+          crossLeagueValueIndex={null}
+          isFastSync={false}
+          onRequestFullSync={onRequestFullSync}
+        />
+      </CurrencyProvider>,
+    );
+    assert.ok(screen.getByTestId('league-charts-fallback'));
+    assert.ok(screen.getByText(/Domestic fixture schedule unavailable/i));
+    fireEvent.click(screen.getByRole('button', { name: 'Run Full Sync' }));
+    assert.equal(fullSyncClicks, 2);
+  });
 });

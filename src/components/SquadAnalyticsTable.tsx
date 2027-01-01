@@ -1272,11 +1272,14 @@ const SquadAnalyticsTableInner: React.FC<SquadAnalyticsTableProps> = ({
 
   const showStatsNotice =
     missingMatchStats && (activePresetId === 'stats' || STATS_SORT_KEYS.has(sortBy));
-  const statsNoticeMode: 'fast_sync' | 'preseason' | 'unavailable' = isFastSync
-    ? 'fast_sync'
-    : typeof playedMatchesCount === 'number' && playedMatchesCount === 0
-      ? 'preseason'
-      : 'unavailable';
+  const statsNoticeMode: 'fast_sync' | 'preseason' | 'unavailable' | 'squad_view' =
+    importCoverage === 'squad_view'
+      ? 'squad_view'
+      : isFastSync
+        ? 'fast_sync'
+        : typeof playedMatchesCount === 'number' && playedMatchesCount === 0
+          ? 'preseason'
+          : 'unavailable';
 
   const [isMobileSm, setIsMobileSm] = useState(() =>
     getMediaQuerySnapshot(mediaQueryForBreakpoint('sm')),
@@ -1391,7 +1394,9 @@ const SquadAnalyticsTableInner: React.FC<SquadAnalyticsTableProps> = ({
                 onChangeScatterState={setScatterState}
                 missingMatchStats={missingMatchStats}
                 statsNoticeMode={statsNoticeMode}
+                importCoverage={importCoverage}
                 isFastSync={isFastSync}
+                onRequestImport={onRequestImport}
                 onRequestFullSync={onRequestFullSync}
               />
             </LazyBoundary>
@@ -1541,6 +1546,7 @@ const SquadAnalyticsTableInner: React.FC<SquadAnalyticsTableProps> = ({
               summary={summary}
               showStatsNotice={showStatsNotice}
               statsNoticeMode={statsNoticeMode}
+              onRequestImport={onRequestImport}
               onRequestFullSync={onRequestFullSync}
               filteredRows={filteredRows}
               visibleRows={visibleRows}

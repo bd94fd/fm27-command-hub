@@ -8,6 +8,7 @@ import type {
   SquadPlannerSlot,
 } from '../../types/fmSave';
 import type { SquadTransferAuditSummary } from '../../utils/transferAudit';
+import type { ImportCoverage } from '../../utils/sectionLabels';
 import {
   ANALYTICS_DECK_TABS,
   type AnalyticsDeckTabId,
@@ -25,7 +26,7 @@ import { AgeMinutesCurveChart } from '../charts/AgeMinutesCurveChart';
 import { WageValueChart } from '../charts/WageValueAndPulseCharts';
 import { MobileViewLensPicker } from '../mobile/MobileViewLensPicker';
 import { SquadDepthVerdictCard } from './SquadDepthVerdictCard';
-import { SquadStatsNotice } from './SquadStatsNotice';
+import { SquadStatsNotice, type SquadStatsNoticeMode } from './SquadStatsNotice';
 import { useIsMobileViewport } from '../../hooks/useIsMobileViewport';
 
 interface SquadAnalyticsViewProps {
@@ -40,8 +41,10 @@ interface SquadAnalyticsViewProps {
   scatterState?: ScatterExplorerState;
   onChangeScatterState?: Dispatch<SetStateAction<ScatterExplorerState>>;
   missingMatchStats?: boolean;
-  statsNoticeMode?: 'fast_sync' | 'preseason' | 'unavailable';
+  statsNoticeMode?: SquadStatsNoticeMode;
+  importCoverage?: ImportCoverage;
   isFastSync?: boolean;
+  onRequestImport?: () => void;
   onRequestFullSync?: () => void;
 }
 
@@ -64,7 +67,9 @@ export const SquadAnalyticsView: React.FC<SquadAnalyticsViewProps> = React.memo(
     onChangeScatterState,
     missingMatchStats = false,
     statsNoticeMode,
+    importCoverage,
     isFastSync = false,
+    onRequestImport,
     onRequestFullSync,
   }) => {
     const handleScatterSelectPlayer = useCallback(
@@ -78,8 +83,9 @@ export const SquadAnalyticsView: React.FC<SquadAnalyticsViewProps> = React.memo(
     const [activeDeckTab, setActiveDeckTab] = useState<AnalyticsDeckTabId>(() =>
       resolveInitialAnalyticsDeckTab(),
     );
-    const resolvedStatsNoticeMode: 'fast_sync' | 'preseason' | 'unavailable' =
-      statsNoticeMode ?? (isFastSync ? 'fast_sync' : 'preseason');
+    const resolvedStatsNoticeMode: SquadStatsNoticeMode =
+      statsNoticeMode ??
+      (importCoverage === 'squad_view' ? 'squad_view' : isFastSync ? 'fast_sync' : 'preseason');
     const activeDeckIndex = Math.max(
       0,
       ANALYTICS_DECK_TABS.findIndex((tab) => tab.id === activeDeckTab),
@@ -96,6 +102,7 @@ export const SquadAnalyticsView: React.FC<SquadAnalyticsViewProps> = React.memo(
         <SquadStatsNotice
           showStatsNotice={missingMatchStats}
           statsNoticeMode={resolvedStatsNoticeMode}
+          onRequestImport={onRequestImport}
           onRequestFullSync={onRequestFullSync}
         />
 
@@ -148,6 +155,7 @@ export const SquadAnalyticsView: React.FC<SquadAnalyticsViewProps> = React.memo(
               players={players}
               onSelectPlayer={onSelectPlayer}
               isFastSync={isFastSync}
+              importCoverage={importCoverage}
             />
             <InteractiveScatterExplorer
               players={players}
@@ -167,6 +175,7 @@ export const SquadAnalyticsView: React.FC<SquadAnalyticsViewProps> = React.memo(
               players={players}
               onSelectPlayer={onSelectPlayer}
               isFastSync={isFastSync}
+              importCoverage={importCoverage}
             />
           </div>
         )}
@@ -182,6 +191,7 @@ export const SquadAnalyticsView: React.FC<SquadAnalyticsViewProps> = React.memo(
               players={players}
               onSelectPlayer={onSelectPlayer}
               isFastSync={isFastSync}
+              importCoverage={importCoverage}
             />
             <WageValueChart
               players={players}

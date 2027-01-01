@@ -692,4 +692,83 @@ describe('JobMarketPanel', () => {
       resetTelemetryStateForTests();
     }
   });
+
+  test('R976: renders Demo Mode empty state with Import .fm Save CTA calling onRequestImport without full_sync_cta_clicked', async () => {
+    const captured: Array<{ event: string; properties?: Record<string, unknown> }> = [];
+    resetTelemetryStateForTests();
+
+    await initTelemetry(
+      { posthogKey: 'phc_r976_job_market_demo_test' },
+      {
+        loadPostHog: async () => ({
+          init: () => {},
+          capture: (event, properties) => {
+            captured.push({ event, properties });
+          },
+        }),
+      },
+    );
+
+    try {
+      let importClicks = 0;
+      let fullSyncClicks = 0;
+      const view = render(
+        <JobMarketPanel
+          jobVacancies={[]}
+          currentClub={currentClub}
+          isDemoMode={true}
+          onRequestImport={() => {
+            importClicks += 1;
+          }}
+          onRequestFullSync={() => {
+            fullSyncClicks += 1;
+          }}
+        />,
+      );
+
+      assert.ok(view.getByTestId('job-market-demo-notice'));
+      assert.ok(view.getByText(/Sample Club Excludes Manager Job Vacancies/i));
+      assert.equal(
+        view.queryByText(
+          /Every advertised first-team manager role in this save is currently filled/i,
+        ) === null,
+        true,
+      );
+
+      fireEvent.click(view.getByRole('button', { name: 'Import .fm Save' }));
+      assert.equal(importClicks, 1);
+      assert.equal(fullSyncClicks, 0);
+      assert.equal(
+        captured.some((e) => e.event === 'full_sync_cta_clicked'),
+        false,
+      );
+
+      // Omits button cleanly when onRequestImport is undefined
+      view.rerender(
+        <JobMarketPanel jobVacancies={[]} currentClub={currentClub} isDemoMode={true} />,
+      );
+      assert.ok(view.getByTestId('job-market-demo-notice'));
+      assert.equal(view.queryByRole('button', { name: 'Import .fm Save' }) === null, true);
+
+      // Renders normal table if demo fixture includes vacancies
+      view.rerender(
+        <JobMarketPanel jobVacancies={sampleJobs} currentClub={currentClub} isDemoMode={true} />,
+      );
+      assert.equal(view.queryByTestId('job-market-demo-notice') === null, true);
+      assert.ok(view.getByText('Verified Open First-Team Roles'));
+
+      // Non-demo empty state remains unchanged
+      view.rerender(
+        <JobMarketPanel jobVacancies={[]} currentClub={currentClub} isDemoMode={false} />,
+      );
+      assert.ok(view.getByText(/No Verified Open First-Team Manager Jobs/i));
+      assert.ok(
+        view.getByText(
+          /Every advertised first-team manager role in this save is currently filled/i,
+        ),
+      );
+    } finally {
+      resetTelemetryStateForTests();
+    }
+  });
 });

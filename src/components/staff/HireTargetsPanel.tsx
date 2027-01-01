@@ -57,6 +57,7 @@ export type HireTargetDeepLink =
 export interface HireTargetsPanelProps {
   candidates: readonly StaffMarketCandidate[];
   isFastSync?: boolean;
+  isDemoMode?: boolean;
   deepLink?: HireTargetDeepLink | null;
   onClearDeepLink?: () => void;
   onSelectStaff: (member: StaffRecord, staffList?: readonly StaffRecord[]) => void;
@@ -77,6 +78,7 @@ const MIN_STAR_OPTIONS: ReadonlyArray<{ value: number; label: string }> = [
 export const HireTargetsPanel: React.FC<HireTargetsPanelProps> = ({
   candidates,
   isFastSync = false,
+  isDemoMode = false,
   deepLink = null,
   onClearDeepLink,
   onSelectStaff,
@@ -237,6 +239,22 @@ export const HireTargetsPanel: React.FC<HireTargetsPanelProps> = ({
         rawFullSyncAction();
       }
     : undefined;
+
+  if (isDemoMode && candidates.length === 0) {
+    return (
+      <PartialSaveNotice
+        variant="card"
+        tone="slate"
+        ariaLabel="Backroom Staff Hire Targets"
+        title="Sample Club Excludes Staff Market Listings"
+        description="The sample club includes your current backroom staff without cross-club free-agent or expiring staff listings. Import your own .fm save to search available coaches, scouts, and medical staff."
+        actionLabel="Import .fm Save"
+        onAction={onRequestImport}
+        icon={<UserPlus className="h-5 w-5" aria-hidden="true" />}
+        testId="hire-targets-demo-notice"
+      />
+    );
+  }
 
   if (isFastSync && candidates.length === 0) {
     return (

@@ -2083,7 +2083,7 @@ export const LeagueReportPanel: React.FC<LeagueReportPanelProps> = React.memo(
                     </div>
                   );
                 })()
-              ) : (
+              ) : isFastSync ? (
                 <PartialSaveNotice
                   variant="card"
                   tone="amber"
@@ -2092,6 +2092,29 @@ export const LeagueReportPanel: React.FC<LeagueReportPanelProps> = React.memo(
                   icon={<BarChart3 aria-hidden="true" className="w-5 h-5" />}
                   title="Full Sync required for season trajectory charts"
                   description="Points Race, Matchday Position, Elo Power Rating, and Standings Race need match-by-match domestic division results. Run a Full Sync of your .fm save to unlock interactive season charts."
+                  onAction={onRequestFullSync}
+                  telemetryEventName="full_sync_cta_clicked"
+                  telemetrySource="league_report"
+                />
+              ) : (leagueStanding?.fixtures?.length ?? 0) > 0 ? (
+                <PartialSaveNotice
+                  variant="card"
+                  tone="slate"
+                  headingLevel={3}
+                  testId="league-charts-fallback"
+                  icon={<BarChart3 aria-hidden="true" className="w-5 h-5" />}
+                  title="Pre-season schedule loaded (Matchday 0)"
+                  description="Your domestic division schedule is loaded, with no competitive league matches played yet. Points Race, Matchday Position, Elo Power Rating, and Standings Race will populate automatically after the first domestic match is played and imported."
+                />
+              ) : (
+                <PartialSaveNotice
+                  variant="card"
+                  tone="amber"
+                  headingLevel={3}
+                  testId="league-charts-fallback"
+                  icon={<BarChart3 aria-hidden="true" className="w-5 h-5" />}
+                  title="Domestic fixture schedule unavailable"
+                  description="The domestic fixture schedule is unavailable in this snapshot, so match-by-match Points Race, Matchday Position, Elo Power Rating, and Standings Race charts cannot be plotted yet. Run a Full Sync of your .fm save to populate season charts."
                   onAction={onRequestFullSync}
                   telemetryEventName="full_sync_cta_clicked"
                   telemetrySource="league_report"

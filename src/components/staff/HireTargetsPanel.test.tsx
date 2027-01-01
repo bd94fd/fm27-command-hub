@@ -716,4 +716,83 @@ describe('HireTargetsPanel and StaffDirectory deep-links', () => {
     assert.ok(mobileView.getByText(`Affinity: ${marcoCompact}`));
     mobileView.unmount();
   });
+
+  test('R976: renders Demo Mode empty state with Import .fm Save CTA calling onRequestImport without full_sync_cta_clicked', async () => {
+    const { initTelemetry, resetTelemetryStateForTests } = await import('../../utils/telemetry');
+    const captured: Array<{ event: string; properties?: Record<string, unknown> }> = [];
+    resetTelemetryStateForTests();
+
+    await initTelemetry(
+      { posthogKey: 'phc_r976_hire_targets_demo_test' },
+      {
+        loadPostHog: async () => ({
+          init: () => {},
+          capture: (event, properties) => {
+            captured.push({ event, properties });
+          },
+        }),
+      },
+    );
+
+    try {
+      let importClicks = 0;
+      let fullSyncClicks = 0;
+      const view = render(
+        <HireTargetsPanel
+          candidates={[]}
+          isDemoMode={true}
+          onSelectStaff={() => {}}
+          onRequestImport={() => {
+            importClicks += 1;
+          }}
+          onRequestFullSync={() => {
+            fullSyncClicks += 1;
+          }}
+        />,
+      );
+
+      assert.ok(view.getByTestId('hire-targets-demo-notice'));
+      assert.ok(view.getByText(/Sample Club Excludes Staff Market Listings/i));
+      assert.equal(view.queryByRole('button', { name: 'Run Full Sync' }) === null, true);
+
+      fireEvent.click(view.getByRole('button', { name: 'Import .fm Save' }));
+      assert.equal(importClicks, 1);
+      assert.equal(fullSyncClicks, 0);
+      assert.equal(
+        captured.some((e) => e.event === 'full_sync_cta_clicked'),
+        false,
+      );
+
+      // Omits CTA cleanly when onRequestImport is undefined
+      view.rerender(
+        <HireTargetsPanel candidates={[]} isDemoMode={true} onSelectStaff={() => {}} />,
+      );
+      assert.ok(view.getByTestId('hire-targets-demo-notice'));
+      assert.equal(view.queryByRole('button', { name: 'Import .fm Save' }) === null, true);
+
+      // Renders normal list if demo fixture has candidates
+      view.rerender(
+        <HireTargetsPanel candidates={candidates} isDemoMode={true} onSelectStaff={() => {}} />,
+      );
+      assert.equal(view.queryByTestId('hire-targets-demo-notice') === null, true);
+      assert.ok(view.getByText('Marco Setpiece'));
+
+      // Non-demo empty state remains unchanged
+      view.rerender(
+        <HireTargetsPanel
+          candidates={[]}
+          isDemoMode={false}
+          onSelectStaff={() => {}}
+          onRequestFullSync={() => {
+            fullSyncClicks += 1;
+          }}
+        />,
+      );
+      assert.ok(view.getByTestId('hire-targets-empty-notice'));
+      fireEvent.click(view.getByRole('button', { name: 'Run Full Sync' }));
+      assert.equal(fullSyncClicks, 1);
+    } finally {
+      resetTelemetryStateForTests();
+    }
+  });
 });

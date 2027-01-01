@@ -19,11 +19,13 @@ import {
   type FinishingDumbbellTrend,
 } from '../../utils/mobileAnalyticsSelectors';
 import { MetricInfoPopover } from '../MetricInfoPopover';
+import type { ImportCoverage } from '../../utils/sectionLabels';
 
 interface FinishingDumbbellChartProps {
   players: readonly PlayerRecord[];
   onSelectPlayer?: (player: PlayerRecord) => void;
   isFastSync?: boolean;
+  importCoverage?: ImportCoverage;
 }
 
 const TREND_TONE: Record<FinishingDumbbellTrend, SemanticTone> = {
@@ -45,7 +47,8 @@ const TREND_DOT: Record<FinishingDumbbellTrend, string> = {
 };
 
 export const FinishingDumbbellChart: React.FC<FinishingDumbbellChartProps> = React.memo(
-  ({ players, onSelectPlayer, isFastSync = false }) => {
+  ({ players, onSelectPlayer, isFastSync = false, importCoverage }) => {
+    const isSquadView = importCoverage === 'squad_view';
     const [mode, setMode] = useState<FinishingDumbbellMode>('goals');
     const dumbbellTablist = useRovingTablist<FinishingDumbbellMode>({
       items: ['goals', 'assists'],
@@ -114,14 +117,18 @@ export const FinishingDumbbellChart: React.FC<FinishingDumbbellChartProps> = Rea
             className="rounded-xl border border-dashed border-slate-700 surface-recessed px-4 py-6 text-center space-y-1"
           >
             <p className="heading-card text-slate-300">
-              {isFastSync
-                ? `${mode === 'goals' ? 'Goals & xG' : 'Assists & xA'} skipped in Fast Sync`
-                : `No ${mode === 'goals' ? 'Goals or xG' : 'Assists or xA'} recorded yet`}
+              {isSquadView
+                ? `${mode === 'goals' ? 'Goals & xG' : 'Assists & xA'} unavailable in Squad View`
+                : isFastSync
+                  ? `${mode === 'goals' ? 'Goals & xG' : 'Assists & xA'} skipped in Fast Sync`
+                  : `No ${mode === 'goals' ? 'Goals or xG' : 'Assists or xA'} recorded yet`}
             </p>
             <p className="type-body text-slate-400">
-              {isFastSync
-                ? 'Fast Sync skipped season match stats to keep decoding fast. Run Full Sync to populate finishing and creativity dumbbells.'
-                : 'Once competitive matches are played in your save, clinical overperformers and cold streaks appear here automatically.'}
+              {isSquadView
+                ? 'Squad View exports omit season match stats. Import a full .fm save in the Hub tab to populate finishing and creativity dumbbells.'
+                : isFastSync
+                  ? 'Fast Sync skipped season match stats to keep decoding fast. Run Full Sync to populate finishing and creativity dumbbells.'
+                  : 'Once competitive matches are played in your save, clinical overperformers and cold streaks appear here automatically.'}
             </p>
           </div>
         ) : (

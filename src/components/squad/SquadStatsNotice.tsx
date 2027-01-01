@@ -2,20 +2,26 @@ import React from 'react';
 import { PrimaryButton } from '../ui/PrimaryButton';
 import { captureEvent } from '../../utils/telemetry';
 
+export type SquadStatsNoticeMode = 'fast_sync' | 'preseason' | 'unavailable' | 'squad_view';
+
 interface SquadStatsNoticeProps {
   showStatsNotice: boolean;
-  statsNoticeMode: 'fast_sync' | 'preseason' | 'unavailable';
+  statsNoticeMode: SquadStatsNoticeMode;
   onRequestFullSync?: () => void;
+  onRequestImport?: () => void;
 }
 
 export const SquadStatsNotice: React.FC<SquadStatsNoticeProps> = ({
   showStatsNotice,
   statsNoticeMode,
   onRequestFullSync,
+  onRequestImport,
 }) => {
+  const isSquadView = statsNoticeMode === 'squad_view';
+  const recoveryAction = isSquadView ? (onRequestImport ?? onRequestFullSync) : onRequestFullSync;
   const showRecoveryButton =
-    Boolean(onRequestFullSync) &&
-    (statsNoticeMode === 'fast_sync' || statsNoticeMode === 'unavailable');
+    Boolean(recoveryAction) &&
+    (statsNoticeMode === 'fast_sync' || statsNoticeMode === 'unavailable' || isSquadView);
 
   return (
     <>
@@ -28,7 +34,13 @@ export const SquadStatsNotice: React.FC<SquadStatsNoticeProps> = ({
           }`}
         >
           <div className="min-w-0 flex-1">
-            {statsNoticeMode === 'fast_sync' ? (
+            {isSquadView ? (
+              <>
+                <strong>Squad View import active:</strong> Squad View exports include attributes and
+                squad metadata without season match stats. Import a full <strong>.fm</strong> save
+                in the <strong>Hub</strong> tab to populate appearances, ratings, goals, and xG.
+              </>
+            ) : statsNoticeMode === 'fast_sync' ? (
               <>
                 <strong>Fast Sync mode active:</strong> Season match stats were skipped to keep
                 mobile decoding fast. Run <strong>Full Sync</strong> in the <strong>Hub</strong> tab
@@ -50,16 +62,16 @@ export const SquadStatsNotice: React.FC<SquadStatsNoticeProps> = ({
               </>
             )}
           </div>
-          {showRecoveryButton && onRequestFullSync && (
+          {showRecoveryButton && recoveryAction && (
             <PrimaryButton
               size="sm"
               onClick={() => {
                 captureEvent('full_sync_cta_clicked', { source: 'squad_stats_notice' });
-                onRequestFullSync();
+                recoveryAction();
               }}
               className="shrink-0"
             >
-              Run Full Sync
+              {isSquadView ? 'Import Full Save' : 'Run Full Sync'}
             </PrimaryButton>
           )}
         </div>

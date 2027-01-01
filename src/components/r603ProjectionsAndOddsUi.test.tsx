@@ -458,6 +458,7 @@ describe('R603 Poisson Match Odds, Projections & Season Charts UI', () => {
           clubUid={payload.clubUid}
           players={players}
           clubName="Albion Rovers"
+          isFastSync={true}
           onAskAnalyst={() => {}}
         />
       </CurrencyProvider>,

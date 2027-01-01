@@ -656,4 +656,34 @@ describe('SquadListView interactive flows', () => {
       resetLazyModuleFaults();
     }
   });
+
+  test('R976: renders SquadStatsNotice in squad_view mode with Import Full Save routed to onRequestImport', () => {
+    const players = [makePlayer('p1', 1001, 'Sam Peeters', 'ST (C)')];
+    let importClicks = 0;
+    let fullSyncClicks = 0;
+
+    render(
+      <CurrencyProvider currencySymbol="£">
+        <CompareTrayProvider>
+          <SquadListView
+            {...buildViewProps(players, {
+              showStatsNotice: true,
+              statsNoticeMode: 'squad_view',
+              onRequestImport: () => {
+                importClicks += 1;
+              },
+              onRequestFullSync: () => {
+                fullSyncClicks += 1;
+              },
+            })}
+          />
+        </CompareTrayProvider>
+      </CurrencyProvider>,
+    );
+
+    assert.ok(screen.getByText(/Squad View import active:/i));
+    fireEvent.click(screen.getByRole('button', { name: 'Import Full Save' }));
+    assert.equal(importClicks, 1);
+    assert.equal(fullSyncClicks, 0);
+  });
 });
