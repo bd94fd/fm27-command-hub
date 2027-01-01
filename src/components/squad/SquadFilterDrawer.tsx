@@ -17,6 +17,7 @@ import {
 import { ToggleButton } from '../ToggleButton';
 
 interface SquadFilterDrawerProps {
+  panelId?: string;
   filtersOpen: boolean;
   posFilter: PositionGroupFilter;
   setPosFilter: Dispatch<SetStateAction<PositionGroupFilter>>;
@@ -45,6 +46,7 @@ interface SquadFilterDrawerProps {
 }
 
 export const SquadFilterDrawer: React.FC<SquadFilterDrawerProps> = ({
+  panelId,
   filtersOpen,
   posFilter,
   setPosFilter,
@@ -145,7 +147,7 @@ export const SquadFilterDrawer: React.FC<SquadFilterDrawerProps> = ({
   };
 
   return (
-    <div className="rounded-xl border border-slate-800 surface-recessed p-3 space-y-3">
+    <div id={panelId} className="rounded-xl border border-slate-800 surface-recessed p-3 space-y-3">
       {/* Categorical Row 1: Position Group & Squad Status */}
       <div className="flex flex-wrap items-center gap-2">
         <div

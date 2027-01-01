@@ -4,6 +4,7 @@
  */
 
 import { type ErrorInfo, useEffect, useId, useRef, useState } from 'react';
+import { DisclosureButton } from './DisclosureButton';
 import { AlertTriangle, Check, ClipboardCopy, RefreshCw, RotateCcw, X } from 'lucide-react';
 import { clearAllBrowserStorage } from '../hooks/clearAllDataRuntime';
 import { useInlineFocusHandoff } from '../hooks/useInlineFocusHandoff';
@@ -85,18 +86,23 @@ function TechnicalDetailsDisclosure({
   onToggle: () => void;
   detailsClassName: string;
 }) {
+  const detailsPanelId = useId();
   if (!errorMessage) return null;
   return (
     <div className="space-y-2">
-      <button
-        type="button"
-        aria-expanded={expanded}
+      <DisclosureButton
+        expanded={expanded}
+        controlsId={detailsPanelId}
         onClick={onToggle}
         className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center gap-1.5 rounded-lg border border-slate-700/80 bg-slate-800/70 hover:bg-slate-700 px-3 py-1.5 text-xs font-medium text-slate-300 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400"
       >
         <span>{expanded ? 'Hide technical details' : 'Technical details'}</span>
-      </button>
-      {expanded && <div className={detailsClassName}>{errorMessage}</div>}
+      </DisclosureButton>
+      {expanded && (
+        <div id={detailsPanelId} className={detailsClassName}>
+          {errorMessage}
+        </div>
+      )}
     </div>
   );
 }

@@ -108,7 +108,7 @@ test('R349: MobileMoreSheet uses auto-fit grids, col-span-full cards, and wrappi
   assert.doesNotMatch(sectionsSrc, /\bcol-span-2\b/);
   assert.doesNotMatch(sectionsSrc, /\bwhitespace-nowrap\b/);
   assert.doesNotMatch(sectionsSrc, /\btruncate\b/);
-  assert.match(sectionsSrc, /aria-expanded=\{storageDetailsOpen\}[\s\S]*?flex-wrap/);
+  assert.match(sectionsSrc, /expanded=\{storageDetailsOpen\}[\s\S]*?flex-wrap/);
   assert.match(sectionsSrc, /role="switch"[\s\S]*?flex-wrap/);
 });
 

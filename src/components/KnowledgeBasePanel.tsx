@@ -1,4 +1,5 @@
 import React, { useDeferredValue, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { DisclosureButton } from './DisclosureButton';
 import {
   AlertTriangle,
   BookOpen,
@@ -544,11 +545,11 @@ export const KnowledgeBasePanel: React.FC<KnowledgeBasePanelProps> = ({
                       className="min-h-[44px] desktop-shell:min-h-[38px] w-full rounded-xl border border-slate-700 bg-slate-900/95 py-2 pl-9 pr-3 text-xs text-slate-100 placeholder:text-slate-400 focus-visible:border-emerald-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/60"
                     />
                   </div>
-                  <button
+                  <DisclosureButton
                     ref={focusHandoff.registerTarget('filters-toggle')}
-                    type="button"
-                    aria-expanded={showFilters}
-                    aria-controls={filtersPanelId}
+                    expanded={showFilters}
+                    controlsId={filtersPanelId}
+                    alwaysMounted
                     aria-label={
                       activeFilterCount > 0 ? `Filters (${activeFilterCount} active)` : 'Filters'
                     }
@@ -568,7 +569,7 @@ export const KnowledgeBasePanel: React.FC<KnowledgeBasePanelProps> = ({
                         </StatusBadge>
                       </span>
                     )}
-                  </button>
+                  </DisclosureButton>
                 </div>
                 {!showFilters && activeFilterPills.length > 0 && (
                   <div

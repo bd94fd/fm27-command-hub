@@ -1,4 +1,4 @@
-import React, { useMemo } from 'react';
+import React, { useId, useMemo } from 'react';
 import type { Dispatch, SetStateAction } from 'react';
 import { createRetryableLazy } from '../../utils/lazyModuleCache';
 import { LazyBoundary } from '../LazyBoundary';
@@ -197,6 +197,8 @@ const SquadListViewInner: React.FC<SquadListViewProps> = ({
 }) => {
   const selection = useRowSelection();
   const compareTray = useCompareTrayActions();
+  const filtersPanelId = useId();
+  const columnsPanelId = useId();
 
   const visibleRowIds = useMemo(() => visibleRows.map((row) => row.player.id), [visibleRows]);
   const selectedPlayers = useMemo(
@@ -323,8 +325,10 @@ const SquadListViewInner: React.FC<SquadListViewProps> = ({
         handleSortSelect={handleSortSelect}
         filtersOpen={filtersOpen}
         setFiltersOpen={setFiltersOpen}
+        filtersPanelId={filtersPanelId}
         columnsOpen={columnsOpen}
         setColumnsOpen={setColumnsOpen}
+        columnsPanelId={columnsPanelId}
         activeSecondaryFilterCount={activeSecondaryFilterCount}
         hasCustomColumnsForPreset={hasCustomColumnsForPreset}
         displayMode={displayMode}
@@ -343,6 +347,7 @@ const SquadListViewInner: React.FC<SquadListViewProps> = ({
       />
 
       <SquadFilterDrawer
+        panelId={filtersPanelId}
         filtersOpen={filtersOpen}
         posFilter={posFilter}
         setPosFilter={setPosFilter}
@@ -371,6 +376,7 @@ const SquadListViewInner: React.FC<SquadListViewProps> = ({
       />
 
       <SquadColumnsPicker
+        panelId={columnsPanelId}
         columnsOpen={columnsOpen}
         activePreset={activePreset}
         hasCustomColumnsForPreset={hasCustomColumnsForPreset}

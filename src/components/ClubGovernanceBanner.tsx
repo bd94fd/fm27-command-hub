@@ -623,7 +623,10 @@ export const ClubGovernanceBanner: React.FC<ClubGovernanceBannerProps> = ({
       {showPromises && playerPromiseAudits.length > 0 && (
         <div
           id={promisesPanelId}
-          className="rounded-lg border surface-recessed divide-y divide-slate-800/70 max-h-56 overflow-y-auto text-xs"
+          tabIndex={0}
+          role="region"
+          aria-label="Player promise audit list"
+          className="rounded-lg border surface-recessed divide-y divide-slate-800/70 max-h-56 overflow-y-auto text-xs focus-visible:outline-offset-[-2px]"
         >
           {playerPromiseAudits.map((a, idx) => {
             const statusDisplay = formatPromiseAuditStatus(a.status);

@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useId, useState } from 'react';
 import { Bookmark, BookOpen, Briefcase, CalendarClock, Sparkles, TrendingDown } from 'lucide-react';
 import { MobileSubTabBar } from '../mobile/MobileSubTabBar';
 import { MobileSummaryBar } from '../mobile/MobileSummaryBar';
@@ -147,6 +147,7 @@ export const RecruitmentHeader: React.FC<RecruitmentHeaderProps> = ({
   });
   const isMobileMd = useIsMobileViewport('compact');
   const [showMobileStrategy, setShowMobileStrategy] = useState(false);
+  const mobileStrategyPanelId = useId();
   useEffect(() => {
     setShowMobileStrategy(false);
   }, [view]);
@@ -544,6 +545,7 @@ export const RecruitmentHeader: React.FC<RecruitmentHeaderProps> = ({
             <MobileSummaryBar
               hideAt="desktop-shell"
               expanded={showMobileStrategy}
+              controlsId={mobileStrategyPanelId}
               onToggle={() => setShowMobileStrategy((prev) => !prev)}
               tone={
                 clubProfile.isInDebt
@@ -571,7 +573,7 @@ export const RecruitmentHeader: React.FC<RecruitmentHeaderProps> = ({
               }
             />
             {showMobileStrategy && (
-              <div className="surface-recessed rounded-xl border p-3">
+              <div id={mobileStrategyPanelId} className="surface-recessed rounded-xl border p-3">
                 {strategyAndMetricsBlock}
               </div>
             )}
@@ -593,6 +595,8 @@ export const RecruitmentHeader: React.FC<RecruitmentHeaderProps> = ({
           hideAt="desktop-shell"
           className="order-2"
           expanded={showMobileStrategy}
+          controlsId={mobileStrategyPanelId}
+          alwaysMounted
           onToggle={() => setShowMobileStrategy((prev) => !prev)}
           tone={
             clubProfile.isInDebt
@@ -618,6 +622,7 @@ export const RecruitmentHeader: React.FC<RecruitmentHeaderProps> = ({
       )}
 
       <div
+        id={mobileStrategyPanelId}
         className={
           showMobileStrategy
             ? 'order-3 desktop-shell:order-1 space-y-3 sm:space-y-4'

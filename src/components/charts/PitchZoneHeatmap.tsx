@@ -29,22 +29,22 @@ interface PitchZoneHeatmapProps {
 
 const HEALTH_STYLE: Record<PitchZoneHealth, { card: string; tone: SemanticTone; label: string }> = {
   strong: {
-    card: 'bg-emerald-500/20 border-emerald-500/50 text-emerald-100',
+    card: 'bg-emerald-500/20 border-emerald-500/50 border-solid text-emerald-100',
     tone: 'positive',
     label: 'Strong',
   },
   adequate: {
-    card: 'bg-sky-500/15 border-sky-500/40 text-sky-100',
+    card: 'bg-sky-500/15 border-sky-500/40 border-solid text-sky-100',
     tone: 'info',
     label: 'Covered',
   },
   thin: {
-    card: 'bg-amber-500/20 border-amber-500/50 text-amber-100',
+    card: 'bg-amber-500/20 border-amber-500/50 border-dashed text-amber-100',
     tone: 'warning',
     label: 'Thin',
   },
   gap: {
-    card: 'bg-rose-500/20 border-rose-500/50 text-rose-100',
+    card: 'bg-rose-500/20 border-rose-500/50 border-dotted border-2 text-rose-100',
     tone: 'critical',
     label: 'Gap',
   },
@@ -68,19 +68,25 @@ export const PitchZoneHeatmap: React.FC<PitchZoneHeatmapProps> = React.memo(
       if (!zone) return null;
       const style = HEALTH_STYLE[zone.health];
       const isSelected = selectedCode === code;
+      const ratingBadge = zone.topStars !== null ? `${zone.topStars.toFixed(1)}★` : '--';
+      const starsSummary =
+        zone.topStars !== null ? `${zone.topStars.toFixed(1)} stars` : 'no rating';
+      const playerCountSummary = `${zone.count} ${zone.count === 1 ? 'player' : 'players'}`;
       return (
         <button
           key={code}
           type="button"
           onClick={() => setSelectedCode(code)}
           aria-pressed={isSelected}
+          aria-label={`${zone.code} ${style.label} ${ratingBadge} · ${zone.count} (${zone.label}, ${starsSummary}, ${playerCountSummary})`}
           className={`min-h-[56px] rounded-xl border px-2 py-1.5 flex flex-col items-center justify-center transition cursor-pointer ${style.card} ${
             isSelected ? 'ring-2 ring-white/80' : 'opacity-90 hover:opacity-100'
           }`}
         >
-          <span className="text-xs font-bold tracking-wide">{zone.code}</span>
+          <span className="text-xs font-bold tracking-wide">{zone.code}</span>{' '}
+          <span className="type-meta font-semibold leading-tight">{style.label}</span>{' '}
           <span className="type-meta font-mono tabular-nums">
-            {zone.topStars !== null ? `${zone.topStars.toFixed(1)}★` : '--'} · {zone.count}
+            {ratingBadge} · {zone.count}
           </span>
         </button>
       );
@@ -138,6 +144,19 @@ export const PitchZoneHeatmap: React.FC<PitchZoneHeatmapProps> = React.memo(
               {renderZoneButton('GK')}
               <div />
             </div>
+          </div>
+
+          {/* Persistent text-only polite live region for selected zone announcements */}
+          <div
+            data-testid="pitch-zone-heatmap-status"
+            role="status"
+            aria-live="polite"
+            aria-atomic="true"
+            className="sr-only"
+          >
+            {activeZone
+              ? `${activeZone.label} (${activeZone.code}): ${HEALTH_STYLE[activeZone.health].label}, ${activeZone.count} ${activeZone.count === 1 ? 'player' : 'players'}${activeZone.avgStars !== null ? `, average ${activeZone.avgStars.toFixed(1)} stars` : ''}.`
+              : ''}
           </div>
 
           {/* Selected Zone Drill-Down */}

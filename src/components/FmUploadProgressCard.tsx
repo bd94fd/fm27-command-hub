@@ -4,6 +4,7 @@
  */
 
 import React, { useEffect, useId, useRef, useState } from 'react';
+import { DisclosureButton } from './DisclosureButton';
 import {
   AlertCircle,
   ChevronDown,
@@ -267,10 +268,9 @@ const FmUploadProgressCardInner: React.FC<FmUploadProgressCardProps> = ({
       {/* Optional collapsed technical diagnostics for bug reports */}
       {resolvedCopy.technicalDetail && (
         <div className="pt-0.5">
-          <button
-            type="button"
-            aria-expanded={showTechnicalDetails}
-            aria-controls={technicalDetailsPanelId}
+          <DisclosureButton
+            expanded={showTechnicalDetails}
+            controlsId={technicalDetailsPanelId}
             onClick={() => setShowTechnicalDetails((prev) => !prev)}
             className="target-min desktop-shell:min-h-[36px] inline-flex items-center gap-1.5 px-3 py-1 rounded-lg border border-slate-700/70 surface-recessed hover:bg-slate-900 type-meta font-medium text-slate-300 transition-colors cursor-pointer"
           >
@@ -280,7 +280,7 @@ const FmUploadProgressCardInner: React.FC<FmUploadProgressCardProps> = ({
               <ChevronRight aria-hidden="true" className="w-3.5 h-3.5 text-slate-400" />
             )}
             <span>{PLAYER_COPY.saveImport.technicalDetailsLabel}</span>
-          </button>
+          </DisclosureButton>
           {showTechnicalDetails && (
             <div
               id={technicalDetailsPanelId}

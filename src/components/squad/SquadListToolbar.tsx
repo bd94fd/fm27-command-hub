@@ -22,6 +22,7 @@ import {
 import { SQUAD_SORT_CATEGORIES, getSortOptionsForCategory } from '../../utils/squadSortCatalog';
 import type { ListDisplayMode } from './squadTableConfig';
 import { useAutoCenterActiveChip } from '../../hooks/useMobileSwipeNav';
+import { DisclosureButton } from '../DisclosureButton';
 import { ToggleButton } from '../ToggleButton';
 import { StatusBadge } from '../ui/StatusBadge';
 
@@ -41,8 +42,10 @@ interface SquadListToolbarProps {
   handleSortSelect: (nextKey: SquadSortKey) => void;
   filtersOpen: boolean;
   setFiltersOpen: Dispatch<SetStateAction<boolean>>;
+  filtersPanelId?: string;
   columnsOpen: boolean;
   setColumnsOpen: Dispatch<SetStateAction<boolean>>;
+  columnsPanelId?: string;
   activeSecondaryFilterCount: number;
   hasCustomColumnsForPreset: boolean;
   displayMode: ListDisplayMode;
@@ -70,8 +73,10 @@ export const SquadListToolbar: React.FC<SquadListToolbarProps> = ({
   handleSortSelect,
   filtersOpen,
   setFiltersOpen,
+  filtersPanelId = 'squad-filters-panel',
   columnsOpen,
   setColumnsOpen,
+  columnsPanelId = 'squad-columns-panel',
   activeSecondaryFilterCount,
   hasCustomColumnsForPreset,
   displayMode,
@@ -255,8 +260,7 @@ export const SquadListToolbar: React.FC<SquadListToolbarProps> = ({
             </button>
           </div>
 
-          <button
-            type="button"
+          <DisclosureButton
             aria-label={
               activeSecondaryFilterCount > 0
                 ? `Filters (${activeSecondaryFilterCount} active)`
@@ -266,7 +270,8 @@ export const SquadListToolbar: React.FC<SquadListToolbarProps> = ({
               setFiltersOpen((v) => !v);
               setColumnsOpen(false);
             }}
-            aria-expanded={filtersOpen}
+            expanded={filtersOpen}
+            controlsId={filtersPanelId}
             className={`min-h-11 min-w-11 desktop-shell:min-h-[34px] desktop-shell:min-w-0 inline-flex items-center justify-center gap-1 px-3 py-1 text-xs font-semibold rounded-lg border transition cursor-pointer whitespace-nowrap shrink-0 ${
               filtersOpen || activeSecondaryFilterCount > 0
                 ? 'bg-emerald-600/15 border-emerald-500/50 text-emerald-300'
@@ -280,15 +285,15 @@ export const SquadListToolbar: React.FC<SquadListToolbarProps> = ({
                 {activeSecondaryFilterCount}
               </StatusBadge>
             )}
-          </button>
+          </DisclosureButton>
 
-          <button
-            type="button"
+          <DisclosureButton
             onClick={() => {
               setColumnsOpen((v) => !v);
               setFiltersOpen(false);
             }}
-            aria-expanded={columnsOpen}
+            expanded={columnsOpen}
+            controlsId={columnsPanelId}
             aria-label={
               hasCustomColumnsForPreset
                 ? 'Choose table columns (custom columns active)'
@@ -312,7 +317,7 @@ export const SquadListToolbar: React.FC<SquadListToolbarProps> = ({
                 </StatusBadge>
               </>
             )}
-          </button>
+          </DisclosureButton>
 
           {onExportCsv && (
             <button

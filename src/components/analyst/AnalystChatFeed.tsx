@@ -1,4 +1,5 @@
-import React, { useCallback, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useId, useMemo, useRef, useState } from 'react';
+import { DisclosureButton } from '../DisclosureButton';
 import {
   ArrowDown,
   BookOpen,
@@ -205,6 +206,8 @@ const AssistantChatTurn = React.memo(function AssistantChatTurn({
   onCopyTurn,
   onAsk,
 }: AssistantChatTurnProps) {
+  const turnBodyId = useId();
+  const citationsPanelId = useId();
   const collapsedPreview = useMemo(
     () => (collapsed ? buildCollapsedTurnPreview(turn) : ''),
     [collapsed, turn],
@@ -404,15 +407,15 @@ const AssistantChatTurn = React.memo(function AssistantChatTurn({
           <span className="text-xs font-mono font-semibold text-emerald-400 truncate">
             Tactical Analyst{turn.screenDetected ? ` · ${turn.screenDetected}` : ''}
           </span>
-          <button
-            type="button"
-            aria-expanded={false}
+          <DisclosureButton
+            expanded={false}
+            controlsId={turnBodyId}
             onClick={() => onExpand(turn.id)}
             className="inline-flex items-center gap-1 min-h-[44px] desktop-shell:min-h-[36px] px-3 rounded-lg type-meta font-semibold bg-slate-800 hover:bg-emerald-500/20 text-slate-200 border border-slate-700 transition cursor-pointer shrink-0"
           >
             <span>Expand</span>
             <ChevronDown className="w-3.5 h-3.5" />
-          </button>
+          </DisclosureButton>
         </div>
         <p className="text-xs text-slate-400 leading-snug line-clamp-2">{collapsedPreview}</p>
       </div>
@@ -435,16 +438,16 @@ const AssistantChatTurn = React.memo(function AssistantChatTurn({
             </span>
           )}
           {showCollapseButton && (
-            <button
-              type="button"
-              aria-expanded={true}
+            <DisclosureButton
+              expanded={true}
+              controlsId={turnBodyId}
               onClick={() => onCollapse(turn.id)}
               title="Collapse this reply"
               className="inline-flex items-center gap-1 min-h-[44px] desktop-shell:min-h-[24px] px-2 rounded-md type-meta font-medium bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition cursor-pointer"
             >
               <ChevronUp className="w-3 h-3" />
               <span>Collapse</span>
-            </button>
+            </DisclosureButton>
           )}
           <button
             type="button"
@@ -489,7 +492,10 @@ const AssistantChatTurn = React.memo(function AssistantChatTurn({
         </div>
       )}
 
-      <div className="space-y-1.5 text-xs text-slate-200 leading-relaxed min-w-0 break-words">
+      <div
+        id={turnBodyId}
+        className="space-y-1.5 text-xs text-slate-200 leading-relaxed min-w-0 break-words"
+      >
         {renderedMarkdown}
       </div>
 
@@ -509,9 +515,10 @@ const AssistantChatTurn = React.memo(function AssistantChatTurn({
 
       {turnCitations.length > 0 && (
         <div className="pt-2 border-t border-slate-800 space-y-1.5">
-          <button
-            type="button"
-            aria-expanded={citationsExpanded}
+          <DisclosureButton
+            expanded={citationsExpanded}
+            controlsId={citationsPanelId}
+            alwaysMounted
             onClick={() => onToggleCitations(turn.id)}
             className="desktop-shell:hidden inline-flex items-center gap-1.5 min-h-[44px] px-3 py-1 rounded-lg border border-slate-700 surface-elevated type-meta font-semibold text-slate-300 cursor-pointer"
           >
@@ -524,7 +531,7 @@ const AssistantChatTurn = React.memo(function AssistantChatTurn({
             ) : (
               <ChevronDown className="h-3.5 w-3.5 shrink-0" />
             )}
-          </button>
+          </DisclosureButton>
 
           <div className="hidden desktop-shell:flex type-label font-bold uppercase tracking-wider text-slate-400 items-center gap-1">
             <BookOpen className="h-3 w-3 shrink-0" />
@@ -532,6 +539,7 @@ const AssistantChatTurn = React.memo(function AssistantChatTurn({
           </div>
 
           <div
+            id={citationsPanelId}
             className={`${citationsExpanded ? 'flex' : 'hidden desktop-shell:flex'} flex-wrap gap-1`}
           >
             {turnCitations.map((citation) => (

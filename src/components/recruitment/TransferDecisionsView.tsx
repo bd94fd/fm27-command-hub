@@ -8,7 +8,8 @@
  * the first non-empty urgent queue expanded by default.
  */
 
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useId, useRef, useState } from 'react';
+import { DisclosureButton } from '../DisclosureButton';
 import {
   ArrowRight,
   CalendarClock,
@@ -159,6 +160,7 @@ const TransferDecisionsViewInner: React.FC<TransferDecisionsViewProps> = ({
     loans: defaultQueue === 'loans',
     gaps: defaultQueue === 'gaps',
   });
+  const queuePanelIdPrefix = useId();
   const [openQueues, setOpenQueues] = useState<Record<DecisionQueueId, boolean>>(() =>
     buildDefaultQueues(decisions.defaultOpenQueue),
   );
@@ -640,10 +642,10 @@ const TransferDecisionsViewInner: React.FC<TransferDecisionsViewProps> = ({
             className="overflow-hidden"
           >
             <SectionHeading level={2} scale="section" className="m-0">
-              <button
-                type="button"
+              <DisclosureButton
                 onClick={() => toggleQueue(queue.id)}
-                aria-expanded={isOpen}
+                expanded={isOpen}
+                controlsId={`${queuePanelIdPrefix}-${queue.id}`}
                 className="w-full min-h-[48px] surface-strip px-4 py-3 flex items-center justify-between gap-3 text-left hover:bg-slate-800/70 transition cursor-pointer"
               >
                 <div className="flex items-center gap-3 min-w-0">
@@ -669,10 +671,14 @@ const TransferDecisionsViewInner: React.FC<TransferDecisionsViewProps> = ({
                     <ChevronDown aria-hidden="true" className="h-4 w-4 text-slate-400" />
                   )}
                 </div>
-              </button>
+              </DisclosureButton>
             </SectionHeading>
 
-            {isOpen && <div className="px-4 py-3">{queue.renderBody()}</div>}
+            {isOpen && (
+              <div id={`${queuePanelIdPrefix}-${queue.id}`} className="px-4 py-3">
+                {queue.renderBody()}
+              </div>
+            )}
           </section>
         );
       })}

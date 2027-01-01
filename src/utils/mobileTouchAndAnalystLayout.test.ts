@@ -119,7 +119,7 @@ test('R189: AutoSyncWorkspace bounds mobile chat to 100dvh flex column with coll
   assert.match(workspace, /100dvh-var\(--app-header-offset/);
   assert.match(workspace, /flex-1 min-h-\[180px\] desktop-shell:min-h-0 overflow-y-auto/);
   assert.match(workspace, /data-mobile-onboarding-banner="true"/);
-  assert.match(workspace, /aria-controls="mobile-onboarding-details"/);
+  assert.match(workspace, /controlsId="mobile-onboarding-details"/);
 });
 
 test('R239: mobile onboarding banner stacks vertically without truncating copy and header picker unifies .fm and squad views', () => {

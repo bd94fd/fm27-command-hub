@@ -8,7 +8,8 @@
  * actions and per-club row expansion.
  */
 
-import React, { useState } from 'react';
+import React, { useId, useState } from 'react';
+import { DisclosureButton } from './DisclosureButton';
 import {
   BarChart3,
   BookmarkCheck,
@@ -60,6 +61,7 @@ export const RelegatedClubRaidsTab: React.FC<RelegatedClubRaidsTabProps> = ({
   onOpenShortlistTarget,
 }) => {
   const [expandedClubs, setExpandedClubs] = useState<Record<string, boolean>>({});
+  const tableIdPrefix = useId();
   const showActionsColumn = Boolean(onOpenShortlistTarget || onToggleTrackTarget);
 
   if (!report.available) {
@@ -151,7 +153,10 @@ export const RelegatedClubRaidsTab: React.FC<RelegatedClubRaidsTabProps> = ({
             ) : (
               <>
                 <ScrollableTableRegion label={`${club.clubName} visible bargain transfer targets`}>
-                  <table className="w-full text-left border-collapse text-xs">
+                  <table
+                    id={`${tableIdPrefix}-${clubKey}`}
+                    className="w-full text-left border-collapse text-xs"
+                  >
                     <caption className="sr-only">
                       {club.clubName} visible bargain transfer targets
                     </caption>
@@ -308,9 +313,10 @@ export const RelegatedClubRaidsTab: React.FC<RelegatedClubRaidsTabProps> = ({
                       Showing {visibleTargets.length} of {club.targets.length} targets for{' '}
                       {club.clubName}
                     </span>
-                    <button
-                      type="button"
-                      aria-expanded={isExpanded}
+                    <DisclosureButton
+                      expanded={isExpanded}
+                      controlsId={`${tableIdPrefix}-${clubKey}`}
+                      alwaysMounted
                       onClick={() =>
                         setExpandedClubs((prev) => ({ ...prev, [clubKey]: !prev[clubKey] }))
                       }
@@ -327,7 +333,7 @@ export const RelegatedClubRaidsTab: React.FC<RelegatedClubRaidsTabProps> = ({
                           <span>Show All ({club.targets.length})</span>
                         </>
                       )}
-                    </button>
+                    </DisclosureButton>
                   </div>
                 )}
               </>

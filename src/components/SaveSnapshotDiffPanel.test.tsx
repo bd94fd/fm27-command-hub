@@ -1968,7 +1968,7 @@ describe('SaveSnapshotDiffPanel interactive component tests', () => {
       );
 
       // 2. Keep Roony Bardghji hidden (advances dismissedSaveDate via saveAgentQuote)
-      fireEvent.click(screen.getByRole('button', { name: 'Keep Roony Bardghji hidden' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Keep Hidden for Roony Bardghji' }));
       await waitFor(() => {
         assert.equal(
           latestDossier!.agentQuotes['702']?.dismissedSaveDate,
@@ -2255,9 +2255,18 @@ describe('SaveSnapshotDiffPanel interactive component tests', () => {
       return inner ? inner.children.length : listEl.children.length;
     };
 
+    const assertFocusableVListRegion = (expectedLabel: string) => {
+      const listEl = screen.getByTestId('snapshot-diff-virtual-list');
+      assert.equal(listEl.getAttribute('tabindex'), '0');
+      assert.equal(listEl.getAttribute('role'), 'region');
+      assert.equal(listEl.getAttribute('aria-label'), expectedLabel);
+      assert.ok(listEl.className.includes('focus-visible:outline-offset-[-2px]'));
+    };
+
     // 1. Stats tab (150 items) mounts bounded rows
     const statsList = await screen.findByTestId('snapshot-diff-virtual-list');
     assert.ok(getMountedRowCount() > 0 && getMountedRowCount() <= 20);
+    assertFocusableVListRegion('Match-stat changes list');
 
     // Simulate scroll offset, then switch tabs and verify scrollTop resets to 0
     statsList.scrollTop = 180;
@@ -2266,18 +2275,22 @@ describe('SaveSnapshotDiffPanel interactive component tests', () => {
     fireEvent.click(screen.getByRole('button', { name: /Star Risers \(75\)/i }));
     assert.ok(getMountedRowCount() > 0 && getMountedRowCount() <= 20);
     assert.equal(screen.getByTestId('snapshot-diff-virtual-list').scrollTop, 0);
+    assertFocusableVListRegion('Star-rating risers list');
 
     // 3. Fallers (75 items)
     fireEvent.click(screen.getByRole('button', { name: /Star Fallers \(75\)/i }));
     assert.ok(getMountedRowCount() > 0 && getMountedRowCount() <= 20);
+    assertFocusableVListRegion('Star-rating declines list');
 
     // 4. Contracts (150 items)
     fireEvent.click(screen.getByRole('button', { name: /Contracts \(150\)/i }));
     assert.ok(getMountedRowCount() > 0 && getMountedRowCount() <= 20);
+    assertFocusableVListRegion('Contract changes list');
 
     // 5. Arrivals (40 items)
     fireEvent.click(screen.getByRole('button', { name: /Arrivals \(40\)/i }));
     assert.ok(getMountedRowCount() > 0 && getMountedRowCount() <= 20);
+    assertFocusableVListRegion('New arrivals list');
 
     // 6. Departed (120 items) with accurate single-pass filter chip counts
     fireEvent.click(screen.getByRole('button', { name: /Former Players \(120\)/i }));
@@ -2287,6 +2300,7 @@ describe('SaveSnapshotDiffPanel interactive component tests', () => {
     assert.ok(screen.getByRole('button', { name: 'Free Agent (25)' }));
     assert.ok(screen.getByRole('button', { name: 'Departed / Retired (25)' }));
     assert.ok(getMountedRowCount() > 0 && getMountedRowCount() <= 20);
+    assertFocusableVListRegion('Former players list');
 
     // Scroll departed list, then switch filter chip and confirm scroll resets to 0
     const departedList = screen.getByTestId('snapshot-diff-virtual-list');
@@ -2542,23 +2556,39 @@ describe('SaveSnapshotDiffPanel interactive component tests', () => {
           /1 squad arrival within window/,
         );
       });
-      assert.match(
-        screen.getByTestId('decision-impact-before-col').textContent ?? '',
-        /Before · 5 League Matches/,
+      const table = screen.getByTestId('decision-impact-comparison-table');
+      assert.equal(table.tagName, 'TABLE');
+      assert.ok(table.querySelector('caption.sr-only'));
+      const colHeaders = Array.from<Element>(table.querySelectorAll('thead th[scope="col"]')).map(
+        (th) => th.textContent?.trim() ?? '',
       );
-      assert.match(
-        screen.getByTestId('decision-impact-after-col').textContent ?? '',
-        /After · 5 League Matches/,
+      assert.equal(colHeaders[0], 'Metric');
+      assert.match(colHeaders[1] ?? '', /Before · 5 League Matches/);
+      assert.equal(colHeaders[2], 'DELTA');
+      assert.match(colHeaders[3] ?? '', /After · 5 League Matches/);
+      const rowHeaders = Array.from<Element>(table.querySelectorAll('tbody th[scope="row"]')).map(
+        (th) => th.textContent?.trim() ?? '',
       );
+      assert.deepEqual(rowHeaders, ['PPG', 'W-D-L', 'Goals For / Against', 'xG / xGA per match']);
       assert.match(
         screen.getByTestId('decision-impact-schedule-badge').textContent ?? '',
         /Comparable Schedule/,
       );
 
+      // R974: Pivot selection mode uses a role="group" with two constant-label ToggleButtons
+      const pivotModeGroup = screen.getByRole('group', { name: 'Pivot selection mode' });
+      const autoPivotsBtn = screen.getByRole('button', { name: 'Auto Pivots' });
+      const pickDateBtn = screen.getByTestId('decision-impact-pick-date-btn');
+      assert.ok(pivotModeGroup.contains(autoPivotsBtn));
+      assert.ok(pivotModeGroup.contains(pickDateBtn));
+      assert.equal(autoPivotsBtn.getAttribute('aria-pressed'), 'true');
+      assert.equal(pickDateBtn.getAttribute('aria-pressed'), 'false');
+      assert.equal(pickDateBtn.textContent?.trim(), 'Pick Match Date');
+
       // Toggle window to 3 matches -> caution note appears (< 5)
       fireEvent.click(screen.getByTestId('decision-impact-window-3'));
       assert.match(
-        screen.getByTestId('decision-impact-before-col').textContent ?? '',
+        screen.getByTestId('decision-impact-before-header').textContent ?? '',
         /Before · 3 League Matches/,
       );
       assert.ok(screen.getByTestId('decision-impact-caution-note'));
@@ -2566,14 +2596,18 @@ describe('SaveSnapshotDiffPanel interactive component tests', () => {
       // Toggle window to 8 matches -> clamps to 5 available matches per side
       fireEvent.click(screen.getByTestId('decision-impact-window-8'));
       assert.match(
-        screen.getByTestId('decision-impact-before-col').textContent ?? '',
+        screen.getByTestId('decision-impact-before-header').textContent ?? '',
         /Before · 5 League Matches/,
       );
       assert.equal(screen.queryByTestId('decision-impact-caution-note'), null);
 
-      // Switch to manual date picker via Pick Match Date button
-      fireEvent.click(screen.getByTestId('decision-impact-pick-date-btn'));
+      // Switch to manual date picker via Pick Match Date button -> labels stay constant
+      fireEvent.click(pickDateBtn);
       assert.ok(screen.getByTestId('decision-impact-manual-select'));
+      assert.equal(autoPivotsBtn.getAttribute('aria-pressed'), 'false');
+      assert.equal(pickDateBtn.getAttribute('aria-pressed'), 'true');
+      assert.equal(autoPivotsBtn.textContent?.trim(), 'Auto Pivots');
+      assert.equal(pickDateBtn.textContent?.trim(), 'Pick Match Date');
     } finally {
       uninstallIdb();
     }
@@ -2704,8 +2738,17 @@ describe('SaveSnapshotDiffPanel interactive component tests', () => {
         );
       });
       assert.ok(screen.getByTestId('decision-impact-caution-note'));
-      assert.match(screen.getByTestId('decision-impact-before-col').textContent ?? '', /-- \/ --/);
-      assert.match(screen.getByTestId('decision-impact-delta-col').textContent ?? '', /--/);
+      const xgRow = Array.from<Element>(
+        screen.getByTestId('decision-impact-comparison-table').querySelectorAll('tbody tr'),
+      ).find(
+        (tr) => tr.querySelector('th[scope="row"]')?.textContent?.trim() === 'xG / xGA per match',
+      );
+      assert.ok(xgRow, 'Expected xG / xGA per match table row');
+      const xgCells = Array.from<Element>(xgRow.querySelectorAll('td')).map(
+        (td) => td.textContent?.trim() ?? '',
+      );
+      assert.match(xgCells[0] ?? '', /-- \/ --/);
+      assert.match(xgCells[1] ?? '', /--/);
       assert.match(
         screen.getByTestId('decision-impact-schedule-badge').textContent ?? '',
         /Rank Unavailable/,

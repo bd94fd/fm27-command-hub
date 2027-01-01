@@ -7,9 +7,6 @@
     "src/components/charts/OutputPercentilePizzaChart.tsx": {
       "functions": 73
     },
-    "src/components/charts/PitchZoneHeatmap.tsx": {
-      "functions": 75
-    },
     "src/hooks/useClearAllData.ts": {
       "functions": 83
     },

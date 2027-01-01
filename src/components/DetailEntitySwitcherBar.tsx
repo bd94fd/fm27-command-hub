@@ -11,6 +11,7 @@ import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from 
 import { createPortal } from 'react-dom';
 import { ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Search } from 'lucide-react';
 import { usePopoverDialog } from '../hooks/usePopoverDialog';
+import { DisclosureButton } from './DisclosureButton';
 import {
   filterSwitchableEntities,
   resolveEntitySwitchNeighbors,
@@ -304,11 +305,11 @@ export const DetailEntitySwitcherBar: React.FC<DetailEntitySwitcherBarProps> = (
           <ChevronLeft className={chevronClass} />
         </button>
 
-        <button
+        <DisclosureButton
           ref={triggerRef}
-          type="button"
-          aria-expanded={pickerOpen}
-          aria-controls={pickerOpen ? popoverId : undefined}
+          expanded={pickerOpen}
+          controlsId={popoverId}
+          aria-haspopup="dialog"
           title={compact ? `Switch ${entityLabel} (${currentItem.name})` : undefined}
           onClick={() => {
             setPickerOpen((prev) => {
@@ -360,7 +361,7 @@ export const DetailEntitySwitcherBar: React.FC<DetailEntitySwitcherBarProps> = (
               </span>
             </>
           )}
-        </button>
+        </DisclosureButton>
 
         <button
           type="button"

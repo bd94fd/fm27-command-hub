@@ -79,11 +79,96 @@ export const MAX_SCATTER_SVG_TARGETS = 150;
 
 const EMPTY_TARGETS: RecruitmentTarget[] = [];
 
-function resolveSquadDotColor(player: PlayerRecord): string {
-  if (player.status === 'Surplus') return CHART_COLORS.rose[500];
-  if (player.age <= 21) return CHART_COLORS.sky[400];
-  if (player.status === 'Starter') return CHART_COLORS.emerald[500];
-  return CHART_COLORS.amber[500];
+type SquadMarkerShape = 'circle' | 'square' | 'triangle' | 'inverted-triangle';
+
+interface SquadMarkerMeta {
+  category: 'Starter' | 'Youth' | 'Rotation' | 'Surplus';
+  shape: SquadMarkerShape;
+  color: string;
+  tone: SemanticTone;
+}
+
+const SQUAD_LEGEND_ITEMS: ReadonlyArray<{
+  label: SquadMarkerMeta['category'];
+  shape: SquadMarkerShape;
+  color: string;
+}> = [
+  { label: 'Starter', shape: 'circle', color: CHART_COLORS.emerald[500] },
+  { label: 'Youth', shape: 'square', color: CHART_COLORS.sky[400] },
+  { label: 'Rotation', shape: 'triangle', color: CHART_COLORS.amber[500] },
+  { label: 'Surplus', shape: 'inverted-triangle', color: CHART_COLORS.rose[500] },
+];
+
+function resolveSquadMarkerMeta(player: PlayerRecord): SquadMarkerMeta {
+  if (player.status === 'Surplus') {
+    return {
+      category: 'Surplus',
+      shape: 'inverted-triangle',
+      color: CHART_COLORS.rose[500],
+      tone: 'critical',
+    };
+  }
+  if (player.age <= 21) {
+    return {
+      category: 'Youth',
+      shape: 'square',
+      color: CHART_COLORS.sky[400],
+      tone: 'info',
+    };
+  }
+  if (player.status === 'Starter') {
+    return {
+      category: 'Starter',
+      shape: 'circle',
+      color: CHART_COLORS.emerald[500],
+      tone: 'positive',
+    };
+  }
+  return {
+    category: 'Rotation',
+    shape: 'triangle',
+    color: CHART_COLORS.amber[500],
+    tone: 'warning',
+  };
+}
+
+function renderSquadMarkerShape(
+  shape: SquadMarkerShape,
+  cx: number,
+  cy: number,
+  r: number,
+  svgProps: {
+    fill: string;
+    fillOpacity?: number;
+    stroke?: string;
+    strokeWidth?: number;
+    pointerEvents?: React.SVGAttributes<SVGElement>['pointerEvents'];
+    'data-scatter-active-highlight'?: string;
+  },
+) {
+  if (shape === 'square') {
+    const half = r * 0.9;
+    return (
+      <rect
+        data-scatter-shape="square"
+        x={cx - half}
+        y={cy - half}
+        width={half * 2}
+        height={half * 2}
+        rx={1}
+        {...svgProps}
+      />
+    );
+  }
+  if (shape === 'triangle') {
+    const points = `${cx},${cy - r * 1.15} ${cx + r * 1.05},${cy + r * 0.9} ${cx - r * 1.05},${cy + r * 0.9}`;
+    return <polygon data-scatter-shape="triangle" points={points} {...svgProps} />;
+  }
+  if (shape === 'inverted-triangle') {
+    const points = `${cx - r * 1.05},${cy - r * 0.9} ${cx + r * 1.05},${cy - r * 0.9} ${cx},${cy + r * 1.15}`;
+    return <polygon data-scatter-shape="inverted-triangle" points={points} {...svgProps} />;
+  }
+  return <circle data-scatter-shape="circle" cx={cx} cy={cy} r={r} {...svgProps} />;
 }
 
 function VirtualScatterRowItem({ style, children, ref }: CustomItemComponentProps) {
@@ -244,13 +329,13 @@ const ScatterStaticPlotLayer = React.memo<ScatterStaticPlotLayerProps>(
           );
         })}
 
-        {/* Squad player dots with touch hit targets (never capped) */}
+        {/* Squad player markers with distinct shapes and touch hit targets (never capped) */}
         {squadEntries.map((entry) => {
           const p = entry.player;
           const x = mapX(entry.xVal);
           const y = mapY(entry.yVal);
           const isExternalSelected = p.id === selectedPlayerId;
-          const color = resolveSquadDotColor(p);
+          const marker = resolveSquadMarkerMeta(p);
           return (
             <g
               key={entry.id}
@@ -261,15 +346,12 @@ const ScatterStaticPlotLayer = React.memo<ScatterStaticPlotLayerProps>(
               className="cursor-pointer"
             >
               <circle cx={x} cy={y} r={hitR} fill="transparent" />
-              <circle
-                cx={x}
-                cy={y}
-                r={isExternalSelected ? selDotR : dotR}
-                fill={color}
-                fillOpacity={isExternalSelected ? 0.96 : 0.82}
-                stroke={isExternalSelected ? CHART_COLORS.white : CHART_COLORS.slate[900]}
-                strokeWidth={isExternalSelected ? 2 : 1}
-              />
+              {renderSquadMarkerShape(marker.shape, x, y, isExternalSelected ? selDotR : dotR, {
+                fill: marker.color,
+                fillOpacity: isExternalSelected ? 0.96 : 0.82,
+                stroke: isExternalSelected ? CHART_COLORS.white : CHART_COLORS.slate[900],
+                strokeWidth: isExternalSelected ? 2 : 1,
+              })}
             </g>
           );
         })}
@@ -291,6 +373,7 @@ const ScatterStaticPlotLayer = React.memo<ScatterStaticPlotLayerProps>(
             >
               <circle cx={x} cy={y} r={hitR} fill="transparent" />
               <polygon
+                data-scatter-shape="diamond"
                 points={points}
                 fill={CHART_COLORS.sky[400]}
                 fillOpacity={0.9}
@@ -1255,37 +1338,41 @@ export const InteractiveScatterExplorer: React.FC<InteractiveScatterExplorerProp
 
                         {/* Active hover/pin highlight overlay (includes pinned targets beyond top-N cap) */}
                         {activeEntry &&
-                          (activeEntry.kind === 'squad' ? (
-                            <circle
-                              data-scatter-active-highlight="squad"
-                              cx={mapX(activeEntry.xVal)}
-                              cy={mapY(activeEntry.yVal)}
-                              r={selDotR}
-                              fill={resolveSquadDotColor(activeEntry.player)}
-                              fillOpacity={0.96}
-                              stroke={CHART_COLORS.white}
-                              strokeWidth={2}
-                              pointerEvents="none"
-                            />
-                          ) : (
-                            (() => {
-                              const x = mapX(activeEntry.xVal);
-                              const y = mapY(activeEntry.yVal);
-                              const r = selDotR + 1.2;
-                              const points = `${x},${y - r} ${x + r},${y} ${x},${y + r} ${x - r},${y}`;
-                              return (
-                                <polygon
-                                  data-scatter-active-highlight="target"
-                                  points={points}
-                                  fill={CHART_COLORS.sky[400]}
-                                  fillOpacity={0.98}
-                                  stroke={CHART_COLORS.white}
-                                  strokeWidth={2}
-                                  pointerEvents="none"
-                                />
-                              );
-                            })()
-                          ))}
+                          (activeEntry.kind === 'squad'
+                            ? (() => {
+                                const marker = resolveSquadMarkerMeta(activeEntry.player);
+                                return renderSquadMarkerShape(
+                                  marker.shape,
+                                  mapX(activeEntry.xVal),
+                                  mapY(activeEntry.yVal),
+                                  selDotR,
+                                  {
+                                    'data-scatter-active-highlight': 'squad',
+                                    fill: marker.color,
+                                    fillOpacity: 0.96,
+                                    stroke: CHART_COLORS.white,
+                                    strokeWidth: 2,
+                                    pointerEvents: 'none',
+                                  },
+                                );
+                              })()
+                            : (() => {
+                                const x = mapX(activeEntry.xVal);
+                                const y = mapY(activeEntry.yVal);
+                                const r = selDotR + 1.2;
+                                const points = `${x},${y - r} ${x + r},${y} ${x},${y + r} ${x - r},${y}`;
+                                return (
+                                  <polygon
+                                    data-scatter-active-highlight="target"
+                                    points={points}
+                                    fill={CHART_COLORS.sky[400]}
+                                    fillOpacity={0.98}
+                                    stroke={CHART_COLORS.white}
+                                    strokeWidth={2}
+                                    pointerEvents="none"
+                                  />
+                                );
+                              })())}
                       </svg>
                     );
                   }}
@@ -1306,26 +1393,47 @@ export const InteractiveScatterExplorer: React.FC<InteractiveScatterExplorerProp
                   )}
 
                 {/* Compact Inline Legend */}
-                <div className="flex flex-wrap items-center justify-center gap-4 type-meta text-slate-400">
-                  <span className="inline-flex items-center gap-1.5">
-                    <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 inline-block" />
-                    Starter
-                  </span>
-                  <span className="inline-flex items-center gap-1.5">
-                    <span className="w-2.5 h-2.5 rounded-full bg-sky-400 inline-block" />
-                    Youth
-                  </span>
-                  <span className="inline-flex items-center gap-1.5">
-                    <span className="w-2.5 h-2.5 rounded-full bg-amber-400 inline-block" />
-                    Rotation
-                  </span>
-                  <span className="inline-flex items-center gap-1.5">
-                    <span className="w-2.5 h-2.5 rounded-full bg-rose-500 inline-block" />
-                    Surplus
-                  </span>
+                <div
+                  data-testid="scatter-inline-legend"
+                  className="flex flex-wrap items-center justify-center gap-4 type-meta text-slate-400"
+                >
+                  {SQUAD_LEGEND_ITEMS.map((item) => (
+                    <span key={item.label} className="inline-flex items-center gap-1.5">
+                      <svg
+                        width="12"
+                        height="12"
+                        viewBox="0 0 12 12"
+                        role="img"
+                        aria-hidden="true"
+                        className="shrink-0"
+                      >
+                        {renderSquadMarkerShape(item.shape, 6, 6, 4.2, {
+                          fill: item.color,
+                          stroke: CHART_COLORS.slate[900],
+                          strokeWidth: 0.8,
+                        })}
+                      </svg>
+                      {item.label}
+                    </span>
+                  ))}
                   {showTargetOverlay && targetsSupportedOnAxes && (
                     <span className="inline-flex items-center gap-1.5 text-sky-200 font-semibold">
-                      <span className="w-2.5 h-2.5 rotate-45 inline-block bg-sky-400" />
+                      <svg
+                        width="12"
+                        height="12"
+                        viewBox="0 0 12 12"
+                        role="img"
+                        aria-hidden="true"
+                        className="shrink-0"
+                      >
+                        <polygon
+                          data-scatter-shape="diamond"
+                          points="6,1 11,6 6,11 1,6"
+                          fill={CHART_COLORS.sky[400]}
+                          stroke={CHART_COLORS.slate[900]}
+                          strokeWidth={0.8}
+                        />
+                      </svg>
                       Shortlist Target
                     </span>
                   )}
@@ -1333,95 +1441,104 @@ export const InteractiveScatterExplorer: React.FC<InteractiveScatterExplorerProp
 
                 {/* Companion Keyboard Stepper & Docked Inspection Strip */}
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div aria-live="polite" aria-atomic="true" className="min-w-0 flex-1">
-                    {activeEntry ? (
-                      (() => {
-                        const quad = classifyCustomScatterQuadrant(
-                          xMetric,
-                          yMetric,
-                          activeEntry.xVal,
-                          activeEntry.yVal,
-                          effectiveMidX,
-                          effectiveMidY,
-                          activePreset,
-                        );
+                  <div className="min-w-0 flex-1 flex flex-wrap items-center gap-2">
+                    <div
+                      data-testid="scatter-inspection-live-region"
+                      aria-live="polite"
+                      aria-atomic="true"
+                      className="min-w-0 flex-1"
+                    >
+                      {activeEntry ? (
+                        (() => {
+                          const quad = classifyCustomScatterQuadrant(
+                            xMetric,
+                            yMetric,
+                            activeEntry.xVal,
+                            activeEntry.yVal,
+                            effectiveMidX,
+                            effectiveMidY,
+                            activePreset,
+                          );
 
-                        if (activeEntry.kind === 'target') {
-                          const target = activeEntry.target;
-                          const econ = formatTargetEconomics(target);
+                          if (activeEntry.kind === 'target') {
+                            const target = activeEntry.target;
+                            const econ = formatTargetEconomics(target);
+                            return (
+                              <div className="rounded-xl border border-sky-500/45 surface-recessed px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-xs">
+                                <div className="min-w-0 space-y-0.5">
+                                  <div className="flex flex-wrap items-center gap-1.5">
+                                    <span
+                                      aria-hidden="true"
+                                      className="w-2.5 h-2.5 rotate-45 inline-block shrink-0 bg-sky-400"
+                                    />
+                                    <span className="font-semibold text-white truncate">
+                                      {target.name}
+                                    </span>
+                                    <span className="font-mono type-meta text-sky-300">
+                                      ({target.primaryPosition})
+                                    </span>
+                                    <StatusBadge tone="info">Shortlist Target</StatusBadge>
+                                    <StatusBadge tone={quadrantSemanticTone(quad.tone)}>
+                                      {quad.label}
+                                    </StatusBadge>
+                                  </div>
+                                  <div className="type-meta font-mono text-slate-300 tabular-nums">
+                                    {xMetric.label}: {formatAxisVal(activeEntry.xVal, 'x')} ·{' '}
+                                    {yMetric.label}: {formatAxisVal(activeEntry.yVal, 'y')}
+                                    {econ ? ` · ${econ}` : ''}
+                                  </div>
+                                </div>
+                              </div>
+                            );
+                          }
+
+                          const activePlayer = activeEntry.player;
+                          const marker = resolveSquadMarkerMeta(activePlayer);
                           return (
-                            <div className="rounded-xl border border-sky-500/45 surface-recessed px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-xs">
+                            <div className="rounded-xl border border-emerald-500/35 surface-recessed px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-xs">
                               <div className="min-w-0 space-y-0.5">
                                 <div className="flex flex-wrap items-center gap-1.5">
-                                  <span
-                                    aria-hidden="true"
-                                    className="w-2.5 h-2.5 rotate-45 inline-block shrink-0 bg-sky-400"
-                                  />
                                   <span className="font-semibold text-white truncate">
-                                    {target.name}
+                                    {activePlayer.name}
                                   </span>
-                                  <span className="font-mono type-meta text-sky-300">
-                                    ({target.primaryPosition})
+                                  <span className="font-mono type-meta text-emerald-300">
+                                    ({activePlayer.position})
                                   </span>
-                                  <StatusBadge tone="info">Shortlist Target</StatusBadge>
+                                  <StatusBadge tone={marker.tone}>{marker.category}</StatusBadge>
                                   <StatusBadge tone={quadrantSemanticTone(quad.tone)}>
                                     {quad.label}
                                   </StatusBadge>
                                 </div>
                                 <div className="type-meta font-mono text-slate-300 tabular-nums">
                                   {xMetric.label}: {formatAxisVal(activeEntry.xVal, 'x')} ·{' '}
-                                  {yMetric.label}: {formatAxisVal(activeEntry.yVal, 'y')}
-                                  {econ ? ` · ${econ}` : ''}
+                                  {yMetric.label}: {formatAxisVal(activeEntry.yVal, 'y')} ·{' '}
+                                  {activePlayer.ability.toFixed(1)}★
                                 </div>
                               </div>
                             </div>
                           );
-                        }
-
-                        const activePlayer = activeEntry.player;
-                        return (
-                          <div className="rounded-xl border border-emerald-500/35 surface-recessed px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-xs">
-                            <div className="min-w-0 space-y-0.5">
-                              <div className="flex flex-wrap items-center gap-1.5">
-                                <span className="font-semibold text-white truncate">
-                                  {activePlayer.name}
-                                </span>
-                                <span className="font-mono type-meta text-emerald-300">
-                                  ({activePlayer.position})
-                                </span>
-                                <StatusBadge tone={quadrantSemanticTone(quad.tone)}>
-                                  {quad.label}
-                                </StatusBadge>
-                              </div>
-                              <div className="type-meta font-mono text-slate-300 tabular-nums">
-                                {xMetric.label}: {formatAxisVal(activeEntry.xVal, 'x')} ·{' '}
-                                {yMetric.label}: {formatAxisVal(activeEntry.yVal, 'y')} ·{' '}
-                                {activePlayer.ability.toFixed(1)}★
-                              </div>
-                            </div>
-                            {onSelectPlayer && (
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  emitScatterInteraction('profile_opened', {
-                                    targetKind: 'squad',
-                                    resultCount: allEntries.length,
-                                  });
-                                  onSelectPlayer(activePlayer);
-                                }}
-                                className="min-h-[44px] desktop-shell:min-h-[32px] px-3 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-500/40 text-xs font-semibold text-emerald-300 cursor-pointer shrink-0 whitespace-nowrap"
-                              >
-                                Open Profile →
-                              </button>
-                            )}
-                          </div>
-                        );
-                      })()
-                    ) : (
-                      <div className="rounded-lg border surface-recessed px-3 py-1.5 type-meta text-slate-400">
-                        Select any marker to inspect player or target details &amp; quadrant
-                        verdict, or switch to Ranked List.
-                      </div>
+                        })()
+                      ) : (
+                        <div className="rounded-lg border surface-recessed px-3 py-1.5 type-meta text-slate-400">
+                          Select any marker to inspect player or target details &amp; quadrant
+                          verdict, or switch to Ranked List.
+                        </div>
+                      )}
+                    </div>
+                    {activeEntry?.kind === 'squad' && onSelectPlayer && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          emitScatterInteraction('profile_opened', {
+                            targetKind: 'squad',
+                            resultCount: allEntries.length,
+                          });
+                          onSelectPlayer(activeEntry.player);
+                        }}
+                        className="min-h-[44px] desktop-shell:min-h-[32px] px-3 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-500/40 text-xs font-semibold text-emerald-300 cursor-pointer shrink-0 whitespace-nowrap"
+                      >
+                        Open Profile →
+                      </button>
                     )}
                   </div>
                   <ChartPointInspector

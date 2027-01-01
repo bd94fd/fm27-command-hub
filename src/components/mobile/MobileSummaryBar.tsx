@@ -9,6 +9,7 @@
 
 import React from 'react';
 import { ChevronDown, ChevronUp } from 'lucide-react';
+import { DisclosureButton } from '../DisclosureButton';
 
 export type MobileSummaryTone = 'neutral' | 'emerald' | 'amber' | 'rose';
 
@@ -18,6 +19,8 @@ export interface MobileSummaryBarProps {
   summaryContent: React.ReactNode;
   summaryTitle?: string;
   expanded: boolean;
+  controlsId?: string;
+  alwaysMounted?: boolean;
   onToggle: () => void;
   tone?: MobileSummaryTone;
   ariaLabel?: string;
@@ -43,6 +46,8 @@ export function MobileSummaryBar({
   summaryContent,
   summaryTitle,
   expanded,
+  controlsId,
+  alwaysMounted = false,
   onToggle,
   tone = 'neutral',
   ariaLabel,
@@ -50,10 +55,11 @@ export function MobileSummaryBar({
   hideAt = 'md',
 }: MobileSummaryBarProps) {
   return (
-    <button
-      type="button"
+    <DisclosureButton
       onClick={onToggle}
-      aria-expanded={expanded}
+      expanded={expanded}
+      controlsId={controlsId}
+      alwaysMounted={alwaysMounted}
       aria-label={ariaLabel}
       className={`${HIDE_AT_CLASSES[hideAt]} w-full min-h-[44px] rounded-xl border px-3 py-1.5 flex flex-wrap items-center justify-between gap-x-2 gap-y-1 text-left text-xs font-semibold transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${TONE_CLASSES[tone]} ${className}`.trim()}
     >
@@ -71,6 +77,6 @@ export function MobileSummaryBar({
           <ChevronDown aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
         )}
       </span>
-    </button>
+    </DisclosureButton>
   );
 }

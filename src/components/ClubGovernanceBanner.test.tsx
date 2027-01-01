@@ -939,4 +939,16 @@ describe('ClubGovernanceBanner interactive disclosures and variants', () => {
       resetUsageSignalStateForTests();
     }
   });
+
+  test('R974: player promise audit list exposes tabIndex={0}, role="region", and aria-label even without onSelectPlayer', () => {
+    render(<ClubGovernanceBanner governance={makeGovernance()} />);
+
+    const toggleBtn = screen.getByRole('button', { name: /Squad Playing-Time Audits/i });
+    fireEvent.click(toggleBtn);
+
+    const auditRegion = screen.getByRole('region', { name: 'Player promise audit list' });
+    assert.equal(auditRegion.getAttribute('tabindex'), '0');
+    assert.ok(auditRegion.className.includes('focus-visible:outline-offset-[-2px]'));
+    assert.ok(auditRegion.textContent?.includes('Sam Peeters'));
+  });
 });

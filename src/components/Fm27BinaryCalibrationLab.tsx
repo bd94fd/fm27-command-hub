@@ -1,4 +1,5 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { DisclosureButton } from './DisclosureButton';
 import { createRetryableLazy } from '../utils/lazyModuleCache';
 import { LazyBoundary } from './LazyBoundary';
 import {
@@ -300,6 +301,7 @@ export const Fm27BinaryCalibrationLab: React.FC<Fm27BinaryCalibrationLabProps> =
   const [selectedTacticIdx, setSelectedTacticIdx] = useState(0);
   const [statusNotice, setStatusNotice] = useState<string | null>(null);
   const [showTechnicalDetails, setShowTechnicalDetails] = useState(false);
+  const technicalDetailsPanelId = useId();
 
   // Team instruction byte binder state
   const [selectedTiByteIdx, setSelectedTiByteIdx] = useState<number | null>(null);
@@ -1756,9 +1758,9 @@ export const Fm27BinaryCalibrationLab: React.FC<Fm27BinaryCalibrationLabProps> =
             )}
             {/* Collapsed Technical Details Disclosure Footer */}
             <div className="pt-1">
-              <button
-                type="button"
-                aria-expanded={showTechnicalDetails}
+              <DisclosureButton
+                expanded={showTechnicalDetails}
+                controlsId={technicalDetailsPanelId}
                 onClick={() => setShowTechnicalDetails((prev) => !prev)}
                 className="w-full min-h-[44px] desktop-shell:min-h-[40px] flex items-center justify-between gap-4 px-4 py-2 rounded-lg border border-slate-800/80 bg-slate-900/50 hover:bg-slate-900/70 hover:border-slate-700/80 transition-colors text-left focus:outline-none focus:ring-2 focus:ring-slate-600/40 cursor-pointer"
               >
@@ -1773,10 +1775,13 @@ export const Fm27BinaryCalibrationLab: React.FC<Fm27BinaryCalibrationLabProps> =
                 <span className="text-xs text-slate-500">
                   {PLAYER_COPY.calibration.technicalDetailsHint}
                 </span>
-              </button>
+              </DisclosureButton>
 
               {showTechnicalDetails && (
-                <div className="mt-3 rounded-xl border border-slate-800 bg-slate-900/50 p-4 space-y-3 text-xs">
+                <div
+                  id={technicalDetailsPanelId}
+                  className="mt-3 rounded-xl border border-slate-800 bg-slate-900/50 p-4 space-y-3 text-xs"
+                >
                   <p className="text-slate-400 leading-relaxed">
                     Role matching uses each slot&apos;s position bucket, tactical phase, and
                     decoupled <span className="font-mono text-slate-300">roleBits + trailBits</span>{' '}

@@ -163,18 +163,25 @@ describe('StandingsRaceReplay (R950)', () => {
       heading.textContent?.includes(`Matchday ${race.currentMatchday} of ${race.totalMatchdays}`),
     );
 
-    // Paused by default
+    // Paused by default (Play/Pause is an action button without conflicting aria-pressed)
     const playBtn = screen.getByRole('button', { name: 'Play' });
-    assert.equal(playBtn.getAttribute('aria-pressed'), 'false');
+    assert.equal(playBtn.hasAttribute('aria-pressed'), false);
 
-    // Step backward & forward via Prev / Next buttons
+    // Step backward & forward via Prev / Next buttons (aria-disabled instead of native disabled)
     const prevBtn = screen.getByRole('button', { name: 'Previous matchday' });
     const nextBtn = screen.getByRole('button', { name: 'Next matchday' });
-    assert.equal(nextBtn.hasAttribute('disabled'), true);
+    assert.equal(nextBtn.hasAttribute('disabled'), false);
+    assert.equal(nextBtn.getAttribute('aria-disabled'), 'true');
+    assert.equal(prevBtn.hasAttribute('disabled'), false);
+    assert.equal(prevBtn.getAttribute('aria-disabled'), 'false');
+
+    // Clicking Next at the upper boundary is a no-op
+    fireEvent.click(nextBtn);
+    assert.ok(heading.textContent?.includes(`Matchday ${race.currentMatchday} of`));
 
     fireEvent.click(prevBtn);
     assert.ok(heading.textContent?.includes(`Matchday ${race.currentMatchday - 1} of`));
-    assert.equal(nextBtn.hasAttribute('disabled'), false);
+    assert.equal(nextBtn.getAttribute('aria-disabled'), 'false');
 
     fireEvent.click(nextBtn);
     assert.ok(heading.textContent?.includes(`Matchday ${race.currentMatchday} of`));
@@ -287,5 +294,88 @@ describe('StandingsRaceReplay (R950)', () => {
       `Expected transition-none under reduced motion, got: ${bar.className}`,
     );
     assert.equal(bar.className.includes('duration-300'), false);
+  });
+
+  test('R974: gates live region during playback, announces discrete status transitions, exposes rank delta sr-only text, and applies dark-mode slider track class', () => {
+    const race = buildSampleRace(6, 2);
+    const intervals: Array<{ cb: () => void; ms: number; cleared: boolean }> = [];
+    const origSetInterval = harness.window.setInterval;
+    const origClearInterval = harness.window.clearInterval;
+
+    harness.window.setInterval = ((cb: () => void, ms?: number) => {
+      const entry = { cb, ms: ms ?? 0, cleared: false };
+      intervals.push(entry);
+      return intervals.length as unknown as ReturnType<typeof setInterval>;
+    }) as unknown as typeof window.setInterval;
+    harness.window.clearInterval = ((id: unknown) => {
+      const idx = Number(id) - 1;
+      if (intervals[idx]) intervals[idx].cleared = true;
+    }) as unknown as typeof window.clearInterval;
+
+    try {
+      render(<StandingsRaceReplay race={race} competitionName="Premier Test League" />);
+
+      const heading = screen.getByTestId('standings-race-heading');
+      const playbackStatus = screen.getByTestId('standings-race-playback-status');
+      const slider = screen.getByRole('slider', { name: 'Matchday scrubber' });
+      const prevBtn = screen.getByRole('button', { name: 'Previous matchday' });
+
+      // Heading starts polite + atomic; slider applies shared dark-mode/forced-colors class
+      assert.equal(heading.getAttribute('aria-live'), 'polite');
+      assert.equal(heading.getAttribute('aria-atomic'), 'true');
+      assert.equal(playbackStatus.getAttribute('role'), 'status');
+      assert.equal(playbackStatus.getAttribute('aria-live'), 'polite');
+      assert.equal(playbackStatus.getAttribute('aria-atomic'), 'true');
+      assert.ok(
+        slider.className.includes('role-weight-slider') ||
+          slider.className.includes('fm-range-slider'),
+        `Expected shared slider track class, got: ${slider.className}`,
+      );
+
+      // Rank delta StatusBadges expose descriptive sr-only text
+      const srOnlyLabels = Array.from<Element>(
+        screen.getByTestId('standings-race-replay').querySelectorAll('.sr-only'),
+      )
+        .map((el) => el.textContent ?? '')
+        .filter((text) => text.startsWith('5-round rank change:'));
+      assert.ok(srOnlyLabels.length > 0, 'Expected sr-only 5-round rank change descriptions');
+
+      // Start playback -> heading mutes to aria-live="off", Play/Pause omits aria-pressed, status announces start
+      const playBtn = screen.getByRole('button', { name: 'Play' });
+      assert.equal(playBtn.hasAttribute('aria-pressed'), false);
+      fireEvent.click(playBtn);
+      const pauseBtn = screen.getByRole('button', { name: 'Pause' });
+      assert.equal(pauseBtn.hasAttribute('aria-pressed'), false);
+      assert.equal(heading.getAttribute('aria-live'), 'off');
+      assert.match(playbackStatus.textContent ?? '', /Playback started at Matchday 1/);
+
+      // Pause manually -> heading returns to polite, status announces pause
+      fireEvent.click(pauseBtn);
+      assert.equal(heading.getAttribute('aria-live'), 'polite');
+      assert.match(playbackStatus.textContent ?? '', /Playback paused at Matchday 1/);
+
+      // Previous at Matchday 1 stays focusable via aria-disabled="true" and is a no-op
+      assert.equal(prevBtn.hasAttribute('disabled'), false);
+      assert.equal(prevBtn.getAttribute('aria-disabled'), 'true');
+      fireEvent.click(prevBtn);
+      assert.ok(heading.textContent?.includes('Matchday 1 of'));
+
+      // Resume and advance to completion -> status announces completion
+      fireEvent.click(screen.getByRole('button', { name: 'Play' }));
+      const latestInterval = intervals[intervals.length - 1];
+      for (let i = 1; i < race.currentMatchday; i += 1) {
+        act(() => {
+          latestInterval.cb();
+        });
+      }
+      assert.equal(heading.getAttribute('aria-live'), 'polite');
+      assert.match(
+        playbackStatus.textContent ?? '',
+        new RegExp(`Playback completed at Matchday ${race.currentMatchday}`),
+      );
+    } finally {
+      harness.window.setInterval = origSetInterval;
+      harness.window.clearInterval = origClearInterval;
+    }
   });
 });

@@ -264,15 +264,18 @@ test('R151/R842: Tactics & Corners collapses LastMatchTacticBlueprint on desktop
   // Pitch builder remains first on mobile above the fold and second below the compact blueprint strip on desktop
   assert.match(warRoom, /className="order-1 desktop-shell:order-2">\s*<InteractivePitchBuilder/);
 
-  // Blueprint toggle renders across desktop and mobile with >= 44px height and aria-expanded; PlayVsInstructions stays mobile-only
-  assert.match(warRoom, /<button[^>]*aria-expanded=\{showLastMatchBlueprint\}[^>]*min-h-\[44px\]/);
+  // Blueprint toggle renders across desktop and mobile with >= 44px height and DisclosureButton; PlayVsInstructions stays mobile-only
+  assert.match(
+    warRoom,
+    /<DisclosureButton[\s\S]*?expanded=\{showLastMatchBlueprint\}[\s\S]*?min-h-\[44px\]/,
+  );
   assert.doesNotMatch(
     warRoom,
-    /<button[^>]*aria-expanded=\{showLastMatchBlueprint\}[^>]*desktop-shell:hidden/,
+    /<DisclosureButton[^>]*expanded=\{showLastMatchBlueprint\}[^>]*desktop-shell:hidden/,
   );
   assert.match(
     warRoom,
-    /<button[^>]*aria-expanded=\{showMobilePlayCheck\}[^>]*desktop-shell:hidden[^>]*min-h-\[44px\]/,
+    /<DisclosureButton[\s\S]*?expanded=\{showMobilePlayCheck\}[\s\S]*?desktop-shell:hidden[\s\S]*?min-h-\[44px\]/,
   );
   assert.match(warRoom, /import \{[^}]*ChevronDown[^}]*ChevronUp[^}]*\} from 'lucide-react'/s);
 

@@ -1983,36 +1983,106 @@ export const LeagueReportPanel: React.FC<LeagueReportPanelProps> = React.memo(
               )
             ) : viewMode === 'charts' ? (
               trajectory?.hasFullSchedule && trajectory.series.length > 0 ? (
-                seasonChartMode === 'standings' && standingsRace?.hasFullSchedule ? (
-                  <LazyBoundary
-                    scopeLabel="Standings Race"
-                    fallback={
-                      <div
-                        role="status"
-                        aria-live="polite"
-                        data-surface="elevated"
-                        className="surface-elevated border rounded-xl p-6 text-xs text-slate-400"
-                      >
-                        Loading Standings Race…
+                (() => {
+                  const isStandingsRaceActive =
+                    seasonChartMode === 'standings' && Boolean(standingsRace?.hasFullSchedule);
+                  const activeSeasonChartMode = isStandingsRaceActive
+                    ? 'standings'
+                    : seasonChartMode === 'standings'
+                      ? 'points'
+                      : seasonChartMode;
+                  return (
+                    <div className="space-y-3">
+                      <div className="flex flex-wrap items-center justify-end gap-2">
+                        <div
+                          role="group"
+                          aria-label="Season trajectory chart mode"
+                          className="inline-flex flex-wrap max-w-full rounded-lg border border-slate-700 bg-slate-900/70 p-0.5"
+                        >
+                          <button
+                            type="button"
+                            aria-pressed={activeSeasonChartMode === 'points'}
+                            onClick={() => setSeasonChartMode('points')}
+                            className={`min-h-[44px] desktop-shell:min-h-[36px] px-3 py-1 rounded-md text-xs font-medium transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${
+                              activeSeasonChartMode === 'points'
+                                ? 'bg-slate-800/70 text-white shadow-xs font-semibold'
+                                : 'text-slate-400 hover:text-white'
+                            }`}
+                          >
+                            Points Race
+                          </button>
+                          <button
+                            type="button"
+                            aria-pressed={activeSeasonChartMode === 'position'}
+                            onClick={() => setSeasonChartMode('position')}
+                            className={`min-h-[44px] desktop-shell:min-h-[36px] px-3 py-1 rounded-md text-xs font-medium transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${
+                              activeSeasonChartMode === 'position'
+                                ? 'bg-slate-800/70 text-white shadow-xs font-semibold'
+                                : 'text-slate-400 hover:text-white'
+                            }`}
+                          >
+                            Matchday Position
+                          </button>
+                          <button
+                            type="button"
+                            aria-pressed={activeSeasonChartMode === 'elo'}
+                            onClick={() => setSeasonChartMode('elo')}
+                            className={`min-h-[44px] desktop-shell:min-h-[36px] px-3 py-1 rounded-md text-xs font-medium transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${
+                              activeSeasonChartMode === 'elo'
+                                ? 'bg-slate-800/70 text-white shadow-xs font-semibold'
+                                : 'text-slate-400 hover:text-white'
+                            }`}
+                          >
+                            Elo Power Rating
+                          </button>
+                          <button
+                            type="button"
+                            aria-pressed={activeSeasonChartMode === 'standings'}
+                            onClick={() => setSeasonChartMode('standings')}
+                            className={`min-h-[44px] desktop-shell:min-h-[36px] px-3 py-1 rounded-md text-xs font-medium transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${
+                              activeSeasonChartMode === 'standings'
+                                ? 'bg-slate-800/70 text-white shadow-xs font-semibold'
+                                : 'text-slate-400 hover:text-white'
+                            }`}
+                          >
+                            Standings Race
+                          </button>
+                        </div>
                       </div>
-                    }
-                  >
-                    <StandingsRaceReplay
-                      race={standingsRace}
-                      competitionName={competitionName}
-                      onSelectChartMode={setSeasonChartMode}
-                    />
-                  </LazyBoundary>
-                ) : (
-                  <LeagueTrajectoryChart
-                    trajectory={trajectory}
-                    eloSeries={eloSeries}
-                    competitionName={competitionName}
-                    mode={seasonChartMode === 'standings' ? 'points' : seasonChartMode}
-                    onModeChange={setSeasonChartMode}
-                    onSelectStandingsRace={() => setSeasonChartMode('standings')}
-                  />
-                )
+                      {isStandingsRaceActive && standingsRace ? (
+                        <LazyBoundary
+                          scopeLabel="Standings Race"
+                          fallback={
+                            <div
+                              role="status"
+                              aria-live="polite"
+                              data-surface="elevated"
+                              className="surface-elevated border rounded-xl p-6 text-xs text-slate-400"
+                            >
+                              Loading Standings Race…
+                            </div>
+                          }
+                        >
+                          <StandingsRaceReplay
+                            race={standingsRace}
+                            competitionName={competitionName}
+                          />
+                        </LazyBoundary>
+                      ) : (
+                        <LeagueTrajectoryChart
+                          trajectory={trajectory}
+                          eloSeries={eloSeries}
+                          competitionName={competitionName}
+                          mode={
+                            activeSeasonChartMode === 'standings' ? 'points' : activeSeasonChartMode
+                          }
+                          onModeChange={setSeasonChartMode}
+                          hideModeSwitcher
+                        />
+                      )}
+                    </div>
+                  );
+                })()
               ) : (
                 <PartialSaveNotice
                   variant="card"

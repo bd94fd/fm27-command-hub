@@ -12,6 +12,7 @@ import { captureEvent, reportStorageWriteFailure } from '../utils/telemetry';
 import { PRIVACY_COPY } from '../utils/privacyCopy';
 import { InlineAiErrorBanner } from './InlineAiErrorBanner';
 import { LazyBoundary } from './LazyBoundary';
+import { ScrollableTableRegion } from './ScrollableTableRegion';
 import { SectionHeading } from './ui/SectionHeading';
 import { EmptyStateActionButtons } from './ui/EmptyStateActionButtons';
 import { PrimaryButton } from './ui/PrimaryButton';
@@ -409,19 +410,37 @@ const DecisionImpactCard: React.FC<DecisionImpactCardProps> = React.memo(
               )}
 
               {autoPivots.length > 0 && (
-                <ToggleButton
-                  pressed={effectiveMode === 'manual'}
-                  data-testid="decision-impact-pick-date-btn"
-                  onClick={() => setPickerMode((prev) => (prev === 'manual' ? 'auto' : 'manual'))}
-                  className={`min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
-                    effectiveMode === 'manual'
-                      ? 'border-sky-500/50 bg-sky-500/15 text-sky-300'
-                      : 'border-slate-700 bg-slate-900 text-slate-300 hover:text-white hover:bg-slate-800'
-                  }`}
+                <div
+                  role="group"
+                  aria-label="Pivot selection mode"
+                  className="inline-flex flex-wrap items-center rounded-lg border border-slate-800 bg-slate-900 p-0.5"
                 >
-                  <Calendar aria-hidden="true" className="h-3.5 w-3.5" />
-                  <span>{effectiveMode === 'manual' ? 'Auto Pivots' : 'Pick Match Date'}</span>
-                </ToggleButton>
+                  <ToggleButton
+                    pressed={effectiveMode === 'auto'}
+                    data-testid="decision-impact-auto-pivots-btn"
+                    onClick={() => setPickerMode('auto')}
+                    className={`min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center gap-1.5 rounded-md border px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
+                      effectiveMode === 'auto'
+                        ? 'border-sky-500/50 bg-sky-500/15 text-sky-300'
+                        : 'border-transparent text-slate-300 hover:text-white hover:bg-slate-800'
+                    }`}
+                  >
+                    <span>Auto Pivots</span>
+                  </ToggleButton>
+                  <ToggleButton
+                    pressed={effectiveMode === 'manual'}
+                    data-testid="decision-impact-pick-date-btn"
+                    onClick={() => setPickerMode('manual')}
+                    className={`min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center gap-1.5 rounded-md border px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
+                      effectiveMode === 'manual'
+                        ? 'border-sky-500/50 bg-sky-500/15 text-sky-300'
+                        : 'border-transparent text-slate-300 hover:text-white hover:bg-slate-800'
+                    }`}
+                  >
+                    <Calendar aria-hidden="true" className="h-3.5 w-3.5" />
+                    <span>Pick Match Date</span>
+                  </ToggleButton>
+                </div>
               )}
             </div>
 
@@ -469,140 +488,162 @@ const DecisionImpactCard: React.FC<DecisionImpactCardProps> = React.memo(
               </p>
             </div>
           ) : (
-            <div className="grid grid-cols-1 md:grid-cols-12 gap-3 items-stretch">
-              <div
-                data-testid="decision-impact-before-col"
-                className="md:col-span-5 surface-recessed rounded-xl border border-slate-800 overflow-hidden"
+            <ScrollableTableRegion
+              label="Before, delta, and after match-window comparison"
+              className="surface-recessed rounded-xl border border-slate-800"
+            >
+              <table
+                data-testid="decision-impact-comparison-table"
+                className="w-full min-w-[420px] border-collapse text-xs"
               >
-                <div className="px-4 py-2 border-b border-slate-800 bg-slate-900/70 flex items-center justify-between gap-2">
-                  <span className="text-xs font-semibold text-slate-300">
-                    Before · {formatDecisionMatchCountLabel(analysis.effectiveWindow)}
-                  </span>
-                  {analysis.before.dominantFormation && (
-                    <span className="type-meta font-mono text-slate-400 truncate">
-                      {analysis.before.dominantFormation}
-                    </span>
-                  )}
-                </div>
-                <div className="divide-y divide-slate-800/70">
-                  <div className="px-4 py-3 flex items-center justify-between gap-2">
-                    <span className="text-xs text-slate-400">PPG</span>
-                    <span className="font-mono tabular-nums text-lg font-semibold text-white">
+                <caption className="sr-only">
+                  Before, delta, and after match-window comparison
+                </caption>
+                <colgroup>
+                  <col />
+                  <col data-testid="decision-impact-before-col" />
+                  <col data-testid="decision-impact-delta-col" />
+                  <col data-testid="decision-impact-after-col" />
+                </colgroup>
+                <thead>
+                  <tr className="border-b border-slate-800 bg-slate-900/70">
+                    <th
+                      scope="col"
+                      className="px-4 py-2 text-left text-xs font-semibold text-slate-400"
+                    >
+                      Metric
+                    </th>
+                    <th
+                      scope="col"
+                      data-testid="decision-impact-before-header"
+                      className="px-4 py-2 text-right text-xs font-semibold text-slate-300"
+                    >
+                      <span className="inline-flex flex-wrap items-center justify-end gap-x-2 gap-y-0.5">
+                        <span>
+                          Before · {formatDecisionMatchCountLabel(analysis.effectiveWindow)}
+                        </span>
+                        {analysis.before.dominantFormation && (
+                          <span className="type-meta font-mono font-normal text-slate-400">
+                            {analysis.before.dominantFormation}
+                          </span>
+                        )}
+                      </span>
+                    </th>
+                    <th
+                      scope="col"
+                      data-testid="decision-impact-delta-header"
+                      className="px-3 py-2 text-center type-label font-semibold text-slate-400 border-x border-slate-800/80"
+                    >
+                      DELTA
+                    </th>
+                    <th
+                      scope="col"
+                      data-testid="decision-impact-after-header"
+                      className="px-4 py-2 text-right text-xs font-semibold text-sky-300 bg-sky-500/10"
+                    >
+                      <span className="inline-flex flex-wrap items-center justify-end gap-x-2 gap-y-0.5">
+                        <span>
+                          After · {formatDecisionMatchCountLabel(analysis.effectiveWindow)}
+                        </span>
+                        {analysis.after.dominantFormation && (
+                          <span className="type-meta font-mono font-normal text-sky-300">
+                            {analysis.after.dominantFormation}
+                          </span>
+                        )}
+                      </span>
+                    </th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-800/70">
+                  <tr>
+                    <th
+                      scope="row"
+                      className="px-4 py-3 text-left text-xs font-normal text-slate-400"
+                    >
+                      PPG
+                    </th>
+                    <td className="px-4 py-3 text-right font-mono tabular-nums text-lg font-semibold text-white">
                       {analysis.before.ppg !== null
                         ? analysis.before.ppg.toFixed(2)
                         : MISSING_VALUE}
-                    </span>
-                  </div>
-                  <div className="px-4 py-3 flex items-center justify-between gap-2">
-                    <span className="text-xs text-slate-400">W-D-L</span>
-                    <span className="font-mono tabular-nums text-sm font-semibold text-slate-100">
-                      {analysis.before.wins}-{analysis.before.draws}-{analysis.before.losses}
-                    </span>
-                  </div>
-                  <div className="px-4 py-3 flex items-center justify-between gap-2">
-                    <span className="text-xs text-slate-400">Goals For / Against</span>
-                    <span className="font-mono tabular-nums text-sm font-semibold text-slate-100">
-                      {analysis.before.goalsFor}:{analysis.before.goalsAgainst}
-                    </span>
-                  </div>
-                  <div className="px-4 py-3 flex items-center justify-between gap-2">
-                    <span className="text-xs text-slate-400">xG / xGA per match</span>
-                    <span className="font-mono tabular-nums text-sm font-semibold text-slate-100">
-                      {beforeXgLabel}
-                    </span>
-                  </div>
-                </div>
-              </div>
-
-              <div
-                data-testid="decision-impact-delta-col"
-                className="md:col-span-2 surface-recessed rounded-xl border border-slate-800 overflow-hidden flex flex-col"
-              >
-                <div className="px-3 py-2 border-b border-slate-800 bg-slate-900/70 text-center">
-                  <span className="type-label text-slate-400">DELTA</span>
-                </div>
-                <div className="divide-y divide-slate-800/70 flex-1 flex flex-col justify-between">
-                  <div className="px-3 py-3 flex items-center justify-center flex-1">
-                    <span
-                      className={`font-mono tabular-nums text-sm font-semibold ${decisionDeltaToneClass(analysis.deltas.ppgDelta)}`}
+                    </td>
+                    <td
+                      className={`px-3 py-3 text-center font-mono tabular-nums text-sm font-semibold border-x border-slate-800/80 ${decisionDeltaToneClass(analysis.deltas.ppgDelta)}`}
                     >
                       {analysis.deltas.ppgDelta !== null
                         ? formatDecisionSignedNumber(analysis.deltas.ppgDelta, 2)
                         : MISSING_VALUE}
-                    </span>
-                  </div>
-                  <div className="px-3 py-3 flex items-center justify-center flex-1">
-                    <span
-                      className={`font-mono tabular-nums text-xs font-semibold ${decisionDeltaToneClass(
+                    </td>
+                    <td className="px-4 py-3 text-right font-mono tabular-nums text-lg font-semibold text-white bg-sky-500/5">
+                      {analysis.after.ppg !== null ? analysis.after.ppg.toFixed(2) : MISSING_VALUE}
+                    </td>
+                  </tr>
+                  <tr>
+                    <th
+                      scope="row"
+                      className="px-4 py-3 text-left text-xs font-normal text-slate-400"
+                    >
+                      W-D-L
+                    </th>
+                    <td className="px-4 py-3 text-right font-mono tabular-nums text-sm font-semibold text-slate-100">
+                      {analysis.before.wins}-{analysis.before.draws}-{analysis.before.losses}
+                    </td>
+                    <td
+                      className={`px-3 py-3 text-center font-mono tabular-nums text-xs font-semibold border-x border-slate-800/80 ${decisionDeltaToneClass(
                         analysis.deltas.winsDelta - analysis.deltas.lossesDelta,
                       )}`}
                     >
                       {formatDecisionSignedInt(analysis.deltas.winsDelta)}W /{' '}
                       {formatDecisionSignedInt(analysis.deltas.lossesDelta)}L
-                    </span>
-                  </div>
-                  <div className="px-3 py-3 flex items-center justify-center flex-1">
-                    <span
-                      className={`font-mono tabular-nums text-xs font-semibold ${decisionDeltaToneClass(
+                    </td>
+                    <td className="px-4 py-3 text-right font-mono tabular-nums text-sm font-semibold text-slate-100 bg-sky-500/5">
+                      {analysis.after.wins}-{analysis.after.draws}-{analysis.after.losses}
+                    </td>
+                  </tr>
+                  <tr>
+                    <th
+                      scope="row"
+                      className="px-4 py-3 text-left text-xs font-normal text-slate-400"
+                    >
+                      Goals For / Against
+                    </th>
+                    <td className="px-4 py-3 text-right font-mono tabular-nums text-sm font-semibold text-slate-100">
+                      {analysis.before.goalsFor}:{analysis.before.goalsAgainst}
+                    </td>
+                    <td
+                      className={`px-3 py-3 text-center font-mono tabular-nums text-xs font-semibold border-x border-slate-800/80 ${decisionDeltaToneClass(
                         analysis.deltas.goalsForDelta - analysis.deltas.goalsAgainstDelta,
                       )}`}
                     >
                       {formatDecisionSignedInt(analysis.deltas.goalsForDelta)} GF /{' '}
                       {formatDecisionSignedInt(analysis.deltas.goalsAgainstDelta)} GA
-                    </span>
-                  </div>
-                  <div className="px-3 py-3 flex items-center justify-center flex-1">
-                    <span
-                      className={`font-mono tabular-nums text-xs font-semibold ${decisionDeltaToneClass(analysis.deltas.xgDiffPerMatchDelta)}`}
+                    </td>
+                    <td className="px-4 py-3 text-right font-mono tabular-nums text-sm font-semibold text-slate-100 bg-sky-500/5">
+                      {analysis.after.goalsFor}:{analysis.after.goalsAgainst}
+                    </td>
+                  </tr>
+                  <tr>
+                    <th
+                      scope="row"
+                      className="px-4 py-3 text-left text-xs font-normal text-slate-400"
+                    >
+                      xG / xGA per match
+                    </th>
+                    <td className="px-4 py-3 text-right font-mono tabular-nums text-sm font-semibold text-slate-100">
+                      {beforeXgLabel}
+                    </td>
+                    <td
+                      className={`px-3 py-3 text-center font-mono tabular-nums text-xs font-semibold border-x border-slate-800/80 ${decisionDeltaToneClass(analysis.deltas.xgDiffPerMatchDelta)}`}
                     >
                       {xgDiffDeltaLabel}
-                    </span>
-                  </div>
-                </div>
-              </div>
-
-              <div
-                data-testid="decision-impact-after-col"
-                className="md:col-span-5 surface-recessed rounded-xl border border-sky-500/40 overflow-hidden"
-              >
-                <div className="px-4 py-2 border-b border-slate-800 bg-sky-500/10 flex items-center justify-between gap-2">
-                  <span className="text-xs font-semibold text-sky-300">
-                    After · {formatDecisionMatchCountLabel(analysis.effectiveWindow)}
-                  </span>
-                  {analysis.after.dominantFormation && (
-                    <span className="type-meta font-mono text-sky-300 truncate">
-                      {analysis.after.dominantFormation}
-                    </span>
-                  )}
-                </div>
-                <div className="divide-y divide-slate-800/70">
-                  <div className="px-4 py-3 flex items-center justify-between gap-2">
-                    <span className="text-xs text-slate-400">PPG</span>
-                    <span className="font-mono tabular-nums text-lg font-semibold text-white">
-                      {analysis.after.ppg !== null ? analysis.after.ppg.toFixed(2) : MISSING_VALUE}
-                    </span>
-                  </div>
-                  <div className="px-4 py-3 flex items-center justify-between gap-2">
-                    <span className="text-xs text-slate-400">W-D-L</span>
-                    <span className="font-mono tabular-nums text-sm font-semibold text-slate-100">
-                      {analysis.after.wins}-{analysis.after.draws}-{analysis.after.losses}
-                    </span>
-                  </div>
-                  <div className="px-4 py-3 flex items-center justify-between gap-2">
-                    <span className="text-xs text-slate-400">Goals For / Against</span>
-                    <span className="font-mono tabular-nums text-sm font-semibold text-slate-100">
-                      {analysis.after.goalsFor}:{analysis.after.goalsAgainst}
-                    </span>
-                  </div>
-                  <div className="px-4 py-3 flex items-center justify-between gap-2">
-                    <span className="text-xs text-slate-400">xG / xGA per match</span>
-                    <span className="font-mono tabular-nums text-sm font-semibold text-slate-100">
+                    </td>
+                    <td className="px-4 py-3 text-right font-mono tabular-nums text-sm font-semibold text-slate-100 bg-sky-500/5">
                       {afterXgLabel}
-                    </span>
-                  </div>
-                </div>
-              </div>
-            </div>
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            </ScrollableTableRegion>
           )}
         </div>
 
@@ -2085,7 +2126,7 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = React
                                 </button>
                                 <button
                                   type="button"
-                                  aria-label={`Keep ${item.name} hidden`}
+                                  aria-label={`Keep Hidden for ${item.name}`}
                                   onClick={() => handleKeepReopenedTargetHidden(item)}
                                   className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center rounded-lg border border-slate-700 bg-slate-900/70 px-2 py-1 text-xs font-semibold text-slate-200 hover:border-slate-500 hover:text-white transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
                                 >
@@ -2341,6 +2382,10 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = React
                         ) : (
                           <VList
                             ref={detailListRef}
+                            tabIndex={0}
+                            role="region"
+                            aria-label="Match-stat changes list"
+                            className="focus-visible:outline-offset-[-2px]"
                             style={{
                               height: getDetailListHeight(journey.playerStatDeltas.length, 48),
                             }}
@@ -2407,6 +2452,12 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = React
                           return (
                             <VList
                               ref={detailListRef}
+                              tabIndex={0}
+                              role="region"
+                              aria-label={
+                                isRisers ? 'Star-rating risers list' : 'Star-rating declines list'
+                              }
+                              className="focus-visible:outline-offset-[-2px]"
                               style={{ height: getDetailListHeight(list.length, 48) }}
                               ssrCount={DETAIL_TAB_SSR_COUNT}
                               data-testid="snapshot-diff-virtual-list"
@@ -2448,6 +2499,10 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = React
                         ) : (
                           <VList
                             ref={detailListRef}
+                            tabIndex={0}
+                            role="region"
+                            aria-label="Contract changes list"
+                            className="focus-visible:outline-offset-[-2px]"
                             style={{ height: getDetailListHeight(diff.contractChanges.length, 56) }}
                             ssrCount={DETAIL_TAB_SSR_COUNT}
                             data-testid="snapshot-diff-virtual-list"
@@ -2500,6 +2555,10 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = React
                         ) : (
                           <VList
                             ref={detailListRef}
+                            tabIndex={0}
+                            role="region"
+                            aria-label="New arrivals list"
+                            className="focus-visible:outline-offset-[-2px]"
                             style={{ height: getDetailListHeight(diff.newgens.length, 48) }}
                             ssrCount={DETAIL_TAB_SSR_COUNT}
                             data-testid="snapshot-diff-virtual-list"
@@ -2575,6 +2634,10 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = React
                             ) : (
                               <VList
                                 ref={detailListRef}
+                                tabIndex={0}
+                                role="region"
+                                aria-label="Former players list"
+                                className="focus-visible:outline-offset-[-2px]"
                                 style={{ height: getDetailListHeight(visibleFormer.length, 92) }}
                                 ssrCount={DETAIL_TAB_SSR_COUNT}
                                 data-testid="snapshot-diff-virtual-list"

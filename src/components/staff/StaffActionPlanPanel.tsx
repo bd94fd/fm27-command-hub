@@ -1,4 +1,5 @@
-import React, { useState } from 'react';
+import React, { useId, useState } from 'react';
+import { DisclosureButton } from '../DisclosureButton';
 import {
   AlertTriangle,
   ChevronDown,
@@ -39,6 +40,7 @@ export const StaffActionPlanPanel: React.FC<StaffActionPlanPanelProps> = ({
 }) => {
   const { currencySymbol } = useCurrency();
   const [expanded, setExpanded] = useState(false);
+  const detailsPanelId = useId();
 
   const hasCards =
     plan.missingRoles.length > 0 ||
@@ -72,15 +74,15 @@ export const StaffActionPlanPanel: React.FC<StaffActionPlanPanelProps> = ({
 
         <div className="flex items-center gap-2 shrink-0">
           {hasCards && (
-            <button
-              type="button"
-              aria-expanded={expanded}
+            <DisclosureButton
+              expanded={expanded}
+              controlsId={detailsPanelId}
               aria-label={expanded ? 'Hide action plan details' : 'Show action plan details'}
               onClick={() => setExpanded((prev) => !prev)}
               className="min-h-[44px] min-w-[44px] desktop-shell:min-h-[36px] desktop-shell:min-w-[36px] inline-flex items-center justify-center rounded-lg border border-slate-700 bg-slate-800/70 hover:bg-slate-800 text-slate-300 transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
             >
               {expanded ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
-            </button>
+            </DisclosureButton>
           )}
           {onAskAnalyst && (
             <button
@@ -100,7 +102,7 @@ export const StaffActionPlanPanel: React.FC<StaffActionPlanPanelProps> = ({
       )}
 
       {hasCards && expanded && (
-        <div className="space-y-3 pt-1 border-t border-slate-800/80">
+        <div id={detailsPanelId} className="space-y-3 pt-1 border-t border-slate-800/80">
           {plan.headlineVerdict && (
             <p className="text-xs text-slate-300 leading-snug">{plan.headlineVerdict}</p>
           )}

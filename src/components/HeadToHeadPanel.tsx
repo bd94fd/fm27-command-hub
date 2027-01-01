@@ -6,8 +6,9 @@
  * Shared by Squad → Compare, QuickCompareSheet, and desktop Compare Tray.
  */
 
-import React, { useMemo, useState } from 'react';
+import React, { useId, useMemo, useState } from 'react';
 import { ChevronDown, ChevronUp, Sparkles } from 'lucide-react';
+import { DisclosureButton } from './DisclosureButton';
 import { SectionHeading } from './ui/SectionHeading';
 import { StatusBadge } from './ui/StatusBadge';
 import {
@@ -93,6 +94,7 @@ export const HeadToHeadPanel: React.FC<HeadToHeadPanelProps> = ({
   compactDesktop = false,
 }) => {
   const [showEdgeDetails, setShowEdgeDetails] = useState(false);
+  const edgeDetailsPanelId = useId();
   const edgeChips = useMemo(() => buildCompactEdgeChips(model.edges), [model.edges]);
   const headingProps =
     headingLevel === 2
@@ -215,10 +217,10 @@ export const HeadToHeadPanel: React.FC<HeadToHeadPanelProps> = ({
               <p className="text-xs font-medium text-slate-100 leading-snug">{model.verdict}</p>
             </div>
             {!compactDesktop && edgeChips.length > 0 && (
-              <button
-                type="button"
+              <DisclosureButton
                 onClick={() => setShowEdgeDetails((prev) => !prev)}
-                aria-expanded={showEdgeDetails}
+                expanded={showEdgeDetails}
+                controlsId={edgeDetailsPanelId}
                 className="min-h-[44px] desktop-shell:min-h-[36px] shrink-0 inline-flex items-center gap-1 rounded-lg border border-slate-700 bg-slate-800 px-3 type-meta font-semibold text-slate-300 hover:text-white cursor-pointer"
               >
                 Why
@@ -227,7 +229,7 @@ export const HeadToHeadPanel: React.FC<HeadToHeadPanelProps> = ({
                 ) : (
                   <ChevronDown aria-hidden="true" className="h-3.5 w-3.5" />
                 )}
-              </button>
+              </DisclosureButton>
             )}
           </div>
 
@@ -269,10 +271,10 @@ export const HeadToHeadPanel: React.FC<HeadToHeadPanelProps> = ({
                 ))}
               </div>
               {compactDesktop && (
-                <button
-                  type="button"
+                <DisclosureButton
                   onClick={() => setShowEdgeDetails((prev) => !prev)}
-                  aria-expanded={showEdgeDetails}
+                  expanded={showEdgeDetails}
+                  controlsId={edgeDetailsPanelId}
                   className="min-h-[44px] desktop-shell:min-h-[36px] shrink-0 inline-flex items-center gap-1 rounded-lg border border-slate-700 bg-slate-800 px-3 type-meta font-semibold text-slate-300 hover:text-white cursor-pointer"
                 >
                   Why
@@ -281,14 +283,14 @@ export const HeadToHeadPanel: React.FC<HeadToHeadPanelProps> = ({
                   ) : (
                     <ChevronDown aria-hidden="true" className="h-3.5 w-3.5" />
                   )}
-                </button>
+                </DisclosureButton>
               )}
             </div>
           )}
         </div>
 
         {showEdgeDetails && model.edges.length > 0 && (
-          <ul className="space-y-1.5 pt-2 border-t border-slate-800">
+          <ul id={edgeDetailsPanelId} className="space-y-1.5 pt-2 border-t border-slate-800">
             {model.edges.map((edge) => (
               <li
                 key={`detail-${edge.category}`}

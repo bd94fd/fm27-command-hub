@@ -101,7 +101,7 @@ test('Wave 19 (R119) & R135: MobileMoreSheet uses tidy 3x3 quick-jump grid + col
   );
   assert.match(more, /MOBILE_SECTION_ORDER\.map/);
   assert.match(more, /Storage &amp; Privacy/);
-  assert.match(more, /aria-expanded=\{storageDetailsOpen\}/);
+  assert.match(more, /expanded=\{storageDetailsOpen\}/);
   assert.match(squadToolbar, /displayMode === 'cards' \? 'hidden sm:flex' : 'flex'/);
   assert.match(squadToolbar, /useAutoCenterActiveChip/);
   assert.match(staff, /MobileSubTabBar/);
@@ -146,5 +146,5 @@ test('Wave 20 (R124) & Wave 24 (R135): Content-First mobile layout puts MobileSu
   assert.match(squad, /hidden sm:flex items-center justify-between sm:justify-start/);
 
   // Tactics: Active Suspensions collapses into a 1-line mobile alert above the pitch
-  assert.match(tactics, /aria-expanded=\{showMobileSuspensions\}/);
+  assert.match(tactics, /expanded=\{showMobileSuspensions\}/);
 });

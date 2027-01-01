@@ -92,7 +92,7 @@ test('R135: shared mobile primitives enforce unified emerald tabs, Lucide summar
   assert.match(subTabBar, /useAutoCenterActiveChip/);
 
   assert.match(summaryBar, /export function MobileSummaryBar/);
-  assert.match(summaryBar, /aria-expanded=\{expanded\}/);
+  assert.match(summaryBar, /<DisclosureButton[\s\S]*?expanded=\{expanded\}/);
   assert.match(summaryBar, /ChevronDown/);
   assert.match(summaryBar, /ChevronUp/);
   assert.doesNotMatch(summaryBar, /[▼▲]/);

@@ -9,6 +9,7 @@ import { PartialSaveNotice } from './ui/PartialSaveNotice';
 import { SectionHeading } from './ui/SectionHeading';
 import { StatusBadge } from './ui/StatusBadge';
 import { PrimaryButton } from './ui/PrimaryButton';
+import { DisclosureButton } from './DisclosureButton';
 import {
   EMPTY_STATES,
   PARTIAL_IMPORT_EMPTY_STATES,
@@ -555,10 +556,9 @@ export const MatchPrepCard: React.FC<MatchPrepCardProps> = ({
               </span>
             </div>
             {earlierRematchNotes.length > 0 && (
-              <button
-                type="button"
-                aria-expanded={showEarlierRematchNotes}
-                aria-controls={earlierRematchPanelId}
+              <DisclosureButton
+                expanded={showEarlierRematchNotes}
+                controlsId={earlierRematchPanelId}
                 onClick={() => setShowEarlierRematchNotes((prev) => !prev)}
                 className="min-h-[44px] desktop-shell:min-h-[32px] inline-flex items-center gap-1 rounded-lg border border-amber-500/35 bg-slate-900/70 px-3 py-1 text-xs font-semibold text-amber-300 hover:bg-amber-500/15 transition cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400"
               >
@@ -572,7 +572,7 @@ export const MatchPrepCard: React.FC<MatchPrepCardProps> = ({
                 ) : (
                   <ChevronDown className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
                 )}
-              </button>
+              </DisclosureButton>
             )}
           </div>
           <blockquote className="border-l-2 border-amber-500/60 pl-3 text-xs text-slate-200 italic break-words">

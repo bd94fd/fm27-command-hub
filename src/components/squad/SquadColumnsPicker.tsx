@@ -9,6 +9,7 @@ import {
 import { ToggleButton } from '../ToggleButton';
 
 interface SquadColumnsPickerProps {
+  panelId?: string;
   columnsOpen: boolean;
   activePreset: SquadViewPreset;
   hasCustomColumnsForPreset: boolean;
@@ -18,6 +19,7 @@ interface SquadColumnsPickerProps {
 }
 
 export const SquadColumnsPicker: React.FC<SquadColumnsPickerProps> = ({
+  panelId,
   columnsOpen,
   activePreset,
   hasCustomColumnsForPreset,
@@ -28,7 +30,10 @@ export const SquadColumnsPicker: React.FC<SquadColumnsPickerProps> = ({
   return (
     <>
       {columnsOpen && (
-        <div className="rounded-xl border border-sky-500/30 surface-recessed p-3 space-y-3">
+        <div
+          id={panelId}
+          className="rounded-xl border border-sky-500/30 surface-recessed p-3 space-y-3"
+        >
           <div className="flex items-center justify-between gap-2">
             <div>
               <div className="text-xs font-bold text-slate-100">

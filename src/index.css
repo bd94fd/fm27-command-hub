@@ -470,18 +470,21 @@
 }
 
 /* Touch-first 44px range slider hit box with centered 8px visible track */
+.fm-range-slider,
 .role-weight-slider {
   -webkit-appearance: none;
   appearance: none;
   background: transparent;
 }
 
+.fm-range-slider::-webkit-slider-runnable-track,
 .role-weight-slider::-webkit-slider-runnable-track {
   height: 0.5rem;
   border-radius: 9999px;
   background: var(--slider-track-bg);
 }
 
+.fm-range-slider::-webkit-slider-thumb,
 .role-weight-slider::-webkit-slider-thumb {
   -webkit-appearance: none;
   appearance: none;
@@ -494,6 +497,7 @@
   cursor: pointer;
 }
 
+.fm-range-slider::-moz-range-track,
 .role-weight-slider::-moz-range-track {
   height: 0.5rem;
   border-radius: 9999px;
@@ -501,6 +505,7 @@
   border: none;
 }
 
+.fm-range-slider::-moz-range-thumb,
 .role-weight-slider::-moz-range-thumb {
   width: 1.25rem;
   height: 1.25rem;
@@ -511,21 +516,25 @@
 }
 
 @media (forced-colors: active) {
+  .fm-range-slider::-webkit-slider-runnable-track,
   .role-weight-slider::-webkit-slider-runnable-track {
     background: CanvasText;
     border: 1px solid CanvasText;
   }
 
+  .fm-range-slider::-webkit-slider-thumb,
   .role-weight-slider::-webkit-slider-thumb {
     background: Highlight;
     border: 2px solid CanvasText;
   }
 
+  .fm-range-slider::-moz-range-track,
   .role-weight-slider::-moz-range-track {
     background: CanvasText;
     border: 1px solid CanvasText;
   }
 
+  .fm-range-slider::-moz-range-thumb,
   .role-weight-slider::-moz-range-thumb {
     background: Highlight;
     border: 2px solid CanvasText;

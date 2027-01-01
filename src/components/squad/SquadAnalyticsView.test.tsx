@@ -353,4 +353,78 @@ describe('R723 SquadAnalyticsView interactions', () => {
       }
     }
   });
+
+  test('R974: PitchZoneHeatmap renders non-color tier labels, border styles, descriptive aria-labels, and polite live status outside player buttons', () => {
+    harness.matchMedia.setMatches(() => false);
+    const players = makeComponentSquad();
+    let clickedPlayerName: string | null = null;
+
+    const { container } = render(
+      <PitchZoneHeatmap
+        players={players}
+        onSelectPlayer={(player) => {
+          clickedPlayerName = player.name;
+        }}
+      />,
+    );
+
+    const statusRegion = screen.getByTestId('pitch-zone-heatmap-status');
+    assert.equal(statusRegion.getAttribute('role'), 'status');
+    assert.equal(statusRegion.getAttribute('aria-live'), 'polite');
+    assert.equal(statusRegion.getAttribute('aria-atomic'), 'true');
+    assert.equal(statusRegion.querySelectorAll('button, a[href]').length, 0);
+
+    // Every zone tile button should expose an explicit aria-label with zone code, tier, and player count
+    const zoneButtons = Array.from(container.querySelectorAll('button[aria-pressed]'));
+    assert.ok(zoneButtons.length >= 10, 'Expected pitch zone buttons');
+    for (const btn of zoneButtons) {
+      const label = btn.getAttribute('aria-label') ?? '';
+      assert.match(
+        label,
+        /(Strong|Covered|Thin|Gap)/,
+        `Zone button aria-label should include tier label: "${label}"`,
+      );
+      assert.match(
+        label,
+        /\d+ players?|No players/,
+        `Zone button aria-label should include player count: "${label}"`,
+      );
+      assert.match(
+        btn.className,
+        /border-(solid|dashed|dotted)/,
+        `Zone button should include a non-color border style class: "${btn.className}"`,
+      );
+      assert.match(
+        btn.textContent ?? '',
+        /(Strong|Covered|Thin|Gap)/,
+        `Zone button should display a visible compact tier label: "${btn.textContent}"`,
+      );
+    }
+
+    // Select a zone with players and verify status announcement updates without nesting interactive buttons
+    const populatedZoneBtn = zoneButtons.find(
+      (btn) => !(btn.getAttribute('aria-label') ?? '').includes('No players'),
+    );
+    assert.ok(populatedZoneBtn, 'Expected at least one populated pitch zone');
+    fireEvent.click(populatedZoneBtn);
+    assert.equal(populatedZoneBtn.getAttribute('aria-pressed'), 'true');
+    assert.ok(
+      (statusRegion.textContent ?? '').trim().length > 0,
+      'Selecting a zone should announce summary in polite status region',
+    );
+    assert.equal(
+      statusRegion.querySelectorAll('button, a[href]').length,
+      0,
+      'Live status region must remain free of interactive player buttons',
+    );
+
+    // Clicking a player in the detail panel still invokes onSelectPlayer
+    const playerButtons = Array.from(container.querySelectorAll('button')).filter(
+      (btn) => !btn.hasAttribute('aria-pressed') && btn.textContent?.includes('★'),
+    );
+    if (playerButtons.length > 0) {
+      fireEvent.click(playerButtons[0]!);
+      assert.ok(clickedPlayerName !== null);
+    }
+  });
 });
