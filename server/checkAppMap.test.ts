@@ -287,3 +287,94 @@ test('R917: checkAppMap fails when a URL-mapped sub-panel is missing from the sh
   const joined = result.errors.join('\n');
   assert.match(joined, /Browser audit manifest.*missing URL sub-panels -> matches\/trends/);
 });
+
+test('R964: checkAppMap catches urlQueryParams panel drift and stale sub-panel counts in app-map.md, app-map.json, and navigation-ia.md while ignoring valid 24 overlay counts', () => {
+  const fixtureRoot = createFixtureRepo();
+  try {
+    const mapPath = join(fixtureRoot, 'docs', 'app-map.json');
+    const mdPath = join(fixtureRoot, 'docs', 'app-map.md');
+    const navIaPath = join(fixtureRoot, 'docs', 'navigation-ia.md');
+
+    // Clean baseline with 24 total overlays passes without false positives
+    const cleanResult = checkAppMap(fixtureRoot);
+    assert.equal(
+      cleanResult.ok,
+      true,
+      `Expected clean fixture to ignore 24 overlay counts, got: ${cleanResult.errors.join('; ')}`,
+    );
+
+    // Introduce urlQueryParams[panel] drift (drop medical, add stale panel) + stale 24 sub-panels in docs/app-map.json
+    const appMap = JSON.parse(readFileSync(mapPath, 'utf8'));
+    const panelParam = appMap.urlQueryParams.find(
+      (entry: { param: string }) => entry.param === 'panel',
+    );
+    assert.ok(panelParam, 'Expected panel query param entry');
+    panelParam.values = panelParam.values.map((val: string) =>
+      val.startsWith('squad:')
+        ? 'squad: table | analytics | compare | training | progression | legacy_panel'
+        : val,
+    );
+    const paletteOverlay = appMap.overlays.global.find(
+      (entry: { component: string }) => entry.component === 'CommandPaletteModal',
+    );
+    assert.ok(paletteOverlay, 'Expected CommandPaletteModal overlay entry');
+    paletteOverlay.description = paletteOverlay.description.replace(
+      'all 25 sub-panels',
+      'all 24 sub-panels',
+    );
+    writeFileSync(mapPath, JSON.stringify(appMap, null, 2));
+
+    // Introduce stale 24 sub-panel counts in docs/app-map.md headings and prose
+    const md = readFileSync(mdPath, 'utf8')
+      .replace('## 3. Tabs & All 25 Sub-Panels', '## 3. Tabs & All 24 Sub-Panels')
+      .replace(
+        '### URL-Mapped Tabs & Sub-Panels (6 tabs, 25 URL panels)',
+        '### URL-Mapped Tabs & Sub-Panels (6 tabs, 24 URL panels)',
+      )
+      .replace('Inside the 25 URL-mapped panels', 'Inside the 24 URL-mapped panels');
+    writeFileSync(mdPath, md);
+
+    // Introduce stale 24 URL-mapped sub-panels count in docs/navigation-ia.md
+    const navIa = readFileSync(navIaPath, 'utf8').replace(
+      '25 URL-mapped sub-panels',
+      '24 URL-mapped sub-panels',
+    );
+    writeFileSync(navIaPath, navIa);
+
+    const result = checkAppMap(fixtureRoot);
+    assert.equal(result.ok, false);
+    const joined = result.errors.join('\n');
+
+    assert.match(
+      joined,
+      /urlQueryParams\[panel\] for tab "squad": missing from docs\/app-map\.json -> medical/,
+    );
+    assert.match(
+      joined,
+      /urlQueryParams\[panel\] for tab "squad": stale entries in docs\/app-map\.json.*legacy_panel/,
+    );
+    assert.match(
+      joined,
+      /docs\/app-map\.json \(overlays\.global\[\d+\]\.description\): stale sub-panel count "24 sub-panels", expected 25/,
+    );
+    assert.match(
+      joined,
+      /docs\/app-map\.md:\d+: stale sub-panel count "24 Sub-Panels", expected 25/,
+    );
+    assert.match(
+      joined,
+      /docs\/app-map\.md:\d+: stale sub-panel count "24 URL panels", expected 25/,
+    );
+    assert.match(
+      joined,
+      /docs\/app-map\.md:\d+: stale sub-panel count "24 URL-mapped panels", expected 25/,
+    );
+    assert.match(
+      joined,
+      /docs\/navigation-ia\.md: stale URL-mapped sub-panel count "24 URL-mapped sub-panels", expected 25/,
+    );
+    assert.doesNotMatch(joined, /24 Total|Overlays \(total\)/);
+  } finally {
+    rmSync(fixtureRoot, { recursive: true, force: true });
+  }
+});

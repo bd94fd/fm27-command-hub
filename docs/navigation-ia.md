@@ -5,7 +5,7 @@ For the full machine-checked inventory of tabs, sub-panels, overlays, and endpoi
 
 ## The map
 
-Six top-level tabs, with 24 URL-mapped sub-panels across all six tabs (0 local-only).
+Six top-level tabs, with 25 URL-mapped sub-panels across all six tabs (0 local-only).
 
 | Tab | URL | Panels inside it |
 | --- | --- | --- |

@@ -412,6 +412,81 @@ function diffMarkdownTableSet(label, jsonItems, mdItems) {
   return errors;
 }
 
+const SUB_PANEL_PROSE_COUNT_RE = /\b(\d+)\s+(?:URL(?:-mapped)?\s+)?(?:sub-)?panels\b/gi;
+const NAV_IA_URL_PANEL_COUNT_RE = /\b(\d+)\s+URL(?:-mapped)?\s+(?:sub-)?panels\b/gi;
+
+function checkUrlQueryParams(appMap, liveNav) {
+  const errors = [];
+  const params = Array.isArray(appMap.urlQueryParams) ? appMap.urlQueryParams : [];
+  const panelParam = params.find((entry) => entry?.param === 'panel');
+  if (!panelParam || !Array.isArray(panelParam.values)) {
+    errors.push(
+      'urlQueryParams[panel]: missing "panel" entry or values array in docs/app-map.json',
+    );
+    return errors;
+  }
+
+  const parsedByTab = new Map();
+  for (const rawEntry of panelParam.values) {
+    if (typeof rawEntry !== 'string') {
+      errors.push(`urlQueryParams[panel]: expected string entry, found ${typeof rawEntry}`);
+      continue;
+    }
+    const match = rawEntry.match(/^\s*([a-zA-Z0-9_]+)\s*:\s*(.+)$/);
+    if (!match) {
+      errors.push(`urlQueryParams[panel]: could not parse tab/panel list entry "${rawEntry}"`);
+      continue;
+    }
+    const tabId = match[1];
+    const panels = match[2]
+      .split('|')
+      .map((item) => item.trim())
+      .filter(Boolean);
+    parsedByTab.set(tabId, panels);
+  }
+
+  errors.push(...diffSets('urlQueryParams[panel] tabs', liveNav.tabs, [...parsedByTab.keys()]));
+  for (const tabId of liveNav.tabs) {
+    const livePanels = liveNav.urlPanelsByTab[tabId] ?? [];
+    const queryPanels = parsedByTab.get(tabId) ?? [];
+    errors.push(...diffSets(`urlQueryParams[panel] for tab "${tabId}"`, livePanels, queryPanels));
+  }
+  return errors;
+}
+
+function checkAppMapJsonSubPanelCounts(appMap) {
+  const errors = [];
+  const expectedSubPanels = appMap.meta?.counts?.subPanels;
+  if (typeof expectedSubPanels !== 'number') {
+    return errors;
+  }
+
+  const visit = (node, pathLabel) => {
+    if (typeof node === 'string') {
+      for (const match of node.matchAll(SUB_PANEL_PROSE_COUNT_RE)) {
+        if (Number(match[1]) !== expectedSubPanels) {
+          errors.push(
+            `docs/app-map.json (${pathLabel}): stale sub-panel count "${match[0]}", expected ${expectedSubPanels} (from meta.counts.subPanels)`,
+          );
+        }
+      }
+      return;
+    }
+    if (Array.isArray(node)) {
+      node.forEach((item, idx) => visit(item, `${pathLabel}[${idx}]`));
+      return;
+    }
+    if (node && typeof node === 'object') {
+      for (const [key, value] of Object.entries(node)) {
+        visit(value, pathLabel ? `${pathLabel}.${key}` : key);
+      }
+    }
+  };
+
+  visit(appMap, '');
+  return errors;
+}
+
 function checkAppMapMarkdownParity(repoRoot, appMap) {
   const errors = [];
   const mdPath = join(repoRoot, 'docs', 'app-map.md');
@@ -478,13 +553,23 @@ function checkAppMapMarkdownParity(repoRoot, appMap) {
     }
   }
 
-  // Scan ALL occurrences of `fmsave==` and `?v=` across the entire markdown document.
+  // Scan ALL occurrences of `fmsave==`, `?v=`, and prose/heading sub-panel counts across the entire markdown document.
   const lines = md.split('\n');
   let sawFmsavePin = false;
   let sawCacheBuster = false;
+  const expectedSubPanels = counts.subPanels;
   for (let idx = 0; idx < lines.length; idx += 1) {
     const lineNum = idx + 1;
     const line = lines[idx];
+    if (typeof expectedSubPanels === 'number') {
+      for (const match of line.matchAll(SUB_PANEL_PROSE_COUNT_RE)) {
+        if (Number(match[1]) !== expectedSubPanels) {
+          errors.push(
+            `docs/app-map.md:${lineNum}: stale sub-panel count "${match[0]}", expected ${expectedSubPanels} (from meta.counts.subPanels)`,
+          );
+        }
+      }
+    }
     if (typeof fmsaveVersion === 'string' && fmsaveVersion.length > 0) {
       for (const match of line.matchAll(/fmsave==([0-9]+\.[0-9]+\.[0-9]+)/g)) {
         sawFmsavePin = true;
@@ -617,9 +702,9 @@ function checkNavigationIaConsistency(repoRoot, appMap) {
   if (!existsSync(navIaPath)) {
     return errors;
   }
+  const navIa = readFileSync(navIaPath, 'utf8');
   const localOnlyCount = appMap.meta?.counts?.localOnlySubPanels ?? 0;
   if (localOnlyCount === 0) {
-    const navIa = readFileSync(navIaPath, 'utf8');
     const stalePhrases = [
       '17 URL-mapped',
       '7 local-only',
@@ -629,6 +714,23 @@ function checkNavigationIaConsistency(repoRoot, appMap) {
     for (const phrase of stalePhrases) {
       if (navIa.includes(phrase)) {
         errors.push(`docs/navigation-ia.md: stale claim "${phrase}" (all panels are URL-mapped)`);
+      }
+    }
+  }
+  const expectedUrlMapped = appMap.meta?.counts?.urlMappedSubPanels;
+  if (typeof expectedUrlMapped === 'number') {
+    const matches = [...navIa.matchAll(NAV_IA_URL_PANEL_COUNT_RE)];
+    if (matches.length === 0) {
+      errors.push(
+        `docs/navigation-ia.md: missing URL-mapped sub-panel count (expected ${expectedUrlMapped} from meta.counts.urlMappedSubPanels)`,
+      );
+    } else {
+      for (const match of matches) {
+        if (Number(match[1]) !== expectedUrlMapped) {
+          errors.push(
+            `docs/navigation-ia.md: stale URL-mapped sub-panel count "${match[0]}", expected ${expectedUrlMapped} (from meta.counts.urlMappedSubPanels)`,
+          );
+        }
       }
     }
   }
@@ -700,12 +802,14 @@ export function checkAppMap(repoRoot = DEFAULT_REPO_ROOT, options = {}) {
     const docPanels = docTabMap.get(tabId) ?? [];
     errors.push(...diffSets(`URL panels for tab "${tabId}"`, livePanels, docPanels));
   }
+  errors.push(...checkUrlQueryParams(appMap, liveNav));
 
   errors.push(
     ...diffSets('Global overlays (AppOverlays.tsx)', liveGlobalOverlays, docGlobalOverlays),
   );
   errors.push(...diffSets('Express API endpoints', liveEndpoints, docEndpoints));
   errors.push(...checkMetaCounts(appMap));
+  errors.push(...checkAppMapJsonSubPanelCounts(appMap));
   errors.push(...checkRuntimePins(repoRoot, appMap));
   errors.push(...checkWorkspaceLocalOverlays(repoRoot, appMap));
   errors.push(...checkNestedSubViews(repoRoot, appMap));

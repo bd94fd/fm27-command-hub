@@ -17,7 +17,7 @@ Machine-readable companion: [`docs/app-map.json`](./app-map.json) — verified a
 | Workspace-local overlays | **10** | Mounted inside feature workspaces |
 | Express API endpoints | **14** | `server/routes/fm27Routes.ts` (7) + `server/routes/fmDecodeRoutes.ts` (7) |
 
-Runtime pins at verification (`0e84cfe6`, 28 December 2026): `fmsave==0.26.3`, Pyodide `314.0.8`, FM27 Patch `27.2.1`, cache-buster `?v=113`.
+Runtime pins at verification (`7191fed7`, 1 January 2027): `fmsave==0.26.3`, Pyodide `314.0.8`, FM27 Patch `27.2.1`, cache-buster `?v=113`.
 
 ---
 
@@ -45,17 +45,17 @@ Runtime pins at verification (`0e84cfe6`, 28 December 2026): `fmsave==0.26.3`, P
 
 ---
 
-## 3. Tabs & All 24 Sub-Panels
+## 3. Tabs & All 25 Sub-Panels
 
-### URL-Mapped Tabs & Sub-Panels (6 tabs, 24 URL panels)
+### URL-Mapped Tabs & Sub-Panels (6 tabs, 25 URL panels)
 
 | Tab (`?tab=`) | Label | Default `?panel=` | Workspace Owner | URL-Mapped Sub-Panels (`?panel=`) |
 | --- | --- | --- | --- | --- |
-| `sync` | Hub (`Hub & Analyst`) | `analyst` | `src/components/AutoSyncWorkspace.tsx` | `analyst` (Analyst + `ManagerActionRadarCard`), `league` (League + Bargain Markets + Player Leaders), `finances` (Finances + Post-Deal Budget Ledger + `TransferPlanSandbox`), `journey` (Journey + 8-tab `SeasonRecapAwardsCard` + All-Clubs Save Chronicle), `quality` (Diagnostics — gated by Developer Mode) |
+| `sync` | Hub (`Hub & Analyst`) | `analyst` | `src/components/AutoSyncWorkspace.tsx` | `analyst` (Analyst + `ManagerActionRadarCard`), `league` (League + `LeagueMatchEvidenceTray` + `StandingsRaceReplay` & Elo Power Rating + Bargain Markets + Player Leaders), `finances` (Finances + Post-Deal Budget Ledger + `TransferPlanSandbox`), `journey` (Journey + `DecisionImpactCard` + 8-tab `SeasonRecapAwardsCard` with Match of the Season spotlight + All-Clubs Save Chronicle), `quality` (Diagnostics — gated by Developer Mode) |
 | `squad` | Squad | `table` | `src/components/SquadAnalyticsTable.tsx` | `table` (Squad List), `analytics` (Analytics + Wage-Value surplus audit), `compare` (Compare), `training` (Training), `progression` (Progression + Stalled U23 Prospect Detector + Worldwide U18 Youth Intake Radar), `medical` (Medical & Fitness readiness hub) |
-| `tactics` | Tactics (`Tactics & Corners`) | `pitch` | `src/components/TacticalWarRoom.tsx` | `pitch` (Pitch XI + collapsed Last Match Tactic Blueprint strip), `prep` (Match Prep), `setpieces` (Set Pieces) |
+| `tactics` | Tactics (`Tactics & Corners`) | `pitch` | `src/components/TacticalWarRoom.tsx` | `pitch` (Pitch XI + collapsed Last Match Tactic Blueprint strip), `prep` (Match Prep + Rematch Memory), `setpieces` (Set Pieces) |
 | `recruitment` | Transfers | `decisions` | `src/components/RecruitmentWorkspace.tsx` | `decisions` (Contracts & Loans + `WindowTransferPlannerPanel`), `shortlist` (Shortlist + Loan-In Realism), `audit` (Depth Audit), `raids` (Relegated Raids) |
-| `matches` | Matches | `matches` | `src/components/MatchLogArchive.tsx` | `matches` (Match Log + `OpponentConquestDexPanel` + Saved Record Tables + Manager Notes), `trends` (Trends & xG) |
+| `matches` | Matches | `matches` | `src/components/MatchLogArchive.tsx` | `matches` (Match Log + `OpponentConquestDexPanel` + Saved Record Tables + Manager Notes + Match of the Season pin), `trends` (Trends & xG) |
 | `staff` | Staff | `directory` | `src/components/StaffDirectory.tsx` | `directory` (Directory), `matrix` (Matrix), `chart` (Org Chart), `jobs` (Job Market), `targets` (Hire Targets) |
 
 ---
@@ -74,7 +74,7 @@ Runtime pins at verification (`0e84cfe6`, 28 December 2026): `fmsave==0.26.3`, P
 | 6 | `PlayerDetailModal` | `src/components/PlayerDetailModal.tsx` | Modal | 5-tab player profile + PNG card export. |
 | 7 | `StaffDetailModal` | `src/components/StaffDetailModal.tsx` | Modal | Staff profile sheet with previous/next switcher. |
 | 8 | `KnowledgeBasePanel` | `src/components/KnowledgeBasePanel.tsx` | Drawer | Searchable FM27 tactical knowledge base. |
-| 9 | `CommandPaletteModal` | `src/components/CommandPaletteModal.tsx` | Palette | `Cmd/Ctrl+K` quick search across all 6 tabs, all 24 sub-panels, utility overlays (`KnowledgeBasePanel`, `ShareReportModal`, `SaveLibraryDrawer`, dev-gated `Fm27BinaryCalibrationLab`), entities, formations, and recent views. |
+| 9 | `CommandPaletteModal` | `src/components/CommandPaletteModal.tsx` | Palette | `Cmd/Ctrl+K` quick search across all 6 tabs, all 25 sub-panels, utility overlays (`KnowledgeBasePanel`, `ShareReportModal`, `SaveLibraryDrawer`, dev-gated `Fm27BinaryCalibrationLab`), entities, formations, and recent views. |
 | 10 | `Fm27BinaryCalibrationLab` | `src/components/Fm27BinaryCalibrationLab.tsx` | Modal | Gated by `developerDiagnosticsEnabled`. |
 | 11 | `FindSimilarReplacementsDrawer` | `src/components/recruitment/FindSimilarReplacementsDrawer.tsx` | Drawer | Ranked shortlist replacements for a departing player. |
 | 12 | `ScoutTargetDetailModal` | `src/components/ScoutTargetDetailModal.tsx` | Modal | Scouted target dossier with eligibility, bid realism, and agent quote. |
@@ -163,14 +163,14 @@ Mounted under `/api` in `server.ts`. All `/api/fm27/*` routes enforce `HUB_ACCES
 
 ## 9. Nested Sub-Views
 
-Inside the 24 URL-mapped panels and global drawers, eight high-density surfaces expose local sub-views or embedded sandboxes (alongside R715 `TeamType` squad units & agreed transfers filter, R716 `CaptaincyAuditPanel` & Former Players tracker, R717 Ball-Zone Phase Simulator, R764–R842 Post-Deal Budget Ledger, Loan-In Realism, `WindowTransferPlannerPanel`, Worldwide U18 Youth Intake Radar, `OpponentConquestDexPanel`, `ManagerActionRadarCard`, Stalled U23 Prospect Detector, and collapsed Last Match Tactic Blueprint strip):
+Inside the 25 URL-mapped panels and global drawers, eight high-density surfaces expose local sub-views or embedded sandboxes (alongside R715 `TeamType` squad units & agreed transfers filter, R716 `CaptaincyAuditPanel` & Former Players tracker, R717 Ball-Zone Phase Simulator, R764–R842 Post-Deal Budget Ledger, Loan-In Realism, `WindowTransferPlannerPanel`, Worldwide U18 Youth Intake Radar, `OpponentConquestDexPanel`, `ManagerActionRadarCard`, Stalled U23 Prospect Detector, collapsed Last Match Tactic Blueprint strip, R949 Match of the Season pin & Rematch Memory, R950 `StandingsRaceReplay` & Elo Power Rating, and R951 `DecisionImpactCard`):
 
 | Parent | Component | Nested Sub-Views | Extras |
 | --- | --- | --- | --- |
-| `sync/league` | `LeagueReportPanel` (`src/components/LeagueReportPanel.tsx`) | `standings`, `finances`, `all`, `projections`, `charts`, `bargain_markets`, `player_leaders` | `RivalSquadDrawer`, Season Trajectory & Poisson odds |
+| `sync/league` | `LeagueReportPanel` (`src/components/LeagueReportPanel.tsx`) | `standings`, `finances`, `all`, `projections`, `charts`, `bargain_markets`, `player_leaders` | `RivalSquadDrawer`, `LeagueMatchEvidenceTray`, `StandingsRaceReplay`, Elo Power Rating & Season Trajectory / Poisson odds |
 | `sync/finances` | `HubFinancesPanel` (`src/components/analyst/HubFinancesPanel.tsx`) | — | `TransferPlanSandbox`, Post-Deal Budget Ledger (R764) |
 | `sync/journey` | `SeasonRecapAwardsCard` (`src/components/SeasonRecapAwardsCard.tsx`) | `overview`, `manager_card`, `data_graphics`, `turning_points`, `best_xi`, `squad_grades`, `loaned_out`, `player_spotlight` | `ManagerReportCardPanel`, `SeasonDataGraphicsPanel`, `SeasonTurningPointsPanel`, `BestXiPitchCard`, Single-player PNG card export (R884) |
-| `sync/journey` | `SaveSnapshotDiffPanel` (`src/components/SaveSnapshotDiffPanel.tsx`) | `summary`, `stats`, `risers`, `fallers`, `contracts`, `arrivals`, `departed` | Former Players tracker (R716), AI Journey briefing |
+| `sync/journey` | `SaveSnapshotDiffPanel` (`src/components/SaveSnapshotDiffPanel.tsx`) | `summary`, `stats`, `risers`, `fallers`, `contracts`, `arrivals`, `departed` | `DecisionImpactCard` (R951), Former Players tracker (R716), AI Journey briefing |
 | `recruitment/decisions` | `TransferDecisionsView` (`src/components/recruitment/TransferDecisionsView.tsx`) | `expiring`, `sell_high`, `move_on`, `loans`, `gaps` | `WindowTransferPlannerPanel` |
 | `tactics/setpieces` | `SetPiecesAndTraining` (`src/components/SetPiecesAndTraining.tsx`) | `corners`, `free_kicks`, `throw_ins`, `penalties` | Multi-variant Rev-60 routine editor (R718), Team Training schedule |
 | `PlayerDetailModal` | `PlayerDetailModal` (`src/components/PlayerDetailModal.tsx`) | `overview`, `attributes`, `positions`, `metrics`, `contract` | PNG Player Card export |
@@ -183,7 +183,7 @@ Inside the 24 URL-mapped panels and global drawers, eight high-density surfaces 
 - **Awaiting `.fm` Save (empty state):** Boots cleanly with zero fake/seeded clubs or players, empty tables, and `--` placeholders until a real `.fm` save or scouting shortlist is imported (or Demo Mode is explicitly entered).
 - **Fast Sync — playing-time promises:** Season minutes are omitted in Fast Sync; promised players remain visible with status `unverified` and are excluded from false promise-risk alerts.
 - **Fast Sync — contract & season stats:** `ContractHorizonView` prints `Unavailable (Fast Sync)` instead of `0m (0 apps)`, and Squad/Finances surfaces prompt Full Sync recovery.
-- **Fast Sync — Full Sync recovery actions:** `JobMarketPanel`, `HireTargetsPanel`, `SquadStatsNotice`, `HubFinancesPanel`, `PlayerDetailModal` `ContractTab`, and R713 recovery surfaces (`SquadTrainingView`, `MatchPrepCard`, `ShortlistView`) wire Full Sync recovery actions (`fastSyncOverride: false`, `isRetry: true`).
+- **Fast Sync — Full Sync recovery actions:** `JobMarketPanel`, `HireTargetsPanel`, `SquadStatsNotice`, `HubFinancesPanel`, `LeaguePlayerLeadersView`, `PlayerDetailModal` `ContractTab`, and R713 recovery surfaces (`SquadTrainingView`, `MatchPrepCard`, `ShortlistView`) wire Full Sync recovery actions (`fastSyncOverride: false`, `isRetry: true`).
 
 ---
 
@@ -210,4 +210,4 @@ Run locally or as part of `npm run verify:gate`:
 npm run check:app-map
 ```
 
-`scripts/check-app-map.mjs` extracts live tabs and URL panels from `src/utils/navigationUrl.ts`, global overlays from `src/components/shell/AppOverlays.tsx`, workspace-local overlays by recursively scanning `src/components/`, Express endpoints from `server.ts`, `server/routes/fm27Routes.ts`, and `server/routes/fmDecodeRoutes.ts`, and canonical runtime pins from `config/fmsave-release.json`, `src/data/fm27PatchVersion.ts`, and `src/utils/decoderVersion.ts`. It also validates `meta.counts` internal consistency, workspace-local overlay files and owner references (including `additionalOwners`), `nestedSubViews` file existence plus `subViews` token and PascalCase `extras` component references inside each declared file, full-document `docs/app-map.md` count/pin/table parity (global overlays, workspace-local overlays, API endpoints, nested sub-views, and every `fmsave==` / `?v=` occurrence), and guards `docs/navigation-ia.md` against stale local-only panel claims.
+`scripts/check-app-map.mjs` extracts live tabs and URL panels from `src/utils/navigationUrl.ts`, global overlays from `src/components/shell/AppOverlays.tsx`, workspace-local overlays by recursively scanning `src/components/`, Express endpoints from `server.ts`, `server/routes/fm27Routes.ts`, and `server/routes/fmDecodeRoutes.ts`, and canonical runtime pins from `config/fmsave-release.json`, `src/data/fm27PatchVersion.ts`, and `src/utils/decoderVersion.ts`. It also validates `meta.counts` internal consistency, `urlQueryParams` panel lists against `liveNav.urlPanelsByTab`, workspace-local overlay files and owner references (including `additionalOwners`), `nestedSubViews` file existence plus `subViews` token and PascalCase `extras` component references inside each declared file, full-document `docs/app-map.md` count/pin/prose sub-panel count/table parity (global overlays, workspace-local overlays, API endpoints, nested sub-views, and every `fmsave==` / `?v=` occurrence) alongside `docs/app-map.json` prose sub-panel counts, and guards `docs/navigation-ia.md` against stale local-only panel claims and numeric URL-mapped sub-panel count drift.
