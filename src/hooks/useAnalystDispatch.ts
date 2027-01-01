@@ -14,7 +14,6 @@
  */
 
 import React from 'react';
-import { createAiRequestTimeoutError } from './useCancellableAiRequest';
 import type { ChatTurnPayload } from '../services/chatStorage';
 import { loadClubChatHistory, resolveChatClubKey } from '../services/chatStorage';
 import type { DeepJourneyReport, SaveHistoryPoint } from '../services/saveCache';
@@ -33,6 +32,7 @@ import type { PreFlightPayloadValidationResult } from '../utils/analystPayload';
 import type { AnalystChatResponse } from '../utils/analystResponse';
 import {
   ApiResponseError,
+  createAiRequestTimeoutError,
   formatAiErrorMessage,
   formatAnalystFallbackNotice,
   formatOfflineFallbackReason,

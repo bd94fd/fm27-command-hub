@@ -14,7 +14,6 @@ import { SectionHeading, type SectionHeadingLevel } from '../ui/SectionHeading';
 
 export interface MobileSectionBannerProps {
   title: string;
-  backLabel?: string;
   onBack: () => void;
   rightSlot?: React.ReactNode;
   headingLevel?: SectionHeadingLevel;
@@ -25,7 +24,6 @@ export interface MobileSectionBannerProps {
 
 export function MobileSectionBanner({
   title,
-  backLabel = CANONICAL_LABELS.hub,
   onBack,
   rightSlot,
   headingLevel = 1,
@@ -43,11 +41,11 @@ export function MobileSectionBanner({
         <button
           type="button"
           onClick={onBack}
-          aria-label={`Back to ${backLabel}`}
+          aria-label={`Back to ${CANONICAL_LABELS.hub}`}
           className="inline-flex items-center gap-1 min-h-[44px] px-2.5 rounded-lg border border-slate-700 bg-slate-800 text-xs font-semibold text-slate-200 hover:bg-slate-700 transition-colors cursor-pointer shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
         >
           <ArrowLeft aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
-          <span>{backLabel}</span>
+          <span>{CANONICAL_LABELS.hub}</span>
         </button>
         <SectionHeading
           level={headingLevel}

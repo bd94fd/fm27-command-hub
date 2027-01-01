@@ -77,7 +77,6 @@ export interface SelectBestXiOptions {
 
 export interface RenderBestXiSvgOptions {
   title?: string;
-  showLegend?: boolean;
 }
 
 export function resolveBestXiFormation(tacticFormation?: string | null): string {
@@ -457,7 +456,7 @@ export function renderBestXiPitchSvgString(
   const height = 420;
   const title = escapeBestXiHtml(options.title || 'Best XI');
   const formation = escapeBestXiHtml(lineup.formation);
-  const showLegend = options.showLegend ?? lineup.hasNewArrivals;
+  const showLegend = lineup.hasNewArrivals;
 
   const nodes = lineup.slots
     .map((slot) => {

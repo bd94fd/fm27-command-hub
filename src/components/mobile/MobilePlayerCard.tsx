@@ -36,7 +36,6 @@ export interface MobilePlayerCardProps {
   monthsLeft?: number | null;
   isSurplus?: boolean;
   activeSortBadge?: { label: string; value: string } | null;
-  metricSummary?: React.ReactNode;
   onSelect: (player: PlayerRecord) => void;
   onCompare?: (player: PlayerRecord) => void;
   onFindSimilar?: (player: PlayerRecord) => void;
@@ -69,7 +68,6 @@ export function areMobilePlayerCardPropsEqual(
     prev.monthsLeft === next.monthsLeft &&
     prev.isSurplus === next.isSurplus &&
     sameBadge &&
-    prev.metricSummary === next.metricSummary &&
     prev.onSelect === next.onSelect &&
     prev.onCompare === next.onCompare &&
     prev.onFindSimilar === next.onFindSimilar &&
@@ -100,7 +98,6 @@ const MobilePlayerCardBase: React.FC<MobilePlayerCardProps> = ({
   monthsLeft = null,
   isSurplus = false,
   activeSortBadge = null,
-  metricSummary,
   onSelect,
   onCompare,
   onFindSimilar,
@@ -256,11 +253,9 @@ const MobilePlayerCardBase: React.FC<MobilePlayerCardProps> = ({
                 </span>
               </span>
             )}
-            {metricSummary ?? (
-              <span className="font-mono type-meta text-slate-300 tabular-nums truncate">
-                {formatWeeklyWage(p.wagePw, currencySymbol)} · {seasonSummary}
-              </span>
-            )}
+            <span className="font-mono type-meta text-slate-300 tabular-nums truncate">
+              {formatWeeklyWage(p.wagePw, currencySymbol)} · {seasonSummary}
+            </span>
           </button>
 
           {onFindSimilar && (

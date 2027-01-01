@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useRef } from 'react';
 import { useCurrency } from '../context/CurrencyContext';
-import { ApiResponseError } from '../utils/apiResponse';
 import type { CurrencySymbol } from '../utils/formatting';
 import { classifyAiFailure } from '../utils/telemetry';
 
@@ -24,6 +23,7 @@ export interface CancellableAiRequestHandle {
   didTimeout: () => boolean;
   resolveFailure: (
     err: unknown,
+    createTimeoutError?: () => unknown,
   ) => { error: unknown; classified: ReturnType<typeof classifyAiFailure> } | null;
   finish: () => void;
 }
@@ -32,6 +32,7 @@ export interface UseCancellableAiRequestResult {
   currencySymbol: CurrencySymbol;
   beginRequest: (timeoutMs?: number) => CancellableAiRequestHandle;
   cancel: () => void;
+  isMounted: () => boolean;
 }
 
 /**
@@ -41,19 +42,6 @@ export interface UseCancellableAiRequestResult {
 export function isAbortError(err: unknown): boolean {
   if (!err || typeof err !== 'object') return false;
   return (err as { name?: unknown }).name === 'AbortError';
-}
-
-/**
- * Builds the canonical client-side HTTP 408 timeout error shared across
- * tactical chat, match debrief, and journey briefing AI requests.
- */
-export function createAiRequestTimeoutError(): ApiResponseError {
-  return new ApiResponseError('The AI request timed out before finishing.', {
-    status: 408,
-    kind: 'http',
-    retryable: true,
-    reason: 'Client request timeout',
-  });
 }
 
 /**
@@ -135,12 +123,22 @@ export function useCancellableAiRequest(
         epoch,
         isCurrent,
         didTimeout: () => timedOut,
-        resolveFailure: (err: unknown) => {
+        resolveFailure: (err: unknown, createTimeoutError?: () => unknown) => {
           if (!isCurrent()) return null;
           if (!timedOut && (controller.signal.aborted || isAbortError(err))) {
             return null;
           }
-          const error = timedOut ? createAiRequestTimeoutError() : err;
+          const error = timedOut
+            ? createTimeoutError
+              ? createTimeoutError()
+              : {
+                  status: 408,
+                  kind: 'http' as const,
+                  retryable: true,
+                  reason: 'Client request timeout',
+                  message: 'The AI request timed out before finishing.',
+                }
+            : err;
           return {
             error,
             classified: classifyAiFailure(error),
@@ -151,6 +149,8 @@ export function useCancellableAiRequest(
     },
     [cancel],
   );
+
+  const isMounted = useCallback(() => isMountedRef.current, []);
 
   useEffect(() => {
     if (contextKey !== prevContextKeyRef.current) {
@@ -172,5 +172,6 @@ export function useCancellableAiRequest(
     currencySymbol,
     beginRequest,
     cancel,
+    isMounted,
   };
 }

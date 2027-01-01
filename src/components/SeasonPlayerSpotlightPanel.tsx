@@ -38,6 +38,7 @@ import type {
   SeasonAwardCard,
   SeasonGradeLetter,
 } from '../utils/seasonRecapAwards';
+import { getRatingTextClass, getScoreBarColor } from '../utils/seasonRecapStyleHelpers';
 import type { SeasonSpotlightScope } from '../utils/seasonPlayerCardExport';
 import { getStatusTextClass, type SemanticTone } from '../design/statusTokens';
 import { ToggleButton } from './ToggleButton';
@@ -75,20 +76,6 @@ function getGradeBadgeTone(grade: SeasonGradeLetter): SemanticTone {
   if (grade === 'B') return 'info';
   if (grade === 'C') return 'warning';
   return 'critical';
-}
-
-function getScoreBarColor(grade: SeasonGradeLetter): string {
-  if (grade === 'S' || grade === 'A') return 'bg-emerald-400';
-  if (grade === 'B') return 'bg-sky-400';
-  if (grade === 'C') return 'bg-amber-400';
-  return 'bg-rose-400';
-}
-
-function getRatingTextClass(rating: number | null): string {
-  if (rating === null) return 'text-slate-400';
-  if (rating >= 7.15) return 'text-emerald-300';
-  if (rating >= 6.85) return 'text-slate-100';
-  return 'text-slate-400';
 }
 
 function isPlayerInBestXi(player: GradedSquadPlayer, lineup: BestXiLineup | null): boolean {

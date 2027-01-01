@@ -36,6 +36,19 @@ export class ApiResponseError extends Error {
   }
 }
 
+/**
+ * Builds the canonical client-side HTTP 408 timeout error shared across
+ * tactical chat, match debrief, and journey briefing AI requests.
+ */
+export function createAiRequestTimeoutError(): ApiResponseError {
+  return new ApiResponseError('The AI request timed out before finishing.', {
+    status: 408,
+    kind: 'http',
+    retryable: true,
+    reason: 'Client request timeout',
+  });
+}
+
 function shortenReason(text: string, max = 180): string {
   const oneLine = text.replace(/\s+/g, ' ').trim();
   if (!oneLine) return '';
