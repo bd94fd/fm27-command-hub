@@ -853,7 +853,7 @@ export function describeMatchXgVerdict(
     };
   }
   return {
-    verdict: `Tight xG battle (${xgDiff >= 0 ? '+' : ''}${xgDiff.toFixed(2)})`,
+    verdict: `Tight xG battle (${xgDiff > 0 ? '+' : ''}${xgDiff.toFixed(2)})`,
     tone: 'sky',
   };
 }

@@ -551,7 +551,7 @@ export function buildCashflowLedgerSummary(
         netTransfers === null
           ? '--'
           : netTransfers === 0
-            ? `${currencySymbol}0`
+            ? formatClubMoney(0, currencySymbol)
             : netTransfers > 0
               ? `-${formatClubMoney(netTransfers, currencySymbol)} spend`
               : `+${formatClubMoney(Math.abs(netTransfers), currencySymbol)} in`,
@@ -916,10 +916,7 @@ export function buildClubFinancesPanel(input: ClubFinancesPanelInput): ClubFinan
   const monthlyNetLabel =
     monthlyNetAmount === null
       ? '--'
-      : `${monthlyNetAmount >= 0 ? '+' : ''}${formatClubMoney(
-          monthlyNetAmount,
-          currencySymbol,
-        )}/mo`;
+      : `${monthlyNetAmount > 0 ? '+' : ''}${formatClubMoney(monthlyNetAmount, currencySymbol)}/mo`;
 
   const runwayStatus = canonical.runwayStatus;
   const runwayMonths = canonical.runwayMonths;

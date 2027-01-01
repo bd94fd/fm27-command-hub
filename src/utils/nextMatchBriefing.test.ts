@@ -170,7 +170,7 @@ test('R588: buildNextMatchBriefing handles competition/date fallbacks and missin
       expectedStanding: '14th · 12 pts (15 played · GD -6)',
     },
     {
-      name: 'Missing both dates falls back to -- and zero GD shows +0',
+      name: 'Missing both dates falls back to -- and zero GD shows unsigned 0',
       fixture: {
         dateIso: '',
         dateDmy: '',
@@ -188,7 +188,7 @@ test('R588: buildNextMatchBriefing handles competition/date fallbacks and missin
       expectedVenue: 'Home',
       expectedCompetition: 'Croky Cup',
       expectedDate: '--',
-      expectedStanding: '8th · 22 pts (15 played · GD +0)',
+      expectedStanding: '8th · 22 pts (15 played · GD 0)',
     },
     {
       name: 'Non-numeric goalDiff omits GD suffix',

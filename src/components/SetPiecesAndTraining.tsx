@@ -1772,7 +1772,7 @@ export const SetPiecesAndTraining: React.FC<SetPiecesAndTrainingProps> = ({
                 <div className="lg:col-span-8 flex flex-col justify-between gap-4">
                   <div className="space-y-3">
                     <div className="flex flex-wrap items-center justify-between gap-2">
-                      <SectionHeading level={3} scale="section" className="text-slate-100">
+                      <SectionHeading level={3} scale="card" className="text-slate-100">
                         Slot &amp; Backup Assignment
                       </SectionHeading>
                       <span className="type-meta text-slate-400">

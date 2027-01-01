@@ -371,7 +371,7 @@ const LastMatchTacticBlueprintCardInner: React.FC<LastMatchTacticBlueprintCardPr
       {/* 3-Lane Team Instructions Matrix (In Possession / In Transition / Out of Possession) */}
       <div className="space-y-2">
         <div className="flex flex-wrap items-center justify-between gap-2 type-meta">
-          <span className="inline-flex items-center gap-1.5 type-label text-slate-400">
+          <span className="inline-flex items-center gap-1.5 heading-card text-slate-200">
             <Sliders className="h-3.5 w-3.5 text-sky-400" />
             Decoded Team Instructions (
             {totalTeamInstr > 0 ? `${totalTeamInstr} active` : 'Standard defaults'})
@@ -405,7 +405,7 @@ const LastMatchTacticBlueprintCardInner: React.FC<LastMatchTacticBlueprintCardPr
         <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
           {/* In Possession */}
           <div className="rounded-lg border surface-recessed p-3 space-y-1.5">
-            <div className="type-label text-emerald-400">
+            <div className="heading-card text-emerald-400">
               In Possession ({ti.inPossession.length})
             </div>
             {ti.inPossession.length > 0 ? (
@@ -423,7 +423,7 @@ const LastMatchTacticBlueprintCardInner: React.FC<LastMatchTacticBlueprintCardPr
 
           {/* In Transition */}
           <div className="rounded-lg border surface-recessed p-3 space-y-1.5">
-            <div className="type-label text-amber-300">
+            <div className="heading-card text-amber-300">
               In Transition ({ti.inTransition.length})
             </div>
             {ti.inTransition.length > 0 ? (
@@ -443,7 +443,7 @@ const LastMatchTacticBlueprintCardInner: React.FC<LastMatchTacticBlueprintCardPr
 
           {/* Out of Possession */}
           <div className="rounded-lg border surface-recessed p-3 space-y-1.5">
-            <div className="type-label text-sky-400">
+            <div className="heading-card text-sky-400">
               Out of Possession ({ti.outOfPossession.length})
             </div>
             {ti.outOfPossession.length > 0 ? (
@@ -683,7 +683,7 @@ const LastMatchTacticBlueprintCardInner: React.FC<LastMatchTacticBlueprintCardPr
               return (
                 <div className="rounded-lg border border-emerald-500/35 surface-recessed p-4 space-y-3 text-xs">
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div className="font-semibold text-white">
+                    <div className="heading-card text-white">
                       {activeStarter.playerName || 'Selected Slot'}{' '}
                       <span className="font-mono text-emerald-300 ml-1">
                         IP {ipPos} ({ipRole}) → OOP {oopPos} ({oopRole})

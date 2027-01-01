@@ -37,7 +37,8 @@ export {
 } from './shareSummary';
 import {
   DEFAULT_CURRENCY_SYMBOL,
-  formatClubMoney,
+  formatCompactWeeklyWageOrZero,
+  formatDisplayDate,
   resolveCurrencySymbol,
   type CurrencySymbol,
 } from './formatting';
@@ -321,7 +322,11 @@ export function buildFinanceRows(
     ['Payroll', 'Squad wage subtotal', finances.payroll.squadWageSubtotalLabel],
   ];
   for (const deal of finances.sponsorships) {
-    rows.push(['Sponsorship', deal.name, `${deal.annualValueLabel} until ${deal.expires}`]);
+    rows.push([
+      'Sponsorship',
+      deal.name,
+      `${deal.annualValueLabel} until ${formatDisplayDate(deal.expires)}`,
+    ]);
   }
   return [header, ...rows] as Array<Array<string | number>>;
 }
@@ -611,12 +616,11 @@ export function buildReportCardModel(context: ReportContext, kind?: ReportKind):
     resolveCurrencySymbol(finances?.cash.balanceLabel, finances?.payroll.staffPayrollLabel) ??
     DEFAULT_CURRENCY_SYMBOL;
   const wageBill = finances?.payroll.wagePayrollWeekly ?? null;
-  const wageBillLabel =
-    wageBill === null ? '--' : `${formatClubMoney(wageBill, currencySymbol)}/wk`;
-  const wageBudgetLabel =
-    finances?.payroll.wageBudgetWeekly === null || finances?.payroll.wageBudgetWeekly === undefined
-      ? '--'
-      : `${formatClubMoney(finances.payroll.wageBudgetWeekly, currencySymbol)}/wk`;
+  const wageBillLabel = formatCompactWeeklyWageOrZero(wageBill, currencySymbol);
+  const wageBudgetLabel = formatCompactWeeklyWageOrZero(
+    finances?.payroll.wageBudgetWeekly,
+    currencySymbol,
+  );
 
   let headline: Array<{ label: string; value: string }>;
   if (kind === 'staff') {
@@ -1041,7 +1045,7 @@ export function buildPrintableReportHtml(
 </head>
 <body>
 <h1>${escapeHtml(model.clubName)}</h1>
-<div class="sub">${escapeHtml(model.saveDate)} · ${escapeHtml(model.generatedLabel)}</div>${demoNoticeHtml}${fastSyncNoticeHtml}
+<div class="sub">${escapeHtml(formatDisplayDate(model.saveDate))} · ${escapeHtml(model.generatedLabel)}</div>${demoNoticeHtml}${fastSyncNoticeHtml}
 <div class="stats">${stats}</div>
 <table><thead><tr>${head}</tr></thead><tbody>${trs}</tbody></table>
 <footer>${escapeHtml(model.footer)}</footer>

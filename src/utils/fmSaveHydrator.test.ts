@@ -3217,7 +3217,7 @@ test('hydrateAppFromDecodedFmSave preserves marketValueState, marketValueCapped,
   assert.equal(player.potentialUncertain, true);
   assert.equal(fresh.competitionRules?.prizeMoney, 1250000);
   assert.equal(fresh.competitionRules?.rounds, 30);
-  assert.match(fresh.analystPromptContext, /expected return 20\/03\/2031/);
+  assert.match(fresh.analystPromptContext, /expected return 2031-03-20/);
 
   // Re-syncing against an existing player should also update the new fields
   const resyncPayload = {

@@ -156,7 +156,7 @@ describe('R885 WageValueChart peer-ratio & surplus audit', () => {
     const weeklyWageValue = screen.getByText('£69.0K/wk');
     assert.match(weeklyWageValue.className, /\btype-kpi-value\b/);
     assert.ok(screen.getByText('Surplus Savings'));
-    assert.ok(screen.getByText(/£35\.0K\/wk \(50\.7%\)/));
+    assert.ok(screen.getByText(/£35\.0K\/wk \(51%\)/));
     assert.ok(screen.getByText('Overpaid >=1.5x'));
     assert.ok(screen.getByText('2 players'));
 

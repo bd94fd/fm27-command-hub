@@ -377,7 +377,7 @@ export const MentoringMarketFinder: React.FC<MentoringMarketFinderProps> = ({
       {/* Results or Empty States */}
       {recruitmentTargets.length === 0 ? (
         <div className="rounded-lg border border-slate-800 surface-recessed p-4 text-xs space-y-1.5 text-slate-300">
-          <div className="flex items-center gap-1.5 font-semibold text-slate-100">
+          <div className="flex items-center gap-1.5 heading-card text-slate-100">
             <Search className="w-3.5 h-3.5 text-sky-400" aria-hidden="true" />
             <span>No external targets loaded</span>
           </div>
@@ -396,7 +396,7 @@ export const MentoringMarketFinder: React.FC<MentoringMarketFinderProps> = ({
         </div>
       ) : searchResult.candidates.length === 0 ? (
         <div className="rounded-lg border border-slate-800 surface-recessed p-4 text-xs space-y-2 text-slate-300">
-          <div className="font-semibold text-slate-100">
+          <div className="heading-card text-slate-100">
             {searchResult.missingAttributeCount === searchResult.totalTargetsCount
               ? 'Imported targets lack visible personality & Determination'
               : 'No external mentors improve the current plan within these filters'}

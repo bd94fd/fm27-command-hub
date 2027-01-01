@@ -10,13 +10,13 @@
 import React from 'react';
 import { ArrowLeft } from 'lucide-react';
 import { CANONICAL_LABELS } from '../../utils/sectionLabels';
-import { SectionHeading, type SectionHeadingLevel } from '../ui/SectionHeading';
+import { SectionHeading } from '../ui/SectionHeading';
 
 export interface MobileSectionBannerProps {
   title: string;
   onBack: () => void;
   rightSlot?: React.ReactNode;
-  headingLevel?: SectionHeadingLevel;
+  headingLevel?: 1 | 2;
   /** Omit default card chrome and padding when embedded inside a padded header container. */
   flush?: boolean;
   className?: string;

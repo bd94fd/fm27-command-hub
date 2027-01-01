@@ -262,14 +262,14 @@ export const MatchXgMomentumChart: React.FC<MatchXgMomentumChartProps> = ({
               <span className="font-mono tabular-nums text-rose-300">
                 {totals.xga.toFixed(2)}
               </span>{' '}
-              ({totals.xgDiff >= 0 ? '+' : ''}
+              ({totals.xgDiff > 0 ? '+' : ''}
               {totals.xgDiff.toFixed(2)}) · Finishing{' '}
               <span
                 className={`font-mono tabular-nums ${
                   totals.finishingDelta >= 0 ? 'text-emerald-300' : 'text-amber-300'
                 }`}
               >
-                {totals.finishingDelta >= 0 ? '+' : ''}
+                {totals.finishingDelta > 0 ? '+' : ''}
                 {totals.finishingDelta.toFixed(2)} vs xG
               </span>
             </p>

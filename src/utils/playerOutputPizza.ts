@@ -98,7 +98,7 @@ interface MetricSpec {
 const formatDec2 = (v: number): string => v.toFixed(2);
 const formatDec1 = (v: number): string => v.toFixed(1);
 const formatPct = (v: number): string => `${Math.round(v)}%`;
-const formatSignedDec2 = (v: number): string => `${v >= 0 ? '+' : ''}${v.toFixed(2)}`;
+const formatSignedDec2 = (v: number): string => `${v > 0 ? '+' : ''}${v.toFixed(2)}`;
 
 const OUTFIELD_METRICS: readonly MetricSpec[] = [
   {

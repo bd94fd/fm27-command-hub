@@ -1092,7 +1092,7 @@ export const MentoringOptimizerCard: React.FC<MentoringOptimizerCardProps> = ({
           {/* 1. Bad Influences to Keep Out */}
           {plan.badInfluences.length > 0 && (
             <div className="rounded-lg border border-rose-500/35 bg-rose-500/10 p-3 space-y-2">
-              <div className="flex items-center gap-1.5 type-label font-bold uppercase tracking-wider text-rose-300">
+              <div className="flex items-center gap-1.5 heading-card text-rose-300">
                 <AlertTriangle className="w-3.5 h-3.5" aria-hidden="true" />
                 <span>Keep Out of Mentoring ({plan.badInfluences.length})</span>
               </div>
@@ -1103,7 +1103,7 @@ export const MentoringOptimizerCard: React.FC<MentoringOptimizerCardProps> = ({
                     className="rounded-md border border-rose-500/30 surface-recessed p-3 space-y-1 text-xs"
                   >
                     <div className="flex flex-wrap items-center justify-between gap-1">
-                      <span className="font-semibold text-slate-100">
+                      <span className="heading-card text-slate-100">
                         {b.name}{' '}
                         <span className="font-mono type-meta text-slate-400">
                           ({b.position}, {b.age}y)
@@ -1128,7 +1128,7 @@ export const MentoringOptimizerCard: React.FC<MentoringOptimizerCardProps> = ({
           {/* 2. Existing Group Audit */}
           {plan.existingGroupAudits.length > 0 && (
             <div className="space-y-1.5">
-              <div className="type-label font-bold uppercase tracking-wider text-slate-400">
+              <div className="heading-card text-slate-200">
                 Current In-Game Groups ({plan.existingGroupAudits.length})
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
@@ -1138,7 +1138,7 @@ export const MentoringOptimizerCard: React.FC<MentoringOptimizerCardProps> = ({
                     className="rounded-lg border border-slate-800 surface-recessed p-3 space-y-1 text-xs"
                   >
                     <div className="flex items-center justify-between gap-2">
-                      <span className="font-semibold text-slate-100">{g.label}</span>
+                      <span className="heading-card text-slate-100">{g.label}</span>
                       <StatusBadge tone={EXISTING_GROUP_AUDIT_BADGES[g.status].tone} size="xs">
                         {EXISTING_GROUP_AUDIT_BADGES[g.status].label}
                       </StatusBadge>
@@ -1157,7 +1157,7 @@ export const MentoringOptimizerCard: React.FC<MentoringOptimizerCardProps> = ({
               aria-label="Lifecycle Alerts"
               className="rounded-xl border border-amber-500/40 bg-amber-500/10 p-4 space-y-3"
             >
-              <div className="flex items-center gap-2 type-label font-bold uppercase tracking-wider text-amber-300">
+              <div className="flex items-center gap-2 heading-card text-amber-300">
                 <span className="h-2 w-2 rounded-full bg-amber-500 shrink-0" aria-hidden="true" />
                 <span>Lifecycle Alerts ({plan.lifecycleAlerts.length})</span>
               </div>
@@ -1175,7 +1175,7 @@ export const MentoringOptimizerCard: React.FC<MentoringOptimizerCardProps> = ({
                         {alert.tag}
                       </StatusBadge>
                     </div>
-                    <div className="font-semibold tabular-nums text-slate-100">{alert.summary}</div>
+                    <div className="heading-card tabular-nums text-slate-100">{alert.summary}</div>
                     <p className="type-body text-slate-300">{alert.detail}</p>
                   </div>
                 ))}
@@ -1187,7 +1187,7 @@ export const MentoringOptimizerCard: React.FC<MentoringOptimizerCardProps> = ({
           {players.length > 0 && resolvedGroups.length === 0 && !isEditing && (
             <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 rounded-lg border border-slate-800 surface-recessed p-4 text-xs">
               <div className="space-y-1">
-                <div className="font-semibold text-slate-100">
+                <div className="heading-card text-slate-100">
                   No auto-recommended mentoring groups
                 </div>
                 <p className="type-body text-slate-300">
@@ -1496,7 +1496,7 @@ export const MentoringOptimizerCard: React.FC<MentoringOptimizerCardProps> = ({
           {/* 4. U18 / U21 Youth Worth Promoting for Mentoring */}
           {plan.worthPromoting.length > 0 && (
             <div className="rounded-lg border border-sky-500/30 bg-sky-500/10 p-3 space-y-2">
-              <div className="type-label font-bold uppercase tracking-wider text-sky-300">
+              <div className="heading-card text-sky-300">
                 Youth Worth Promoting to First-Team Training ({plan.worthPromoting.length})
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
@@ -1506,7 +1506,7 @@ export const MentoringOptimizerCard: React.FC<MentoringOptimizerCardProps> = ({
                     className="rounded-md border border-slate-800 surface-recessed p-3 space-y-1 text-xs"
                   >
                     <div className="flex flex-wrap items-center justify-between gap-1">
-                      <span className="font-semibold text-slate-100">
+                      <span className="heading-card text-slate-100">
                         {y.name}{' '}
                         <span className="font-mono type-meta text-slate-400">
                           ({y.position}, {y.squadUnit}, {y.age}y)

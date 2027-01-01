@@ -318,7 +318,7 @@ export function buildSeasonRecapHtml(
 
   return renderHtmlDoc(
     `${report.clubName} — Season Recap & Awards`,
-    `<section class="card"><div class="eyebrow">${eyebrow}</div><h1>${escapeHtml(report.clubName)}</h1><div class="meta">Save Date: ${escapeHtml(report.saveDate)}${report.leagueLine ? ` · ${escapeHtml(report.leagueLine)}` : ''}${report.financeLine ? ` · ${escapeHtml(report.financeLine)}` : ''}</div>${demoBanner}${fastSyncBanner}<p>${escapeHtml(report.headline)}</p>${renderRecordKpisHtml(report.record)}</section>${managerCardHtml}${dataGraphicsHtml}${bestXiHtml}${formationComparisonHtml}<section class="card"><h2>Season Awards</h2>${awardsHtml}</section>${matchOfTheSeasonHtml}${conquestHtml}${squadGradesHtml}${loanedOutHtml}`,
+    `<section class="card"><div class="eyebrow">${eyebrow}</div><h1>${escapeHtml(report.clubName)}</h1><div class="meta">Save Date: ${escapeHtml(formatDisplayDate(report.saveDate))}${report.leagueLine ? ` · ${escapeHtml(report.leagueLine)}` : ''}${report.financeLine ? ` · ${escapeHtml(report.financeLine)}` : ''}</div>${demoBanner}${fastSyncBanner}<p>${escapeHtml(report.headline)}</p>${renderRecordKpisHtml(report.record)}</section>${managerCardHtml}${dataGraphicsHtml}${bestXiHtml}${formationComparisonHtml}<section class="card"><h2>Season Awards</h2>${awardsHtml}</section>${matchOfTheSeasonHtml}${conquestHtml}${squadGradesHtml}${loanedOutHtml}`,
     footerNote,
   );
 }
@@ -335,7 +335,7 @@ export function buildSeasonRecapMarkdown(
   if (report.statsPending) {
     lines.push(FAST_SYNC_NOTICE_MARKDOWN, '');
   }
-  lines.push(`- **Save Date:** ${report.saveDate}`);
+  lines.push(`- **Save Date:** ${formatDisplayDate(report.saveDate)}`);
   if (report.leagueLine) {
     lines.push(`- **League Standing:** ${report.leagueLine}`);
   }
@@ -685,7 +685,7 @@ export function buildSaveChronicleHtml(input: SaveChronicleExportInput): string 
   const roadToHereHtml = isAllClubs ? renderRoadToHereHtml(careerSpells) : '';
   const recapBannerHtml =
     input.recap && input.recap.hasData
-      ? `<section class="card"><div class="eyebrow">Current Season Snapshot · ${escapeHtml(input.recap.saveDate)}</div><h2>${escapeHtml(input.recap.headline)}</h2>${renderRecordKpisHtml(input.recap.record)}</section>`
+      ? `<section class="card"><div class="eyebrow">Current Season Snapshot · ${escapeHtml(formatDisplayDate(input.recap.saveDate))}</div><h2>${escapeHtml(input.recap.headline)}</h2>${renderRecordKpisHtml(input.recap.record)}</section>`
       : '';
 
   let chaptersHtml: string;
@@ -731,7 +731,7 @@ export function buildSaveChronicleHtml(input: SaveChronicleExportInput): string 
     isAllClubs
       ? `${input.clubName} — All-Clubs Save Chronicle`
       : `${input.clubName} — Save Chronicle`,
-    `<header class="card"><div class="eyebrow">${eyebrow}</div><h1>${escapeHtml(input.clubName)}</h1><div class="meta">As of ${escapeHtml(input.saveDate)} · ${input.chapters.length} ${input.chapters.length === 1 ? 'Chapter' : 'Chapters'}${scopeMeta}</div>${demoBanner}${fastSyncBanner}</header>${roadToHereHtml}${recapBannerHtml}${chaptersHtml}`,
+    `<header class="card"><div class="eyebrow">${eyebrow}</div><h1>${escapeHtml(input.clubName)}</h1><div class="meta">As of ${escapeHtml(formatDisplayDate(input.saveDate))} · ${input.chapters.length} ${input.chapters.length === 1 ? 'Chapter' : 'Chapters'}${scopeMeta}</div>${demoBanner}${fastSyncBanner}</header>${roadToHereHtml}${recapBannerHtml}${chaptersHtml}`,
     footerNote,
   );
 }
@@ -801,7 +801,10 @@ export function buildSaveChronicleMarkdown(input: SaveChronicleExportInput): str
   if (input.recap?.statsPending) {
     lines.push(FAST_SYNC_NOTICE_MARKDOWN, '');
   }
-  lines.push(`- **As of:** ${input.saveDate}`, `- **Chapters:** ${input.chapters.length}`);
+  lines.push(
+    `- **As of:** ${formatDisplayDate(input.saveDate)}`,
+    `- **Chapters:** ${input.chapters.length}`,
+  );
   if (isAllClubs && careerSpells.length > 0) {
     lines.push(`- **Club Spells:** ${careerSpells.length}`);
   }

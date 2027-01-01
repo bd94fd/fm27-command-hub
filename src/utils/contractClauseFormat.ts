@@ -4,7 +4,12 @@
  */
 
 import type { PlayerRecord } from '../types/fm27';
-import { DEFAULT_CURRENCY_SYMBOL, type CurrencySymbol } from './formatting';
+import {
+  DEFAULT_CURRENCY_SYMBOL,
+  formatExactMoney,
+  formatExactWeeklyWage,
+  type CurrencySymbol,
+} from './formatting';
 
 /**
  * Formats a decoded non-release contract clause (wage rise, sell-on %,
@@ -20,8 +25,11 @@ export function formatContractClauseSummary(
     details.push(`${clause.percentage}%`);
   }
   if (typeof clause.amount === 'number' && clause.amount > 0) {
-    const suffix = clause.category === 'wage_rise' ? '/wk' : '';
-    details.push(`${currencySymbol}${clause.amount.toLocaleString()}${suffix}`);
+    details.push(
+      clause.category === 'wage_rise'
+        ? formatExactWeeklyWage(clause.amount, currencySymbol)
+        : formatExactMoney(clause.amount, currencySymbol),
+    );
   }
   if (typeof clause.triggerCount === 'number' && clause.triggerCount > 0) {
     const unit = clause.label.toLowerCase().includes('cap')

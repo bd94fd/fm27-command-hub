@@ -16,6 +16,7 @@ import { inferFm27Roles } from './fm27RoleMatcher';
 import {
   DEFAULT_CURRENCY_SYMBOL,
   MISSING_VALUE,
+  formatCompactWeeklyWageOrZero,
   formatWeeklyWage,
   type CurrencySymbol,
 } from './formatting';
@@ -226,7 +227,7 @@ export function mergeSquadWithSave({
       dp.rating > 0 &&
       dp.rating !== existing.rating
     ) {
-      changes.push(`Rating ${existing.rating ?? '-'}→${dp.rating}`);
+      changes.push(`Rating ${existing.rating ?? MISSING_VALUE}→${dp.rating}`);
       next.rating = dp.rating;
     } else if (dp.rating == null && !allowRecentFallback && existing.rating !== null) {
       next.rating = null;
@@ -321,7 +322,7 @@ export function mergeSquadWithSave({
     if (dp.onTrial === true) {
       if (existing.wagePw > 0) {
         changes.push(
-          `Wage ${formatWeeklyWage(existing.wagePw, currencySymbol)} → On Trial (${currencySymbol}0/wk)`,
+          `Wage ${formatWeeklyWage(existing.wagePw, currencySymbol)} → On Trial (${formatCompactWeeklyWageOrZero(0, currencySymbol)})`,
         );
       }
       next.wagePw = 0;

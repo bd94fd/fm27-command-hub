@@ -220,7 +220,7 @@ describe('R466 Part A: Label in Name (WCAG 2.2 SC 2.5.3)', () => {
       assert.match(result.accessibleName, /xG diff/);
     }
     assert.match(getAccessibleName(buttons[0]), /^W — West Ham 2-1, xG diff \+1\.30$/);
-    assert.match(getAccessibleName(buttons[1]), /^D — Arsenal 1-1, xG diff \+0\.00$/);
+    assert.match(getAccessibleName(buttons[1]), /^D — Arsenal 1-1, xG diff 0\.00$/);
     assert.match(getAccessibleName(buttons[2]), /^L — Liverpool 0-2, xG diff -1\.70$/);
   });
 

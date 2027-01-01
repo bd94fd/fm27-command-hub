@@ -120,7 +120,7 @@ describe('R566: Save Journey diff CTA indicators & telemetry', () => {
     const { rerender } = render(<MobileClubHome {...baseProps} />);
 
     assert.ok(screen.getByText('New Save Diff'));
-    assert.ok(screen.getByText('01/08/2027 → 15/09/2027'));
+    assert.ok(screen.getByText('2027-08-01 → 2027-09-15'));
     assert.ok(screen.getByText('New'));
 
     // Re-rendering in the same diff state must not duplicate journey_diff_cta_shown

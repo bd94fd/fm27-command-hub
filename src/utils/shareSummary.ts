@@ -7,7 +7,12 @@
  * shared link without loading them.
  */
 
-import { DEFAULT_CURRENCY_SYMBOL, resolveCurrencySymbol, type CurrencySymbol } from './formatting';
+import {
+  DEFAULT_CURRENCY_SYMBOL,
+  formatDisplayDate,
+  resolveCurrencySymbol,
+  type CurrencySymbol,
+} from './formatting';
 
 export type ShareMode = 'club' | 'tactics' | 'shortlist';
 
@@ -377,7 +382,7 @@ export function decodeShareSummary(token: string | null | undefined): ShareSumma
 /** Plain-English list of what a shared link reveals, shown before it is copied. */
 export function describeShareSummary(summary: ShareSummary | ShareV2ClubPayload): string[] {
   const lines = [
-    `Club name and save date (${summary.club}${summary.saveDate ? `, ${summary.saveDate}` : ''})`,
+    `Club name and save date (${summary.club}${summary.saveDate ? `, ${formatDisplayDate(summary.saveDate)}` : ''})`,
     `Squad and staff counts (${summary.squad} players, ${summary.staff} staff)`,
   ];
   if ('demo' in summary && summary.demo === true) {
@@ -1104,7 +1109,7 @@ export function describeSharePayload(payload: SharePayload): string[] {
       (payload.ti?.tr?.length ?? 0) +
       (payload.ti?.oop?.length ?? 0);
     const lines = [
-      `Club name and save date (${payload.club}${payload.saveDate ? `, ${payload.saveDate}` : ''})`,
+      `Club name and save date (${payload.club}${payload.saveDate ? `, ${formatDisplayDate(payload.saveDate)}` : ''})`,
       `Tactic shape and setup (${headerParts.join(', ')})`,
       payload.rd !== null
         ? `Rest-Defence stability (${payload.rd}/100${payload.rds ? `, ${payload.rds}` : ''})${payload.af !== null ? ` and Avg XI Fit (${payload.af}%)` : ''}`
@@ -1124,7 +1129,7 @@ export function describeSharePayload(payload: SharePayload): string[] {
   }
 
   const lines = [
-    `Club name and save date (${payload.club}${payload.saveDate ? `, ${payload.saveDate}` : ''})`,
+    `Club name and save date (${payload.club}${payload.saveDate ? `, ${formatDisplayDate(payload.saveDate)}` : ''})`,
     `Shortlist "${payload.name}"${payload.desc ? ' and its short note' : ''}`,
     `${payload.targets.length} recruitment ${payload.targets.length === 1 ? 'target' : 'targets'} (position, age, club, verdict, best In-Possession role, role fit %, fee label, and contract status)`,
   ];

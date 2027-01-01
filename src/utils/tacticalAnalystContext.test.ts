@@ -4744,7 +4744,7 @@ test('R588: formats sponsorship edge cases and verified open manager vacancies w
   assert.ok(ctx.includes('£150K/yr (to 2030-06-30) (dates reordered)'));
   assert.ok(ctx.includes('£50K/yr'));
   assert.ok(ctx.includes('Open Manager Jobs: 3 verified'));
-  assert.ok(ctx.includes('RSC Anderlecht Rep 6500 (+3300) Bud £12.5M'));
+  assert.ok(ctx.includes('RSC Anderlecht Rep 6500 (+3300) Bud £12.50M'));
   assert.ok(ctx.includes('KSC Lokeren Rep 2800 (-400)'));
   assert.ok(ctx.includes('Mystery FC'));
 });

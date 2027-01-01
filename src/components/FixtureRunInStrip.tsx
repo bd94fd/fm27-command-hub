@@ -78,7 +78,7 @@ export const FixtureRunInStrip: React.FC<FixtureRunInStripProps> = ({
         <div className="flex flex-wrap desktop-shell:flex-nowrap items-center gap-2 min-w-0 max-w-full">
           <div className="flex items-center gap-2 min-w-0 max-w-full desktop-shell:shrink-0">
             <Calendar className="w-4 h-4 text-emerald-400 shrink-0" aria-hidden="true" />
-            <SectionHeading level={headingLevel} scale="card" className="text-slate-100 truncate">
+            <SectionHeading level={headingLevel} className="text-slate-100 truncate">
               {title}
             </SectionHeading>
           </div>

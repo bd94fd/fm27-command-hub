@@ -615,7 +615,7 @@ const TacticalWarRoomInner: React.FC<TacticalWarRoomProps> = ({
         <>
           <SectionHeading
             level={1}
-            scale="section"
+            scale="page"
             className="sr-only sm:not-sr-only text-slate-100 whitespace-nowrap shrink-0"
           >
             {tacticsSectionTitle}

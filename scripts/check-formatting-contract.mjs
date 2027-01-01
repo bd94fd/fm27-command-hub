@@ -33,39 +33,13 @@ const CURRENCY_DEFINITION_ALLOWLIST = new Set([
 const PERIOD_SUFFIX_DEFINITION_ALLOWLIST = new Set([
   'src/utils/formatting.ts',
   'src/utils/moneyFormat.ts',
-  'src/utils/analystContextGuards.ts',
-  // Legacy prose/prompt/export utility builders outside R877 UI drift sites:
-  'src/utils/hydrateAnalystContext.ts',
-  'src/utils/reportExport.ts',
-  'src/utils/shortlistBidRealism.ts',
-  'src/utils/tacticalAnalystContext.ts',
-  'src/utils/tacticalAnalystContextAsync.ts',
 ]);
 
-const RAW_DATE_UTIL_ALLOWLIST = new Set([
-  'src/utils/dateFormat.ts',
-  // Pre-normalized exports, AI prompt builders, and diagnostics:
-  'src/utils/analystPayload.ts',
-  'src/utils/analystPayloadCore.ts',
-  'src/utils/chronicleExport.ts',
-  'src/utils/fmSaveUiHelpers.ts',
-  'src/utils/hydrateAnalystContext.ts',
-  'src/utils/mobileClubHomeSummary.ts',
-  'src/utils/offlineBriefingAsync.ts',
-  'src/utils/reportExport.ts',
-  'src/utils/seasonRecapAwards.ts',
-  'src/utils/shareSummary.ts',
-  'src/utils/tacticalAnalystContext.ts',
-  'src/utils/tacticalAnalystContextAsync.ts',
-]);
+const RAW_DATE_UTIL_ALLOWLIST = new Set(['src/utils/dateFormat.ts']);
 
 const ONE_DECIMAL_XG_ALLOWLIST = new Set([]);
 
-const RAW_MINUTES_UNIT_ALLOWLIST = new Set([
-  // Mobile and offline briefing surfaces outside desktop UI:
-  'src/utils/mobileClubHomeSummary.ts',
-  'src/utils/offlineBriefingAsync.ts',
-]);
+const RAW_MINUTES_UNIT_ALLOWLIST = new Set([]);
 
 const XG_ONE_DECIMAL_RX =
   /(?:\b(?:x[gGaA]\w*|expected(?:Goals|Assists)\w*)|\b[a-zA-Z_$][\w$]*(?:Xg|Xa|XG|XA)\w*)\.toFixed\(\s*1\s*\)/;
@@ -275,7 +249,7 @@ const HARDCODED_CURRENCY_RX =
   /[£€]|(?<!\\)\$(?=\s*(?:\d{2,}|0\b|\d+(?:\.\d+)?[KkMm]\b|\d+,\d+))|['"`]\$['"`]|(?<=[\s'"`(])\$(?=[\s'"`),])/;
 
 const RAW_DATE_PROP_NAMES =
-  'dateDmy|saveDateLabel|saveDate|baselineSaveDate|latestSaveDate|fromDate|toDate|lastFacedDate|loanEnd|inGameDate|contractEnd|dueDateDmy|dueDate|expectedReturn|expectedReturnRaw|priorSnapshotDate|previousExpires|currentExpires';
+  'dateDmy|saveDateLabel|saveDate|baselineSaveDate|latestSaveDate|fromDate|toDate|lastFacedDate|loanEnd|inGameDate|contractEnd|dueDateDmy|dueDate|expectedReturn|expectedReturnRaw|priorSnapshotDate|previousExpires|currentExpires|expires|latestSnapshotDate|verifiedDate';
 const RAW_DATE_BARE_NAMES = 'saveDate|fromDate|toDate|previousExpires|currentExpires';
 const RAW_DATE_EXPR_RX = new RegExp(
   `(?:\\.(?:${RAW_DATE_PROP_NAMES})|\\b(?<!\\.)(?:${RAW_DATE_BARE_NAMES}))\\b`,
@@ -523,11 +497,60 @@ const RULES = [
     },
   },
   {
+    id: 'manual-currency-interpolation',
+    scope: 'all',
+    description:
+      'manual "${currencySymbol}..." amount interpolation outside canonical formatters (use formatExactMoney, formatClubMoney, formatExactWeeklyWage, or formatCappedMarketValueLabel)',
+    test(line, rel) {
+      if (CURRENCY_DEFINITION_ALLOWLIST.has(rel)) return false;
+      if (isCommentLine(line)) return false;
+      const codeOnly = line.replace(/\/\/.*$/, '');
+      // Flag `${currencySymbol}${...}` or `${currencySymbol}300M` / `${currencySymbol}0` (allow unit labels like `${currencySymbol}/wk` or `(${currencySymbol})`).
+      return /\$\{\s*(?:currencySymbol|resolvedCurrency|symbol)\s*\}(?:\$\{|\d)/.test(codeOnly);
+    },
+  },
+  {
+    id: 'variable-period-suffix',
+    scope: 'all',
+    description:
+      'variable-held "/wk" suffix concatenation (use formatCompactWeeklyWage, formatExactWeeklyWage, or formatSignedWeeklyWageDelta)',
+    test(line, rel) {
+      if (PERIOD_SUFFIX_DEFINITION_ALLOWLIST.has(rel)) return false;
+      if (isCommentLine(line)) return false;
+      const codeOnly = line.replace(/\/\/.*$/, '');
+      return /\b(?:const|let|var)\s+[a-zA-Z_$][\w$]*\s*=\s*[^;]*['"`]\/wk['"`]/.test(codeOnly);
+    },
+  },
+  {
+    id: 'non-canonical-single-dash-fallback',
+    scope: 'all',
+    description:
+      'non-canonical single-dash "-" fallback (use MISSING_VALUE from src/utils/formatting)',
+    test(line, rel) {
+      if (isCommentLine(line)) return false;
+      if (
+        rel === 'src/utils/displayValue.ts' ||
+        rel === 'src/utils/dateFormat.ts' ||
+        rel === 'src/utils/uiSanityChecks.ts' ||
+        rel === 'src/utils/moneyFormat.ts' ||
+        rel === 'src/utils/formatting.ts'
+      ) {
+        return false;
+      }
+      const codeOnly = line.replace(/\/\/.*$/, '');
+      // Ignore sign ternaries like `amount < 0 ? '-' : ''` or `delta >= 0 ? '+' : '-'` and explicit negative/minus signs.
+      if (/[<>]=?\s*0\s*\?\s*['"][+-]['"]\s*:\s*['"][+-]?['"]/.test(codeOnly)) return false;
+      if (/\?\s*['"]\+['"]\s*:\s*['"]-['"]/.test(codeOnly)) return false;
+      if (/\?\s*['"]-['"]\s*:\s*['"]['"]/.test(codeOnly)) return false;
+      return /(?:\?\?|\|\|)\s*['"]-['"]/.test(codeOnly);
+    },
+  },
+  {
     id: 'raw-minutes-unit',
     scope: 'all',
     description:
       'raw "mins", "minutes", or "\'" played-minutes suffix (use formatPlayedMinutes from src/utils/formatting)',
-    test(line, rel) {
+    test(line, rel, _prevLine, nextLine) {
       if (RAW_MINUTES_UNIT_ALLOWLIST.has(rel)) return false;
       if (isCommentLine(line)) return false;
       const codeOnly = line.replace(/\/\/.*$/, '');
@@ -535,9 +558,15 @@ const RULES = [
         return true;
       }
       if (
-        /(?:\$\{[^}]*(?:\bmin(?:ute)?s?|Min(?:ute)?s?)\b[^}]*\}|\{[^}]*(?:\bmin(?:ute)?s?|Min(?:ute)?s?)\b[^}]*\})'/.test(
+        /(?:\$\{[^}]*(?:\bmin(?:ute)?s?|Min(?:ute)?s?)\b[^}]*\}|\{[^}]*(?:\bmin(?:ute)?s?|Min(?:ute)?s?)\b[^}]*\})(?:'|&apos;|&#39;)/.test(
           codeOnly,
         )
+      ) {
+        return true;
+      }
+      if (
+        /\{[^}]*(?:\bmin(?:ute)?s?|Min(?:ute)?s?)\b[^}]*\}\s*$/.test(codeOnly) &&
+        /^\s*(?:'|&apos;|&#39;)/.test(nextLine)
       ) {
         return true;
       }

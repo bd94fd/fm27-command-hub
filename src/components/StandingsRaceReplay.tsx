@@ -368,7 +368,7 @@ export const StandingsRaceReplay: React.FC<StandingsRaceReplayProps> = ({
           data-testid="standings-race-heading"
           aria-live={isPlaying ? 'off' : 'polite'}
           aria-atomic="true"
-          className="text-xs text-slate-300 font-mono tabular-nums"
+          className="heading-card text-slate-200 font-mono tabular-nums"
         >
           {competitionName} · Matchday {activeFrame.matchday} of {race.totalMatchdays}
         </div>
@@ -594,7 +594,7 @@ export const StandingsRaceReplay: React.FC<StandingsRaceReplayProps> = ({
               </StatusBadge>
               <span className="text-slate-400 font-mono tabular-nums">
                 {relegationEntries
-                  .map((e) => `${e.rank}. ${e.clubName} (${e.points} pts)`)
+                  .map((e) => `${formatOrdinal(e.rank)} ${e.clubName} (${e.points} pts)`)
                   .join(' · ')}
               </span>
             </div>

@@ -11,6 +11,9 @@ import { buildSponsorshipPanelRows, filterUsableSponsorshipDeals } from './clubF
 import {
   DEFAULT_CURRENCY_SYMBOL,
   formatClubMoney,
+  formatCompactAnnualMoney,
+  formatDisplayDate,
+  formatExactMoney,
   formatMonthlyMoney,
   resolveCurrencySymbol,
   type CurrencySymbol,
@@ -160,7 +163,7 @@ export function buildAnalystSaveContext({
           ? m.xGAgainst.toFixed(2)
           : '?';
       return (
-        `- ${m.dateDmy || m.dateIso} [${m.competition}] vs ${m.opponent} (${m.venue}): ${m.result} ${m.score}${outcomeSuffix}` +
+        `- ${formatDisplayDate(m.dateDmy || m.dateIso)} [${m.competition}] vs ${m.opponent} (${m.venue}): ${m.result} ${m.score}${outcomeSuffix}` +
         (typeof m.xGFor === 'number' && Number.isFinite(m.xGFor)
           ? ` | xG ${m.xGFor.toFixed(2)} - ${xgAgainstLabel} | Poss ${m.possession ?? '?'}% | Shots ${m.shotsFor ?? '?'} vs ${m.shotsAgainst ?? '?'} | CCC ${m.cccFor ?? '?'}-${m.cccAgainst ?? '?'}`
           : '')
@@ -171,7 +174,7 @@ export function buildAnalystSaveContext({
   const upcomingLines = upcomingFixtures
     .map(
       (f) =>
-        `- ${f.dateDmy || f.dateIso}: [${f.competition}] vs ${f.opponent} (${f.venue === 'H' ? 'Home' : 'Away'})`,
+        `- ${formatDisplayDate(f.dateDmy || f.dateIso)}: [${f.competition}] vs ${f.opponent} (${f.venue === 'H' ? 'Home' : 'Away'})`,
     )
     .join('\n');
 
@@ -181,7 +184,9 @@ export function buildAnalystSaveContext({
           .map(
             (i) =>
               `- ${i.playerName || 'Player'}: ${i.typeName} (${i.severity || i.kind}, ${
-                i.expectedReturn ? `expected return ${i.expectedReturn}` : i.date || 'active'
+                i.expectedReturn
+                  ? `expected return ${formatDisplayDate(i.expectedReturn)}`
+                  : i.date || 'active'
               })`,
           )
           .join('\n')
@@ -231,11 +236,7 @@ export function buildAnalystSaveContext({
   );
   const formatCompactBudget = (amount: number | null | undefined): string | null => {
     if (typeof amount !== 'number' || !Number.isFinite(amount)) return null;
-    const abs = Math.abs(amount);
-    const sign = amount < 0 ? '-' : '';
-    if (abs >= 1_000_000) return `${sign}${currencySymbol}${(abs / 1_000_000).toFixed(1)}M`;
-    if (abs >= 1_000) return `${sign}${currencySymbol}${Math.round(abs / 1_000)}K`;
-    return `${sign}${currencySymbol}${Math.round(abs)}`;
+    return formatClubMoney(amount, currencySymbol);
   };
   const vacanciesLine =
     verifiedManagerVacancies.length > 0
@@ -246,7 +247,7 @@ export function buildAnalystSaveContext({
             if (typeof v.clubReputation === 'number') {
               const deltaStr =
                 typeof v.reputationDelta === 'number'
-                  ? ` (${v.reputationDelta >= 0 ? '+' : ''}${v.reputationDelta})`
+                  ? ` (${v.reputationDelta > 0 ? '+' : ''}${v.reputationDelta})`
                   : '';
               parts.push(`Rep ${v.clubReputation.toLocaleString()}${deltaStr}`);
             }
@@ -273,10 +274,7 @@ export function buildAnalystSaveContext({
     sponsorshipRows.length > 0
       ? `Sponsorship Deals (${sponsorshipRows.length}): ${sponsorshipRows
           .slice(0, 8)
-          .map(
-            (row) =>
-              `${row.name} ${row.annualValueLabel === '--' ? '--' : `${row.annualValueLabel}/yr`}`,
-          )
+          .map((row) => `${row.name} ${formatCompactAnnualMoney(row.annualValue, currencySymbol)}`)
           .join(', ')}`
       : '';
 
@@ -308,7 +306,7 @@ export function buildAnalystSaveContext({
       ? `\n=== FULL DOMESTIC LEAGUE TABLE (${leagueCompetitionName || 'League'}) ===\n${decoded.leagueStanding.rows
           .map(
             (r) =>
-              `#${r.position} ${r.clubName} (${r.played}P ${r.won}W-${r.drawn}D-${r.lost}L, ${r.goalDifference >= 0 ? '+' : ''}${r.goalDifference}GD, ${r.points}Pts${r.form && r.form.length > 0 ? `, Form ${r.form.join('')}` : ''})`,
+              `#${r.position} ${r.clubName} (${r.played}P ${r.won}W-${r.drawn}D-${r.lost}L, ${r.goalDifference > 0 ? '+' : ''}${r.goalDifference}GD, ${r.points}Pts${r.form && r.form.length > 0 ? `, Form ${r.form.join('')}` : ''})`,
           )
           .join('\n')}\n`
       : '';
@@ -332,7 +330,7 @@ export function buildAnalystSaveContext({
               typeof t.transferValue === 'number' &&
               t.transferValue > 0 &&
               t.transferValueState !== 'capped'
-                ? ` · Val ${currencySymbol}${t.transferValue.toLocaleString()}`
+                ? ` · Val ${formatExactMoney(t.transferValue, currencySymbol)}`
                 : '';
             const persStr = t.personality ? ` · ${t.personality}` : '';
             const rawWagePw =
@@ -399,7 +397,7 @@ Game: ${meta.game || 'FM27'} (Build ${meta.build || '--'}) | Save: ${meta.saveNa
 EXACT CURRENT IN-GAME DATE: ${saveDateLabel}
 Managed Club: ${meta.clubName || 'Managed Club'} (Manager: ${meta.managerName || 'Human Manager'})
 ${leagueStandingLabel ? `Live League Standing${leagueCompetitionName ? ` (${leagueCompetitionName})` : ''}: ${leagueStandingLabel}` : ''}
-${decoded.leagueStanding?.nextOpponentStanding ? `Next Opponent Table Standing: ${decoded.leagueStanding.nextOpponentStanding.clubName} (#${decoded.leagueStanding.nextOpponentStanding.position}, ${decoded.leagueStanding.nextOpponentStanding.points} Pts, ${decoded.leagueStanding.nextOpponentStanding.goalDiff >= 0 ? '+' : ''}${decoded.leagueStanding.nextOpponentStanding.goalDiff} GD)` : ''}
+${decoded.leagueStanding?.nextOpponentStanding ? `Next Opponent Table Standing: ${decoded.leagueStanding.nextOpponentStanding.clubName} (#${decoded.leagueStanding.nextOpponentStanding.position}, ${decoded.leagueStanding.nextOpponentStanding.points} Pts, ${decoded.leagueStanding.nextOpponentStanding.goalDiff > 0 ? '+' : ''}${decoded.leagueStanding.nextOpponentStanding.goalDiff} GD)` : ''}
 ${wageComplianceLabel ? `Live Finances: Balance ${balanceLabel} | Wages ${wageComplianceLabel}` : balanceLabel ? `Live Balance: ${balanceLabel}` : ''}
 ${runwayLine}
 ${facilitiesLine}

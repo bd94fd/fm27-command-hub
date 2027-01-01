@@ -368,7 +368,7 @@ export const SquadAdviceView: React.FC<SquadAdviceViewProps> = ({
                   return (
                     <div className="rounded-lg border border-amber-500/35 bg-amber-950/20 px-3 py-2 text-xs space-y-1.5">
                       <div className="flex flex-wrap items-center justify-between gap-2">
-                        <div className="flex items-center gap-1.5 font-bold text-amber-200">
+                        <div className="flex items-center gap-1.5 heading-card text-amber-200">
                           <Sparkles className="h-3.5 w-3.5 text-amber-300 shrink-0" />
                           <span>
                             In-Game Shortlist{' '}

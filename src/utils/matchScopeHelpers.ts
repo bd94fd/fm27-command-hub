@@ -533,7 +533,7 @@ export function formatBucketCompactSummary(rec: CompetitionBucketRecord): string
   if (rec.played === 0) return '0 GP';
   const base = `${rec.played} GP (${rec.won}W-${rec.drawn}D-${rec.lost}L, ${rec.goalsFor}:${rec.goalsAgainst})`;
   if (rec.xgFor !== null && rec.xgAgainst !== null && rec.xgDiff !== null) {
-    return `${base} · xG ${rec.xgFor.toFixed(2)}-${rec.xgAgainst.toFixed(2)} (${rec.xgDiff >= 0 ? '+' : ''}${rec.xgDiff.toFixed(2)})`;
+    return `${base} · xG ${rec.xgFor.toFixed(2)}-${rec.xgAgainst.toFixed(2)} (${rec.xgDiff > 0 ? '+' : ''}${rec.xgDiff.toFixed(2)})`;
   }
   return base;
 }

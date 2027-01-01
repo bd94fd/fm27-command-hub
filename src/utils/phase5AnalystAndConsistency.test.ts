@@ -826,7 +826,7 @@ describe('Phase 5: Priority-budgeted 18,000-char context builder (65-player / 65
       'The player wage bill must never be described as including all staff',
     );
     assert.ok(
-      ctx.includes('SAVE-TO-SAVE JOURNEY REPORT (01/09/2027 [2027/28] -> 15/11/2027 [2027/28]'),
+      ctx.includes('SAVE-TO-SAVE JOURNEY REPORT (2027-09-01 [2027/28] -> 2027-11-15 [2027/28]'),
       'Save-to-Save Journey Report missing',
     );
     assert.ok(ctx.includes('Mbey Epolo (+6G/+2A/+540m, 7.52rt)'), 'Journey player deltas missing');

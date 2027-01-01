@@ -946,7 +946,7 @@ const ShortlistTargetCard: React.FC<ShortlistTargetCardProps> = memo(
                               : 'text-amber-300'
                           }
                         >
-                          ({target.seasonStats.ratingVsLeaguePeer >= 0 ? '+' : ''}
+                          ({target.seasonStats.ratingVsLeaguePeer > 0 ? '+' : ''}
                           {target.seasonStats.ratingVsLeaguePeer.toFixed(2)})
                         </span>
                       )}

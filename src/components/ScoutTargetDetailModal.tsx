@@ -442,9 +442,9 @@ export const ScoutTargetDetailModal: React.FC<ScoutTargetDetailModalProps> = ({
                   valueClassName: 'text-white',
                   sublabel:
                     shortlistAdvice?.footballDelta != null
-                      ? `${shortlistAdvice.footballDelta >= 0 ? '+' : ''}${shortlistAdvice.footballDelta.toFixed(1)} overall role/DNA delta`
+                      ? `${shortlistAdvice.footballDelta > 0 ? '+' : ''}${shortlistAdvice.footballDelta.toFixed(1)} overall role/DNA delta`
                       : intel.starterDnaDelta != null
-                        ? `${intel.starterDnaDelta >= 0 ? '+' : ''}${intel.starterDnaDelta}% Club DNA delta`
+                        ? `${intel.starterDnaDelta > 0 ? '+' : ''}${intel.starterDnaDelta}% Club DNA delta`
                         : 'Direct gap coverage',
                   sublabelClassName: `font-mono tabular-nums ${
                     (shortlistAdvice?.footballDelta ?? intel.starterDnaDelta ?? 0) >= 0
@@ -596,7 +596,7 @@ export const ScoutTargetDetailModal: React.FC<ScoutTargetDetailModalProps> = ({
                                     : 'text-rose-300'
                               }
                             >
-                              {shortlistAdvice.willingness.repDelta >= 0 ? '+' : ''}
+                              {shortlistAdvice.willingness.repDelta > 0 ? '+' : ''}
                               {shortlistAdvice.willingness.repDelta.toLocaleString()}
                             </strong>
                           </span>
@@ -641,39 +641,41 @@ export const ScoutTargetDetailModal: React.FC<ScoutTargetDetailModalProps> = ({
                           {shortlistAdvice.loanRealism.verdict}
                         </StatusBadge>
                       </div>
-                      <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,9rem),1fr))] gap-2">
-                        <div className="min-w-0 rounded-lg border border-slate-700/80 bg-slate-900/70 p-2">
-                          <div className="type-label text-slate-400">Parent Club Status</div>
-                          <div className="mt-0.5 text-sm font-semibold text-white break-words">
-                            {shortlistAdvice.loanRealism.parentClubStatus ?? 'Unverified'}
-                          </div>
-                        </div>
-                        <div className="min-w-0 rounded-lg border border-slate-700/80 bg-slate-900/70 p-2">
-                          <div className="type-label text-slate-400">Demanded Promise</div>
-                          <div className="mt-0.5 text-sm font-semibold text-slate-100 break-words">
-                            {shortlistAdvice.loanRealism.demandedPromise ??
-                              'Not Available for Loan'}
-                          </div>
-                        </div>
-                        <div className="min-w-0 rounded-lg border border-slate-700/80 bg-slate-900/70 p-2">
-                          <div className="type-label text-slate-400">Your Offered Role</div>
-                          <div
-                            className={`mt-0.5 text-sm font-semibold break-words ${
+                      <InlineMetricStrip
+                        ariaLabel="Loan availability assessment"
+                        size="compact"
+                        gridClassName="grid-cols-1 sm:grid-cols-3"
+                        items={[
+                          {
+                            id: 'parent-club-status',
+                            label: 'Parent Club Status',
+                            value: shortlistAdvice.loanRealism.parentClubStatus ?? 'Unverified',
+                            valueClassName: 'font-sans text-white',
+                          },
+                          {
+                            id: 'demanded-promise',
+                            label: 'Demanded Promise',
+                            value:
+                              shortlistAdvice.loanRealism.demandedPromise ??
+                              'Not Available for Loan',
+                            valueClassName: 'font-sans text-slate-100',
+                          },
+                          {
+                            id: 'offered-role',
+                            label: 'Your Offered Role',
+                            value: shortlistAdvice.loanRealism.offeredRole,
+                            sublabel: `Starter ${shortlistAdvice.loanRealism.starterFloor.toFixed(1)}★ / Rot ${shortlistAdvice.loanRealism.rotationFloor.toFixed(1)}★`,
+                            sublabelClassName: 'font-mono tabular-nums text-slate-400',
+                            valueClassName: `font-sans ${
                               shortlistAdvice.loanRealism.verdict === 'Realistic'
                                 ? 'text-emerald-300'
                                 : shortlistAdvice.loanRealism.verdict === 'Stretch'
                                   ? 'text-amber-300'
                                   : 'text-rose-300'
-                            }`}
-                          >
-                            {shortlistAdvice.loanRealism.offeredRole} ·{' '}
-                            <span className="tabular-nums">
-                              Starter {shortlistAdvice.loanRealism.starterFloor.toFixed(1)}★ / Rot{' '}
-                              {shortlistAdvice.loanRealism.rotationFloor.toFixed(1)}★
-                            </span>
-                          </div>
-                        </div>
-                      </div>
+                            }`,
+                          },
+                        ]}
+                      />
                       <ul className="space-y-1 type-meta text-slate-300 list-disc pl-4">
                         {shortlistAdvice.loanRealism.reasons.map((reason, idx) => (
                           <li key={idx} className="leading-relaxed">
@@ -715,7 +717,7 @@ export const ScoutTargetDetailModal: React.FC<ScoutTargetDetailModalProps> = ({
                                 : 'text-amber-300'
                             }`}
                           >
-                            ({target.seasonStats.ratingVsLeaguePeer >= 0 ? '+' : ''}
+                            ({target.seasonStats.ratingVsLeaguePeer > 0 ? '+' : ''}
                             {target.seasonStats.ratingVsLeaguePeer.toFixed(2)} vs peers)
                           </span>
                         )}
@@ -774,28 +776,61 @@ export const ScoutTargetDetailModal: React.FC<ScoutTargetDetailModalProps> = ({
                       );
                     })()}
 
-                  <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,7.5rem),1fr))] lg:grid-cols-6 gap-2 font-mono tabular-nums">
-                    {[
-                      { label: 'G/90', value: target.seasonStats.goalsPer90 },
-                      { label: 'xG/90', value: target.seasonStats.xGPer90 },
-                      { label: 'A/90', value: target.seasonStats.assistsPer90 },
-                      { label: 'xA/90', value: target.seasonStats.xAPer90 },
-                      { label: 'Key Passes/90', value: target.seasonStats.keyPassesPer90 },
-                      { label: 'Tck+Int/90', value: target.seasonStats.tacklesIntPer90 },
-                    ].map((stat) => (
-                      <div
-                        key={stat.label}
-                        className="min-w-0 rounded-lg border border-slate-700/80 bg-slate-900/70 p-2 text-center"
-                      >
-                        <div className="type-meta font-sans text-slate-400 break-words">
-                          {stat.label}
-                        </div>
-                        <div className="mt-0.5 text-sm font-bold text-white">
-                          {stat.value !== null ? stat.value.toFixed(2) : MISSING_VALUE}
-                        </div>
-                      </div>
-                    ))}
-                  </div>
+                  <InlineMetricStrip
+                    ariaLabel="Season per-90 output"
+                    size="summary"
+                    gridClassName="grid-cols-2 sm:grid-cols-3 lg:grid-cols-6"
+                    items={[
+                      {
+                        id: 'g-90',
+                        label: 'G/90',
+                        value:
+                          target.seasonStats.goalsPer90 !== null
+                            ? target.seasonStats.goalsPer90.toFixed(2)
+                            : MISSING_VALUE,
+                      },
+                      {
+                        id: 'xg-90',
+                        label: 'xG/90',
+                        value:
+                          target.seasonStats.xGPer90 !== null
+                            ? target.seasonStats.xGPer90.toFixed(2)
+                            : MISSING_VALUE,
+                      },
+                      {
+                        id: 'a-90',
+                        label: 'A/90',
+                        value:
+                          target.seasonStats.assistsPer90 !== null
+                            ? target.seasonStats.assistsPer90.toFixed(2)
+                            : MISSING_VALUE,
+                      },
+                      {
+                        id: 'xa-90',
+                        label: 'xA/90',
+                        value:
+                          target.seasonStats.xAPer90 !== null
+                            ? target.seasonStats.xAPer90.toFixed(2)
+                            : MISSING_VALUE,
+                      },
+                      {
+                        id: 'kp-90',
+                        label: 'Key Passes/90',
+                        value:
+                          target.seasonStats.keyPassesPer90 !== null
+                            ? target.seasonStats.keyPassesPer90.toFixed(2)
+                            : MISSING_VALUE,
+                      },
+                      {
+                        id: 'ti-90',
+                        label: 'Tck+Int/90',
+                        value:
+                          target.seasonStats.tacklesIntPer90 !== null
+                            ? target.seasonStats.tacklesIntPer90.toFixed(2)
+                            : MISSING_VALUE,
+                      },
+                    ]}
+                  />
 
                   {target.seasonStats.minutes >= 450 &&
                     (target.seasonStats.goalsMinusXg !== null ||
@@ -809,7 +844,7 @@ export const ScoutTargetDetailModal: React.FC<ScoutTargetDetailModalProps> = ({
                                 : 'text-amber-300 font-semibold'
                             }
                           >
-                            {target.seasonStats.goalsMinusXg >= 0 ? '+' : ''}
+                            {target.seasonStats.goalsMinusXg > 0 ? '+' : ''}
                             {target.seasonStats.goalsMinusXg.toFixed(2)} Goals vs xG (
                             {target.seasonStats.goals}G /{' '}
                             {target.seasonStats.expectedGoals?.toFixed(2) ?? MISSING_VALUE} xG)
@@ -823,7 +858,7 @@ export const ScoutTargetDetailModal: React.FC<ScoutTargetDetailModalProps> = ({
                                 : 'text-amber-300 font-semibold'
                             }
                           >
-                            {target.seasonStats.assistsMinusXa >= 0 ? '+' : ''}
+                            {target.seasonStats.assistsMinusXa > 0 ? '+' : ''}
                             {target.seasonStats.assistsMinusXa.toFixed(2)} Assists vs xA (
                             {target.seasonStats.assists}A /{' '}
                             {target.seasonStats.expectedAssists?.toFixed(2) ?? MISSING_VALUE} xA)

@@ -478,7 +478,7 @@ test('the finances CSV lists cash, payroll and sponsorship lines', () => {
   assert.ok(lines.includes('Cash:Balance:-£631K'));
   assert.ok(lines.includes('Cash:Runway:overdrawn'));
   assert.ok(lines.includes('Payroll:Wage bill:£8.66K/wk'));
-  assert.ok(lines.includes('Sponsorship:Hoofdsponsor:£250K until 30/06/2028'));
+  assert.ok(lines.includes('Sponsorship:Hoofdsponsor:£250K until 2028-06-30'));
 });
 
 test('a report with no finances still exports a header', () => {
@@ -498,7 +498,7 @@ test('the report card summarises the save', () => {
   const byLabel = Object.fromEntries(model.headline.map((stat) => [stat.label, stat.value]));
   assert.equal(byLabel['Squad'], '3');
   assert.equal(byLabel['Staff'], '1');
-  assert.equal(byLabel['Wage bill'], '£9K/wk');
+  assert.equal(byLabel['Wage bill'], '£8.66K/wk');
   assert.equal(byLabel['Runway'], 'overdrawn');
   assert.equal(byLabel['Expiring in 12 months'], '1');
   assert.equal(model.topPlayers[0].name, 'Nathan Kaninda');

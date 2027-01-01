@@ -501,7 +501,7 @@ const MatchLogCardInner: React.FC<MatchLogCardProps> = ({
                         : 'text-slate-300'
                   }`}
                 >
-                  xG {xgDelta >= 0 ? '+' : ''}
+                  xG {xgDelta > 0 ? '+' : ''}
                   {xgDelta.toFixed(2)}
                 </span>
               </>

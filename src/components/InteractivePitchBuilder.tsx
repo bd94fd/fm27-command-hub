@@ -4008,7 +4008,7 @@ const InteractivePitchBuilderInner: React.FC<InteractivePitchBuilderProps> = ({
                 className="rounded-xl surface-recessed border-emerald-500/25 p-4 space-y-3 text-xs text-slate-300"
               >
                 <div className="flex items-center justify-between gap-2">
-                  <span className="font-bold text-emerald-300 flex items-center gap-1.5">
+                  <span className="heading-card text-emerald-300 flex items-center gap-1.5">
                     <Shield className="w-3.5 h-3.5 shrink-0" />
                     Rest Defence Explained
                   </span>

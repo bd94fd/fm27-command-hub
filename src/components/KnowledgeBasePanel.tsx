@@ -1,4 +1,5 @@
 import React, { useDeferredValue, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { formatDisplayDate } from '../utils/dateFormat';
 import { DisclosureButton } from './DisclosureButton';
 import {
   AlertTriangle,
@@ -859,7 +860,8 @@ export const KnowledgeBasePanel: React.FC<KnowledgeBasePanelProps> = ({
                           {developerDiagnosticsEnabled && (
                             <span className="type-meta font-mono text-slate-400">
                               {entry.patchVerified} · v{entry.introducedInBuild}–
-                              {entry.lastVerifiedBuild} · Verified {entry.verifiedDate}
+                              {entry.lastVerifiedBuild} · Verified{' '}
+                              {formatDisplayDate(entry.verifiedDate)}
                             </span>
                           )}
                         </div>
@@ -935,7 +937,7 @@ export const KnowledgeBasePanel: React.FC<KnowledgeBasePanelProps> = ({
                 <details className="group rounded-xl border border-sky-500/30 bg-sky-950/20">
                   <summary
                     id={accuracyCheckerHeadingId}
-                    className="flex min-h-[44px] list-none cursor-pointer items-center justify-between gap-2 px-4 py-3 text-xs font-bold text-sky-300 [&::-webkit-details-marker]:hidden"
+                    className="flex min-h-[44px] list-none cursor-pointer items-center justify-between gap-2 px-4 py-3 heading-card text-sky-300 [&::-webkit-details-marker]:hidden"
                   >
                     <span className="flex items-center gap-2">
                       <ShieldCheck aria-hidden="true" className="h-4 w-4 shrink-0" />

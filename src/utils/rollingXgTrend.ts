@@ -46,7 +46,7 @@ function round2(n: number): number {
 }
 
 function formatSigned(n: number): string {
-  return `${n >= 0 ? '+' : ''}${n.toFixed(2)}`;
+  return `${n > 0 ? '+' : ''}${n.toFixed(2)}`;
 }
 
 function buildShortOpponentLabel(opponent: string): string {

@@ -588,7 +588,7 @@ export function buildSeasonRecapReport(input: SeasonRecapInput): SeasonRecapRepo
 
   const ls = input.leagueStanding;
   const leagueLine = ls
-    ? `#${ls.position} in ${ls.competitionName} (${ls.points} pts, ${ls.goalDiff >= 0 ? '+' : ''}${ls.goalDiff} GD)`
+    ? `#${ls.position} in ${ls.competitionName} (${ls.points} pts, ${ls.goalDiff > 0 ? '+' : ''}${ls.goalDiff} GD)`
     : null;
 
   const financeParts: string[] = [];
@@ -977,7 +977,7 @@ export function formatSeasonRecapForAnalyst(report: SeasonRecapReport): string {
     const deltaLabel =
       top.formation === comparison.activeFormation
         ? 'matches active tactic'
-        : `${top.deltaVsActive >= 0 ? '+' : ''}${top.deltaVsActive} pts vs active ${comparison.activeFormation}`;
+        : `${top.deltaVsActive > 0 ? '+' : ''}${top.deltaVsActive} pts vs active ${comparison.activeFormation}`;
     sections.push(
       `BEST XI FORMATION COMPARISON (${comparison.rankings.length} presets): Optimal ${top.formation} (${top.totalScore} pts, ${deltaLabel})${active ? `; Active ${active.formation} (${active.totalScore} pts)` : ''}.`,
     );
@@ -1034,7 +1034,7 @@ export function buildSeasonRecapPrompt(report: SeasonRecapReport): string {
     )
     .join('; ');
   const parts: string[] = [
-    `Write a sharp, magazine-style FM27 Season Review for ${report.clubName} as of ${report.saveDate}.`,
+    `Write a sharp, magazine-style FM27 Season Review for ${report.clubName} as of ${formatDisplayDate(report.saveDate)}.`,
     `Headline: ${report.headline}`,
   ];
   if (report.statsPending) {
@@ -1049,7 +1049,7 @@ export function buildSeasonRecapPrompt(report: SeasonRecapReport): string {
   if (comparison && comparison.rankings.length > 0) {
     const top = comparison.rankings[0];
     parts.push(
-      `Best XI Formation Leader: ${top.formation} (${top.totalScore} pts vs active ${comparison.activeFormation} ${top.deltaVsActive >= 0 ? '+' : ''}${top.deltaVsActive} pts).`,
+      `Best XI Formation Leader: ${top.formation} (${top.totalScore} pts vs active ${comparison.activeFormation} ${top.deltaVsActive > 0 ? '+' : ''}${top.deltaVsActive} pts).`,
     );
   }
   const squadGrades = report.squadGrades ?? [];

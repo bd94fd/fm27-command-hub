@@ -455,19 +455,17 @@ test('R914: check-formatting-contract catches generic-variable .toFixed(1) insid
     ).length,
     1,
   );
-  assert.equal(
+  assert.ok(
     checkFormattingSource(
       'const w = `${currencySymbol}${wage}/wk`;',
       'src/utils/recruitmentHelpers.ts',
-    ).length,
-    1,
+    ).some((h) => h.includes('[manual-period-suffix]')),
   );
-  assert.equal(
+  assert.ok(
     checkFormattingSource(
       'const w = `+${currencySymbol}${rounded}/wk`;',
       'src/utils/transferPlan.ts',
-    ).length,
-    1,
+    ).some((h) => h.includes('[manual-period-suffix]')),
   );
 
   // Two-decimal formatting inside xG switch branches and formatters passes cleanly.
@@ -671,4 +669,72 @@ test('R778: escapeHtml escapes HTML/XML entities with &#39; and coerces nullish 
   );
   assert.equal(escapeHtml(null as unknown as string), '');
   assert.equal(escapeHtml(undefined as unknown as string), '');
+});
+
+test('R977: unsigned zero in formatSignedClubMoney and hardened formatting contract rules', () => {
+  assert.equal(formatSignedClubMoney(0, '£'), '£0');
+  assert.equal(formatSignedClubMoney(-0, '€'), '€0');
+  assert.equal(formatSignedClubMoney(0.2, '$'), '$0');
+  assert.equal(formatSignedClubMoney(12_000, '£'), '+£12K');
+  assert.equal(formatSignedClubMoney(-1_200_000, '€'), '-€1.20M');
+
+  // 1. Manual ${currencySymbol} amount interpolation
+  const manualCurrencyHits: string[] = checkFormattingSource(
+    [
+      'const a = `${currencySymbol}${amount.toLocaleString()}`;',
+      'const b = `${currencySymbol}300M cap`;',
+    ].join('\n'),
+    'src/utils/recruitmentHelpers.ts',
+  );
+  assert.equal(manualCurrencyHits.length, 2);
+  assert.ok(manualCurrencyHits.every((h) => h.includes('[manual-currency-interpolation]')));
+
+  // Unit-only currency labels remain allowed
+  assert.deepEqual(
+    checkFormattingSource(
+      'const u = `Wage (${currencySymbol}/wk)`;',
+      'src/utils/recruitmentHelpers.ts',
+    ),
+    [],
+  );
+
+  // 2. Variable-held /wk suffix
+  const varPeriodHits: string[] = checkFormattingSource(
+    "const suffix = clause.category === 'wage_rise' ? '/wk' : '';",
+    'src/utils/contractClauseFormat.ts',
+  );
+  assert.ok(varPeriodHits.some((h) => h.includes('[variable-period-suffix]')));
+
+  // 3. Single-dash '-' missing-value fallback
+  const singleDashHits: string[] = checkFormattingSource(
+    "const msg = `Rating ${player.rating ?? '-'}`;",
+    'src/utils/fmFileImporter.ts',
+  );
+  assert.ok(singleDashHits.some((h) => h.includes('[non-canonical-single-dash-fallback]')));
+
+  // Sign ternaries must not trigger single-dash fallback
+  assert.deepEqual(
+    checkFormattingSource("const sign = amount > 0 ? '+' : '-';", 'src/utils/example.ts'),
+    [],
+  );
+
+  // 4. Raw date properties .expires, .latestSnapshotDate, .verifiedDate
+  for (const snippet of [
+    'const s = `Ends ${deal.expires}`;',
+    '<span>{selected.latestSnapshotDate}</span>',
+    '<span>Verified {entry.verifiedDate}</span>',
+  ]) {
+    const hits: string[] = checkFormattingSource(snippet, 'src/components/ExamplePanel.tsx');
+    assert.ok(
+      hits.some((h) => h.includes('[raw-date-display]')),
+      `Expected hit for: ${snippet}`,
+    );
+  }
+
+  // 5. Multi-line JSX apostrophe-entity minutes
+  const multilineMinutesHits: string[] = checkFormattingSource(
+    ['<p>', '  at least {minMinutes.toLocaleString()}', '  &apos; played.', '</p>'].join('\n'),
+    'src/components/LeaguePlayerLeadersView.tsx',
+  );
+  assert.ok(multilineMinutesHits.some((h) => h.includes('[raw-minutes-unit]')));
 });

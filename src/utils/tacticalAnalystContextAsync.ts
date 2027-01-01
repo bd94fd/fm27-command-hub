@@ -165,6 +165,11 @@ import type {
 import {
   DEFAULT_CURRENCY_SYMBOL,
   MISSING_VALUE,
+  formatClubMoney,
+  formatCompactAnnualMoney,
+  formatCompactWeeklyWageOrZero,
+  formatDisplayDate,
+  formatExactWeeklyWage,
   formatMonthlyMoney,
   formatSignedWeeklyWageDelta,
   formatStarRating,
@@ -703,8 +708,7 @@ function buildKnowledgeGroundingContextBlock(
 function formatPlayerClubWeeklyWage(player: PlayerRecord, currencySymbol: CurrencySymbol): string {
   const clubWage = resolveClubWeeklyWageShare(player);
   if (clubWage === null) return MISSING_VALUE;
-  if (clubWage === 0) return `${currencySymbol}0/wk`;
-  return formatWeeklyWage(clubWage, currencySymbol);
+  return formatCompactWeeklyWageOrZero(clubWage, currencySymbol);
 }
 
 function formatPlayerSquadProfileExpiry(player: PlayerRecord): string {
@@ -1023,8 +1027,8 @@ function createCachedAnalystAssembler(
           .map((row) =>
             row.annualValueLabel === '--'
               ? '--'
-              : `${row.annualValueLabel}/yr${
-                  row.expires !== '--' ? ` (to ${row.expires})` : ''
+              : `${formatCompactAnnualMoney(row.annualValue, currencySymbol)}${
+                  row.expires !== '--' ? ` (to ${formatDisplayDate(row.expires)})` : ''
                 }${row.datesReordered ? ' (dates reordered)' : ''}`,
           )
           .join(', ')}`
@@ -1056,12 +1060,12 @@ function createCachedAnalystAssembler(
               typeof vacancy.clubReputation === 'number'
                 ? ` Rep ${vacancy.clubReputation}${
                     typeof vacancy.reputationDelta === 'number'
-                      ? ` (${vacancy.reputationDelta >= 0 ? '+' : ''}${vacancy.reputationDelta})`
+                      ? ` (${vacancy.reputationDelta > 0 ? '+' : ''}${vacancy.reputationDelta})`
                       : ''
                   }`
                 : '';
             const bud = isFinitePos(vacancy.transferBudget)
-              ? ` Bud ${currencySymbol}${(vacancy.transferBudget / 1_000_000).toFixed(1)}M`
+              ? ` Bud ${formatClubMoney(vacancy.transferBudget, currencySymbol)}`
               : '';
             return `${vacancy.club}${rep}${bud}`;
           })
@@ -1146,7 +1150,7 @@ function createCachedAnalystAssembler(
       : null;
   const clubLines: string[] = [
     '=== LIVE CLUB SNAPSHOT ===',
-    `Club: ${clubName !== '--' ? clubName : decoded?.meta.clubName || 'Managed Club'} | Mgr: ${managerName !== '--' ? managerName : decoded?.meta.managerName || 'Human Manager'} | Date: ${saveDate}`,
+    `Club: ${clubName !== '--' ? clubName : decoded?.meta.clubName || 'Managed Club'} | Mgr: ${managerName !== '--' ? managerName : decoded?.meta.managerName || 'Human Manager'} | Date: ${formatDisplayDate(saveDate)}`,
     `Squad Pool: ${describeSquadPool(squadPool)}`,
     `Standing: ${hydratedFmSave?.leagueRecordLabel || `${summary.played}GP (${summary.wins}W-${summary.draws}D-${summary.losses}L, ${summary.points}Pts)`} · ${leagueStandingSub}`,
     `Next: ${nextFixture}${nextCompetitionName ? ` [${nextCompetitionName}]` : ''}`,
@@ -1162,7 +1166,10 @@ function createCachedAnalystAssembler(
   if (decoded?.upcomingFixtures && decoded.upcomingFixtures.length > 0) {
     const upPreview = decoded.upcomingFixtures
       .slice(0, 3)
-      .map((f) => `${f.dateDmy || f.dateIso} [${f.competition}] vs ${f.opponent}(${f.venue})`)
+      .map(
+        (f) =>
+          `${formatDisplayDate(f.dateDmy || f.dateIso)} [${f.competition}] vs ${f.opponent}(${f.venue})`,
+      )
       .join(' | ');
     clubLines.push(`Upcoming: ${upPreview}`);
   }
@@ -1172,7 +1179,7 @@ function createCachedAnalystAssembler(
     if (ls.nextOpponentStanding) {
       const no = ls.nextOpponentStanding;
       clubLines.push(
-        `Next Opp: ${no.clubName} #${no.position} (${no.points}pts,${no.played}GP,${no.goalDiff >= 0 ? '+' : ''}${no.goalDiff}GD)`,
+        `Next Opp: ${no.clubName} #${no.position} (${no.points}pts,${no.played}GP,${no.goalDiff > 0 ? '+' : ''}${no.goalDiff}GD)`,
       );
     }
     const tablePreview =
@@ -1218,7 +1225,7 @@ function createCachedAnalystAssembler(
         if (!b || !isFinitePos(b.sampleSize) || !isFinitePos(b.medianWeeklyWage)) {
           return null;
         }
-        return `${g} ${currencySymbol}${Math.round(b.medianWeeklyWage)}/wk`;
+        return `${g} ${formatExactWeeklyWage(b.medianWeeklyWage, currencySymbol)}`;
       })
       .filter(Boolean);
     if (grpBits.length > 0) {
@@ -1376,7 +1383,7 @@ function createCachedAnalystAssembler(
                   : pr.position
                     ? ` (${pr.position})`
                     : '';
-            return `${pr.subject}${pr.targetName ? ` -> ${pr.targetName}` : ''}${roleDetail}${pr.dueDate ? ` by ${pr.dueDate}` : ''}${pr.status ? ` [${pr.status}]` : ''}`;
+            return `${pr.subject}${pr.targetName ? ` -> ${pr.targetName}` : ''}${roleDetail}${pr.dueDate ? ` by ${formatDisplayDate(pr.dueDate)}` : ''}${pr.status ? ` [${pr.status}]` : ''}`;
           })
           .join(' | ')}`,
       );
@@ -1782,7 +1789,7 @@ function createCachedAnalystAssembler(
       : `Scope (fmsave ${activeFmsaveVersion}): no future contract records found in contract.chain (unconfirmed records may omit or include unaccepted offers) & captaincy armbands are not decoded in this save — trust manager notes.`;
   const calibrationLines: string[] = [
     `=== CLUB & LEAGUE LEVEL CALIBRATION + LOAN STRATEGY ===`,
-    `Level: ${cal.clubTierLabel} | ${cal.standingContextLabel} | Starter Floor: ${transferAudit.tierBenchmarks.firstTeamStarterFloor.toFixed(1)}★ (Attrs >=${cal.starterAttrBaseline}/20, Standout >=${cal.standoutAttrBaseline}/20${cal.divisionMedianWeeklyWage ? `, DivMed ${currencySymbol}${cal.divisionMedianWeeklyWage}/wk` : ''})`,
+    `Level: ${cal.clubTierLabel} | ${cal.standingContextLabel} | Starter Floor: ${transferAudit.tierBenchmarks.firstTeamStarterFloor.toFixed(1)}★ (Attrs >=${cal.starterAttrBaseline}/20, Standout >=${cal.standoutAttrBaseline}/20${cal.divisionMedianWeeklyWage ? `, DivMed ${formatExactWeeklyWage(cal.divisionMedianWeeklyWage, currencySymbol)}` : ''})`,
     `Loans: In[${inLoanCodes}] · OutDev[${outDevNames} — Regular Starter + Recall] · WageRelief50-100%[${reliefNames}]`,
     scopeLine,
   ];
@@ -2538,7 +2545,7 @@ function createCachedAnalystAssembler(
       .slice(0, 3)
       .map((i) => `${i.title}: ${i.detail}`)
       .join(' | ');
-    const fmtSigned = (n: number) => `${n >= 0 ? '+' : ''}${n}`;
+    const fmtSigned = (n: number) => `${n > 0 ? '+' : ''}${n}`;
     const topDeltas = jr.playerStatDeltas
       .slice(0, 4)
       .map(
@@ -2555,14 +2562,14 @@ function createCachedAnalystAssembler(
     const clubPayrollPart =
       typeof jr.baseDiff.kpiDeltas.toClubWagePayrollWeekly === 'number' &&
       jr.baseDiff.kpiDeltas.toClubWagePayrollWeekly > 0
-        ? `, Player Wage Bill ${currencySymbol}${jr.baseDiff.kpiDeltas.toClubWagePayrollWeekly.toLocaleString()}/wk`
+        ? `, Player Wage Bill ${formatExactWeeklyWage(jr.baseDiff.kpiDeltas.toClubWagePayrollWeekly, currencySymbol)}`
         : '';
     const wageMissingPart =
       (jr.baseDiff.kpiDeltas.toWageMissingCount ?? 0) > 0
         ? `, ${jr.baseDiff.kpiDeltas.toWageMissingCount} players without decoded wage`
         : '';
-    const kpiLine = `KPI Deltas: Squad ${jr.baseDiff.kpiDeltas.toSquadCount} (${jr.baseDiff.kpiDeltas.squadCountDelta >= 0 ? '+' : ''}${jr.baseDiff.kpiDeltas.squadCountDelta}), Avg ★ ${formatStarRating(jr.baseDiff.kpiDeltas.toAvgAbility)} (${formatStarRating(jr.baseDiff.kpiDeltas.avgAbilityDelta, { signed: true })}), Player Basic Wages ${currencySymbol}${jr.baseDiff.kpiDeltas.toTotalWagePw.toLocaleString()}/wk (${formatSignedWeeklyWageDelta(jr.baseDiff.kpiDeltas.totalWageDeltaPw, currencySymbol)})${wageMissingPart}${clubPayrollPart}, Balance ${jr.baseDiff.kpiDeltas.fromBalance || '--'} -> ${jr.baseDiff.kpiDeltas.toBalance || '--'}`;
-    const journeyHeader = `=== SAVE-TO-SAVE JOURNEY REPORT (${jr.fromDate} [${jr.fromSeason}] -> ${jr.toDate} [${jr.toSeason}], ${jr.timeline.length} saves${jr.sameSeason ? '' : ' — CROSS-SEASON'}) ===`;
+    const kpiLine = `KPI Deltas: Squad ${jr.baseDiff.kpiDeltas.toSquadCount} (${jr.baseDiff.kpiDeltas.squadCountDelta > 0 ? '+' : ''}${jr.baseDiff.kpiDeltas.squadCountDelta}), Avg ★ ${formatStarRating(jr.baseDiff.kpiDeltas.toAvgAbility)} (${formatStarRating(jr.baseDiff.kpiDeltas.avgAbilityDelta, { signed: true })}), Player Basic Wages ${formatExactWeeklyWage(jr.baseDiff.kpiDeltas.toTotalWagePw, currencySymbol)} (${formatSignedWeeklyWageDelta(jr.baseDiff.kpiDeltas.totalWageDeltaPw, currencySymbol)})${wageMissingPart}${clubPayrollPart}, Balance ${jr.baseDiff.kpiDeltas.fromBalance || '--'} -> ${jr.baseDiff.kpiDeltas.toBalance || '--'}`;
+    const journeyHeader = `=== SAVE-TO-SAVE JOURNEY REPORT (${formatDisplayDate(jr.fromDate)} [${jr.fromSeason}] -> ${formatDisplayDate(jr.toDate)} [${jr.toSeason}], ${jr.timeline.length} saves${jr.sameSeason ? '' : ' — CROSS-SEASON'}) ===`;
     blocks.push({
       id: 'journey_report',
       tier: 'P0',
@@ -2753,7 +2760,7 @@ function createCachedAnalystAssembler(
       (typeof p.savesTotal === 'number' && p.savesTotal > 0);
     const gkXgpStr =
       isGkOrHasSaves && typeof p.xGPrevented === 'number' && Number.isFinite(p.xGPrevented)
-        ? `|xGP${p.xGPrevented >= 0 ? '+' : ''}${p.xGPrevented.toFixed(2)}`
+        ? `|xGP${p.xGPrevented > 0 ? '+' : ''}${p.xGPrevented.toFixed(2)}`
         : '';
     const pressingSummary = deps.formatPlayerPressingSummary?.(p) ?? null;
     const pressingStr = pressingSummary ? `|Pr:${pressingSummary}` : '';
@@ -3788,7 +3795,7 @@ export function buildConversationTranscript(
     }
 
     const header = t.screenDetected
-      ? `[Detected Context: ${t.screenDetected} | In-Game Date: ${t.inGameDate || '--'}]`
+      ? `[Detected Context: ${t.screenDetected} | In-Game Date: ${formatDisplayDate(t.inGameDate)}]`
       : '';
     const body = t.analysisMarkdown ? t.analysisMarkdown.trim() : '';
     const tailParts: string[] = [];

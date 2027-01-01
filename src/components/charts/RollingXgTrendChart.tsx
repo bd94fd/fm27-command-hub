@@ -142,7 +142,7 @@ export const RollingXgTrendChart: React.FC<RollingXgTrendChartProps> = ({
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">
-            <SectionHeading level={headingLevel} scale="card" className="text-white">
+            <SectionHeading level={headingLevel} className="text-white">
               Rolling {model.windowSize}-Match xG &amp; Tactical Trendline
             </SectionHeading>
             {model.hasEnoughData && <StatusBadge tone={badge.tone}>{badge.label}</StatusBadge>}
@@ -404,7 +404,7 @@ export const RollingXgTrendChart: React.FC<RollingXgTrendChartProps> = ({
                         : 'text-rose-300 font-semibold'
                     }
                   >
-                    {activePoint.rollingXgDiff >= 0 ? '+' : ''}
+                    {activePoint.rollingXgDiff > 0 ? '+' : ''}
                     {activePoint.rollingXgDiff.toFixed(2)}
                   </span>
                   )

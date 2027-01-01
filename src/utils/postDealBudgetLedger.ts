@@ -355,7 +355,7 @@ export function parseActiveTransferOfferCommitment(params: {
     } else if (upfrontFee > 0) {
       transferFeeLabel = `${isOutgoing ? '+' : '-'}${formatClubMoney(upfrontFee, currencySymbol)} loan`;
     } else {
-      transferFeeLabel = `${currencySymbol}0 loan`;
+      transferFeeLabel = `${formatClubMoney(0, currencySymbol)} loan`;
     }
   } else {
     const totalFee = upfrontFee + addOnsTotal;
@@ -367,7 +367,7 @@ export function parseActiveTransferOfferCommitment(params: {
     } else if (addOnsTotal > 0) {
       transferFeeLabel = `${isOutgoing ? '+' : '-'}${formatClubMoney(addOnsTotal, currencySymbol)} add-ons`;
     } else {
-      transferFeeLabel = `${currencySymbol}0`;
+      transferFeeLabel = formatClubMoney(0, currencySymbol);
     }
   }
 
@@ -629,7 +629,8 @@ export function buildPostDealBudgetLedger(input: PostDealBudgetLedgerInput): Pos
       appearanceFeesTotal: 0,
       loanMonthlyFee: null,
       loanWageSharePercent: null,
-      transferFeeLabel: fee > 0 ? `-${formatClubMoney(fee, currencySymbol)}` : `${currencySymbol}0`,
+      transferFeeLabel:
+        fee > 0 ? `-${formatClubMoney(fee, currencySymbol)}` : formatClubMoney(0, currencySymbol),
       weeklyWageDelta: wage > 0 ? wage : null,
       weeklyWageIsEstimate: false,
       weeklyWageLabel:

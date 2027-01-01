@@ -41,7 +41,7 @@ export function buildNextMatchBriefing(
   ) {
     const gd =
       typeof standing.goalDiff === 'number'
-        ? ` · GD ${standing.goalDiff >= 0 ? '+' : ''}${standing.goalDiff}`
+        ? ` · GD ${standing.goalDiff > 0 ? '+' : ''}${standing.goalDiff}`
         : '';
     opponentStandingLabel = `${formatOrdinal(standing.position)} · ${standing.points} pts (${standing.played} played${gd})`;
   }

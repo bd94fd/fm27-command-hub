@@ -37,7 +37,7 @@ function xgDiffToneClass(xgDiff: number | null): string {
 }
 
 function formatSignedXg(value: number): string {
-  return `${value >= 0 ? '+' : ''}${value.toFixed(2)}`;
+  return `${value > 0 ? '+' : ''}${value.toFixed(2)}`;
 }
 
 const VENUE_GRID_COLS =

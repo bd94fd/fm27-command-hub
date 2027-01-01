@@ -188,7 +188,7 @@ test('buildMobileClubHomeSummary surfaces live form, attention alerts, and top 3
   );
   assert.equal(result.topPerformers[0].ratingLabel, '7.65');
   assert.equal(result.topPerformers[0].outputLabel, '4G · 1A');
-  assert.equal(result.topPerformers[2].outputLabel, "360'");
+  assert.equal(result.topPerformers[2].outputLabel, '360m');
 });
 
 test('buildMobileClubHomeSummary agrees with staffRatings on all valid staff expiry formats and rejects impossible dates', () => {
@@ -263,7 +263,7 @@ test('R566: buildTodayAdminTiles highlights unread save diffs and read diffs on 
   const unreadJourney = unreadTiles.find((t) => t.id === 'journey');
   assert.ok(unreadJourney);
   assert.equal(unreadJourney.headline, 'New Save Diff');
-  assert.equal(unreadJourney.sublabel, '01/08/2027 → 15/09/2027');
+  assert.equal(unreadJourney.sublabel, '2027-08-01 → 2027-09-15');
   assert.equal(unreadJourney.badge, 'New');
   assert.equal(unreadJourney.tab, 'sync');
   assert.equal(unreadJourney.hubPanel, 'journey');
@@ -281,7 +281,7 @@ test('R566: buildTodayAdminTiles highlights unread save diffs and read diffs on 
   const readJourney = readTiles.find((t) => t.id === 'journey');
   assert.ok(readJourney);
   assert.equal(readJourney.headline, '1W-1D-0L');
-  assert.equal(readJourney.sublabel, 'Diff · 01/08/2027 → 15/09/2027');
+  assert.equal(readJourney.sublabel, 'Diff · 2027-08-01 → 2027-09-15');
   assert.equal(readJourney.badge, undefined);
 
   // 3. No save diff falls back to standard Season Recap / W-D-L without badge

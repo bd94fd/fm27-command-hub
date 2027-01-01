@@ -220,7 +220,7 @@ export function buildJobMarketAnalystPrompt(
       typeof selected.clubReputation === 'number'
         ? `reputation ${selected.clubReputation.toLocaleString()}${
             typeof selected.reputationDelta === 'number'
-              ? ` (${selected.reputationDelta >= 0 ? '+' : ''}${selected.reputationDelta} vs ${currentClub.clubName})`
+              ? ` (${selected.reputationDelta > 0 ? '+' : ''}${selected.reputationDelta} vs ${currentClub.clubName})`
               : ''
           }`
         : 'reputation unknown';

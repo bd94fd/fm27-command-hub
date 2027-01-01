@@ -5,8 +5,8 @@ import { isContractDecisionAllowed, type ContractDecision } from '../../utils/co
 import type { ContractCentreRow, ContractCentreSummary } from '../../utils/contractExpiryCentre';
 import { useCurrency } from '../../context/CurrencyContext';
 import {
-  CAPPED_MARKET_VALUE_MILLIONS,
   MISSING_VALUE,
+  formatCappedMarketValueLabel,
   formatCompactCurrency,
   formatCompactWeeklyWageOrZero,
   formatExactWeeklyWage,
@@ -103,7 +103,7 @@ export const ContractExpiryCentre: React.FC<ContractExpiryCentreProps> = ({
       : undecidedSublabel;
   const feesSublabel =
     summary.cappedValueCount > 0
-      ? `Min (${summary.cappedValueCount} at ${currencySymbol}${CAPPED_MARKET_VALUE_MILLIONS}M cap)`
+      ? `Min (${summary.cappedValueCount} at ${formatCappedMarketValueLabel(currencySymbol, 'short')})`
       : undefined;
 
   const clearPlanControls =

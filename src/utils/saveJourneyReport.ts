@@ -732,7 +732,7 @@ export function buildDeepJourneyReport(
         category: 'analytics',
         title:
           xgDelta > 0 ? 'Competitive xG balance strengthened' : 'Competitive xG margin softened',
-        detail: `${scopeTag} xG diff moved from ${prevCompXgDiff >= 0 ? '+' : ''}${prevCompXgDiff.toFixed(2)} to ${currCompXgDiff >= 0 ? '+' : ''}${currCompXgDiff.toFixed(2)} (${toSeason}).`,
+        detail: `${scopeTag} xG diff moved from ${prevCompXgDiff > 0 ? '+' : ''}${prevCompXgDiff.toFixed(2)} to ${currCompXgDiff > 0 ? '+' : ''}${currCompXgDiff.toFixed(2)} (${toSeason}).`,
         deltaLabel: `${xgDelta > 0 ? '+' : ''}${xgDelta.toFixed(2)} xGD`,
       });
     }
