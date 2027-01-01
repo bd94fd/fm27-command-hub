@@ -38,6 +38,7 @@ import {
   subscribeFeedback,
   type FeedbackMessage,
 } from '../../utils/feedbackBus';
+import { injectLazyModuleFault, resetLazyModuleFaults } from '../../utils/lazyModuleCache';
 import { ShortlistView, formatShortlistCardMetadata, splitFeeLabel } from './ShortlistView';
 
 function makeTarget(
@@ -390,7 +391,9 @@ describe('ShortlistView interactive DOM tests (R410)', () => {
 
       // Export all active in-game shortlist targets via handleExportActiveCsv
       fireEvent.click(screen.getByRole('button', { name: 'Export CSV' }));
-      assert.equal(harness.downloads.entries.length, 1);
+      await waitFor(() => {
+        assert.equal(harness.downloads.entries.length, 1);
+      });
       const activeDownload = harness.downloads.entries[0];
       assert.match(activeDownload.filename, /^fm27-shortlist-kvv-zelzate.*\.csv$/);
       const activeCsv = await activeDownload.readText();
@@ -405,11 +408,13 @@ describe('ShortlistView interactive DOM tests (R410)', () => {
       // Select two targets via checkboxes -> BulkSelectionBar appears
       fireEvent.click(screen.getByLabelText('Select Callum Vance'));
       fireEvent.click(screen.getByLabelText('Select Matteo Rossi'));
-      assert.ok(screen.getByText('2 selected'));
+      assert.ok(await screen.findByText('2 selected'));
 
       // Export only selected targets via handleExportSelectedCsv
       fireEvent.click(screen.getByRole('button', { name: 'Export Selected CSV' }));
-      assert.equal(harness.downloads.entries.length, 2);
+      await waitFor(() => {
+        assert.equal(harness.downloads.entries.length, 2);
+      });
       const selectedDownload = harness.downloads.entries[1];
       assert.match(selectedDownload.filename, /^fm27-shortlist-selected-kvv-zelzate.*\.csv$/);
       const selectedCsv = await selectedDownload.readText();
@@ -436,7 +441,9 @@ describe('ShortlistView interactive DOM tests (R410)', () => {
       // Verify download failure surfaces error toast
       harness.downloads.setShouldFail(true);
       fireEvent.click(screen.getByRole('button', { name: 'Export CSV' }));
-      assert.equal(feedbackMessages.at(-1)?.tone, 'error');
+      await waitFor(() => {
+        assert.equal(feedbackMessages.at(-1)?.tone, 'error');
+      });
       assert.equal(feedbackMessages.at(-1)?.text, 'Could not download CSV in this browser.');
     } finally {
       unsubscribe();
@@ -472,7 +479,9 @@ describe('ShortlistView interactive DOM tests (R410)', () => {
 
       // Export all entries in custom shortlist
       fireEvent.click(screen.getByRole('button', { name: 'Export CSV' }));
-      assert.equal(harness.downloads.entries.length, 1);
+      await waitFor(() => {
+        assert.equal(harness.downloads.entries.length, 1);
+      });
       const customDownload = harness.downloads.entries[0];
       assert.match(customDownload.filename, /^fm27-shortlist-summer-priority.*\.csv$/);
       const customCsv = await customDownload.readText();
@@ -496,8 +505,10 @@ describe('ShortlistView interactive DOM tests (R410)', () => {
 
       // Select only the squad player entry and export selected CSV
       fireEvent.click(screen.getByLabelText('Select Bram Maes'));
-      fireEvent.click(screen.getByRole('button', { name: 'Export Selected CSV' }));
-      assert.equal(harness.downloads.entries.length, 2);
+      fireEvent.click(await screen.findByRole('button', { name: 'Export Selected CSV' }));
+      await waitFor(() => {
+        assert.equal(harness.downloads.entries.length, 2);
+      });
       const selectedCustomCsv = await harness.downloads.entries[1].readText();
       assert.ok(selectedCustomCsv.includes('Bram Maes'));
       assert.equal(selectedCustomCsv.includes('Callum Vance'), false);
@@ -1179,7 +1190,7 @@ describe('ShortlistView interactive DOM tests (R410)', () => {
 
     // Select first card for bulk actions
     fireEvent.click(screen.getByLabelText('Select Custom Target 01'));
-    assert.ok(screen.getByText(/1 selected/i));
+    assert.ok(await screen.findByText(/1 selected/i));
 
     // Click Show 10 more -> 20 cards
     fireEvent.click(screen.getByRole('button', { name: 'Show 10 more' }));
@@ -1207,7 +1218,9 @@ describe('ShortlistView interactive DOM tests (R410)', () => {
 
     // CSV export still works on custom shortlist
     fireEvent.click(screen.getByRole('button', { name: /Export CSV/i }));
-    assert.equal(harness.downloads.entries.length, 1);
+    await waitFor(() => {
+      assert.equal(harness.downloads.entries.length, 1);
+    });
     const csv = await harness.downloads.entries[0].readText();
     assert.match(csv, /Custom Target 15/);
   });
@@ -2659,7 +2672,9 @@ describe('ShortlistView interactive DOM tests (R410)', () => {
 
       // 1. Active CSV export success
       fireEvent.click(screen.getByRole('button', { name: 'Export CSV' }));
-      assert.equal(capturedEvents.length, 1);
+      await waitFor(() => {
+        assert.equal(capturedEvents.length, 1);
+      });
       assert.equal(capturedEvents[0].event, 'report_exported');
       assert.equal(capturedEvents[0].properties?.report_kind, 'shortlist');
       assert.equal(capturedEvents[0].properties?.format, 'csv');
@@ -2667,8 +2682,10 @@ describe('ShortlistView interactive DOM tests (R410)', () => {
       // 2. Selected CSV export download failure
       fireEvent.click(screen.getByLabelText(`Select ${fx.strikerAdvice.target.name}`));
       harness.downloads.setShouldFail(true);
-      fireEvent.click(screen.getByRole('button', { name: 'Export Selected CSV' }));
-      assert.equal(capturedEvents.length, 2);
+      fireEvent.click(await screen.findByRole('button', { name: 'Export Selected CSV' }));
+      await waitFor(() => {
+        assert.equal(capturedEvents.length, 2);
+      });
       assert.equal(capturedEvents[1].event, 'report_export_failed');
       assert.equal(capturedEvents[1].properties?.report_kind, 'shortlist');
       assert.equal(capturedEvents[1].properties?.format, 'csv');
@@ -2685,6 +2702,9 @@ describe('ShortlistView interactive DOM tests (R410)', () => {
       setUsageSignalsEnabled(false);
       harness.downloads.setShouldFail(false);
       fireEvent.click(screen.getByRole('button', { name: 'Export CSV' }));
+      await waitFor(() => {
+        assert.equal(harness.downloads.entries.length, 2);
+      });
       assert.equal(capturedEvents.length, 2);
       assert.equal(capturedExceptions.length, 1);
     } finally {
@@ -3318,5 +3338,76 @@ describe('ShortlistView interactive DOM tests (R410)', () => {
       expectedDescription: 'shortlist search input or neighbor relax button',
     });
     nearMissView.unmount();
+  });
+
+  test('R970: BulkSelectionBar mounts lazily on row selection and recovers from ShortlistView:BulkSelectionBar chunk faults via Reload View', async () => {
+    const origError = console.error;
+    console.error = () => {};
+    const target = makeTarget({
+      uid: 97001,
+      name: 'Milan Vermeulen',
+      currentClub: 'Gent',
+      primaryPosition: 'ST',
+      age: 22,
+    });
+
+    try {
+      const clearFault = injectLazyModuleFault({
+        kind: 'component',
+        key: 'ShortlistView:BulkSelectionBar',
+        error: new Error('Simulated ShortlistView:BulkSelectionBar chunk failure'),
+        times: Number.POSITIVE_INFINITY,
+      });
+
+      render(
+        <CompareTrayProvider>
+          <ShortlistView
+            shortlistAudit={makeAudit([makeAdvice(target)])}
+            trackedTargets={[]}
+            clubName="KVV Zelzate"
+            handleAskAnalystCompareShortlist={() => {}}
+            handleOpenTargetCard={() => {}}
+            setCompareTarget={() => {}}
+            handleToggleTrack={() => {}}
+            handleToggleCompareTray={() => {}}
+            compareTrayTargets={[]}
+            shortlists={[]}
+          />
+        </CompareTrayProvider>,
+      );
+
+      // Before selecting a row, BulkSelectionBar and its LazyBoundary are not mounted
+      assert.equal(
+        screen.queryByText(/Bulk Selection Bar encountered an unexpected data issue/i),
+        null,
+      );
+      assert.equal(screen.queryByText(/1 selected/i), null);
+
+      const selectBox = screen.getByRole('checkbox', { name: /Select Milan Vermeulen/i });
+      fireEvent.click(selectBox);
+
+      await screen.findByText(
+        /Bulk Selection Bar encountered an unexpected data issue/i,
+        undefined,
+        { timeout: 5000 },
+      );
+
+      clearFault();
+      fireEvent.click(screen.getByRole('button', { name: 'Reload View' }));
+
+      await waitFor(
+        () => {
+          assert.equal(
+            screen.queryByText(/Bulk Selection Bar encountered an unexpected data issue/i),
+            null,
+          );
+          assert.ok(screen.getByText(/1 selected/i));
+        },
+        { timeout: 5000 },
+      );
+    } finally {
+      console.error = origError;
+      resetLazyModuleFaults();
+    }
   });
 });

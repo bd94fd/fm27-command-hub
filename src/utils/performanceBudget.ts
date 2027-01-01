@@ -17,11 +17,11 @@ export const BUDGET_UTILIZATION_WARNING_THRESHOLD = 0.95;
 
 export const PERFORMANCE_BUDGETS = {
   bundle: {
-    // R934: Restored >=5% operating headroom on aggregate caps (`totalDistBytes`, `totalJsGzipBytes`)
-    // after micro-chunk consolidation and `PwaStatusBanners` / `SquadMedicalFitnessView` closure reductions.
+    // R970: Restored >=5% operating headroom on aggregate caps (`totalDistBytes`, `totalJsGzipBytes`)
+    // after decoupling misgrouped shared chunks, isolating Shortlist lazy imports, and splitting 3 lazy chunks.
     // All six critical-path startup caps remain unchanged. Historical adjustments: docs/performance-budgets-history.md.
-    totalDistBytes: 5_800_000,
-    totalJsGzipBytes: 1_385_000,
+    totalDistBytes: 6_050_000,
+    totalJsGzipBytes: 1_450_000,
     entryJsGzipBytes: 142_000,
     initialCssGzipBytes: 27_500,
     initialShellGzipBytes: 180_000,

@@ -17,7 +17,7 @@ import {
 } from './formatting';
 import { formatAge, formatNation } from './displayValue';
 import { formatAnalystMatchOutcomeSuffix } from './matchScopeHelpers';
-import { formatContractClauseSummary } from './recruitmentHelpers';
+import { formatContractClauseSummary } from './contractClauseFormat';
 import { formatClubFacilitiesSummary } from './clubGovernanceAndTactics';
 import { formatMatchPrepContextForAnalyst } from './fixtureRunIn';
 import { scrubRawCaPaTokens } from './caPaPrivacy';

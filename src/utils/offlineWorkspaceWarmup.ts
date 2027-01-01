@@ -121,6 +121,7 @@ export function getCoreOfflineWorkspaceLoaders(): readonly ChunkLoader[] {
     () => import('../components/RecruitmentWorkspace'),
     () => import('../components/recruitment/ContractExpiryCentre'),
     () => import('../components/recruitment/ShortlistView'),
+    () => import('./reportExport'),
     () => import('../components/MatchLogArchive'),
     () => import('../components/charts/WageValueAndPulseCharts'),
     () => import('../components/charts/RollingXgTrendChart'),

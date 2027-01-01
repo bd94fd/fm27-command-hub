@@ -52,13 +52,8 @@ import {
   type StaffAuditSurfaceValue,
 } from '../utils/telemetry';
 import { useSubtabTelemetry } from '../hooks/useSubtabTelemetry';
-import {
-  getDefaultSortDir,
-  SortDirection,
-  sortStaffDirectory,
-  STAFF_SORT_OPTIONS,
-  StaffSortKey,
-} from '../utils/listSortHelpers';
+import { getDefaultSortDir, SortDirection } from '../utils/listSortHelpers';
+import { sortStaffDirectory, STAFF_SORT_OPTIONS, StaffSortKey } from '../utils/staffSortHelpers';
 import {
   buildUnifiedStaffMatrix,
   classifyStaffDepartment,

@@ -1,6 +1,6 @@
 # Performance budgets
 
-Last verified: 31 December 2026 · Roadmap: R934.
+Last verified: 1 January 2027 · Roadmap: R970.
 
 The build fails when the production bundle grows past these limits, when an emitted standalone lazy view ships without a closure guard, when a split-domain chunk regex becomes stale, or when this summary table drifts from the verified build.
 
@@ -10,17 +10,19 @@ Measured by `npm run budget:check` after `npm run build`. Gzip sizes use level 9
 so the result does not depend on the browser's compression settings. Refresh the
 table after verified build changes with `npm run budget:check -- --sync-docs`.
 
-| Measurement                         |    Budget | Verified build (31 Dec 2026) |
-| ----------------------------------- | --------: | ---------------------------: |
-| Total `dist/` size | 5.53 MB | 5.23 MB |
-| App JavaScript, all chunks, gzip | 1.32 MB | 1.25 MB |
+| Measurement                         |    Budget | Verified build (1 Jan 2027) |
+| ----------------------------------- | --------: | --------------------------: |
+| Total `dist/` size | 5.77 MB | 5.30 MB |
+| App JavaScript, all chunks, gzip | 1.38 MB | 1.27 MB |
 | Initial JavaScript, gzip | 138.7 KiB | 73.6 KiB |
-| Initial CSS, gzip | 26.9 KiB | 24.0 KiB |
-| Initial shell transfer, gzip | 175.8 KiB | 98.2 KiB |
-| Largest lazy JavaScript chunk, gzip | 43.9 KiB | 39.4 KiB |
-| Font files | 244.1 KiB | 143.3 KiB |
+| Initial CSS, gzip | 26.9 KiB | 24.3 KiB |
+| Initial shell transfer, gzip | 175.8 KiB | 98.6 KiB |
+| Largest lazy JavaScript chunk, gzip | 43.9 KiB | 39.5 KiB |
+| Font files | 244.1 KiB | 145.7 KiB |
 | Service-worker precache entries | 30 | 20 |
 
+> **1 Jan 2027 (R970 — Shared chunk decoupling, Shortlist lazy isolation & 3 lazy chunk splits):** Moved `mobileMoreCopy` into `hub-shared-core` (`MobileMoreSheet` `27.1 → 13.6 KiB` inc, cap tightened `28 → 18 KiB`, forbidding `/^shared-lazy-ui-/`), isolated `StatusPillOverflow` into `shared-lazy-status-pill` (`PlayerDetailModal` `147.0 → 143.7 KiB` inc, forbidding `/^shared-lazy-squad-controls-/`), extracted `contractClauseFormat.ts` into `shared-lazy-core-utils` and split `hydrateStaff`/`jobVacancies` into `shared-lazy-staff-hydration` (`shared-lazy-save-runtime` `159.8 → 147.6 KiB` inc, forbidding `recruitmentHelpers` and `shared-lazy-staff`), absorbed `seasonGrade.ts` into `shared-lazy-season-recap` (eliminating `seasonGrade-*.js`), lazy-loaded `BulkSelectionBar` and click-time CSV export modules (`reportExport`/`reportDelivery`) in `ShortlistView` while keeping `reportExport` warmed in `offlineWorkspaceWarmup.ts`, split staff sorting into `staffSortHelpers.ts` (`listSortHelpers.ts` → `shared-lazy-leaf-helpers`, cutting `lazy-transfers-shortlist` `216.5 → 176.7 KiB`, `lazy-transfers-overlays` `190.5 → 178.6 KiB`, `lazy-transfer-decision-queues` `136.3 → 128.7 KiB`), split `SquadCompareView` (`113.6 KiB`), `SquadProgressionView` (`66.2 KiB`), `HubJourneySubTab` (`2.1 KiB`), and `shared-lazy-set-piece-editor` (`lazy-fmf-set-piece-codec` `134.0 → 69.4 KiB`, `lazy-squad-training` `184.0 → 155.0 KiB`), enforced `maxIncrementalGzipBytes` caps on all 10 previously uncapped `closureGuards` plus all 5 newly guarded chunks (removing `lazy-fmf-set-piece-codec-` and `lazy-hub-save-status-` from `NON_VIEW_STANDALONE_ALLOWLIST`), and restored `>= 5%` operating headroom on aggregate ceilings (`totalDistBytes` `5_800_000 → 6_050_000 B`, `totalJsGzipBytes` `1_385_000 → 1_450_000 B`) while keeping all six critical-path startup caps unchanged.
+>
 > **31 Dec 2026 (R934 — Budget governance automation, headroom reclamation & medical leaf chunks):** Decoupled `PwaStatusBanners` from `lucide-lazy-icons` (inline SVGs) and `shared-lazy-ui-primitives` (`shared-lazy-banner-primitives`, `23.2 → 4.5 KiB` inc, cap tightened `24 → 12 KiB`), extracted `playerDurability.ts` and `suspensionLookup` helpers + reassigned `hydrateAvailability.ts` into `shared-lazy-leaf-helpers` (`SquadMedicalFitnessView` `195.3 → 38.1 KiB` inc, guarded at `45 KiB`), consolidated eligible micro-chunks (`balancedGrid`, `chartSeriesEncoding`, `playerDetailFormat`), added closure guards for all five previously unguarded lazy views (`SquadMedicalFitnessView`, `SeasonTurningPointsPanel`, `LeagueMatchEvidenceTray`, `LeaguePlayerLeadersView`, `lazy-season-recap-panels`), added fail-closed unguarded-view discovery, stale-pattern checks, 95% utilization warnings, and automated doc-sync verification, and restored `>= 5%` headroom on aggregate ceilings (`totalDistBytes` `5_455_000 → 5_800_000 B`, `totalJsGzipBytes` `1_305_000 → 1_385_000 B`, `HUB_BOOT_MAX_BYTES` `169 → 178 KiB`) while keeping all six critical-path startup caps unchanged.
 >
 > Earlier release-by-release budget history (`R116`–`R932`) is archived in [docs/performance-budgets-history.md](./performance-budgets-history.md).

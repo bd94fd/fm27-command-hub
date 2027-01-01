@@ -196,13 +196,13 @@ test('getOfflineShellWarmupLoaders returns the 10 pre-save landing, overlay, bac
   assert.ok(settled.every((result) => result.status === 'fulfilled'));
 });
 
-test('getCoreOfflineWorkspaceLoaders returns the 21 post-save workspace, default-tab child, briefing dependency, and nested panel loaders', async () => {
+test('getCoreOfflineWorkspaceLoaders returns the 22 post-save workspace, default-tab child, briefing dependency, and nested panel loaders', async () => {
   const { getOfflineBriefingDependencyLoaders } = await import('./offlineBriefingAsync.ts');
   const briefingDepLoaders = getOfflineBriefingDependencyLoaders();
   assert.equal(briefingDepLoaders.length, 5);
 
   const loaders = getCoreOfflineWorkspaceLoaders();
-  assert.equal(loaders.length, 21);
+  assert.equal(loaders.length, 22);
   const sources = loaders.map((load) => load.toString()).join('\n');
   for (const loader of loaders) {
     assert.equal(typeof loader, 'function');
@@ -210,6 +210,7 @@ test('getCoreOfflineWorkspaceLoaders returns the 21 post-save workspace, default
   assert.match(sources, /PlayVsInstructionsCard/);
   assert.match(sources, /recruitment\/ContractExpiryCentre/);
   assert.match(sources, /recruitment\/ShortlistView/);
+  assert.match(sources, /reportExport/);
   assert.match(sources, /charts\/WageValueAndPulseCharts/);
   assert.match(sources, /charts\/RollingXgTrendChart/);
   assert.match(sources, /PlayerDetailModal/);
@@ -223,11 +224,11 @@ test('getCoreOfflineWorkspaceLoaders returns the 21 post-save workspace, default
   );
   assert.equal(briefingDepSlots.length, briefingDepLoaders.length);
   const settled = await Promise.allSettled(loaders.map((load) => load()));
-  assert.equal(settled.length, 21);
+  assert.equal(settled.length, 22);
   assert.ok(settled.every((result) => result.status === 'fulfilled'));
 });
 
-test('offline warmup contract keeps RecruitmentWorkspace paired with ContractExpiryCentre and ShortlistView in workspace tier', () => {
+test('offline warmup contract keeps RecruitmentWorkspace paired with ContractExpiryCentre, ShortlistView, and reportExport in workspace tier', () => {
   const workspaceSources = getCoreOfflineWorkspaceLoaders()
     .map((load) => load.toString())
     .join('\n');
@@ -241,6 +242,11 @@ test('offline warmup contract keeps RecruitmentWorkspace paired with ContractExp
     workspaceSources,
     /recruitment\/ShortlistView/,
     'RecruitmentWorkspace must be paired with recruitment/ShortlistView in getCoreOfflineWorkspaceLoaders',
+  );
+  assert.match(
+    workspaceSources,
+    /reportExport/,
+    'reportExport must stay in getCoreOfflineWorkspaceLoaders so offline CSV exports remain warmed after ShortlistView dynamic imports',
   );
 });
 
@@ -842,7 +848,7 @@ test('scheduleOfflineWorkspaceWarmup runs default two-tier warmup on direct load
       cancelPreSave();
       assert.equal(getOfflineWorkspaceWarmupState('shell'), 'idle');
 
-      // Direct loaded-save schedule finishes remaining 9 shell loaders + 21 workspace loaders = 30 turns.
+      // Direct loaded-save schedule finishes remaining 9 shell loaders + 22 workspace loaders = 31 turns.
       scheduledCbs.length = 0;
       const cancelLoaded = scheduleOfflineWorkspaceWarmup({
         hasLoadedSave: true,
@@ -871,7 +877,7 @@ test('scheduleOfflineWorkspaceWarmup runs default two-tier warmup on direct load
         scheduledCbs.shift()!();
         await yieldToEventLoop();
       }
-      assert.equal(turns, 30);
+      assert.equal(turns, 31);
       assert.equal(getOfflineWorkspaceWarmupState('shell'), 'completed');
       assert.equal(getOfflineWorkspaceWarmupState('workspace'), 'completed');
       cancelLoaded();

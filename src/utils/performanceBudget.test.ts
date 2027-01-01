@@ -172,14 +172,14 @@ test('evaluatePerformanceBudgetDocSync and syncPerformanceBudgetDocTable keep do
   assert.deepEqual(evaluatePerformanceBudgetDocSync(syncedDoc, sampleMeasurement), []);
 
   const parsedRows = parsePerformanceBudgetDocTable(syncedDoc);
-  assert.equal(parsedRows.get('Total `dist/` size')?.budgetText, '5.53 MB');
+  assert.equal(parsedRows.get('Total `dist/` size')?.budgetText, '5.77 MB');
   assert.equal(parsedRows.get('Service-worker precache entries')?.measuredText, '20');
 
   // Missing row and unparseable measured baseline are reported clearly.
   const brokenDoc = [
     '| Measurement | Budget | Verified build |',
     '| --- | ---: | ---: |',
-    '| Total `dist/` size | 5.53 MB | n/a |',
+    '| Total `dist/` size | 5.77 MB | n/a |',
   ].join('\n');
   const brokenIssues = evaluatePerformanceBudgetDocSync(brokenDoc, sampleMeasurement);
   assert.ok(brokenIssues.some((issue) => issue.includes('could not be parsed')));

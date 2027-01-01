@@ -1932,3 +1932,125 @@ test('R938: pure leaf helpers decouple sibling view chunks and split tactics eng
     );
   }
 });
+
+test('R970: decoupled shared chunks, isolated Shortlist lazy imports, split Squad/Hub/FMF chunks, and 100% capped closureGuards', () => {
+  const budgetScript = readFileSync(
+    new URL('../../scripts/check-bundle-budget.mjs', import.meta.url),
+    'utf8',
+  );
+  const guardsBlockMatch = budgetScript.match(
+    /const closureGuards = \[([\s\S]*?)\n  \];\n\n  \/\/ R934: Fail closed/,
+  );
+  assert.ok(guardsBlockMatch, 'Expected closureGuards array in scripts/check-bundle-budget.mjs');
+  const guardEntries = guardsBlockMatch[1].match(/\{\s*\n\s*label:/g) ?? [];
+  const cappedEntries = guardsBlockMatch[1].match(/maxIncrementalGzipBytes:/g) ?? [];
+  assert.equal(
+    cappedEntries.length,
+    guardEntries.length,
+    `Every closureGuards entry (${guardEntries.length}) must define maxIncrementalGzipBytes (found ${cappedEntries.length})`,
+  );
+
+  const distAssetsDir = path.resolve(
+    path.dirname(new URL(import.meta.url).pathname),
+    '../../dist/assets',
+  );
+  if (requireDistBundleChecks) {
+    assert.ok(
+      existsSync(distAssetsDir),
+      'dist/assets is missing. Run `npm run build` before `npm run verify:bundle`.',
+    );
+  }
+  if (!existsSync(distAssetsDir)) return;
+
+  const assetJsNames = readdirSync(distAssetsDir).filter((name) => name.endsWith('.js'));
+  assert.equal(
+    assetJsNames.some((name) => name.startsWith('seasonGrade-')),
+    false,
+    'seasonGrade-*.js micro-chunk must be merged into shared-lazy-season-recap',
+  );
+
+  const staticAdj = new Map<string, string[]>();
+  for (const name of assetJsNames) {
+    const code = readFileSync(path.join(distAssetsDir, name), 'utf8');
+    const deps = [
+      ...new Set([
+        ...[...code.matchAll(/from\s*["']\.\/([^"']+)["']/g)].map((m) => m[1]),
+        ...[...code.matchAll(/import\s*["']\.\/([^"']+)["']/g)].map((m) => m[1]),
+      ]),
+    ].filter((dep) => assetJsNames.includes(dep));
+    staticAdj.set(name, deps);
+  }
+  const getClosure = (entry: string): string[] => {
+    const visited = new Set<string>();
+    const stack = [entry];
+    while (stack.length > 0) {
+      const current = stack.pop()!;
+      if (visited.has(current)) continue;
+      visited.add(current);
+      for (const dep of staticAdj.get(current) ?? []) stack.push(dep);
+    }
+    return [...visited];
+  };
+  const mustFind = (prefix: string): string => {
+    const hit = assetJsNames.find((name) => name.startsWith(prefix));
+    assert.ok(hit, `Expected chunk matching ${prefix}*.js in dist/assets`);
+    return hit;
+  };
+
+  const mobileMoreSheet = mustFind('MobileMoreSheet-');
+  const playerDetailModal = mustFind('PlayerDetailModal-');
+  const saveRuntime = mustFind('shared-lazy-save-runtime-');
+  const shortlistChunk = mustFind('lazy-transfers-shortlist-');
+  const transfersOverlays = mustFind('lazy-transfers-overlays-');
+  const decisionQueues = mustFind('lazy-transfer-decision-queues-');
+  const squadCompare = mustFind('SquadCompareView-');
+  const squadProgression = mustFind('SquadProgressionView-');
+  const squadTraining = mustFind('lazy-squad-training-');
+  const hubJourney = mustFind('HubJourneySubTab-');
+  const hubSaveStatus = mustFind('lazy-hub-save-status-');
+  const fmfCodec = mustFind('lazy-fmf-set-piece-codec-');
+
+  const assertExcludes = (chunk: string, patterns: RegExp[]) => {
+    const closure = getClosure(chunk);
+    const leaked = closure.filter((name) => patterns.some((re) => re.test(name)));
+    assert.deepEqual(leaked, [], `${chunk} must not pull forbidden chunks: ${leaked.join(', ')}`);
+  };
+
+  assertExcludes(mobileMoreSheet, [/^shared-lazy-ui-/]);
+  assertExcludes(playerDetailModal, [/^shared-lazy-squad-controls-/]);
+  assertExcludes(saveRuntime, [/^recruitmentHelpers-/, /^shared-lazy-staff-(?!hydration-)/]);
+  assertExcludes(shortlistChunk, [
+    /^shared-lazy-compare-/,
+    /^shared-lazy-chart-ui-/,
+    /^shared-lazy-report-export-/,
+    /^shareSummary-/,
+    /^shared-lazy-staff-/,
+  ]);
+  assertExcludes(transfersOverlays, [/^shared-lazy-staff-/]);
+  assertExcludes(decisionQueues, [/^shared-lazy-staff-/]);
+  assertExcludes(squadCompare, [
+    /^shared-lazy-mentoring-engine-/,
+    /^lazy-squad-training-/,
+    /^SquadProgressionView-/,
+  ]);
+  assertExcludes(squadProgression, [
+    /^shared-lazy-compare-/,
+    /^shared-lazy-mentoring-engine-/,
+    /^lazy-squad-training-/,
+    /^SquadCompareView-/,
+  ]);
+  assertExcludes(squadTraining, [/^SquadCompareView-/, /^SquadProgressionView-/]);
+  assertExcludes(hubJourney, [
+    /^lazy-hub-save-status-/,
+    /^shared-lazy-tactics-binary-/,
+    /^shared-lazy-mentoring-engine-/,
+  ]);
+  assertExcludes(hubSaveStatus, [/^HubJourneySubTab-/]);
+  assertExcludes(fmfCodec, [
+    /^lazy-tactics-set-pieces-/,
+    /^shared-lazy-mentoring-engine-/,
+    /^shared-lazy-ui-/,
+    /^shared-lazy-ui-primitives-/,
+    /^lucide-lazy-icons-/,
+  ]);
+});

@@ -489,7 +489,8 @@ if (fs.existsSync(assetsDir)) {
       // R788: +~8.0 KiB incremental shift from lucide-lazy-icons moving out of Hub boot closure.
       // R801: +~1.0 KiB from shared 7-domain Manager Action Radar selector + per-save dismissal/restore.
       // R823: Decoupled from shared-lazy-ui by moving IconButton to hub-shared-core and onboardingCopy to hub-shared-storage (-35.8 KiB inc).
-      maxIncrementalGzipBytes: 36 * 1024,
+      // R970: Restored >=5% headroom after listSortHelpers moved into shared-lazy-leaf-helpers (~35.9 KiB baseline).
+      maxIncrementalGzipBytes: 40 * 1024,
       forbidden: [
         /^shared-lazy-ui-/,
         /^shared-lazy-core-utils-/,
@@ -517,10 +518,11 @@ if (fs.existsSync(assetsDir)) {
       label: 'overlay: MobileMoreSheet',
       prefix: 'MobileMoreSheet-',
       // R788: +~8.0 KiB incremental shift from lucide-lazy-icons moving out of Hub boot closure.
-      maxIncrementalGzipBytes: 28 * 1024,
+      // R970: Moved mobileMoreCopy to hub-shared-core and decoupled from shared-lazy-ui-primitives (-13.5 KiB inc; ~13.6 KiB baseline).
+      maxIncrementalGzipBytes: 18 * 1024,
       forbidden: [
         ...LIGHTWEIGHT_OVERLAY_FORBIDDEN_BASE,
-        /^shared-lazy-ui-(?!primitives-)/,
+        /^shared-lazy-ui-/,
         /^bestXiSolver-/,
         ...OVERLAY_CHUNK_PATTERNS.filter((re) => !re.test('MobileMoreSheet-')),
       ],
@@ -642,7 +644,8 @@ if (fs.existsSync(assetsDir)) {
       label: 'tab: TacticalWarRoom',
       prefix: 'TacticalWarRoom-',
       // Split shared-lazy-tactics-data into binary/solver chunks (-20.4 KiB inc; ~134.1 KiB baseline).
-      maxIncrementalGzipBytes: 150 * 1024,
+      // R970: Restored >=5% headroom after listSortHelpers moved into shared-lazy-leaf-helpers (~143.6 KiB baseline).
+      maxIncrementalGzipBytes: 155 * 1024,
       forbidden: [
         /^offlineBriefing(?:Engine|Async)-/,
         /^shared-lazy-tactics-binary-/,
@@ -749,6 +752,7 @@ if (fs.existsSync(assetsDir)) {
       label: 'tab: PlayerDetailModal',
       prefix: 'PlayerDetailModal-',
       // R788: +~8.0 KiB incremental shift from lucide-lazy-icons moving out of Hub boot closure.
+      // R970: Isolated StatusPillOverflow into shared-lazy-status-pill to decouple from shared-lazy-squad-controls (~143.7 KiB baseline).
       maxIncrementalGzipBytes: 153 * 1024,
       forbidden: [
         /^squadViewHelpers-/,
@@ -756,6 +760,7 @@ if (fs.existsSync(assetsDir)) {
         /^shared-lazy-guidance-/,
         /^offlineBriefing(?:Engine|Async)-/,
         /^SquadAnalyticsTable-/,
+        /^shared-lazy-squad-controls-/,
         /^shared-lazy-squad-views-/,
         /^shared-lazy-report-export-/,
         /^shared-lazy-chronicle-export-/,
@@ -776,6 +781,8 @@ if (fs.existsSync(assetsDir)) {
     {
       label: 'tab: MatchLogArchive',
       prefix: 'MatchLogArchive-',
+      // R970: Enforced incremental gzip cap (~99.6 KiB baseline).
+      maxIncrementalGzipBytes: 110 * 1024,
       forbidden: [
         /^offlineBriefing(?:Engine|Async)-/,
         /^shared-lazy-core-utils-/,
@@ -911,7 +918,8 @@ if (fs.existsSync(assetsDir)) {
       prefix: 'LeagueReportPanel-',
       // R788: Decoupled from clubFinances, postDealBudgetLedger, and staffRatings via shared-lazy-wage-projections.
       // R882: Restore ~2 KiB Node 26 GITHUB_SHA chunk-hash variance headroom after Player Leaders Fast Sync recovery (#1099) left incremental closure within 4 B of 96 KiB.
-      maxIncrementalGzipBytes: 98 * 1024,
+      // R970: Restored >=5% headroom after listSortHelpers moved into shared-lazy-leaf-helpers (~93.3 KiB baseline).
+      maxIncrementalGzipBytes: 102 * 1024,
       forbidden: [
         /^lazy-hub-cards-/,
         /^shared-lazy-save-runtime-/,
@@ -1025,6 +1033,8 @@ if (fs.existsSync(assetsDir)) {
     {
       label: 'util: shared-lazy-recruitment-engines',
       prefix: 'shared-lazy-recruitment-engines-',
+      // R970: Enforced incremental gzip cap (~77.6 KiB baseline).
+      maxIncrementalGzipBytes: 86 * 1024,
       forbidden: [
         /^offlineBriefing(?:Engine|Async)-/,
         /^shared-lazy-report-export-/,
@@ -1036,6 +1046,8 @@ if (fs.existsSync(assetsDir)) {
     {
       label: 'util: shared-lazy-player-analytics',
       prefix: 'shared-lazy-player-analytics-',
+      // R970: Enforced incremental gzip cap (~74.1 KiB baseline).
+      maxIncrementalGzipBytes: 82 * 1024,
       forbidden: [
         /^offlineBriefing(?:Engine|Async)-/,
         /^shared-lazy-report-export-/,
@@ -1050,6 +1062,8 @@ if (fs.existsSync(assetsDir)) {
     {
       label: 'util: shared-lazy-compare',
       prefix: 'shared-lazy-compare-',
+      // R970: Enforced incremental gzip cap (~93.8 KiB baseline).
+      maxIncrementalGzipBytes: 104 * 1024,
       forbidden: [
         /^squadViewHelpers-/,
         /^fmSyncEngine-/,
@@ -1066,9 +1080,12 @@ if (fs.existsSync(assetsDir)) {
       prefix: 'shared-lazy-save-runtime-',
       // R764: +~3.8 KiB from Post-Deal Budget Ledger in shared-lazy-finances-staff (imported via clubFinances).
       // Split shared-lazy-tactics-data into binary/solver chunks (-10.5 KiB inc; ~157.5 KiB baseline).
+      // R970: Extracted contractClauseFormat and shared-lazy-staff-hydration to decouple recruitmentHelpers and shared-lazy-staff (-12.2 KiB inc; ~147.6 KiB baseline).
       maxIncrementalGzipBytes: 164 * 1024,
       forbidden: [
         /^offlineBriefing(?:Engine|Async)-/,
+        /^recruitmentHelpers-/,
+        /^shared-lazy-staff-(?!hydration-)/,
         /^shared-lazy-tactics-solver-/,
         /^shared-lazy-ui-/,
         /^shared-lazy-report-export-/,
@@ -1156,7 +1173,8 @@ if (fs.existsSync(assetsDir)) {
       // R789: Split from monolithic lazy-hub-journey; dynamic-imports report/chronicle exports and isolates from SaveSnapshotDiffPanel.
       // R883: +~2.5 KiB inc for All Clubs scope toggle, Road to Here progression strip, and selectCareerClubSpells.
       // R906: Split lazy BestXiPitchCard out of SaveChroniclePanel chunk and decoupled pure club-scope/date/storage helpers from shared-lazy-save-cache (~53.2 KiB inc baseline).
-      maxIncrementalGzipBytes: 64 * 1024,
+      // R970: Restored >=5% headroom after listSortHelpers moved into shared-lazy-leaf-helpers (~61.0 KiB baseline).
+      maxIncrementalGzipBytes: 67 * 1024,
       forbidden: [
         /^shared-lazy-ui-(?!primitives-)/,
         /^shared-lazy-save-cache-/,
@@ -1235,6 +1253,8 @@ if (fs.existsSync(assetsDir)) {
     {
       label: 'lazy: lazy-transfers-shortlist',
       prefix: 'lazy-transfers-shortlist-',
+      // R970: Lazy-loaded BulkSelectionBar, dynamically imported CSV export tools, and decoupled listSortHelpers from shared-lazy-staff (-39.8 KiB inc; ~176.7 KiB baseline).
+      maxIncrementalGzipBytes: 192 * 1024,
       forbidden: [
         /^squadViewHelpers-/,
         /^fmSyncEngine-/,
@@ -1244,12 +1264,19 @@ if (fs.existsSync(assetsDir)) {
         /^shared-lazy-save-cache-/,
         /^shared-lazy-knowledge-base-/,
         /^shared-lazy-analyst-grounding-/,
+        /^shared-lazy-compare-/,
+        /^shared-lazy-chart-ui-/,
+        /^shared-lazy-report-export-/,
+        /^shareSummary-/,
+        /^shared-lazy-staff-/,
         ...OVERLAY_CHUNK_PATTERNS,
       ],
     },
     {
       label: 'lazy: lazy-transfers-overlays',
       prefix: 'lazy-transfers-overlays-',
+      // R970: Decoupled listSortHelpers from shared-lazy-staff and enforced incremental cap (~178.6 KiB baseline).
+      maxIncrementalGzipBytes: 194 * 1024,
       forbidden: [
         /^squadViewHelpers-/,
         /^fmSyncEngine-/,
@@ -1260,12 +1287,15 @@ if (fs.existsSync(assetsDir)) {
         /^shared-lazy-save-cache-/,
         /^shared-lazy-knowledge-base-/,
         /^shared-lazy-analyst-grounding-/,
+        /^shared-lazy-staff-/,
         ...OVERLAY_CHUNK_PATTERNS,
       ],
     },
     {
       label: 'lazy: RivalSquadDrawer',
       prefix: 'RivalSquadDrawer-',
+      // R970: Enforced incremental gzip cap (~56.9 KiB baseline).
+      maxIncrementalGzipBytes: 64 * 1024,
       forbidden: [
         /^LeagueReportPanel-/,
         /^offlineBriefing(?:Engine|Async)-/,
@@ -1280,6 +1310,8 @@ if (fs.existsSync(assetsDir)) {
     {
       label: 'lazy: lazy-tactics-drawers',
       prefix: 'lazy-tactics-drawers-',
+      // R970: Enforced incremental gzip cap (~143.3 KiB baseline).
+      maxIncrementalGzipBytes: 156 * 1024,
       forbidden: [
         /^offlineBriefing(?:Engine|Async)-/,
         /^shared-lazy-save-runtime-/,
@@ -1290,6 +1322,8 @@ if (fs.existsSync(assetsDir)) {
     {
       label: 'lazy: lazy-player-detail-tabs',
       prefix: 'lazy-player-detail-tabs-',
+      // R970: Enforced incremental gzip cap (~137.0 KiB baseline).
+      maxIncrementalGzipBytes: 150 * 1024,
       forbidden: [
         /^squadViewHelpers-/,
         /^offlineBriefing(?:Engine|Async)-/,
@@ -1300,12 +1334,14 @@ if (fs.existsSync(assetsDir)) {
       label: 'lazy: lazy-transfer-decision-queues',
       prefix: 'lazy-transfer-decision-queues-',
       // R938: Extracted contractDecision leaf helpers into shared-lazy-palette-helpers to stop reverse-importing RecruitmentWorkspace (-71.2 KiB inc; ~134.6 KiB baseline).
+      // R970: Decoupled listSortHelpers from shared-lazy-staff (~128.7 KiB baseline).
       maxIncrementalGzipBytes: 150 * 1024,
       forbidden: [
         /^RecruitmentWorkspace-/,
         /^squadViewHelpers-/,
         /^fmSyncEngine-/,
         /^shared-lazy-guidance-/,
+        /^shared-lazy-staff-/,
         /^offlineBriefing(?:Engine|Async)-/,
         ...OVERLAY_CHUNK_PATTERNS,
       ],
@@ -1313,8 +1349,85 @@ if (fs.existsSync(assetsDir)) {
     {
       label: 'lazy: lazy-squad-training',
       prefix: 'lazy-squad-training-',
+      // R970: Split SquadCompareView and SquadProgressionView into standalone lazy sub-tab chunks (-29.0 KiB inc; ~155.0 KiB baseline).
+      maxIncrementalGzipBytes: 170 * 1024,
       forbidden: [
+        /^SquadCompareView-/,
+        /^SquadProgressionView-/,
+        /^shared-lazy-compare-/,
         /^squadViewHelpers-/,
+        /^offlineBriefing(?:Engine|Async)-/,
+        ...OVERLAY_CHUNK_PATTERNS,
+      ],
+    },
+    {
+      label: 'subtab: SquadCompareView',
+      prefix: 'SquadCompareView-',
+      // R970: Split from lazy-squad-training into standalone lazy chunk (~113.6 KiB baseline).
+      maxIncrementalGzipBytes: 126 * 1024,
+      forbidden: [
+        /^shared-lazy-mentoring-engine-/,
+        /^lazy-squad-training-/,
+        /^SquadProgressionView-/,
+        /^squadViewHelpers-/,
+        /^offlineBriefing(?:Engine|Async)-/,
+        ...OVERLAY_CHUNK_PATTERNS,
+      ],
+    },
+    {
+      label: 'subtab: SquadProgressionView',
+      prefix: 'SquadProgressionView-',
+      // R970: Split from lazy-squad-training into standalone lazy chunk (~66.2 KiB baseline).
+      maxIncrementalGzipBytes: 74 * 1024,
+      forbidden: [
+        /^shared-lazy-compare-/,
+        /^shared-lazy-mentoring-engine-/,
+        /^lazy-squad-training-/,
+        /^SquadCompareView-/,
+        /^squadViewHelpers-/,
+        /^offlineBriefing(?:Engine|Async)-/,
+        ...OVERLAY_CHUNK_PATTERNS,
+      ],
+    },
+    {
+      label: 'subtab: HubJourneySubTab',
+      prefix: 'HubJourneySubTab-',
+      // R970: Split thin Journey router out of lazy-hub-save-status (-142.7 KiB inc; ~2.1 KiB baseline).
+      maxIncrementalGzipBytes: 8 * 1024,
+      forbidden: [
+        /^lazy-hub-save-status-/,
+        /^shared-lazy-tactics-binary-/,
+        /^shared-lazy-mentoring-engine-/,
+        /^shared-lazy-save-runtime-/,
+        /^offlineBriefing(?:Engine|Async)-/,
+        ...OVERLAY_CHUNK_PATTERNS,
+      ],
+    },
+    {
+      label: 'hub-card: lazy-hub-save-status',
+      prefix: 'lazy-hub-save-status-',
+      // R970: Promoted from NON_VIEW_STANDALONE_ALLOWLIST with explicit closure guard (~144.3 KiB baseline).
+      maxIncrementalGzipBytes: 158 * 1024,
+      forbidden: [
+        /^HubJourneySubTab-/,
+        /^shared-lazy-save-runtime-/,
+        /^shared-lazy-save-cache-/,
+        /^offlineBriefing(?:Engine|Async)-/,
+        ...OVERLAY_CHUNK_PATTERNS,
+      ],
+    },
+    {
+      label: 'codec: lazy-fmf-set-piece-codec',
+      prefix: 'lazy-fmf-set-piece-codec-',
+      // R970: Extracted setPieceEditor into shared-lazy-set-piece-editor so codec stops reverse-importing lazy-tactics-set-pieces (-64.6 KiB inc; ~69.4 KiB baseline).
+      maxIncrementalGzipBytes: 78 * 1024,
+      forbidden: [
+        /^lazy-tactics-set-pieces-/,
+        /^shared-lazy-mentoring-engine-/,
+        /^shared-lazy-ui-/,
+        /^shared-lazy-ui-primitives-/,
+        /^lucide-lazy-icons-/,
+        /^shared-lazy-save-runtime-/,
         /^offlineBriefing(?:Engine|Async)-/,
         ...OVERLAY_CHUNK_PATTERNS,
       ],
@@ -1422,8 +1535,6 @@ if (fs.existsSync(assetsDir)) {
     'StandingsRaceReplay-', // Lazy Season Charts standings race replay sub-component (R950)
     'lazy-backup-transfer-', // Click-only backup/restore runtime
     'lazy-error-recovery-', // Error boundary fallback & telemetry runtime
-    'lazy-fmf-set-piece-codec-', // Click-only FMF binary codec
-    'lazy-hub-save-status-', // Hub save status sub-cards
     'lazy-knowledge-base-tabs-', // Knowledge base secondary tabs
     'lazy-staff-subtabs-', // Staff secondary sub-tabs
     'lazy-tactics-pitch-builder-', // Tactics InteractivePitchBuilder + sub-panels split from TacticalWarRoom (R938)

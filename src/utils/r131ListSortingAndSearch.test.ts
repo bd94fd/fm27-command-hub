@@ -14,10 +14,9 @@ import {
   SHORTLIST_SORT_OPTIONS,
   sortShortlistItems,
   sortSquadAdviceItems,
-  sortStaffDirectory,
   SQUAD_ADVICE_SORT_OPTIONS,
-  STAFF_SORT_OPTIONS,
 } from './listSortHelpers';
+import { sortStaffDirectory, STAFF_SORT_OPTIONS } from './staffSortHelpers';
 import {
   buildPlayerSearchStatus,
   buildScoutTargetSearchKeywords,
