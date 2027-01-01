@@ -506,91 +506,95 @@ export const LeaguePlayerLeadersView: React.FC<LeaguePlayerLeadersViewProps> = R
     return (
       <div className="space-y-3" data-testid="player-leaders-panel">
         {/* Compact Filter Toolbar */}
-        <div data-surface="elevated" className="surface-elevated border rounded-xl p-3 space-y-2">
-          <div className="flex flex-wrap items-center gap-2">
-            {/* Scope Segmented Toggle */}
-            <div
-              role="group"
-              aria-label="Player leaders scope"
-              className="inline-flex flex-wrap max-w-full rounded-lg border border-slate-700 bg-slate-900/70 p-0.5"
-            >
-              {PLAYER_LEADERBOARD_SCOPES.map((item) => (
-                <button
-                  key={item.id}
-                  ref={focusHandoff.registerTarget(`scope:${item.id}`)}
-                  type="button"
-                  aria-pressed={scope === item.id}
-                  onClick={() => {
-                    if (item.id === scope) return;
-                    onScopeChange(item.id);
-                    emitFilterTelemetry('scope', { scope: item.id });
-                  }}
-                  className={`min-h-[44px] min-w-[44px] desktop-shell:min-h-[36px] desktop-shell:min-w-0 px-3 py-1 rounded-lg text-xs font-medium transition-colors desktop-shell:whitespace-nowrap cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${
-                    scope === item.id
-                      ? 'bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 font-semibold'
-                      : 'text-slate-400 hover:text-white'
-                  }`}
-                >
-                  {item.label}
-                </button>
-              ))}
-            </div>
-
-            {/* Position Group Pills */}
-            <div
-              role="group"
-              aria-label="Player leaders position filter"
-              className="inline-flex flex-wrap max-w-full items-center gap-1"
-            >
-              {PLAYER_LEADERBOARD_POSITION_OPTIONS.map((opt) => (
-                <button
-                  key={opt.id}
-                  type="button"
-                  aria-pressed={positionGroup === opt.id}
-                  onClick={() => {
-                    if (opt.id === positionGroup) return;
-                    onPositionGroupChange(opt.id);
-                    emitFilterTelemetry('position', { position: opt.id });
-                  }}
-                  className={`min-h-[44px] min-w-[44px] desktop-shell:min-h-[36px] desktop-shell:min-w-0 px-3 py-1 rounded-lg text-xs font-medium border transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${
-                    positionGroup === opt.id
-                      ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-300 font-semibold'
-                      : 'bg-slate-900/70 border-slate-700 text-slate-400 hover:text-white'
-                  }`}
-                >
-                  {opt.label}
-                </button>
-              ))}
-            </div>
-
-            {/* Minimum Minutes Selector */}
-            <div className="inline-flex items-center">
-              <select
-                ref={focusHandoff.registerTarget('min-minutes-select')}
-                aria-label="Minimum minutes"
-                value={minMinutes}
-                onChange={(event) => {
-                  const nextMins = Number(event.target.value);
-                  if (nextMins === minMinutes) return;
-                  onMinMinutesChange(nextMins);
-                  emitFilterTelemetry('min_minutes', { minMinutes: nextMins });
+        <div
+          data-surface="elevated"
+          data-testid="player-leaders-filter-toolbar"
+          className="surface-elevated border rounded-xl px-3 py-2 flex flex-wrap items-center gap-2"
+        >
+          {/* Scope Segmented Toggle */}
+          <div
+            role="group"
+            aria-label="Player leaders scope"
+            className="inline-flex flex-wrap max-w-full rounded-lg border border-slate-700 bg-slate-900/70 p-0.5"
+          >
+            {PLAYER_LEADERBOARD_SCOPES.map((item) => (
+              <button
+                key={item.id}
+                ref={focusHandoff.registerTarget(`scope:${item.id}`)}
+                type="button"
+                aria-pressed={scope === item.id}
+                onClick={() => {
+                  if (item.id === scope) return;
+                  onScopeChange(item.id);
+                  emitFilterTelemetry('scope', { scope: item.id });
                 }}
-                className="min-h-[44px] desktop-shell:min-h-[36px] rounded-lg border border-slate-700 bg-slate-900/70 px-3 py-1 text-xs font-medium text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 cursor-pointer"
+                className={`min-h-[44px] min-w-[44px] desktop-shell:min-h-[36px] desktop-shell:min-w-0 px-2 py-1 rounded-lg text-xs font-medium transition-colors desktop-shell:whitespace-nowrap cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${
+                  scope === item.id
+                    ? 'bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 font-semibold'
+                    : 'text-slate-400 hover:text-white'
+                }`}
               >
-                {PLAYER_LEADERBOARD_MIN_MINUTES_OPTIONS.map((mins) => (
-                  <option key={mins} value={mins}>
-                    {`Min ${formatPlayedMinutes(mins)}`}
-                  </option>
-                ))}
-              </select>
-            </div>
+                {item.label}
+              </button>
+            ))}
           </div>
+
+          {/* Position Group Pills */}
+          <div
+            role="group"
+            aria-label="Player leaders position filter"
+            className="inline-flex flex-wrap max-w-full items-center gap-1"
+          >
+            {PLAYER_LEADERBOARD_POSITION_OPTIONS.map((opt) => (
+              <button
+                key={opt.id}
+                type="button"
+                aria-pressed={positionGroup === opt.id}
+                onClick={() => {
+                  if (opt.id === positionGroup) return;
+                  onPositionGroupChange(opt.id);
+                  emitFilterTelemetry('position', { position: opt.id });
+                }}
+                className={`min-h-[44px] min-w-[44px] desktop-shell:min-h-[36px] desktop-shell:min-w-0 px-2 py-1 rounded-lg text-xs font-medium border transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${
+                  positionGroup === opt.id
+                    ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-300 font-semibold'
+                    : 'bg-slate-900/70 border-slate-700 text-slate-400 hover:text-white'
+                }`}
+              >
+                {opt.label}
+              </button>
+            ))}
+          </div>
+
+          {/* Minimum Minutes Selector */}
+          <div className="inline-flex items-center">
+            <select
+              ref={focusHandoff.registerTarget('min-minutes-select')}
+              aria-label="Minimum minutes"
+              value={minMinutes}
+              onChange={(event) => {
+                const nextMins = Number(event.target.value);
+                if (nextMins === minMinutes) return;
+                onMinMinutesChange(nextMins);
+                emitFilterTelemetry('min_minutes', { minMinutes: nextMins });
+              }}
+              className="min-h-[44px] desktop-shell:min-h-[36px] rounded-lg border border-slate-700 bg-slate-900/70 px-2 py-1 text-xs font-medium text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 cursor-pointer"
+            >
+              {PLAYER_LEADERBOARD_MIN_MINUTES_OPTIONS.map((mins) => (
+                <option key={mins} value={mins}>
+                  {`Min ${formatPlayedMinutes(mins)}`}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <span aria-hidden="true" className="hidden xl:inline-block h-5 w-px bg-slate-700" />
 
           {/* Metric Preset Selector Pills */}
           <div
             role="group"
             aria-label="Player leaders metric preset"
-            className="flex flex-wrap items-center gap-1 pt-1 border-t border-slate-800"
+            className="flex flex-wrap items-center gap-1"
           >
             {PLAYER_LEADERBOARD_METRICS.map((preset) => (
               <button

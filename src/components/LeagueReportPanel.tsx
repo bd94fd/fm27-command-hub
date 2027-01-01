@@ -73,7 +73,6 @@ import {
 import type { PositionGroupFilter } from '../utils/positionGroup';
 import { SectionHeading } from './ui/SectionHeading';
 import { StatusBadge } from './ui/StatusBadge';
-import { InlineMetricStrip, type InlineMetricItem } from './shell/InlineMetricStrip';
 import { getStatusBadgeClass } from '../design/statusTokens';
 import type { MatchEvidenceFilter, MatchEvidenceStatFilter } from '../utils/leagueMatchEvidence';
 
@@ -1684,6 +1683,13 @@ export const LeagueReportPanel: React.FC<LeagueReportPanelProps> = React.memo(
         ? `${crossLeagueValueIndex.totalQualifyingLeagues} qualifying leagues · ${crossLeagueValueIndex.totalPricedPlayers.toLocaleString()} priced players`
         : 'Cross-league fee & wage efficiency index';
 
+    const showMarketComparisonSplit =
+      viewMode === 'bargain_markets' && hasQualifyingBargainMarkets && Boolean(selectedBargainRow);
+    const isFullWidthView = !showMarketComparisonSplit;
+    const hasSplitSummary =
+      isTableView && Boolean(leagueStanding?.homeSplit || leagueStanding?.awaySplit);
+    const showMergedSummaryStrip = hasSplitSummary || showAgreedDealsBar;
+
     return (
       <>
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
@@ -1691,7 +1697,7 @@ export const LeagueReportPanel: React.FC<LeagueReportPanelProps> = React.memo(
           <section
             aria-label="League standings"
             data-surface="recessed"
-            className={`${isAllView ? 'lg:col-span-12' : 'lg:col-span-8'} surface-recessed border rounded-xl p-4 space-y-3`}
+            className={`${isFullWidthView ? 'lg:col-span-12' : 'lg:col-span-8'} surface-recessed border rounded-xl p-4 space-y-3`}
           >
             <div className="space-y-2">
               <div className="min-w-0">
@@ -1809,92 +1815,111 @@ export const LeagueReportPanel: React.FC<LeagueReportPanelProps> = React.memo(
               </div>
             )}
 
-            {/* Home & Away Split Summary Strip */}
-            {isTableView && (leagueStanding?.homeSplit || leagueStanding?.awaySplit) && (
-              <InlineMetricStrip
-                size="summary"
-                ariaLabel="Home and away split summary"
-                gridClassName="grid-cols-1 sm:grid-cols-2"
-                className="surface-elevated border rounded-xl px-4 py-2"
-                items={[
-                  ...(leagueStanding.homeSplit
-                    ? [
-                        {
-                          id: 'home-split',
-                          label: 'Home Split',
-                          value: `${leagueStanding.homeSplit.points} Pts`,
-                          valueClassName: 'text-emerald-400',
-                          sublabel: `${leagueStanding.homeSplit.played}GP ${leagueStanding.homeSplit.won}W-${leagueStanding.homeSplit.drawn}D-${leagueStanding.homeSplit.lost}L`,
-                        } satisfies InlineMetricItem,
-                      ]
-                    : []),
-                  ...(leagueStanding.awaySplit
-                    ? [
-                        {
-                          id: 'away-split',
-                          label: 'Away Split',
-                          value: `${leagueStanding.awaySplit.points} Pts`,
-                          valueClassName: 'text-amber-400',
-                          sublabel: `${leagueStanding.awaySplit.played}GP ${leagueStanding.awaySplit.won}W-${leagueStanding.awaySplit.drawn}D-${leagueStanding.awaySplit.lost}L`,
-                        } satisfies InlineMetricItem,
-                      ]
-                    : []),
-                ]}
-              />
+            {/* Compact Horizontal Summary Strip: Home/Away Splits + Future Incoming Contracts */}
+            {showMergedSummaryStrip && (
+              <div
+                data-surface="elevated"
+                data-testid="league-report-summary-strip"
+                className="surface-elevated border rounded-xl px-4 py-2 flex flex-wrap items-center justify-between gap-x-4 gap-y-2 text-xs text-slate-300"
+              >
+                {hasSplitSummary && leagueStanding && (
+                  <div
+                    role="region"
+                    aria-label="Home and away split summary"
+                    className="flex flex-wrap items-center gap-x-4 gap-y-1"
+                  >
+                    {leagueStanding.homeSplit && (
+                      <div className="inline-flex flex-wrap items-baseline gap-2">
+                        <span className="type-label text-slate-400">Home Split</span>
+                        <span className="text-sm sm:text-base font-bold font-mono tabular-nums text-emerald-400">
+                          {leagueStanding.homeSplit.points} Pts
+                        </span>
+                        <span className="type-meta font-mono tabular-nums text-slate-400">
+                          {leagueStanding.homeSplit.played}GP {leagueStanding.homeSplit.won}W-
+                          {leagueStanding.homeSplit.drawn}D-{leagueStanding.homeSplit.lost}L
+                        </span>
+                      </div>
+                    )}
+                    {leagueStanding.homeSplit && leagueStanding.awaySplit && (
+                      <span
+                        aria-hidden="true"
+                        className="hidden sm:inline-block h-4 w-px bg-slate-700"
+                      />
+                    )}
+                    {leagueStanding.awaySplit && (
+                      <div className="inline-flex flex-wrap items-baseline gap-2">
+                        <span className="type-label text-slate-400">Away Split</span>
+                        <span className="text-sm sm:text-base font-bold font-mono tabular-nums text-amber-400">
+                          {leagueStanding.awaySplit.points} Pts
+                        </span>
+                        <span className="type-meta font-mono tabular-nums text-slate-400">
+                          {leagueStanding.awaySplit.played}GP {leagueStanding.awaySplit.won}W-
+                          {leagueStanding.awaySplit.drawn}D-{leagueStanding.awaySplit.lost}L
+                        </span>
+                      </div>
+                    )}
+                  </div>
+                )}
+                {hasSplitSummary && showAgreedDealsBar && (
+                  <span
+                    aria-hidden="true"
+                    className="hidden lg:inline-block h-4 w-px bg-slate-700"
+                  />
+                )}
+                {showAgreedDealsBar && (
+                  <div className="flex flex-wrap items-center justify-between gap-2 flex-1 min-w-0">
+                    <div className="inline-flex flex-wrap items-center gap-1">
+                      <FileSignature
+                        aria-hidden="true"
+                        className="w-3.5 h-3.5 text-emerald-400 shrink-0"
+                      />
+                      <span title="Decoded from FM27 save contract chains; future contract entries can include unaccepted offers and do not guarantee a confirmed move.">
+                        Future Incoming Contracts (unconfirmed):{' '}
+                        <strong className="text-white">
+                          {resolvedAgreedDeals.length}{' '}
+                          {resolvedAgreedDeals.length === 1 ? 'player' : 'players'}
+                        </strong>
+                        {projectedWageRoom.agreedIncomingWeekly > 0 && (
+                          <>
+                            {' '}
+                            (
+                            <span className="font-mono tabular-nums text-amber-300">
+                              {formatWeeklyWage(
+                                projectedWageRoom.agreedIncomingWeekly,
+                                currencySymbol,
+                              )}
+                            </span>{' '}
+                            committed)
+                          </>
+                        )}
+                      </span>
+                      {projectedWageRoom.available && (
+                        <span>
+                          · Projected Wage Room:{' '}
+                          <strong className="font-mono tabular-nums text-emerald-400">
+                            {projectedWageRoom.projectedWageRoomLabel}
+                          </strong>
+                        </span>
+                      )}
+                    </div>
+                    {onOpenRelegatedRaids && relegatedClubsCount > 0 && (
+                      <button
+                        type="button"
+                        onClick={onOpenRelegatedRaids}
+                        className="min-h-[44px] desktop-shell:min-h-[36px] text-xs font-medium text-sky-400 hover:underline cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 rounded-lg shrink-0"
+                      >
+                        Relegated Club Raids ({relegatedClubsCount})
+                      </button>
+                    )}
+                  </div>
+                )}
+              </div>
             )}
 
             {normalizedStandings.isFallbackTop5 && (
               <div className="rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-300">
                 Showing top-5 standings snapshot. Re-sync a full .fm save to load every division
                 club, rival squad drilldowns, and recent form badges.
-              </div>
-            )}
-
-            {showAgreedDealsBar && (
-              <div
-                data-surface="elevated"
-                className="surface-elevated border rounded-lg px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-300"
-              >
-                <div className="inline-flex flex-wrap items-center gap-1.5">
-                  <FileSignature
-                    aria-hidden="true"
-                    className="w-3.5 h-3.5 text-emerald-400 shrink-0"
-                  />
-                  <span title="Decoded from FM27 save contract chains; future contract entries can include unaccepted offers and do not guarantee a confirmed move.">
-                    Future Incoming Contracts (unconfirmed):{' '}
-                    <strong className="text-white">
-                      {resolvedAgreedDeals.length}{' '}
-                      {resolvedAgreedDeals.length === 1 ? 'player' : 'players'}
-                    </strong>
-                    {projectedWageRoom.agreedIncomingWeekly > 0 && (
-                      <>
-                        {' '}
-                        (
-                        <span className="font-mono tabular-nums text-amber-300">
-                          {formatWeeklyWage(projectedWageRoom.agreedIncomingWeekly, currencySymbol)}
-                        </span>{' '}
-                        committed)
-                      </>
-                    )}
-                  </span>
-                  {projectedWageRoom.available && (
-                    <span>
-                      · Projected Wage Room:{' '}
-                      <strong className="font-mono tabular-nums text-emerald-400">
-                        {projectedWageRoom.projectedWageRoomLabel}
-                      </strong>
-                    </span>
-                  )}
-                </div>
-                {onOpenRelegatedRaids && relegatedClubsCount > 0 && (
-                  <button
-                    type="button"
-                    onClick={onOpenRelegatedRaids}
-                    className="min-h-[44px] desktop-shell:min-h-[36px] text-xs font-medium text-sky-400 hover:underline cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 rounded-md"
-                  >
-                    Relegated Club Raids ({relegatedClubsCount})
-                  </button>
-                )}
               </div>
             )}
 
@@ -2270,7 +2295,7 @@ export const LeagueReportPanel: React.FC<LeagueReportPanelProps> = React.memo(
           </section>
 
           {/* Right Column: Market Comparison (Bargain Markets) or Squad Benchmarks */}
-          <div className={`${isAllView ? 'lg:col-span-12' : 'lg:col-span-4'} space-y-4`}>
+          <div className={`${isFullWidthView ? 'lg:col-span-12' : 'lg:col-span-4'} space-y-4`}>
             {viewMode === 'player_leaders' && playerLeaderboardResult?.hasSeasonStats && (
               <LazyBoundary
                 scopeLabel="Player Leaders Summary"
@@ -2449,7 +2474,7 @@ export const LeagueReportPanel: React.FC<LeagueReportPanelProps> = React.memo(
                 data-surface="recessed"
                 className="surface-recessed border rounded-xl p-4 space-y-4"
               >
-                <div className="space-y-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="min-w-0">
                     <SectionHeading level={2} scale="section" className="text-white truncate">
                       Squad Benchmarks
@@ -2541,7 +2566,9 @@ export const LeagueReportPanel: React.FC<LeagueReportPanelProps> = React.memo(
 
                 {comparison ? (
                   <div
-                    className={isAllView ? 'grid grid-cols-1 lg:grid-cols-2 gap-3' : 'space-y-3'}
+                    className={
+                      isFullWidthView ? 'grid grid-cols-1 lg:grid-cols-2 gap-3' : 'space-y-3'
+                    }
                   >
                     {comparison.groups.map((grp) => {
                       const clubWageStr = formatWeeklyWage(

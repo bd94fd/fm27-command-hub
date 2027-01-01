@@ -71,12 +71,27 @@ describe('ShortlistSwitcherStrip interactive controls', () => {
 
     const inGameBtn = screen.getByRole('button', { name: 'In-Game Shortlist (14)' });
     assert.equal(inGameBtn.getAttribute('aria-pressed'), 'true');
+    assert.ok(inGameBtn.className.split(/\s+/).includes('rounded-lg'));
+    assert.ok(!inGameBtn.className.includes('rounded-full'));
+
+    const expiringBtn = screen.getByRole('button', { name: 'Expiring (8)' });
+    const releaseBtn = screen.getByRole('button', { name: 'Release Clauses (3)' });
+    const surplusBtn = screen.getByRole('button', { name: 'Surplus / League Pool (25)' });
+    const customBtn = screen.getByRole('button', { name: /^Summer Wingbacks/ });
+    const deleteCustomBtn = screen.getByRole('button', { name: 'Delete Summer Wingbacks' });
+    for (const btn of [expiringBtn, releaseBtn, surplusBtn]) {
+      assert.ok(btn.className.split(/\s+/).includes('rounded-lg'));
+      assert.ok(!btn.className.includes('rounded-full'));
+    }
+    assert.ok(customBtn.className.split(/\s+/).includes('rounded-l-lg'));
+    assert.ok(deleteCustomBtn.className.split(/\s+/).includes('rounded-r-lg'));
+    assert.ok(customBtn.parentElement?.className.split(/\s+/).includes('rounded-lg'));
 
     fireEvent.click(inGameBtn);
-    fireEvent.click(screen.getByRole('button', { name: 'Expiring (8)' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Release Clauses (3)' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Surplus / League Pool (25)' }));
-    fireEvent.click(screen.getByRole('button', { name: /^Summer Wingbacks/ }));
+    fireEvent.click(expiringBtn);
+    fireEvent.click(releaseBtn);
+    fireEvent.click(surplusBtn);
+    fireEvent.click(customBtn);
 
     assert.deepEqual(selected, [
       IN_GAME_SHORTLIST_ID,
@@ -86,7 +101,7 @@ describe('ShortlistSwitcherStrip interactive controls', () => {
       'sl-1',
     ]);
 
-    fireEvent.click(screen.getByRole('button', { name: 'Delete Summer Wingbacks' }));
+    fireEvent.click(deleteCustomBtn);
     assert.deepEqual(deleted, ['sl-1']);
   });
 

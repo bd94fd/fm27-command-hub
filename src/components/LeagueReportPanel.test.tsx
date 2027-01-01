@@ -286,13 +286,13 @@ describe('R374 LeagueReportPanel & ClubBaselineStrip integration', () => {
     assert.ok(screen.getByText('FC Northbridge'));
     assert.ok(screen.getByText('Next Opponent'));
 
-    // R596: 8/4 desktop grid split and segmented standings view-mode control
+    // R953: full-width desktop layout on Standings with 2-column Squad Benchmarks below
     const standingsSection = screen.getByRole('region', { name: 'League standings' });
-    assert.ok(standingsSection.className.includes('lg:col-span-8'));
+    assert.ok(standingsSection.className.includes('lg:col-span-12'));
     const benchmarksSection = screen.getByRole('region', {
       name: 'Squad versus division benchmarks',
     });
-    assert.ok(benchmarksSection.parentElement?.className.includes('lg:col-span-4'));
+    assert.ok(benchmarksSection.parentElement?.className.includes('lg:col-span-12'));
 
     // R748: Squad Benchmarks position-group headers and attribute rows wrap safely without fixed w-11 clipping
     const benchmarkCards = Array.from(
@@ -4460,7 +4460,7 @@ describe('R374 LeagueReportPanel & ClubBaselineStrip integration', () => {
     view.unmount();
   });
 
-  test('R946: expands All view to lg:col-span-12 with 2-column Squad Benchmarks and compacts Standings badges below 2xl', () => {
+  test('R946/R953: uses full-width lg:col-span-12 with 2-column Squad Benchmarks across non-Bargain-Markets tabs, keeps Bargain Markets 8/4 split, and merges split + incoming contract strip', () => {
     const rows = make16ClubRows();
     const leagueStanding: DecodedFmSavePayload['leagueStanding'] = {
       competitionName: 'Premier Division',
@@ -4474,6 +4474,16 @@ describe('R374 LeagueReportPanel & ClubBaselineStrip integration', () => {
       goalsAgainst: 12,
       goalDiff: 11,
       points: 25,
+      homeSplit: {
+        played: 6,
+        won: 5,
+        drawn: 1,
+        lost: 0,
+        goalsFor: 14,
+        goalsAgainst: 4,
+        points: 16,
+      },
+      awaySplit: { played: 6, won: 3, drawn: 0, lost: 3, goalsFor: 9, goalsAgainst: 8, points: 9 },
       nextOpponentStanding: {
         clubName: 'Westvale Athletic',
         position: 5,
@@ -4490,6 +4500,36 @@ describe('R374 LeagueReportPanel & ClubBaselineStrip integration', () => {
       makePlayer({ id: 'mf1', name: 'Midfielder One', position: 'M (C)' }),
       makePlayer({ id: 'fw1', name: 'Striker One', position: 'ST (C)' }),
     ];
+    const crossLeagueValueIndex: NonNullable<DecodedFmSavePayload['crossLeagueValueIndex']> = {
+      minPricedPlayers: 30,
+      totalQualifyingLeagues: 2,
+      totalPricedPlayers: 120,
+      managedCompetitionId: 100,
+      leagues: [
+        {
+          competitionId: 100,
+          competitionName: 'Premier Division',
+          nationName: 'England',
+          isManagedLeague: true,
+          pricedPlayers: 60,
+          medianValueRatio: 300_000,
+          medianTransferValue: 4_000_000,
+          medianWeeklyWage: 25_000,
+          byPositionGroup: {},
+        },
+        {
+          competitionId: 200,
+          competitionName: 'Superliga',
+          nationName: 'Denmark',
+          isManagedLeague: false,
+          pricedPlayers: 60,
+          medianValueRatio: 150_000,
+          medianTransferValue: 1_800_000,
+          medianWeeklyWage: 12_000,
+          byPositionGroup: {},
+        },
+      ],
+    };
 
     const view = render(
       <CurrencyProvider currencySymbol="£">
@@ -4498,26 +4538,55 @@ describe('R374 LeagueReportPanel & ClubBaselineStrip integration', () => {
           players={players}
           leagueStanding={leagueStanding}
           divisionBenchmarks={SAMPLE_BENCHMARKS}
+          crossLeagueValueIndex={crossLeagueValueIndex}
+          agreedDeals={[
+            {
+              playerUid: 999,
+              playerName: 'Future Midfielder',
+              position: 'M (C)',
+              age: 22,
+              fromClub: 'Ajax',
+              dealType: 'transfer',
+              transferDate: '2027-07-01',
+              transferFee: 5_000_000,
+              weeklyWage: 45_000,
+            },
+          ]}
         />
       </CurrencyProvider>,
     );
 
     const standingsSection = screen.getByRole('region', { name: 'League standings' });
-    const benchmarksSection = screen.getByRole('region', {
-      name: 'Squad versus division benchmarks',
-    });
-    const benchmarksWrapper = benchmarksSection.parentElement;
-    assert.ok(benchmarksWrapper);
+    const assertFullWidthWith2ColBenchmarks = (label: string) => {
+      const benchmarksSection = screen.getByRole('region', {
+        name: 'Squad versus division benchmarks',
+      });
+      const benchmarksWrapper = benchmarksSection.parentElement;
+      assert.ok(benchmarksWrapper, `Expected benchmarks wrapper on ${label}`);
+      assert.ok(
+        standingsSection.className.split(/\s+/).includes('lg:col-span-12'),
+        `Expected lg:col-span-12 on ${label}`,
+      );
+      assert.ok(!standingsSection.className.split(/\s+/).includes('lg:col-span-8'));
+      assert.ok(
+        benchmarksWrapper.className.split(/\s+/).includes('lg:col-span-12'),
+        `Expected benchmarks wrapper lg:col-span-12 on ${label}`,
+      );
+      const firstBenchmarkCard = benchmarksSection.querySelector('[data-surface="elevated"]');
+      assert.ok(firstBenchmarkCard?.parentElement);
+      const gridTokens = firstBenchmarkCard.parentElement.className.split(/\s+/);
+      assert.ok(gridTokens.includes('grid'));
+      assert.ok(gridTokens.includes('grid-cols-1'));
+      assert.ok(gridTokens.includes('lg:grid-cols-2'));
+      assert.ok(gridTokens.includes('gap-3'));
+    };
 
-    // Standings keeps 8/4 desktop split and stacked position cards
-    assert.ok(standingsSection.className.split(/\s+/).includes('lg:col-span-8'));
-    assert.ok(!standingsSection.className.split(/\s+/).includes('lg:col-span-12'));
-    assert.ok(benchmarksWrapper.className.split(/\s+/).includes('lg:col-span-4'));
-    assert.ok(!benchmarksWrapper.className.split(/\s+/).includes('lg:col-span-12'));
-    const firstBenchmarkCard = benchmarksSection.querySelector('[data-surface="elevated"]');
-    assert.ok(firstBenchmarkCard?.parentElement);
-    assert.ok(firstBenchmarkCard.parentElement.className.split(/\s+/).includes('space-y-3'));
-    assert.ok(!firstBenchmarkCard.parentElement.className.split(/\s+/).includes('lg:grid-cols-2'));
+    // Standings: full-width + 2-col Squad Benchmarks + merged summary strip
+    assertFullWidthWith2ColBenchmarks('Standings');
+    const summaryStrip = screen.getByTestId('league-report-summary-strip');
+    assert.ok(within(summaryStrip).getByText('Home Split'));
+    assert.ok(within(summaryStrip).getByText('Away Split'));
+    assert.ok(within(summaryStrip).getByText(/Future Incoming Contracts \(unconfirmed\):/));
 
     // Standings compacts Your Club and Next Opponent badges below 2xl with sr-only labels and title tooltips
     const yourClubStandings = screen.getByText('Your Club');
@@ -4529,21 +4598,9 @@ describe('R374 LeagueReportPanel & ClubBaselineStrip integration', () => {
     assert.ok(nextOppStandings.className.split(/\s+/).includes('2xl:not-sr-only'));
     assert.equal(nextOppStandings.parentElement?.getAttribute('title'), 'Next Opponent');
 
-    // Switching to All expands both sections to lg:col-span-12 and switches Squad Benchmarks to 2 columns
+    // All view: full-width + 2-col Squad Benchmarks + sm:inline full labels
     fireEvent.click(screen.getByRole('button', { name: 'All' }));
-    assert.ok(standingsSection.className.split(/\s+/).includes('lg:col-span-12'));
-    assert.ok(!standingsSection.className.split(/\s+/).includes('lg:col-span-8'));
-    assert.ok(benchmarksWrapper.className.split(/\s+/).includes('lg:col-span-12'));
-    assert.ok(!benchmarksWrapper.className.split(/\s+/).includes('lg:col-span-4'));
-    const allBenchmarkCard = benchmarksSection.querySelector('[data-surface="elevated"]');
-    assert.ok(allBenchmarkCard?.parentElement);
-    const allGridTokens = allBenchmarkCard.parentElement.className.split(/\s+/);
-    assert.ok(allGridTokens.includes('grid'));
-    assert.ok(allGridTokens.includes('grid-cols-1'));
-    assert.ok(allGridTokens.includes('lg:grid-cols-2'));
-    assert.ok(allGridTokens.includes('gap-3'));
-
-    // All view keeps full Your Club and Next Opponent labels from sm: upward
+    assertFullWidthWith2ColBenchmarks('All');
     const yourClubAll = screen.getByText('Your Club');
     assert.ok(yourClubAll.className.split(/\s+/).includes('hidden'));
     assert.ok(yourClubAll.className.split(/\s+/).includes('sm:inline'));
@@ -4553,12 +4610,27 @@ describe('R374 LeagueReportPanel & ClubBaselineStrip integration', () => {
     assert.ok(nextOppAll.className.split(/\s+/).includes('sm:inline'));
     assert.equal(nextOppAll.parentElement?.getAttribute('title'), null);
 
-    // Finances restores 8/4 split and shows full labels directly
+    // Finances, Projections, Season Charts, Player Leaders: all full-width + 2-col Squad Benchmarks
     fireEvent.click(screen.getByRole('button', { name: 'Finances' }));
-    assert.ok(standingsSection.className.split(/\s+/).includes('lg:col-span-8'));
-    assert.ok(benchmarksWrapper.className.split(/\s+/).includes('lg:col-span-4'));
+    assertFullWidthWith2ColBenchmarks('Finances');
     const yourClubFinances = screen.getByText('Your Club');
     assert.equal(yourClubFinances.className, '');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Projections' }));
+    assertFullWidthWith2ColBenchmarks('Projections');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Season Charts' }));
+    assertFullWidthWith2ColBenchmarks('Season Charts');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Player Leaders' }));
+    assertFullWidthWith2ColBenchmarks('Player Leaders');
+
+    // Bargain Markets with qualifying leagues retains contextual 8/4 split
+    fireEvent.click(screen.getByRole('button', { name: 'Bargain Markets' }));
+    assert.ok(standingsSection.className.split(/\s+/).includes('lg:col-span-8'));
+    assert.ok(!standingsSection.className.split(/\s+/).includes('lg:col-span-12'));
+    const marketComparison = screen.getByTestId('bargain-market-comparison');
+    assert.ok(marketComparison.parentElement?.className.split(/\s+/).includes('lg:col-span-4'));
 
     view.unmount();
   });

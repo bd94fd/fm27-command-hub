@@ -318,17 +318,21 @@ describe('ShortlistView interactive DOM tests (R410)', () => {
     // All three targets render initially
     assert.deepEqual(getRenderedNames(), ['Callum Vance', 'Matteo Rossi', 'Noah Lindholm']);
 
+    // Open Filters drawer to access Recommendation Tier chips (R953)
+    fireEvent.click(screen.getByRole('button', { name: /^Filters/i }));
+
     // Filter by Free Agents chip -> only Matteo Rossi
-    fireEvent.click(screen.getByText(/Free Agents \(1\)/));
+    fireEvent.click(screen.getByRole('button', { name: 'Free Agents (1)' }));
     assert.deepEqual(getRenderedNames(), ['Matteo Rossi']);
 
     // Filter by Loans chip -> only Noah Lindholm
-    fireEvent.click(screen.getByText(/Loans \(1\)/));
+    fireEvent.click(screen.getByRole('button', { name: 'Loans (1)' }));
     assert.deepEqual(getRenderedNames(), ['Noah Lindholm']);
 
     // Return to All chip -> all three visible again
-    fireEvent.click(screen.getByText(/^All \(3\)$/));
+    fireEvent.click(screen.getByRole('button', { name: 'All (3)' }));
     assert.deepEqual(getRenderedNames(), ['Callum Vance', 'Matteo Rossi', 'Noah Lindholm']);
+    fireEvent.click(screen.getByRole('button', { name: 'Close filter drawer' }));
 
     // Filter by Position dropdown -> GK shows only Noah Lindholm, then reset to ALL
     const posSelect = screen.getByLabelText('Filter shortlist by position') as HTMLSelectElement;
@@ -710,14 +714,21 @@ describe('ShortlistView interactive DOM tests (R410)', () => {
       </CompareTrayProvider>,
     );
 
-    // R820: tier chip group scrolls on mobile and wraps cleanly on sm+/desktop without clipping
+    // R953: third-row tier chip strip is omitted by default when tierFilter === 'ALL' and lives inside Filters drawer
+    assert.equal(
+      screen.queryByRole('group', { name: 'Filter shortlist by recommendation tier' }),
+      null,
+    );
+    fireEvent.click(screen.getByRole('button', { name: /^Filters/i }));
     const tierGroup = screen.getByRole('group', {
       name: 'Filter shortlist by recommendation tier',
     });
-    assert.ok(tierGroup.className.includes('flex-nowrap'));
-    assert.ok(tierGroup.className.includes('overflow-x-auto'));
-    assert.ok(tierGroup.className.includes('mobile-strip-fade'));
-    assert.ok(tierGroup.className.includes('sm:flex-wrap'));
+    assert.ok(tierGroup.className.includes('flex-wrap'));
+    // Zero-count tiers are hidden while All and non-zero Blocked remain visible
+    assert.ok(within(tierGroup).getByRole('button', { name: 'All (1)' }));
+    assert.ok(within(tierGroup).getByRole('button', { name: 'Blocked (1)' }));
+    assert.equal(within(tierGroup).queryByRole('button', { name: /Loans \(0\)/ }), null);
+    fireEvent.click(screen.getByRole('button', { name: 'Close filter drawer' }));
 
     // Split Deal / Fee cell with primary value, muted qualifier, and full title attribute
     const feeCell = container.querySelector('[title="Val £49.00M (asking price unverified)"]');
@@ -1996,16 +2007,31 @@ describe('ShortlistView interactive DOM tests (R410)', () => {
     assert.equal(inGameHeading.textContent?.includes('Budget-Ready Moves'), false);
     assert.ok(screen.getByText('1 Budget-Ready Moves'));
 
-    // 2. R820: tier chip strip wraps cleanly on sm+/desktop without horizontal scroll chevrons
+    // 2. R953: default toolbar omits third-row tier strip; opening Filters reveals wrapping Recommendation Tier chips without zero-count options
+    assert.equal(
+      screen.queryByRole('group', { name: 'Filter shortlist by recommendation tier' }),
+      null,
+    );
+    assert.ok(
+      screen.queryByRole('button', { name: 'Scroll filter chips right' }) === null,
+      'Expected default toolbar to omit third-row horizontal scroll chevron',
+    );
+    fireEvent.click(screen.getByRole('button', { name: /^Filters/i }));
     const tierGroup = screen.getByRole('group', {
       name: 'Filter shortlist by recommendation tier',
     }) as HTMLDivElement;
-    assert.ok(tierGroup.className.includes('flex-nowrap'));
-    assert.ok(tierGroup.className.includes('sm:flex-wrap'));
-    assert.ok(
-      screen.queryByRole('button', { name: 'Scroll filter chips right' }) === null,
-      'Expected wrapping desktop tier strip to omit horizontal scroll chevron',
+    assert.ok(tierGroup.className.includes('flex-wrap'));
+    // Selecting a tier updates Filters badge count and renders a single clearable toolbar chip
+    fireEvent.click(within(tierGroup).getByRole('button', { name: 'Budget-Ready (1)' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Close filter drawer' }));
+    assert.ok(screen.getByRole('button', { name: 'Filters (1)' }));
+    const clearTierBtn = screen.getByRole('button', { name: 'Budget-Ready (1) ×' });
+    fireEvent.click(clearTierBtn);
+    assert.equal(
+      screen.queryByRole('group', { name: 'Active shortlist recommendation tier filter' }),
+      null,
     );
+    assert.ok(screen.getByRole('button', { name: 'Filters' }));
 
     // 3. ShortlistTargetCard leads with position, age, and club before dual nationality and exposes full title tooltip
     const davidCard = screen.getByRole('button', { name: 'Jonathan David' }).closest('article');
@@ -2546,9 +2572,11 @@ describe('ShortlistView interactive DOM tests (R410)', () => {
       fx.keeperAdvice.target.name,
     ]);
 
-    // Switching to Pinned tier shows only the pinned target and updates immediately on unpin/repin
+    // Switching to Pinned tier via Filters drawer shows only the pinned target and updates immediately on unpin/repin
+    fireEvent.click(screen.getByRole('button', { name: /^Filters/i }));
     const pinnedBtn = screen.getByRole('button', { name: /★ Pinned/i });
     fireEvent.click(pinnedBtn);
+    fireEvent.click(screen.getByRole('button', { name: 'Close filter drawer' }));
     assert.deepEqual(getRenderedNames(), [fx.strikerAdvice.target.name]);
 
     rerender(renderView([fx.cmAdvice.target], {}));
