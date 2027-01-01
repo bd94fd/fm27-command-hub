@@ -244,3 +244,74 @@ test('hiddenAttributePrivacy locks table headers past Pressure data rows, catche
   assert.equal(findHiddenAttributeLeak('`Big Matches`: 17 in finals.'), 'Big Matches: 17');
   assert.equal(findHiddenAttributeLeak('We won **big matches** 2-1 against rivals.'), null);
 });
+
+test('R973: preserves multi-digit coaching prose ranges while detecting and redacting dash connectors and hyphenated aliases', () => {
+  const safeCoachingProse = [
+    'Keep high pressure 10-12 minutes after kick-off and push 5-10 yards higher.',
+    'Apply high-pressure 10-12 minutes into the second half.',
+    'We won big matches 2-1 against rivals.',
+    'They went down under pressure 1-2 against Ajax.',
+  ];
+  for (const sample of safeCoachingProse) {
+    assert.deepEqual(
+      detectHiddenAttributeNames(sample),
+      [],
+      `Expected zero hidden attribute detections for "${sample}"`,
+    );
+    assert.equal(findHiddenAttributeLeak(sample), null);
+    assert.equal(scrubHiddenAttributeTokens(sample), sample);
+  }
+
+  const dashAndHyphenLeaks: Array<{ input: string; expected: string; digits: string[] }> = [
+    { input: '**Consistency** — 16 across the season.', expected: 'Consistency', digits: ['16'] },
+    {
+      input: 'Injury Proneness - 14 raises rotation risk.',
+      expected: 'Injury Proneness',
+      digits: ['14'],
+    },
+    {
+      input: 'Important Matches – 15/20 in knockouts.',
+      expected: 'Important Matches',
+      digits: ['15'],
+    },
+    {
+      input: 'Injury-Proneness: 14 in medical notes.',
+      expected: 'Injury Proneness',
+      digits: ['14'],
+    },
+    { input: 'Big-Matches: 16 makes him reliable.', expected: 'Important Matches', digits: ['16'] },
+    {
+      input: 'Important-Matches (15) and 16/20 Big-Matches.',
+      expected: 'Important Matches',
+      digits: ['15', '16'],
+    },
+    { input: '14 Injury-Proneness is a red flag.', expected: 'Injury Proneness', digits: ['14'] },
+  ];
+  for (const { input, expected, digits } of dashAndHyphenLeaks) {
+    assert.deepEqual(
+      detectHiddenAttributeNames(input),
+      [expected],
+      `Expected "${expected}" for "${input}"`,
+    );
+    assert.ok(findHiddenAttributeLeak(input), `Expected leak match for "${input}"`);
+    const scrubbed = scrubHiddenAttributeTokens(input);
+    assert.ok(scrubbed.includes('[redacted]'), `Expected [redacted] in "${scrubbed}"`);
+    for (const d of digits) {
+      assert.equal(scrubbed.includes(d), false, `Expected "${d}" removed from "${scrubbed}"`);
+    }
+    assert.deepEqual(detectHiddenAttributeNames(scrubbed), []);
+  }
+
+  const hyphenatedTable = [
+    '| Player | Injury-Proneness | Big-Matches | Important-Matches (1-20) | Pace |',
+    '| --- | ---: | ---: | ---: | ---: |',
+    '| Jane Doe | 14 | 16 | 15/20 | 15 |',
+  ].join('\n');
+  assert.deepEqual(detectHiddenAttributeNames(hyphenatedTable), [
+    'Injury Proneness',
+    'Important Matches',
+  ]);
+  const scrubbedTable = scrubHiddenAttributeTokens(hyphenatedTable);
+  assert.ok(scrubbedTable.includes('| Jane Doe | [redacted] | [redacted] | [redacted] | 15 |'));
+  assert.deepEqual(detectHiddenAttributeNames(scrubbedTable), []);
+});

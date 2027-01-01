@@ -2056,6 +2056,70 @@ async function main() {
         'Expected no hardcoded -£631K when vars.currencySymbol is €',
       );
 
+      // R973: Boolean squad flags forward through Fm27AnalystProvider.callApi into buildZelzateEvalSaveState
+      const callsBeforeSquadFlags = recordedCalls.length;
+      const squadFlagsRes = await provider.callApi(
+        'Can Thibault Maenhout or Youssef El Amrani start in our matchday Best XI?',
+        {
+          vars: {
+            includeInjured: true,
+            includeFatigued: true,
+            includeLoanedOut: true,
+            includeTrialist: true,
+          },
+        },
+      );
+      assert.equal(squadFlagsRes.error, undefined);
+      const squadFlagsCall = recordedCalls[callsBeforeSquadFlags];
+      assert.ok(squadFlagsCall, 'Expected squad-flags provider call to be recorded');
+      for (const expectedOptInName of [
+        'Kobe Verstraeten',
+        'Jonas Vermeiren',
+        'Thibault Maenhout',
+        'Youssef El Amrani',
+        'Jens Peeters',
+      ]) {
+        assert.ok(
+          squadFlagsCall.systemInstruction.includes(expectedOptInName),
+          `Expected provider systemInstruction to include ${expectedOptInName} when opt-in boolean squad flags are true`,
+        );
+      }
+
+      const callsBeforeOverrideFlags = recordedCalls.length;
+      const overrideFlagsRes = await provider.callApi('Who is my strongest goalkeeper right now?', {
+        vars: {
+          fixturePreset: 'medical-fatigue',
+          includeInjured: false,
+        },
+      });
+      assert.equal(overrideFlagsRes.error, undefined);
+      const overrideFlagsCall = recordedCalls[callsBeforeOverrideFlags];
+      assert.ok(overrideFlagsCall, 'Expected medical-fatigue override call to be recorded');
+      assert.equal(
+        overrideFlagsCall.systemInstruction.includes('Kobe Verstraeten'),
+        false,
+        'Expected explicit includeInjured: false to override medical-fatigue preset',
+      );
+      assert.ok(
+        overrideFlagsCall.systemInstruction.includes('Jonas Vermeiren'),
+        'Expected Jonas Vermeiren to remain included in medical-fatigue when only includeInjured is false',
+      );
+
+      const callsBeforeNonBoolFlags = recordedCalls.length;
+      const nonBoolFlagsRes = await provider.callApi('Who is my strongest goalkeeper right now?', {
+        vars: {
+          fixturePreset: 'medical-fatigue',
+          includeInjured: 'false',
+        },
+      });
+      assert.equal(nonBoolFlagsRes.error, undefined);
+      const nonBoolFlagsCall = recordedCalls[callsBeforeNonBoolFlags];
+      assert.ok(nonBoolFlagsCall, 'Expected non-boolean flag call to be recorded');
+      assert.ok(
+        nonBoolFlagsCall.systemInstruction.includes('Kobe Verstraeten'),
+        'Expected non-boolean includeInjured to resolve to undefined and preserve medical-fatigue preset',
+      );
+
       stubMode = 'valid';
       // 6b. Input CA/PA scrubbing on tactical-chat
       const chatScrubRes = await provider.callApi(
@@ -2892,7 +2956,35 @@ async function main() {
       ['squad-edge-cases', allSquadEdgesFixture],
       ['composed-squad-edges', composedSquadEdgesFixture],
     ]) {
+      const playerIds = fixtureState.players.map((p) => p.id);
+      const playerUids = fixtureState.players.map((p) => p.uid);
+      const playerNumbers = fixtureState.players.map((p) => p.number);
+      assert.equal(
+        new Set(playerIds).size,
+        playerIds.length,
+        `Expected ${label} fixture players to have unique id values`,
+      );
+      assert.equal(
+        new Set(playerUids).size,
+        playerUids.length,
+        `Expected ${label} fixture players to have unique uid values`,
+      );
+      assert.equal(
+        new Set(playerNumbers).size,
+        playerNumbers.length,
+        `Expected ${label} fixture players to have unique shirt number values`,
+      );
       const compiledPresetContext = buildLiveTacticalAnalystContext(fixtureState);
+      if (label === 'medical-fatigue' || label === 'squad-edge-cases') {
+        assert.ok(
+          compiledPresetContext.includes('Jens Peeters'),
+          `Expected ${label} compiled context to retain Jens Peeters`,
+        );
+        assert.ok(
+          compiledPresetContext.includes('Kobe Verstraeten'),
+          `Expected ${label} compiled context to include Kobe Verstraeten`,
+        );
+      }
       assert.doesNotMatch(
         compiledPresetContext,
         /\bundefined\b/,

@@ -1913,3 +1913,125 @@ test('Markdown table IP/OOP role swaps, parenthesized phase labels, heading-scop
     console.warn = originalWarn;
   }
 });
+
+test('R973: isolates multi-field server validation, ignores surname/prose duties, retains heading phase across intro prose, and keeps phase setup colons attached', () => {
+  // 1. Cross-field isolation in attachServerAccuracyWarnings (heading bleed & table bleed)
+  const originalWarn = console.warn;
+  console.warn = () => {};
+  try {
+    const headingBleedPayload: Record<string, unknown> = {
+      analysisMarkdown: ['### Out-of-Possession (OOP)', '- RW: Tracking Winger'].join('\n'),
+      immediateClicks: ['- Switch DM to Deep-Lying Playmaker in possession.'],
+    };
+    const headingWarnings = attachServerAccuracyWarnings(headingBleedPayload, {
+      route: '/api/fm27/tactical-chat',
+    });
+    assert.deepEqual(headingWarnings, []);
+    assert.equal(headingBleedPayload.accuracyWarnings, undefined);
+
+    const tableBleedPayload: Record<string, unknown> = {
+      analysisMarkdown: ['| Player | CA |', '| --- | --- |', '| Bukayo Saka | 4.5★ |'].join('\n'),
+      chronicleOutcomeMetric: 'Matchday | 18',
+    };
+    const tableWarnings = attachServerAccuracyWarnings(tableBleedPayload, {
+      route: '/api/fm27/tactical-chat',
+    });
+    assert.deepEqual(tableWarnings, []);
+    assert.equal(tableBleedPayload.accuracyWarnings, undefined);
+  } finally {
+    console.warn = originalWarn;
+  }
+
+  // 2. Surname and prose phrases do not trigger legacy FM24 duty warnings
+  for (const cleanDutyProse of [
+    '**DM – De Jong**: anchor the base of midfield. **ST – At 22**, he leads the line.',
+    'CB - De Ligt holds the defensive line cleanly.',
+    'W - At home, press higher up the touchline.',
+    'Deep-Lying Playmaker – De Jong dictates build-up tempo.',
+  ]) {
+    const check = checkFm27ResponseWarnings(cleanDutyProse);
+    assert.equal(
+      check.passed,
+      true,
+      `Expected clean surname/prose to pass: "${cleanDutyProse}", got: ${JSON.stringify(check.warnings)}`,
+    );
+    assert.deepEqual(check.warnings, []);
+  }
+
+  // Genuine legacy FM24 duties still trigger warnings
+  for (const genuineLegacyDuty of [
+    'Play him as DM-De at the base.',
+    'Use DLP - Su in midfield.',
+    'Start AF (At) up front.',
+    'Set CM - De and ST - At.',
+    'Assign Deep-Lying Playmaker - De in midfield.',
+  ]) {
+    const check = checkFm27ResponseWarnings(genuineLegacyDuty);
+    assert.equal(check.passed, false, `Expected legacy duty to fail: "${genuineLegacyDuty}"`);
+    assert.ok(
+      check.warnings.some((w) => w.includes('legacy FM24 duty')),
+      `Expected legacy FM24 duty warning for "${genuineLegacyDuty}", got: ${JSON.stringify(check.warnings)}`,
+    );
+  }
+
+  // 3. Heading scanner retains activeHeadingPhase across intro sentences and resets on horizontal rule
+  const oopIntroMarkdown = [
+    '### Out-of-Possession (OOP)',
+    'Drop into a compact 4-4-2 mid-block and screen central lanes.',
+    '- DM (Bruno): Deep-Lying Playmaker',
+  ].join('\n');
+  const oopIntroCheck = checkFm27ResponseWarnings(oopIntroMarkdown);
+  assert.equal(oopIntroCheck.passed, false);
+  assert.ok(
+    oopIntroCheck.warnings.some((w) =>
+      w.includes('"Deep-Lying Playmaker" is an In-Possession (IP) role'),
+    ),
+    `Expected OOP phase conflation warning, got: ${JSON.stringify(oopIntroCheck.warnings)}`,
+  );
+
+  const ipIntroMarkdown = [
+    '### In-Possession (IP)',
+    'Build patiently through the half-spaces before switching wide.',
+    '- RW (Saka): Tracking Winger',
+  ].join('\n');
+  const ipIntroCheck = checkFm27ResponseWarnings(ipIntroMarkdown);
+  assert.equal(ipIntroCheck.passed, false);
+  assert.ok(
+    ipIntroCheck.warnings.some((w) =>
+      w.includes('"Tracking Winger" is an Out-of-Possession (OOP) role'),
+    ),
+    `Expected IP phase conflation warning, got: ${JSON.stringify(ipIntroCheck.warnings)}`,
+  );
+
+  const hrResetMarkdown = [
+    '### Out-of-Possession (OOP)',
+    'Stay compact in midfield.',
+    '---',
+    '- DM (Bruno): Deep-Lying Playmaker',
+  ].join('\n');
+  assert.equal(checkFm27ResponseWarnings(hrResetMarkdown).passed, true);
+
+  // 4. Colon-delimited phase setup/shape labels stay attached to following role assignments
+  for (const setupConflation of [
+    'Out-of-Possession (OOP) setup: deploy Bruno as Deep-Lying Playmaker.',
+    'Out-of-Possession (OOP) setup: Deep-Lying Playmaker.',
+    'In-Possession shape: assign Saka as Tracking Winger.',
+  ]) {
+    const check = checkFm27ResponseWarnings(setupConflation);
+    assert.equal(
+      check.passed,
+      false,
+      `Expected phase setup conflation to fail: "${setupConflation}"`,
+    );
+    assert.ok(
+      check.warnings.some((w) => w.includes('Conflated FM27 phase')),
+      `Expected phase conflation warning for "${setupConflation}", got: ${JSON.stringify(check.warnings)}`,
+    );
+  }
+
+  const validPhaseSetup = checkFm27ResponseWarnings(
+    'Out-of-Possession (OOP) setup: deploy Bruno as Screening Defensive Midfielder.',
+  );
+  assert.equal(validPhaseSetup.passed, true);
+  assert.deepEqual(validPhaseSetup.warnings, []);
+});
