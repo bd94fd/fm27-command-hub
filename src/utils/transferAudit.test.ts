@@ -2041,3 +2041,106 @@ test('R683: buildSquadTransferAudit filters match bonuses out of Release Clause 
     `Zero/negative/NaN/Infinity clauses must omit Release Clause tag, got: ${invalidClauseAdvice.tags.join(', ')}`,
   );
 });
+
+test('R972: buildSquadTransferAudit classifies explicit and inferred loaned-out players as loaned_out, excludes them from ready U21 depth and benchmarks, and emits Hold + Loaned Out', () => {
+  const seniorSt = makePlayer({
+    id: 'r972-st-senior',
+    name: 'Senior Striker',
+    position: 'ST (C)',
+    age: 26,
+    ability: 3.0,
+    potential: 3.0,
+    wagePw: 12_000,
+    expires: '30/06/2029',
+    positionRatings: { STC: 20 },
+  });
+  const explicitLoanedOutU21: PlayerRecord = {
+    ...makePlayer({
+      id: 'r972-st-loaned-explicit',
+      name: 'Tomas LoanedOut',
+      position: 'ST (C)',
+      age: 20,
+      ability: 3.5,
+      potential: 4.5,
+      status: 'Youth',
+      teamSlot: 1,
+      squadUnit: 'U21',
+      onLoan: true,
+      wagePw: 6_000,
+      loanDetails: {
+        parentClub: null,
+        parentClubUid: null,
+        loanStart: null,
+        loanEnd: '30/06/2027',
+        loanMonthsLeft: 6,
+        parentWagePw: 6_000,
+        borrowerWagePw: 4_000,
+        wageSharePct: 67,
+      },
+      expires: '30/06/2030',
+      positionRatings: { STC: 20 },
+    }),
+    isLoanedOut: true,
+  } as PlayerRecord;
+  const inferredLoanedOutU21 = makePlayer({
+    id: 'r972-st-loaned-inferred',
+    name: 'Inferred LoanedOut',
+    position: 'ST (C)',
+    age: 19,
+    ability: 4.5,
+    potential: 5.0,
+    status: 'Youth',
+    teamSlot: 1,
+    squadUnit: 'U21',
+    onLoan: true,
+    ownerTeamType: 1,
+    teamType: 0,
+    wagePw: 5_000,
+    expires: '30/06/2030',
+    positionRatings: { STC: 20 },
+  });
+
+  assert.equal(classifySquadTier(explicitLoanedOutU21), 'loaned_out');
+  assert.equal(classifySquadTier(inferredLoanedOutU21), 'loaned_out');
+
+  const activeOnlyBench = computeDynamicSquadTierBenchmarks([seniorSt]);
+  const withLoanedOutBench = computeDynamicSquadTierBenchmarks([
+    seniorSt,
+    explicitLoanedOutU21,
+    inferredLoanedOutU21,
+  ]);
+  assert.equal(withLoanedOutBench.p75AbilityStars, activeOnlyBench.p75AbilityStars);
+  assert.equal(withLoanedOutBench.firstTeamStarterFloor, activeOnlyBench.firstTeamStarterFloor);
+
+  const roster = [seniorSt, explicitLoanedOutU21, inferredLoanedOutU21];
+  const audit = buildSquadTransferAudit(roster, '15/01/2027');
+  assert.equal(audit.squadTierCounts.senior, 1);
+  assert.equal(audit.squadTierCounts.youthReserve, 0);
+  assert.equal(audit.squadTierCounts.onLoan, 0);
+  assert.equal(audit.squadTierCounts.loanedOut, 2);
+
+  const stNeed = audit.positionalNeeds.find((n) => n.code === 'ST');
+  assert.ok(stNeed);
+  assert.equal(stNeed.seniorPrimaryPlayers.length, 1);
+  assert.equal(stNeed.youthReservePlayers.length, 0);
+  assert.equal(stNeed.firstTeamReadyYouthPlayers.length, 0);
+  assert.equal(stNeed.onLoanPlayers.length, 0);
+  assert.equal(stNeed.effectiveReadyCount, 1);
+  assert.notEqual(stNeed.status, 'Promote Internal');
+
+  for (const loanedId of ['r972-st-loaned-explicit', 'r972-st-loaned-inferred']) {
+    const adv = audit.playerAdvice.find((a) => a.player.id === loanedId);
+    assert.ok(adv);
+    assert.equal(adv.squadTier, 'loaned_out');
+    assert.equal(adv.verdict, 'Hold');
+    assert.ok(adv.tags.includes('Loaned Out'));
+    assert.equal(
+      adv.tags.some((t) => t.startsWith('Promote')),
+      false,
+    );
+  }
+
+  // TRANSFER_AUDIT_CACHE WeakMap hit on unmodified players array reference
+  const cachedAudit = buildSquadTransferAudit(roster, '15/01/2027');
+  assert.equal(cachedAudit, audit);
+});

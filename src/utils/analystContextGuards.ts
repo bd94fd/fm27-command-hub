@@ -98,6 +98,65 @@ export function formatOptionalShortlistWage(
 }
 
 /**
+ * Formats an explicit `[LOANED OUT]` marker for loaned-out squad players
+ * (empty string for all other squad entries).
+ */
+export function formatLoanedOutStatusTag(player: LoanedOutPlayerLike): string {
+  return isLoanedOutSquadPlayer(player) ? ' [LOANED OUT]' : '';
+}
+
+/**
+ * Returns `'LOANED OUT'` standing label when a squad entry is away on loan,
+ * or `null` otherwise.
+ */
+export function resolveLoanedOutStandingLabel(player: LoanedOutPlayerLike): 'LOANED OUT' | null {
+  return isLoanedOutSquadPlayer(player) ? 'LOANED OUT' : null;
+}
+
+/**
+ * Resolves outgoing loans with canonical fallback order: hydrated save first,
+ * then decoded payload, then `null`.
+ */
+export function resolveAnalystLoansOut<T>(
+  hydratedFmSave?: { loansOut?: T[] | null } | null,
+  decoded?: { loansOut?: T[] | null } | null,
+): T[] | null {
+  return hydratedFmSave?.loansOut ?? decoded?.loansOut ?? null;
+}
+
+/**
+ * Resolves in-game shortlist targets with canonical fallback order: decoded
+ * payload first, then hydrated save, then an empty array.
+ */
+export function resolveAnalystInGameShortlist<T>(
+  decoded?: { recruitmentTargets?: T[] | null } | null,
+  hydratedFmSave?: { recruitmentTargets?: T[] | null } | null,
+): T[] {
+  return decoded?.recruitmentTargets ?? hydratedFmSave?.recruitmentTargets ?? [];
+}
+
+/**
+ * Normalizes 1–100 percentage metrics (condition, sharpness), treating `0`
+ * sentinels and non-finite / out-of-range values as missing (`null`).
+ * Mirrors `normalizeFitnessPercent` in `squadMedicalFitness.ts` without
+ * statically pulling lazy medical modules into analyst startup chunks.
+ */
+export function normalizeAnalystFitnessPercent(raw?: number | null): number | null {
+  if (typeof raw !== 'number' || !Number.isFinite(raw)) return null;
+  const rounded = Math.round(raw);
+  return rounded > 0 && rounded <= 100 ? rounded : null;
+}
+
+/**
+ * Formats a compact `C<num>%` or `C?%` prompt token using
+ * `normalizeAnalystFitnessPercent` so undecoded `0` sentinels never render `C0%`.
+ */
+export function formatAnalystConditionToken(raw?: number | null): string {
+  const pct = normalizeAnalystFitnessPercent(raw);
+  return `C${pct ?? '?'}%`;
+}
+
+/**
  * Formats financial runway months while guarding the `999` positive-cashflow
  * sentinel emitted by `hydrateFinances.ts`.
  */

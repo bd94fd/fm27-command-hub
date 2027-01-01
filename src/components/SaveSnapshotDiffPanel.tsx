@@ -94,7 +94,10 @@ import {
   subscribeShortlistAgentQuotesUpdates,
 } from '../utils/shortlistAgentQuotesSchema';
 import { parseFmDate } from '../utils/fmDate';
-import { useCancellableAiRequest } from '../hooks/useCancellableAiRequest';
+import {
+  DEEP_AI_REQUEST_TIMEOUT_MS,
+  useCancellableAiRequest,
+} from '../hooks/useCancellableAiRequest';
 import { useInlineConfirm } from '../hooks/useInlineConfirm';
 import { deriveFootballSeasonLabel } from '../utils/matchScopeHelpers';
 import { selectJourneyPair } from '../utils/saveJourneyTimeline';
@@ -1076,7 +1079,9 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = React
         }
         briefingCacheEpochRef.current += 1;
         activeBriefingContextKeyRef.current = briefingContextKey;
-        const { signal, isCurrent, resolveFailure, finish } = beginBriefingRequest();
+        const { signal, isCurrent, resolveFailure, finish } = beginBriefingRequest(
+          DEEP_AI_REQUEST_TIMEOUT_MS,
+        );
         const trigger = 'manual' as const;
         setAiLoading(true);
         setAiError(null);

@@ -8622,3 +8622,257 @@ test('async context preserves club reputation on zero-vacancy saves without pois
   );
   assert.equal(asyncCtx, syncCtx);
 });
+
+test('R972: live context wires rematch notes, [LOANED OUT] profile tags, EUR loan watch with clubMatchesPlayed, decoded loansOut, hydrated recruitmentTargets, and condition: 0 -> C?%', async () => {
+  const baseGk = samplePlayers[0];
+  const baseStriker = samplePlayers[1];
+  const loanedOutU21: PlayerRecord = {
+    ...baseStriker,
+    id: 'r972-lo-u21',
+    uid: 77101,
+    name: 'Tomas LoanedOut',
+    position: 'ST (C)',
+    age: 20,
+    ability: 3.5,
+    potential: 4.5,
+    status: 'Youth',
+    teamSlot: 1,
+    squadUnit: 'U21',
+    onLoan: true,
+    ownerTeamType: 1,
+    teamType: 0,
+    wagePw: 8_000,
+    loanDetails: {
+      parentClub: null,
+      parentClubUid: null,
+      loanStart: null,
+      loanEnd: '30/06/2027',
+      loanMonthsLeft: 4,
+      parentWagePw: 8_000,
+      borrowerWagePw: 5_000,
+      wageSharePct: 63,
+    },
+    condition: 0,
+    positionRatings: { STC: 20 },
+  };
+  const incomingUnderusedLoan: PlayerRecord = {
+    ...baseStriker,
+    id: 'r972-in-loan',
+    uid: 77102,
+    name: 'Marco Borrowed',
+    position: 'M (C)',
+    age: 22,
+    ability: 3.0,
+    potential: 3.5,
+    status: 'Rotation',
+    onLoan: true,
+    wagePw: 30_000,
+    minutes: 90,
+    apps: '2',
+    condition: 0,
+    loanDetails: {
+      parentClub: 'FC Porto',
+      parentClubUid: 550,
+      loanStart: '01/07/2026',
+      loanEnd: '30/06/2027',
+      loanMonthsLeft: 4,
+      parentWagePw: 30_000,
+      borrowerWagePw: 15_000,
+      wageSharePct: 50,
+    },
+    positionRatings: { MC: 20 },
+  };
+  const zeroCondGk: PlayerRecord = {
+    ...baseGk,
+    id: 'r972-gk-zero',
+    uid: 77103,
+    name: 'Jan Keeper',
+    condition: 0,
+  };
+  const seniorSt: PlayerRecord = {
+    ...baseStriker,
+    id: 'r972-st-senior',
+    uid: 77104,
+    name: 'Senior Nine',
+    position: 'ST (C)',
+    age: 26,
+    ability: 3.0,
+    potential: 3.0,
+    status: 'Starter',
+    condition: 94,
+    positionRatings: { STC: 20 },
+  };
+
+  const makeMatchEntry = (overrides: Partial<MatchLogEntry>): MatchLogEntry => ({
+    id: 'r972-m-default',
+    eventNumber: 1,
+    date: '01/10/2026',
+    competition: 'League',
+    opponent: 'League Club 1',
+    venue: 'H',
+    score: '2-1',
+    result: 'W',
+    xGFor: 1.6,
+    xGAgainst: 0.9,
+    possession: 54,
+    shotsFor: '12 (5)',
+    shotsAgainst: '8 (3)',
+    cccFor: 2,
+    cccAgainst: 1,
+    passCompletion: 84,
+    goalTimeline: '',
+    potm: '',
+    defensiveWatchpoints: '',
+    tacticalAudit: '',
+    formation: '4-3-3 DM Wide',
+    ...overrides,
+  });
+
+  const fifteenMatches: MatchLogEntry[] = [
+    makeMatchEntry({
+      id: 'r972-m-arsenal',
+      eventNumber: 1,
+      date: '15/08/2026',
+      opponent: 'Arsenal',
+      venue: 'A',
+      score: '1-2',
+      result: 'L',
+      xGFor: 1.0,
+      xGAgainst: 1.9,
+      possession: 44,
+      managerNote: 'Compact mid-block stopped their wide overloads | CA: 170 leaked',
+    }),
+    ...Array.from({ length: 14 }, (_, idx) =>
+      makeMatchEntry({
+        id: `r972-m-${idx + 2}`,
+        eventNumber: idx + 2,
+        date: `${String((idx % 20) + 1).padStart(2, '0')}/${idx < 7 ? '10' : '11'}/2026`,
+        opponent: `League Club ${idx + 1}`,
+        venue: idx % 2 === 0 ? 'H' : 'A',
+      }),
+    ),
+  ];
+
+  const hydratedOnlyTarget = {
+    uid: 99123,
+    name: 'Target Striker',
+    position: 'ST (C)',
+    primaryPosition: 'ST (C)',
+    age: 22,
+    club: 'Standard Liege',
+    nation: 'BEL',
+    ability: 3.5,
+    potential: 4.5,
+    wagePw: 9_000,
+    marketValue: 2_500_000,
+    askingPrice: 3_000_000,
+    expires: '30/06/2028',
+    attributes: { ...baseStriker.attributes, finishing: 16, pace: 15, composure: 15 },
+  };
+
+  const decodedOnlyLoanOut = {
+    uid: 77101,
+    name: 'Tomas LoanedOut',
+    position: 'ST (C)',
+    age: 20,
+    loanClub: 'KV Kortrijk',
+    apps: 12,
+    minutes: 950,
+    goals: 6,
+    assists: 2,
+    avgRating: 7.21,
+    loanEnd: '30/06/2027',
+    contractEnd: '30/06/2030',
+    wagePw: 8_000,
+    borrowerWagePw: 5_000,
+  };
+
+  const state: LiveAnalystStateInput = {
+    clubName: 'KVV Zelzate',
+    managerName: 'Bobby Dean',
+    saveDate: '15/01/2027',
+    nextFixture: 'Arsenal (H) · League',
+    leagueStandingSub: '2nd · 35 pts',
+    wageSpend: '€60K/wk',
+    balance: '€4.2M',
+    currencySymbol: '€',
+    players: [zeroCondGk, seniorSt, incomingUnderusedLoan, loanedOutU21],
+    matches: fifteenMatches,
+    activeLineupOverride: {
+      shape: '4-3-3 DM Wide',
+      slots: [
+        {
+          slotId: 'GK',
+          playerName: 'Jan Keeper',
+          ipRole: 'Goalkeeper',
+          oopRole: 'Goalkeeper',
+          condition: 0,
+        },
+      ],
+    },
+    hydratedFmSave: {
+      currencySymbol: '€',
+      saveDateLabel: '15/01/2027',
+      recruitmentTargets: [hydratedOnlyTarget],
+      decodedPayload: {
+        meta: {
+          clubName: 'KVV Zelzate',
+          managerName: 'Bobby Dean',
+          gameDateDmy: '15/01/2027',
+          currency: 'EUR',
+          currencySymbol: '€',
+        },
+        loansOut: [decodedOnlyLoanOut],
+        upcomingFixtures: [
+          {
+            dateIso: '2027-01-20',
+            dateDmy: '20/01/2027',
+            opponent: 'Arsenal',
+            competition: 'League',
+            venue: 'H',
+          },
+        ],
+      },
+    } as never,
+    userQuery:
+      'Match prep for Arsenal, evaluate Tomas LoanedOut, review shortlist Target Striker, and check loan watch & season recap',
+    storage: null,
+  };
+
+  const asyncCtx = await buildLiveTacticalAnalystContextAsync(state);
+  assert.ok(asyncCtx);
+  const syncCtx = buildLiveTacticalAnalystContext(state);
+  assert.equal(asyncCtx, syncCtx);
+
+  // 1. Rematch notes older than 5 matches surface cleanly without raw CA/PA leak
+  assert.match(syncCtx, /Rematch Memory \(1 vs Arsenal\):/);
+  assert.match(syncCtx, /Compact mid-block stopped their wide overloads/);
+  assert.equal(syncCtx.includes('CA: 170'), false);
+
+  // 2. Loaned-out U21 player is tagged [LOANED OUT] with LOANED OUT standing and omitted from Promote U21
+  assert.match(syncCtx, /Tomas LoanedOut\[U21\].*\|LOANED OUT\|.*\[LOANED OUT\]/);
+  assert.equal(syncCtx.includes('Promote U21'), false);
+
+  // 3. Non-GBP EUR Loan Watch uses €, clubMatchesPlayed classifies low-minutes loan as Underused (not Early Days), and decodedPayload.loansOut appears
+  assert.match(syncCtx, /Loan Watch: 1 out/);
+  assert.match(syncCtx, /€15,000\/wk of €30,000\/wk|€15K\/wk|€/);
+  assert.match(syncCtx, /Underused/);
+  assert.equal(syncCtx.includes('£15,000/wk'), false);
+  assert.equal(syncCtx.includes('Early Days'), false);
+
+  // 4. Shortlist target stored only in hydratedFmSave.recruitmentTargets loads dynamically and appears
+  assert.match(syncCtx, /Target Striker/);
+
+  // 5. Undecoded condition: 0 renders as C?% (never C0%) in Lineup Override and Squad Profiles
+  assert.equal(syncCtx.includes('C0%'), false);
+  assert.match(syncCtx, /GK:Jan Keeper\(Goalkeeper\/Goalkeeper,C\?%\)/);
+  assert.match(syncCtx, /Jan Keeper\|GK\|.*\|C\?%\|/);
+
+  // Also verify War Room XI (without activeLineupOverride) renders C?% for condition: 0
+  const noOverrideCtx = buildLiveTacticalAnalystContext({
+    ...state,
+    activeLineupOverride: null,
+  });
+  assert.equal(noOverrideCtx.includes('C0%'), false);
+  assert.match(noOverrideCtx, /GK:Jan Keeper\(\d+%,C\?%\)/);
+});

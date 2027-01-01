@@ -434,7 +434,7 @@ test('R966: loaned-out players without explicit isLoanedOut flag delegate to isL
   );
   assert.equal(expiryCounts.allClubCount, 1);
   assert.equal(expiryCounts.onLoanCount, 1);
-  assert.notEqual(classifySquadTier(cachedLoanedOutPartial), 'on_loan');
+  assert.equal(classifySquadTier(cachedLoanedOutPartial), 'loaned_out');
   assert.equal(classifySquadTier(incomingWithParent), 'on_loan');
   const audit = buildSquadTransferAudit(
     [cachedLoanedOutPartial, incomingWithParent],
@@ -447,6 +447,12 @@ test('R966: loaned-out players without explicit isLoanedOut flag delegate to isL
   );
   const loanedOutAdvice = audit.playerAdvice.find((a) => a.player.id === 'r966-lo-partial');
   const incomingAdvice = audit.playerAdvice.find((a) => a.player.id === 'r966-in-loan');
-  assert.ok(loanedOutAdvice && !loanedOutAdvice.tags.includes('Loaned In'));
+  assert.ok(
+    loanedOutAdvice &&
+      loanedOutAdvice.squadTier === 'loaned_out' &&
+      loanedOutAdvice.verdict === 'Hold' &&
+      loanedOutAdvice.tags.includes('Loaned Out') &&
+      !loanedOutAdvice.tags.includes('Loaned In'),
+  );
   assert.ok(incomingAdvice && incomingAdvice.tags.includes('Loaned In'));
 });

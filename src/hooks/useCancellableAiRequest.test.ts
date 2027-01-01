@@ -14,7 +14,10 @@ import {
 } from '../test/domTestHarness';
 import { CurrencyProvider } from '../context/CurrencyContext';
 import { ApiResponseError, createAiRequestTimeoutError } from '../utils/apiResponse';
+import { DEEP_AI_TIMEOUT_MS } from '../../server/config';
 import {
+  DEEP_AI_REQUEST_TIMEOUT_MS,
+  DEFAULT_AI_REQUEST_TIMEOUT_MS,
   isAbortError,
   useCancellableAiRequest,
   type UseCancellableAiRequestResult,
@@ -307,5 +310,69 @@ describe('useCancellableAiRequest (R689)', () => {
     assert.equal(fallbackTimeout.classified.httpStatus, 408);
 
     unmount();
+  });
+
+  test('R972: DEEP_AI_REQUEST_TIMEOUT_MS exceeds server DEEP_AI_TIMEOUT_MS, stays active past 55s, maps 70s expiry to HTTP 408, and cancels on contextKey switch or unmount', (t) => {
+    t.mock.timers.enable({ apis: ['setTimeout'] });
+    assert.equal(DEFAULT_AI_REQUEST_TIMEOUT_MS, 55_000);
+    assert.equal(DEEP_AI_REQUEST_TIMEOUT_MS, 70_000);
+    assert.ok(
+      DEEP_AI_REQUEST_TIMEOUT_MS > DEEP_AI_TIMEOUT_MS,
+      `Expected client deep timeout (${DEEP_AI_REQUEST_TIMEOUT_MS}ms) to exceed server DEEP_AI_TIMEOUT_MS (${DEEP_AI_TIMEOUT_MS}ms)`,
+    );
+
+    let latest: UseCancellableAiRequestResult | null = null;
+    function Probe({ contextKey }: { contextKey: string }) {
+      latest = useCancellableAiRequest({ contextKey });
+      return null;
+    }
+
+    const { rerender, unmount } = render(
+      createElement(CurrencyProvider, {
+        currencySymbol: '£',
+        children: createElement(Probe, { contextKey: 'pair-a' }),
+      }),
+    );
+
+    assert.ok(latest);
+    const deepReq = (latest as UseCancellableAiRequestResult).beginRequest(
+      DEEP_AI_REQUEST_TIMEOUT_MS,
+    );
+    // Past 55s default timeout, deep request must still be active
+    t.mock.timers.tick(DEFAULT_AI_REQUEST_TIMEOUT_MS + 1_000);
+    assert.equal(deepReq.signal.aborted, false);
+    assert.equal(deepReq.didTimeout(), false);
+    assert.equal(deepReq.isCurrent(), true);
+
+    // At 70s deep timeout, request aborts and maps to HTTP 408
+    t.mock.timers.tick(DEEP_AI_REQUEST_TIMEOUT_MS - DEFAULT_AI_REQUEST_TIMEOUT_MS);
+    assert.equal(deepReq.signal.aborted, true);
+    assert.equal(deepReq.didTimeout(), true);
+    const abortErr = new Error('The operation was aborted.');
+    abortErr.name = 'AbortError';
+    const resolved = deepReq.resolveFailure(abortErr, createAiRequestTimeoutError);
+    assert.ok(resolved);
+    assert.equal((resolved.error as ApiResponseError).status, 408);
+
+    // Switching contextKey cancels an active deep request before expiry
+    const pairSwitchReq = (latest as UseCancellableAiRequestResult).beginRequest(
+      DEEP_AI_REQUEST_TIMEOUT_MS,
+    );
+    rerender(
+      createElement(CurrencyProvider, {
+        currencySymbol: '£',
+        children: createElement(Probe, { contextKey: 'pair-b' }),
+      }),
+    );
+    assert.equal(pairSwitchReq.signal.aborted, true);
+    assert.equal(pairSwitchReq.didTimeout(), false);
+
+    // Unmounting cancels an active deep request before expiry
+    const unmountReq = (latest as UseCancellableAiRequestResult).beginRequest(
+      DEEP_AI_REQUEST_TIMEOUT_MS,
+    );
+    unmount();
+    assert.equal(unmountReq.signal.aborted, true);
+    assert.equal(unmountReq.didTimeout(), false);
   });
 });

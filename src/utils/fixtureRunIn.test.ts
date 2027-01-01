@@ -14,7 +14,7 @@ import {
   MAX_FIXTURE_RUN_IN_ITEMS,
 } from './fixtureRunIn';
 import { hasUpcomingFixtureCongestion } from './tacticalAnalystContext';
-import type { PlayerRecord } from '../types/fm27';
+import type { MatchLogEntry, PlayerRecord } from '../types/fm27';
 import type { LeagueTableRow, UpcomingFixtureRecord } from '../types/fmSave';
 import { makeComponentHydratedSave } from '../test/componentFixtures';
 
@@ -788,5 +788,130 @@ describe('R448 buildFixtureRunInSummary selector', () => {
     assert.ok(profile);
     assert.equal(profile.pace, 15);
     assert.equal(profile.passing, 15);
+  });
+
+  test('R972: formatMatchPrepContextForAnalyst surfaces sanitized rematch notes older than 5 matches, matches diacritics, excludes future/blank notes, and works in Fast Sync without nextOpponentScout', () => {
+    const makeMatch = (overrides: Partial<MatchLogEntry>): MatchLogEntry => ({
+      id: 'm-1',
+      eventNumber: 1,
+      date: '10/08/2026',
+      competition: 'League',
+      opponent: 'Atlético Madrid',
+      venue: 'A',
+      score: '1-2',
+      result: 'L',
+      xGFor: 1.1,
+      xGAgainst: 1.8,
+      possession: 46,
+      shotsFor: '9 (3)',
+      shotsAgainst: '12 (5)',
+      cccFor: 1,
+      cccAgainst: 2,
+      passCompletion: 82,
+      goalTimeline: '',
+      potm: '',
+      defensiveWatchpoints: '',
+      tacticalAudit: '',
+      formation: '4-3-3 DM Wide',
+      ...overrides,
+    });
+
+    const matches: MatchLogEntry[] = [
+      // Oldest matching reverse fixture (> 5 matches ago) with CA/PA token & pipe delimiter
+      makeMatch({
+        id: 'm-old-1',
+        date: '15/08/2026',
+        opponent: 'Atlético Madrid',
+        venue: 'A',
+        score: '1-2',
+        managerNote: 'Press their right-back | watch CA: 162 striker on transitions',
+      }),
+      // Newer matching cup fixture
+      makeMatch({
+        id: 'm-cup-2',
+        date: '12/11/2026',
+        opponent: 'Atletico Madrid',
+        venue: 'H',
+        score: '2-0',
+        managerNote: 'Low block worked cleanly against their wing-backs',
+      }),
+      // Third matching friendly
+      makeMatch({
+        id: 'm-fr-3',
+        date: '20/12/2026',
+        opponent: 'ATLETICO MADRID',
+        venue: 'H',
+        score: '1-1',
+        managerNote: 'Switch to double pivot after 60m',
+      }),
+      // Fourth oldest match (should be capped to 3 newest in fullText)
+      makeMatch({
+        id: 'm-oldest-4',
+        date: '01/05/2026',
+        opponent: 'Atlético Madrid',
+        venue: 'A',
+        score: '0-1',
+        managerNote: 'Fourth oldest note should be trimmed',
+      }),
+      // Blank note (must be excluded)
+      makeMatch({
+        id: 'm-blank',
+        date: '01/01/2027',
+        opponent: 'Atlético Madrid',
+        venue: 'H',
+        score: '0-0',
+        managerNote: '   \n\t  ',
+      }),
+      // Future/same-day fixture (must be excluded via upcomingDate cutoff)
+      makeMatch({
+        id: 'm-future',
+        date: '14/03/2027',
+        opponent: 'Atlético Madrid',
+        venue: 'H',
+        score: '3-0',
+        managerNote: 'Future note must not leak into pre-match prep',
+      }),
+      // Five intervening matches against other clubs
+      ...Array.from({ length: 5 }, (_, idx) =>
+        makeMatch({
+          id: `m-other-${idx}`,
+          date: `0${idx + 1}/02/2027`,
+          opponent: `Other Club ${idx}`,
+          score: '2-1',
+          result: 'W',
+          managerNote: `Other club note ${idx}`,
+        }),
+      ),
+    ];
+
+    // Fast Sync path: nextOpponentScout is null, opponent resolved from upcomingFixtures
+    const result = formatMatchPrepContextForAnalyst({
+      upcomingFixtures: [
+        {
+          dateIso: '2027-03-14',
+          dateDmy: '14/03/2027',
+          opponent: 'Atletico Madrid',
+          competition: 'Champions League',
+          venue: 'H',
+        },
+      ],
+      nextOpponentScout: null,
+      matches,
+      isFastSync: true,
+    });
+
+    assert.ok(result);
+    assert.match(result.fullText, /Rematch Memory \(3 vs Atletico Madrid\):/);
+    assert.match(result.fullText, /Switch to double pivot after 60m/);
+    assert.match(result.fullText, /Low block worked cleanly against their wing-backs/);
+    assert.match(result.fullText, /Press their right-back \/ watch/);
+    assert.equal(result.fullText.includes('CA: 162'), false);
+    assert.equal(result.fullText.includes('Future note must not leak'), false);
+    assert.equal(result.fullText.includes('Fourth oldest note should be trimmed'), false);
+    assert.equal(result.fullText.includes('Other club note'), false);
+
+    // Compact text includes only the single newest note
+    assert.match(result.compactText, /Rematch Memory \(Atletico Madrid\): 20\/12\/2026/);
+    assert.equal(result.compactText.includes('Low block worked cleanly'), false);
   });
 });

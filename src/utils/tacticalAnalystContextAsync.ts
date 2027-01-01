@@ -177,10 +177,15 @@ import { countSquadPool, describeSquadPool, hasPlayerMatchStats } from './squadP
 import type { getBestIpRoleFitForPlayer as GetBestIpRoleFitForPlayerFn } from './playerCardAnalysis';
 import { readValidAttribute } from './attributeValidity';
 import {
+  formatAnalystConditionToken,
   formatFinancialRunwayMonthsLabel,
+  formatLoanedOutStatusTag,
   isMatchdayEligibleSquadPlayer,
   isVerifiedIncomingLoanPlayer,
   partitionAnalystSquad,
+  resolveAnalystInGameShortlist,
+  resolveAnalystLoansOut,
+  resolveLoanedOutStandingLabel,
   selectActiveFirstTeamSolverPool,
   SHORTLIST_FAST_PATH_TARGET_LIMIT,
 } from './analystContextGuards';
@@ -1639,7 +1644,10 @@ function createCachedAnalystAssembler(
   if (state.activeLineupOverride && state.activeLineupOverride.slots.length > 0) {
     const ov = state.activeLineupOverride;
     const ovCompact = ov.slots
-      .map((s) => `${s.slotId}:${s.playerName}(${s.ipRole}/${s.oopRole},C${s.condition ?? '?'}%)`)
+      .map(
+        (s) =>
+          `${s.slotId}:${s.playerName}(${s.ipRole}/${s.oopRole},${formatAnalystConditionToken(s.condition)})`,
+      )
       .join(' | ');
     const ovLines = [
       `=== ACTIVE PITCH BUILDER LINEUP OVERRIDE (${ov.shape}${ov.applyToAnalystOnly ? ' · Analyst-Only' : ''}) ===`,
@@ -1659,7 +1667,8 @@ function createCachedAnalystAssembler(
     const xiCompact = effectiveWarRoomXi
       .filter((s) => s.player)
       .map(
-        (s) => `${s.label}:${s.player!.name}(${s.combinedFitPct}%,C${s.player!.condition ?? '?'}%)`,
+        (s) =>
+          `${s.label}:${s.player!.name}(${s.combinedFitPct}%,${formatAnalystConditionToken(s.player!.condition)})`,
       )
       .join(' | ');
     const header =
@@ -1810,9 +1819,11 @@ function createCachedAnalystAssembler(
   if (deps.buildLoanWatchSummary && deps.formatLoanWatchForAnalyst) {
     const loanWatchSummary = deps.buildLoanWatchSummary({
       players,
-      loansOut: hydratedFmSave?.loansOut ?? null,
+      loansOut: resolveAnalystLoansOut(hydratedFmSave, decoded),
       saveDate,
-      fastSync: hydratedFmSave?.fastSync === true,
+      clubMatchesPlayed: summary.played || null,
+      fastSync: Boolean(hydratedFmSave?.fastSync ?? decoded?.fastSync ?? decoded?.meta?.fastSync),
+      currencySymbol,
     });
     calibrationLines.push(deps.formatLoanWatchForAnalyst(loanWatchSummary));
   }
@@ -2229,7 +2240,7 @@ function createCachedAnalystAssembler(
   const { effectiveShortlistTargets, allShortlistSourceTargets, resolvedAgentQuotes } =
     deps.resolveAnalystShortlistPool
       ? deps.resolveAnalystShortlistPool({
-          inGameShortlist: decoded?.recruitmentTargets || [],
+          inGameShortlist: resolveAnalystInGameShortlist(decoded, hydratedFmSave),
           trackedTargets,
           importedScoutingTargets: state.importedScoutingTargets || [],
           storedAgentQuotes,
@@ -2253,6 +2264,7 @@ function createCachedAnalystAssembler(
         nextOpponentScout: decoded?.nextOpponentScout ?? null,
         managedXiPlayers:
           managedXiForMatchPrep.length > 0 ? managedXiForMatchPrep : players.slice(0, 11),
+        matches,
         isFastSync: Boolean(
           hydratedFmSave?.fastSync ?? decoded?.fastSync ?? decoded?.meta?.fastSync,
         ),
@@ -2488,7 +2500,7 @@ function createCachedAnalystAssembler(
             saveDate: hydratedFmSave?.saveDateLabel || saveDate,
             players,
             matches,
-            loansOut: hydratedFmSave?.loansOut ?? null,
+            loansOut: resolveAnalystLoansOut(hydratedFmSave, decoded),
             leagueStanding: decoded?.leagueStanding ?? null,
             bankBalance: decoded?.finances?.balance ?? null,
             runwayLabel: hydratedFmSave?.financialRunway?.status
@@ -2679,6 +2691,7 @@ function createCachedAnalystAssembler(
     const banTag = blocksNext ? ' [BANNED]' : pBans.length > 0 ? ' [CUP-BAN]' : '';
     const injTag = p.status === 'Injured' ? ' [INJ]' : '';
     const loanTag = isVerifiedIncomingLoanPlayer(p) ? ' [LOAN]' : '';
+    const loanedOutTag = formatLoanedOutStatusTag(p);
     const trialTag = p.onTrial ? ' [ON TRIAL]' : '';
     const unitTag =
       p.teamSlot && p.teamSlot > 0
@@ -2688,17 +2701,20 @@ function createCachedAnalystAssembler(
             ? '[U21]'
             : '[RES]'
         : '';
+    const loanedOutStanding = resolveLoanedOutStandingLabel(p);
     const standing = p.onTrial
       ? 'TRIAL'
-      : isSurplusPlayer(p)
-        ? 'SURPLUS'
-        : p.status === 'Starter'
-          ? 'Start'
-          : p.status === 'Rotation'
-            ? 'Rot'
-            : p.status === 'Youth'
-              ? 'Yth'
-              : p.status;
+      : loanedOutStanding
+        ? loanedOutStanding
+        : isSurplusPlayer(p)
+          ? 'SURPLUS'
+          : p.status === 'Starter'
+            ? 'Start'
+            : p.status === 'Rotation'
+              ? 'Rot'
+              : p.status === 'Youth'
+                ? 'Yth'
+                : p.status;
     const posFamStr = formatCompactPositionRatings(p);
     const adv = adviceById.get(p.id);
     const isPromoted = adv?.tags.some((t) => t.startsWith('Promote to Backup'));
@@ -2748,7 +2764,7 @@ function createCachedAnalystAssembler(
       const val = readValidAttribute(raw);
       return val !== null ? String(val) : MISSING_VALUE;
     };
-    const line = `${p.name}${unitTag}|${p.position}|${formatAge(p.age)}y|${formatStarRating(p.ability)}/${formatStarRating(p.potential)}|${standing}|${formatPlayerClubWeeklyWage(p, currencySymbol)}|${formatPlayerSquadProfileExpiry(p)}|C${p.condition ?? '?'}%|${bestFitStr}|${posFamStr ? `${posFamStr}|` : ''}${statsStr}${gkXgpStr}${pressingStr}${trainingStr}|P${fmtAttr(a.pace)}S${fmtAttr(a.stamina)}J${fmtAttr(a.jumpingReach)}Pa${fmtAttr(a.passing)}F${fmtAttr(a.finishing)}T${fmtAttr(a.tackling)}D${fmtAttr(a.decisions)}W${fmtAttr(a.workRate)}${badgeStr}${traitStr}${formStr}${hgStr}${shortVerdict}${captainTag}${loanTag}${trialTag}${banTag}${injTag}`;
+    const line = `${p.name}${unitTag}|${p.position}|${formatAge(p.age)}y|${formatStarRating(p.ability)}/${formatStarRating(p.potential)}|${standing}|${formatPlayerClubWeeklyWage(p, currencySymbol)}|${formatPlayerSquadProfileExpiry(p)}|${formatAnalystConditionToken(p.condition)}|${bestFitStr}|${posFamStr ? `${posFamStr}|` : ''}${statsStr}${gkXgpStr}${pressingStr}${trainingStr}|P${fmtAttr(a.pace)}S${fmtAttr(a.stamina)}J${fmtAttr(a.jumpingReach)}Pa${fmtAttr(a.passing)}F${fmtAttr(a.finishing)}T${fmtAttr(a.tackling)}D${fmtAttr(a.decisions)}W${fmtAttr(a.workRate)}${badgeStr}${traitStr}${formStr}${hgStr}${shortVerdict}${captainTag}${loanTag}${loanedOutTag}${trialTag}${banTag}${injTag}`;
     squadLineById.set(p.id, line);
     return line;
   };
@@ -3606,7 +3622,7 @@ async function loadSnapshotDomainDeps(
       readRawStorageKey(effectiveStorage, SHORTLIST_AGENT_QUOTES_KEY),
     );
     const hasShortlistTargets =
-      (decoded?.recruitmentTargets?.length ?? 0) > 0 ||
+      resolveAnalystInGameShortlist(decoded, hydrated).length > 0 ||
       (state.trackedTargets?.length ?? 0) > 0 ||
       (state.importedScoutingTargets?.length ?? 0) > 0;
     const hasBudgetLedgerInputs = Boolean(
