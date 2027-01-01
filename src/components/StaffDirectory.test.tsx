@@ -216,13 +216,13 @@ describe('StaffDirectory hook stability and state transition tests', () => {
     assert.equal(table.querySelectorAll('tbody tr').length, 25);
     assert.ok(screen.getByText('Showing 25 of 60 staff'));
 
-    // Click Show 25 More -> 50 rows
-    fireEvent.click(screen.getByRole('button', { name: 'Show 25 More' }));
+    // Click Show 25 more -> 50 rows
+    fireEvent.click(screen.getByRole('button', { name: 'Show 25 more' }));
     assert.equal(table.querySelectorAll('tbody tr').length, 50);
     assert.ok(screen.getByText('Showing 50 of 60 staff'));
 
-    // Click Show 10 More -> all 60 rows
-    fireEvent.click(screen.getByRole('button', { name: 'Show 10 More' }));
+    // Click Show 10 more -> all 60 rows
+    fireEvent.click(screen.getByRole('button', { name: 'Show 10 more' }));
     assert.equal(table.querySelectorAll('tbody tr').length, 60);
     assert.equal(screen.queryByText(/Showing \d+ of 60 staff/) === null, true);
 
@@ -232,8 +232,8 @@ describe('StaffDirectory hook stability and state transition tests', () => {
     });
     assert.equal(table.querySelectorAll('tbody tr').length, 25);
 
-    // Clicking Show All (60) reveals all 60 rows
-    fireEvent.click(screen.getByRole('button', { name: 'Show All (60)' }));
+    // Clicking Show all (60) reveals all 60 rows
+    fireEvent.click(screen.getByRole('button', { name: 'Show all (60)' }));
     assert.equal(table.querySelectorAll('tbody tr').length, 60);
 
     // Changing department filter resets window back to 25 (30 coaches -> shows 25 of 30)
@@ -866,12 +866,12 @@ describe('StaffDirectory hook stability and state transition tests', () => {
     const getDesktopRows = () =>
       Array.from(screen.getByRole('table').querySelectorAll('tbody tr')) as HTMLTableRowElement[];
 
-    activateAndAssertFocusPreserved(screen.getByRole('button', { name: 'Show 5 More' }), {
-      label: 'desktop final Show More in StaffDirectory',
+    activateAndAssertFocusPreserved(screen.getByRole('button', { name: 'Show 5 more' }), {
+      label: 'desktop final Show more in StaffDirectory',
       expectTarget: (active) => active === getDesktopRows()[25],
       expectedDescription: 'first newly revealed desktop staff row (row 26)',
     });
-    assert.equal(screen.queryByRole('button', { name: /Show .* More/i }), null);
+    assert.equal(screen.queryByRole('button', { name: /Show .* more/i }), null);
     desktop30Render.unmount();
 
     const desktop60Render = render(
@@ -882,12 +882,12 @@ describe('StaffDirectory hook stability and state transition tests', () => {
         onSelectStaff={() => {}}
       />,
     );
-    activateAndAssertFocusPreserved(screen.getByRole('button', { name: 'Show All (60)' }), {
-      label: 'desktop Show All in StaffDirectory',
+    activateAndAssertFocusPreserved(screen.getByRole('button', { name: 'Show all (60)' }), {
+      label: 'desktop Show all in StaffDirectory',
       expectTarget: (active) => active === getDesktopRows()[25],
       expectedDescription: 'first newly revealed desktop staff row (row 26)',
     });
-    assert.equal(screen.queryByRole('button', { name: /Show All/i }), null);
+    assert.equal(screen.queryByRole('button', { name: /Show all/i }), null);
     desktop60Render.unmount();
 
     // 3. Mobile pagination: Show more (final page) and Show all focus first newly revealed mobile card button
@@ -933,11 +933,11 @@ describe('StaffDirectory hook stability and state transition tests', () => {
         onSelectStaff={() => {}}
       />,
     );
-    activateAndAssertFocusPreserved(screen.getByRole('button', { name: 'Show all' }), {
+    activateAndAssertFocusPreserved(screen.getByRole('button', { name: 'Show all (20)' }), {
       label: 'mobile Show all in StaffDirectory',
       expectTarget: (active) => active === getMobileStaffCardButtons()[8],
       expectedDescription: 'first newly revealed mobile staff card button (card 9)',
     });
-    assert.equal(screen.queryByRole('button', { name: 'Show all' }), null);
+    assert.equal(screen.queryByRole('button', { name: /Show all/i }), null);
   });
 });

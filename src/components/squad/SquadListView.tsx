@@ -34,7 +34,8 @@ import { SquadSummaryStrip } from './SquadSummaryStrip';
 import { SquadStatsNotice } from './SquadStatsNotice';
 import { SquadCardsList } from './SquadCardsList';
 import { SquadDataTable } from './SquadDataTable';
-import { SquadListFooter } from './SquadListFooter';
+import { ListWindowFooter } from '../ui/ListWindowFooter';
+import { nextWindowLimit } from '../../utils/listWindow';
 import { useRowSelection } from '../../hooks/useRowSelection';
 import { runTrackedReportExport } from '../../utils/telemetry';
 
@@ -451,10 +452,16 @@ const SquadListViewInner: React.FC<SquadListViewProps> = ({
           />
         )}
 
-        <SquadListFooter
-          filteredRows={filteredRows}
-          visibleRows={visibleRows}
-          setVisibleRowLimit={setVisibleRowLimit}
+        <ListWindowFooter
+          visibleCount={visibleRows.length}
+          totalCount={filteredRows.length}
+          pageSize={35}
+          itemLabel="players"
+          className="pt-2 border-t border-slate-800"
+          onShowMore={() =>
+            setVisibleRowLimit((prev) => nextWindowLimit(prev, 35, filteredRows.length))
+          }
+          onShowAll={() => setVisibleRowLimit(filteredRows.length)}
         />
       </div>
 

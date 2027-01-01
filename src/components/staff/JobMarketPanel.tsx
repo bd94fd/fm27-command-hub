@@ -32,6 +32,7 @@ import {
 import { DataTable, type DataTableColumn } from '../DataTable';
 import { ScrollableTableRegion } from '../ScrollableTableRegion';
 import { FilterResultsStatus } from '../ui/FilterResultsStatus';
+import { ListWindowFooter } from '../ui/ListWindowFooter';
 import { ActionButton, PrimaryButton } from '../ui/PrimaryButton';
 import { SectionHeading } from '../ui/SectionHeading';
 import { StatusBadge } from '../ui/StatusBadge';
@@ -558,12 +559,9 @@ export const JobMarketPanel: React.FC<JobMarketPanelProps> = ({
                 />
               )}
               {(() => {
-                if (rows.length <= visibleCount) return null;
                 const pageSize = isMobileViewport
                   ? MOBILE_LIST_PAGE_SIZE
                   : DESKTOP_JOB_MARKET_PAGE_SIZE;
-                const remaining = rows.length - visibleCount;
-                const nextStep = Math.min(pageSize, remaining);
                 const setLimit = isMobileViewport ? setMobileLimit : setDesktopLimit;
                 const expandJobsWindow = (nextLimit: number) => {
                   const firstRevealed = rows[visibleCount];
@@ -576,34 +574,17 @@ export const JobMarketPanel: React.FC<JobMarketPanelProps> = ({
                   setLimit(nextLimit);
                 };
                 return (
-                  <div
-                    data-testid="job-market-pagination"
-                    className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-800 px-3 py-2 surface-recessed"
-                  >
-                    <span className="type-meta text-slate-400">
-                      Showing {visibleCount} of {rows.length} jobs
-                    </span>
-                    <div className="flex items-center gap-2">
-                      <button
-                        type="button"
-                        onClick={() =>
-                          expandJobsWindow(nextWindowLimit(visibleCount, pageSize, rows.length))
-                        }
-                        className="min-h-[44px] desktop-shell:min-h-[36px] rounded-lg border border-slate-700 bg-slate-800/70 px-3 py-1 text-xs font-semibold text-slate-200 hover:bg-slate-800 cursor-pointer transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
-                      >
-                        Show {nextStep} more
-                      </button>
-                      {remaining > pageSize && (
-                        <button
-                          type="button"
-                          onClick={() => expandJobsWindow(rows.length)}
-                          className="min-h-[44px] desktop-shell:min-h-[36px] rounded-lg border border-emerald-500/40 bg-emerald-500/15 px-3 py-1 text-xs font-semibold text-emerald-300 hover:bg-emerald-500/25 cursor-pointer transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
-                        >
-                          Show all ({rows.length})
-                        </button>
-                      )}
-                    </div>
-                  </div>
+                  <ListWindowFooter
+                    visibleCount={visibleCount}
+                    totalCount={rows.length}
+                    pageSize={pageSize}
+                    itemLabel="jobs"
+                    testId="job-market-pagination"
+                    onShowMore={() =>
+                      expandJobsWindow(nextWindowLimit(visibleCount, pageSize, rows.length))
+                    }
+                    onShowAll={() => expandJobsWindow(rows.length)}
+                  />
                 );
               })()}
             </>

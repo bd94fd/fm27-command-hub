@@ -39,6 +39,7 @@ import {
 } from 'lucide-react';
 import type { PlayerRecord, RecruitmentCase, ShortlistRecord } from '../../types/fm27';
 import { PrimaryButton } from '../ui/PrimaryButton';
+import { ListWindowFooter } from '../ui/ListWindowFooter';
 import type { RecruitmentTarget } from '../../types/fmSave';
 import type {
   ShortlistAuditSummary,
@@ -3858,54 +3859,36 @@ const ShortlistViewInner: React.FC<ShortlistViewProps> = ({
                     renderCustomEntryCard,
                   );
                 })()}
-                {customListEntries.length > visibleCustomListEntries.length &&
-                  (() => {
-                    const remaining = customListEntries.length - visibleCustomListEntries.length;
-                    const nextStep = Math.min(SHORTLIST_PAGE_SIZE, remaining);
-                    const expandCustomShortlistWindow = (nextLimit: number) => {
-                      const firstRevealed = customListEntries[visibleCustomListEntries.length];
-                      requestShortlistFocus(
-                        firstRevealed
-                          ? [`custom-card:${firstRevealed.entryId}`, 'shortlist-search']
-                          : ['shortlist-search'],
-                      );
-                      setCustomVisibleLimit(nextLimit);
-                    };
-                    return (
-                      <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-                        <span className="type-meta text-slate-400">
-                          Showing {visibleCustomListEntries.length} of {customListEntries.length}{' '}
-                          shortlisted players
-                        </span>
-                        <div className="flex items-center gap-2">
-                          <button
-                            type="button"
-                            onClick={() =>
-                              expandCustomShortlistWindow(
-                                nextWindowLimit(
-                                  visibleCustomListEntries.length,
-                                  SHORTLIST_PAGE_SIZE,
-                                  customListEntries.length,
-                                ),
-                              )
-                            }
-                            className="min-h-[44px] desktop-shell:min-h-[32px] px-3 py-1 rounded-lg text-xs font-semibold bg-slate-800 text-slate-200 hover:bg-slate-700 cursor-pointer transition"
-                          >
-                            Show {nextStep} More
-                          </button>
-                          {remaining > SHORTLIST_PAGE_SIZE && (
-                            <button
-                              type="button"
-                              onClick={() => expandCustomShortlistWindow(customListEntries.length)}
-                              className="min-h-[44px] desktop-shell:min-h-[32px] px-3 py-1 rounded-lg text-xs font-semibold bg-emerald-600/15 text-emerald-200 border border-emerald-500/30 hover:bg-emerald-600/25 cursor-pointer transition"
-                            >
-                              Show All ({customListEntries.length})
-                            </button>
-                          )}
-                        </div>
-                      </div>
+                {(() => {
+                  const expandCustomShortlistWindow = (nextLimit: number) => {
+                    const firstRevealed = customListEntries[visibleCustomListEntries.length];
+                    requestShortlistFocus(
+                      firstRevealed
+                        ? [`custom-card:${firstRevealed.entryId}`, 'shortlist-search']
+                        : ['shortlist-search'],
                     );
-                  })()}
+                    setCustomVisibleLimit(nextLimit);
+                  };
+                  return (
+                    <ListWindowFooter
+                      visibleCount={visibleCustomListEntries.length}
+                      totalCount={customListEntries.length}
+                      pageSize={SHORTLIST_PAGE_SIZE}
+                      itemLabel="shortlisted players"
+                      className="pt-1"
+                      onShowMore={() =>
+                        expandCustomShortlistWindow(
+                          nextWindowLimit(
+                            visibleCustomListEntries.length,
+                            SHORTLIST_PAGE_SIZE,
+                            customListEntries.length,
+                          ),
+                        )
+                      }
+                      onShowAll={() => expandCustomShortlistWindow(customListEntries.length)}
+                    />
+                  );
+                })()}
               </>
             )}
           </>
@@ -4311,56 +4294,35 @@ const ShortlistViewInner: React.FC<ShortlistViewProps> = ({
             </section>
           )}
 
-          {filteredItems.length > visibleItems.length &&
-            (() => {
-              const remaining = filteredItems.length - visibleItems.length;
-              const nextStep = Math.min(SHORTLIST_PAGE_SIZE, remaining);
-              const expandShortlistWindow = (nextLimit: number) => {
-                const firstRevealed = filteredItems[visibleItems.length];
-                const firstKey = firstRevealed
-                  ? String(firstRevealed.target.uid || firstRevealed.target.name)
-                  : null;
-                requestShortlistFocus(
-                  firstKey
-                    ? [`shortlist-card:${firstKey}`, 'shortlist-search']
-                    : ['shortlist-search'],
-                );
-                setVisibleLimit(nextLimit);
-              };
-              return (
-                <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-                  <span className="type-meta text-slate-400">
-                    Showing {visibleItems.length} of {filteredItems.length} shortlisted players
-                  </span>
-                  <div className="flex items-center gap-2">
-                    <button
-                      type="button"
-                      onClick={() =>
-                        expandShortlistWindow(
-                          nextWindowLimit(
-                            visibleItems.length,
-                            SHORTLIST_PAGE_SIZE,
-                            filteredItems.length,
-                          ),
-                        )
-                      }
-                      className="min-h-[44px] desktop-shell:min-h-[32px] px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-800 text-slate-200 hover:bg-slate-700 cursor-pointer transition"
-                    >
-                      Show {nextStep} More
-                    </button>
-                    {remaining > SHORTLIST_PAGE_SIZE && (
-                      <button
-                        type="button"
-                        onClick={() => expandShortlistWindow(filteredItems.length)}
-                        className="min-h-[44px] desktop-shell:min-h-[32px] px-3 py-1.5 rounded-lg text-xs font-semibold bg-emerald-600/15 text-emerald-200 border border-emerald-500/30 hover:bg-emerald-600/25 cursor-pointer transition"
-                      >
-                        Show All ({filteredItems.length})
-                      </button>
-                    )}
-                  </div>
-                </div>
+          {(() => {
+            const expandShortlistWindow = (nextLimit: number) => {
+              const firstRevealed = filteredItems[visibleItems.length];
+              const firstKey = firstRevealed
+                ? String(firstRevealed.target.uid || firstRevealed.target.name)
+                : null;
+              requestShortlistFocus(
+                firstKey
+                  ? [`shortlist-card:${firstKey}`, 'shortlist-search']
+                  : ['shortlist-search'],
               );
-            })()}
+              setVisibleLimit(nextLimit);
+            };
+            return (
+              <ListWindowFooter
+                visibleCount={visibleItems.length}
+                totalCount={filteredItems.length}
+                pageSize={SHORTLIST_PAGE_SIZE}
+                itemLabel="shortlisted players"
+                className="pt-1"
+                onShowMore={() =>
+                  expandShortlistWindow(
+                    nextWindowLimit(visibleItems.length, SHORTLIST_PAGE_SIZE, filteredItems.length),
+                  )
+                }
+                onShowAll={() => expandShortlistWindow(filteredItems.length)}
+              />
+            );
+          })()}
         </>
       )}
 

@@ -95,8 +95,8 @@ const matchLogArchiveSource = readFileSync(
   new URL('../components/MatchLogArchive.tsx', import.meta.url),
   'utf8',
 );
-const squadListFooterSource = readFileSync(
-  new URL('../components/squad/SquadListFooter.tsx', import.meta.url),
+const listWindowFooterSource = readFileSync(
+  new URL('../components/ui/ListWindowFooter.tsx', import.meta.url),
   'utf8',
 );
 const mentoringOptimizerSource = readFileSync(
@@ -240,7 +240,7 @@ test('shared primary components never shrink touch targets below 36px via sm:min
     '../components/squad/SquadListToolbar.tsx',
     '../components/CompareTrayToggle.tsx',
     '../components/StatusPillOverflow.tsx',
-    '../components/squad/SquadListFooter.tsx',
+    '../components/ui/ListWindowFooter.tsx',
     '../components/MatchLogArchive.tsx',
     '../components/charts/MatchXgMomentumChart.tsx',
     '../components/MatchLogCard.tsx',
@@ -401,14 +401,14 @@ test('R348: primary views, Squad sub-tabs, and PlayerDetailModal enforce 44px mo
     `Expected Venue and Formation All chips in MatchLogArchive to enforce 44px mobile min-width, found ${matchFilterMinW44.length}`,
   );
 
-  // SquadListFooter pagination buttons
-  assert.doesNotMatch(squadListFooterSource, /min-h-\[40px\]/);
+  // ListWindowFooter pagination buttons
+  assert.doesNotMatch(listWindowFooterSource, /min-h-\[40px\]/);
   const footer44Buttons =
-    squadListFooterSource.match(/min-h-\[44px\] desktop-shell:min-h-\[32px\]/g) ?? [];
+    listWindowFooterSource.match(/min-h-\[44px\] desktop-shell:min-h-\[36px\]/g) ?? [];
   assert.equal(
     footer44Buttons.length,
     2,
-    `Expected both SquadListFooter pagination buttons to enforce min-h-[44px] desktop-shell:min-h-[32px], found ${footer44Buttons.length}`,
+    `Expected both ListWindowFooter pagination buttons to enforce min-h-[44px] desktop-shell:min-h-[36px], found ${footer44Buttons.length}`,
   );
 
   // MentoringOptimizerCard FM27 Why, HeadToHeadPanel Why, OverviewTab Open Profile, ChartPointInspector pills
@@ -545,18 +545,8 @@ test('R680: Recruitment, Staff, Analytics charts, and SharedTacticsPitchView enf
     'utf8',
   );
 
-  // StaffDirectory mobile pagination footer wraps cleanly and uses 44px mobile / 32px desktop-shell buttons
-  assert.match(
-    staffDirectorySource,
-    /p-3 flex flex-wrap items-center justify-between gap-2 surface-recessed/,
-  );
-  const staffPaginationButtons =
-    staffDirectorySource.match(/min-h-\[44px\] desktop-shell:min-h-\[32px\] rounded-xl/g) ?? [];
-  assert.equal(
-    staffPaginationButtons.length,
-    2,
-    'Expected both StaffDirectory mobile pagination buttons to use min-h-[44px] desktop-shell:min-h-[32px]',
-  );
+  // StaffDirectory mobile pagination delegates to ListWindowFooter (44px mobile / 36px desktop-shell)
+  assert.match(staffDirectorySource, /<ListWindowFooter[\s\S]*?className="p-3 surface-recessed"/);
   assert.doesNotMatch(staffDirectorySource, /(?<![a-z0-9:-])min-h-\[40px\]/);
 
   // FinishingDumbbellChart & WageValueAndPulseCharts mode tabs

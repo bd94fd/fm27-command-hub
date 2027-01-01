@@ -1,6 +1,7 @@
 import React, { useEffect, useId, useMemo, useState } from 'react';
 import { SectionHeading } from '../ui/SectionHeading';
 import { StatusBadge } from '../ui/StatusBadge';
+import { ListWindowFooter } from '../ui/ListWindowFooter';
 import { CHART_COLORS } from '../../design/chartTokens';
 import type { SemanticTone } from '../../design/statusTokens';
 import type { MatchLogEntry } from '../../types/fm27';
@@ -507,31 +508,17 @@ export const MatchXgMomentumChart: React.FC<MatchXgMomentumChartProps> = ({
               </div>
             );
           })}
-          {rankedRows.length > visibleRankedRows.length && (
-            <div className="flex items-center justify-between gap-2 pt-1.5">
-              <span className="type-meta text-slate-400">
-                Showing {visibleRankedRows.length} of {rankedRows.length} matches in this chart list
-              </span>
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() =>
-                    setVisibleRowLimit((prev) => nextWindowLimit(prev, 30, rankedRows.length))
-                  }
-                  className="min-h-[44px] desktop-shell:min-h-[30px] px-3 py-1 rounded-lg type-meta font-semibold bg-slate-800 text-slate-200 hover:bg-slate-700 cursor-pointer transition"
-                >
-                  Show 30 More
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setVisibleRowLimit(rankedRows.length)}
-                  className="min-h-[44px] desktop-shell:min-h-[30px] px-3 py-1 rounded-lg type-meta font-semibold bg-emerald-600/15 text-emerald-300 border border-emerald-500/30 hover:bg-emerald-600/25 cursor-pointer transition"
-                >
-                  Show All ({rankedRows.length})
-                </button>
-              </div>
-            </div>
-          )}
+          <ListWindowFooter
+            visibleCount={visibleRankedRows.length}
+            totalCount={rankedRows.length}
+            pageSize={30}
+            itemLabel="matches in this chart list"
+            className="pt-2"
+            onShowMore={() =>
+              setVisibleRowLimit((prev) => nextWindowLimit(prev, 30, rankedRows.length))
+            }
+            onShowAll={() => setVisibleRowLimit(rankedRows.length)}
+          />
         </div>
       ) : (
         <div

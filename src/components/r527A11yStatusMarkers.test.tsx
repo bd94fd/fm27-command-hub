@@ -378,8 +378,9 @@ describe('R527: Accessible non-color status indicators (WCAG 2.2 SC 1.4.1)', () 
     fireEvent.click(listTab);
     assert.match(container.textContent ?? '', /Showing \d+ of 34 matches in this chart list/);
 
-    const showMoreBtn = getByRole('button', { name: 'Show 30 More' });
+    const showMoreBtn = getByRole('button', { name: 'Show 4 more' });
+    assert.doesNotMatch(container.textContent ?? '', /Show all \(34\)/);
     fireEvent.click(showMoreBtn);
-    assert.doesNotMatch(container.textContent ?? '', /Show 30 More/);
+    assert.doesNotMatch(container.textContent ?? '', /Show 4 more/);
   });
 });

@@ -30,7 +30,7 @@ test('R129: SquadCardsList, MatchLogCard, and ShortlistView use balanced unboxed
 test('R129: Squad toolbar collapses into 2 slim rows, Manage Load has right-edge breathing room, and Show More uses real remaining count', () => {
   const toolbar = readSrc('src/components/squad/SquadListToolbar.tsx');
   const table = readSrc('src/components/squad/SquadDataTable.tsx');
-  const footer = readSrc('src/components/squad/SquadListFooter.tsx');
+  const footer = readSrc('src/components/ui/ListWindowFooter.tsx');
   const summaryStrip = readSrc('src/components/squad/SquadSummaryStrip.tsx');
 
   assert.match(toolbar, /aria-label="Filter squad unit"/);
@@ -39,9 +39,9 @@ test('R129: Squad toolbar collapses into 2 slim rows, Manage Load has right-edge
   assert.match(summaryStrip, /flex-col items-start gap-1\.5 sm:flex-row sm:items-center/);
 
   // Real remaining count instead of hardcoded Show 35 More
-  assert.doesNotMatch(footer, /Show 35 More/);
-  assert.match(footer, /const remaining = filteredRows\.length - visibleRows\.length/);
-  assert.match(footer, /Show \{nextStep\} More/);
+  assert.doesNotMatch(footer, /Show 35 [Mm]ore/);
+  assert.match(footer, /const remaining = totalCount - visibleCount/);
+  assert.match(footer, /Show \{nextStep\} more/);
 });
 
 test('R129: Play vs Instructions and Mentoring Group Optimiser stack titles full-width above action buttons on mobile', () => {
