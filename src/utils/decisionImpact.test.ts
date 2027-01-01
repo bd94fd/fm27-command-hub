@@ -509,4 +509,85 @@ describe('decisionImpact utility (R951)', () => {
     assert.equal(analysis.sampleWarningLevel, 'insufficient');
     assert.equal(analysis.deltas.ppgDelta, null);
   });
+
+  test('R966: detectDecisionPivots enforces strict active-club snapshot scoping without cross-club leakage', () => {
+    const arsenal1 = makeSnapshot({
+      cacheKey: 'ars-1',
+      clubName: 'Arsenal',
+      inGameDate: '2026-10-01',
+      tacticFormation: '4-3-3 DM Wide',
+      tacticMentality: 'Positive',
+    });
+    const arsenal2 = makeSnapshot({
+      cacheKey: 'ars-2',
+      clubName: 'Arsenal',
+      inGameDate: '2026-10-20',
+      tacticFormation: '4-2-3-1 Wide',
+      tacticMentality: 'Attacking',
+    });
+    const chelsea1 = makeSnapshot({
+      cacheKey: 'che-1',
+      clubName: 'Chelsea',
+      inGameDate: '2026-10-05',
+      tacticFormation: '3-4-2-1',
+      tacticMentality: 'Balanced',
+    });
+    const chelsea2 = makeSnapshot({
+      cacheKey: 'che-2',
+      clubName: 'Chelsea',
+      inGameDate: '2026-10-25',
+      tacticFormation: '4-3-3 DM Wide',
+      tacticMentality: 'Positive',
+    });
+
+    // 1. Two Arsenal snapshots + one Chelsea snapshot with activeClubName='Chelsea' -> 0 snapshot pivots
+    const oneChelseaPivots = detectDecisionPivots([arsenal1, arsenal2, chelsea1], [], 'Chelsea');
+    assert.equal(oneChelseaPivots.length, 0);
+
+    // 2. Two Arsenal snapshots + zero Chelsea snapshots with activeClubName='Chelsea' -> 0 snapshot pivots
+    const zeroChelseaPivots = detectDecisionPivots([arsenal1, arsenal2], [], 'Chelsea');
+    assert.equal(zeroChelseaPivots.length, 0);
+
+    // 3. Match-derived formation pivots still work when active club has < 2 snapshots
+    const chelseaMatches: MatchLogEntry[] = [
+      makeMatch({ id: 'cm1', date: '2026-10-05', formation: '3-4-2-1' }),
+      makeMatch({ id: 'cm2', date: '2026-10-12', formation: '4-2-3-1' }),
+    ];
+    const matchOnlyPivots = detectDecisionPivots(
+      [arsenal1, arsenal2, chelsea1],
+      chelseaMatches,
+      'Chelsea',
+    );
+    assert.equal(matchOnlyPivots.length, 1);
+    assert.equal(matchOnlyPivots[0].source, 'match_log');
+    assert.equal(matchOnlyPivots[0].id, 'match-formation-cm2');
+
+    // 4. Two Chelsea + two Arsenal snapshots with activeClubName='Chelsea' -> only Chelsea snapshot pivots
+    const twoChelseaPivots = detectDecisionPivots(
+      [arsenal1, arsenal2, chelsea1, chelsea2],
+      [],
+      'Chelsea',
+    );
+    assert.equal(twoChelseaPivots.length, 1);
+    assert.equal(twoChelseaPivots[0].id, 'snap-tactic-che-2');
+
+    // 5. Omitted or empty activeClubName still diffs consecutive same-club snapshots without crossing clubs
+    const unscopedArsenal2 = makeSnapshot({
+      cacheKey: 'ars-2-seq',
+      clubName: 'Arsenal',
+      inGameDate: '2026-10-03',
+      tacticFormation: '4-2-3-1 Wide',
+      tacticMentality: 'Attacking',
+    });
+    const unscopedPivots = detectDecisionPivots(
+      [arsenal1, unscopedArsenal2, chelsea1, chelsea2],
+      [],
+      '',
+    );
+    assert.equal(unscopedPivots.length, 2);
+    assert.deepEqual(unscopedPivots.map((p) => p.id).sort(), [
+      'snap-tactic-ars-2-seq',
+      'snap-tactic-che-2',
+    ]);
+  });
 });

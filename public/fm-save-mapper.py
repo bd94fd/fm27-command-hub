@@ -54,7 +54,7 @@ try:
 except (ImportError, AttributeError):
     _fmsave_adapter = None  # type: ignore[assignment]
 
-MAPPER_CACHE_BUSTER = "?v=114"
+MAPPER_CACHE_BUSTER = "?v=115"
 NEXT_OPPONENT_SCOUT_BUDGET_SEC = 2.5
 JOB_MARKET_BUDGET_SEC = 5.0
 STAFF_MARKET_SCAN_BUDGET_SEC = 4.0 if sys.platform != "emscripten" else 3.0
@@ -3991,14 +3991,30 @@ def step_players() -> str:
             )
             if owner_tid is not None and owner_tid in club_teams_by_id:
                 owner_team_type = club_teams_by_id[owner_tid].get("teamType")
-        if owner_team_type is None:
-            is_loaned_out_row = bool(
-                is_on_loan
-                and club_uid is not None
-                and _int(getattr(p, "club_uid", None), None) not in (None, club_uid)
+        has_incoming_loan_parent = bool(
+            isinstance(loan_details, dict)
+            and (
+                loan_details.get("parentClub")
+                or loan_details.get("parentClubUid") is not None
             )
-            if not is_loaned_out_row:
-                owner_team_type = p_team_type
+        )
+        is_loaned_out_row = bool(
+            is_on_loan
+            and (
+                (
+                    club_uid is not None
+                    and _int(getattr(p, "club_uid", None), None) not in (None, club_uid)
+                )
+                or (
+                    not has_incoming_loan_parent
+                    and isinstance(owner_team_type, int)
+                    and isinstance(p_team_type, int)
+                    and owner_team_type != p_team_type
+                )
+            )
+        )
+        if owner_team_type is None and not is_loaned_out_row:
+            owner_team_type = p_team_type
 
         players_out.append({
             "uid": uid,
@@ -4036,6 +4052,7 @@ def step_players() -> str:
             "contractExpiryMonths": contract_months,
             "contractDetails": contract_details,
             "onLoan": is_on_loan,
+            "isLoanedOut": is_loaned_out_row,
             "loanDetails": loan_details,
             "onTrial": is_on_trial,
             "homeGrownClub": bool(

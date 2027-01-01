@@ -10,6 +10,7 @@
 import type { PlayerRecord } from '../types/fm27';
 import type { RecruitmentTarget } from '../types/fmSave';
 import { readValidAttribute } from './attributeValidity';
+import { isLoanedOutSquadPlayer } from './loanSemantics';
 import {
   buildMentoringOptimizationPlan,
   classifyTacticalUnit,
@@ -197,7 +198,7 @@ export function buildSquadInfluenceMapData(
     };
   }
 
-  const contracted = players.filter((p) => !p.onTrial);
+  const contracted = players.filter((p) => !p.onTrial && !isLoanedOutSquadPlayer(p));
   const firstTeam = contracted.filter(isFirstTeamPool);
   const pool = firstTeam.length > 0 ? firstTeam : contracted;
 
@@ -566,7 +567,10 @@ export function prepareMentorMarketIndex(
   }
 
   const firstTeamForSim = players.filter(isFirstTeamPool);
-  const squadMutable = firstTeamForSim.length > 0 ? firstTeamForSim : [...players];
+  const squadMutable =
+    firstTeamForSim.length > 0
+      ? firstTeamForSim
+      : players.filter((p) => !isLoanedOutSquadPlayer(p));
   const hasEligibleGkMentee = squadMutable.some(
     (p) => isEligibleMentee(p) && classifyTacticalUnit(p.position) === 'Goalkeepers',
   );

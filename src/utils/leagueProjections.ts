@@ -105,6 +105,7 @@ export interface LeagueProjectionResult {
   readonly iterations: number;
   readonly remainingFixturesCount: number;
   readonly playedFixturesCount: number;
+  readonly malformedPlayedFixturesCount?: number;
   readonly seedKey: string;
   readonly zoneConfig: ProjectionZoneConfig;
   readonly rows: readonly ProjectedClubRow[];
@@ -863,6 +864,7 @@ function emptyProjectionResult(
   iterations: number,
   zoneConfig: ProjectionZoneConfig,
   playedFixturesCount = 0,
+  malformedPlayedFixturesCount = 0,
 ): PreparedProjectionLookup {
   return {
     kind: 'immediate',
@@ -871,6 +873,7 @@ function emptyProjectionResult(
       iterations,
       remainingFixturesCount: 0,
       playedFixturesCount,
+      malformedPlayedFixturesCount,
       seedKey: '',
       zoneConfig,
       rows: [],
@@ -918,6 +921,7 @@ function prepareLeagueProjectionRunner(
 
   const playedFixtures: DivisionFixture[] = [];
   const playedByClub = new Int32Array(totalTeams);
+  let malformedPlayedFixturesCount = 0;
   const remainingIndices: Array<{ homeIdx: number; awayIdx: number }> = [];
   for (const fx of fixtures) {
     const hIdx = uidToIndex.get(fx.homeClubUid);
@@ -927,8 +931,12 @@ function prepareLeagueProjectionRunner(
       playedFixtures.push(fx);
       playedByClub[hIdx] += 1;
       playedByClub[aIdx] += 1;
-    } else {
+    } else if (fx.played === false) {
       remainingIndices.push({ homeIdx: hIdx, awayIdx: aIdx });
+    } else if (fx.played === true) {
+      malformedPlayedFixturesCount += 1;
+      playedByClub[hIdx] += 1;
+      playedByClub[aIdx] += 1;
     }
   }
 
@@ -940,13 +948,18 @@ function prepareLeagueProjectionRunner(
         ? Math.trunc(competitionRules.fixturesPerClub)
         : (totalTeams - 1) * 2;
     const isCompletedSeason =
-      playedFixtures.length > 0 &&
+      playedFixtures.length + malformedPlayedFixturesCount > 0 &&
       rows.every(
         (row, idx) =>
           row.played >= expectedFixturesPerClub && playedByClub[idx] >= expectedFixturesPerClub,
       );
     if (!isCompletedSeason) {
-      return emptyProjectionResult(iterations, zoneConfig, playedFixtures.length);
+      return emptyProjectionResult(
+        iterations,
+        zoneConfig,
+        playedFixtures.length,
+        malformedPlayedFixturesCount,
+      );
     }
   }
 
@@ -960,7 +973,7 @@ function prepareLeagueProjectionRunner(
     .join('|');
   const remainingSig = remainingIndices.map((fx) => `${fx.homeIdx}-${fx.awayIdx}`).join('|');
   const zoneSig = `${zoneConfig.topZonePlaces}:${zoneConfig.topZoneLabel}:${zoneConfig.hasPlayoffs ? 1 : 0}:${zoneConfig.playoffStart}:${zoneConfig.playoffEnd}:${zoneConfig.relegationPlaces}:${zoneConfig.relegationStart}`;
-  const cacheKey = `${seedKey}||${zoneSig}||${clubName ?? ''}||${clubUid ?? ''}||${nextOpponentName ?? ''}||${runCount}||${rowsExtraSig}||${playedSig}||${remainingSig}`;
+  const cacheKey = `${seedKey}||${zoneSig}||${clubName ?? ''}||${clubUid ?? ''}||${nextOpponentName ?? ''}||${runCount}||${rowsExtraSig}||${playedSig}||${remainingSig}||${malformedPlayedFixturesCount}`;
 
   const cached = readCachedProjection(cacheKey);
   if (cached) {
@@ -1153,6 +1166,7 @@ function prepareLeagueProjectionRunner(
       iterations: runs,
       remainingFixturesCount: remainingIndices.length,
       playedFixturesCount: playedFixtures.length,
+      malformedPlayedFixturesCount,
       seedKey,
       zoneConfig,
       rows: sortedProjectedRows,

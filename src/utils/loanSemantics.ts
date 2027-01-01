@@ -15,7 +15,7 @@
 import type { PlayerRecord } from '../types/fm27';
 
 export type LoanSemanticsPlayer = Partial<
-  Pick<PlayerRecord, 'onLoan' | 'onTrial' | 'wagePw' | 'loanDetails'>
+  Pick<PlayerRecord, 'onLoan' | 'onTrial' | 'wagePw' | 'loanDetails' | 'teamType' | 'ownerTeamType'>
 > & {
   isLoanedOut?: boolean;
 };
@@ -52,7 +52,7 @@ export function isLoanedOutSquadPlayer(player: LoanedOutPlayerLike): boolean {
  * (playing for this club on loan from a parent club).
  */
 export function isIncomingLoanPlayer(player: LoanSemanticsPlayer): boolean {
-  return player.onLoan === true && player.onTrial !== true && player.isLoanedOut !== true;
+  return player.onLoan === true && player.onTrial !== true && !isLoanedOutSquadPlayer(player);
 }
 
 /**
@@ -74,7 +74,7 @@ export function canRenewPlayerContract(player: LoanSemanticsPlayer): boolean {
 /**
  * Resolves the weekly wage actually paid by the managed club for this player.
  *
- * - For loaned-out players (`isLoanedOut === true`): returns the managed club's
+ * - For loaned-out players (`isLoanedOutSquadPlayer(player) === true`): returns the managed club's
  *   retained weekly wage share (`Math.max(0, wagePw - borrowerWagePw)` when
  *   finite `borrowerWagePw >= 0` is present, or `wagePw` when absent).
  * - For incoming loans: uses decoded finite `loanDetails.borrowerWagePw` when
@@ -86,7 +86,7 @@ export function canRenewPlayerContract(player: LoanSemanticsPlayer): boolean {
 export function resolveClubWeeklyWageShare(player: LoanSemanticsPlayer): number | null {
   if (player.onTrial === true) return null;
 
-  if (player.isLoanedOut === true) {
+  if (isLoanedOutSquadPlayer(player)) {
     const fullWage =
       typeof player.wagePw === 'number' && Number.isFinite(player.wagePw) && player.wagePw > 0
         ? player.wagePw

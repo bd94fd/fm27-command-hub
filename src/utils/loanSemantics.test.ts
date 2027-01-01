@@ -10,6 +10,7 @@ import {
   canRenewPlayerContract,
   isActiveClubPlayer,
   isIncomingLoanPlayer,
+  isLoanedOutSquadPlayer,
   resolveClubWeeklyWageShare,
   resolveIncomingLoanMonthsLeft,
 } from './loanSemantics';
@@ -343,4 +344,109 @@ test('R903: isIncomingLoanPlayer excludes loaned-out players and resolveClubWeek
 
   assert.equal(isIncomingLoanPlayer(incomingLoan), true);
   assert.equal(resolveClubWeeklyWageShare(incomingLoan), 5_000);
+});
+
+test('R966: loaned-out players without explicit isLoanedOut flag delegate to isLoanedOutSquadPlayer', () => {
+  const cachedLoanedOutPartial = makePlayer({
+    id: 'r966-lo-partial',
+    name: 'Cached Loanee Partial',
+    onLoan: true,
+    onTrial: false,
+    teamType: 5,
+    ownerTeamType: 0,
+    wagePw: 20_000,
+    expires: '30/06/2027',
+    contractExpiryMonths: 5,
+    loanDetails: {
+      parentClub: null,
+      parentClubUid: null,
+      loanStart: '2026-08-01',
+      loanEnd: '2027-06-30',
+      loanMonthsLeft: 5,
+      parentWagePw: 20_000,
+      borrowerWagePw: 16_000,
+      wageSharePct: 80,
+    },
+  });
+  const cachedLoanedOutFull = makePlayer({
+    id: 'r966-lo-full',
+    name: 'Cached Loanee Full',
+    onLoan: true,
+    onTrial: false,
+    teamType: 5,
+    ownerTeamType: 0,
+    wagePw: 20_000,
+    loanDetails: {
+      parentClub: null,
+      parentClubUid: null,
+      loanStart: '2026-08-01',
+      loanEnd: '2027-06-30',
+      loanMonthsLeft: 5,
+      parentWagePw: 20_000,
+      borrowerWagePw: 20_000,
+      wageSharePct: 100,
+    },
+  });
+  const incomingWithParent = makePlayer({
+    id: 'r966-in-loan',
+    name: 'Incoming Loanee',
+    onLoan: true,
+    onTrial: false,
+    teamType: 0,
+    ownerTeamType: 5,
+    wagePw: 20_000,
+    loanDetails: {
+      parentClub: 'Parent FC',
+      parentClubUid: 99,
+      loanStart: '2026-08-01',
+      loanEnd: '2027-06-30',
+      loanMonthsLeft: 5,
+      parentWagePw: 20_000,
+      borrowerWagePw: 16_000,
+      wageSharePct: 80,
+    },
+  });
+
+  // Cached loaned-out player without explicit isLoanedOut flag
+  assert.equal(isLoanedOutSquadPlayer(cachedLoanedOutPartial), true);
+  assert.equal(isIncomingLoanPlayer(cachedLoanedOutPartial), false);
+  assert.equal(canRenewPlayerContract(cachedLoanedOutPartial), true);
+  assert.equal(resolveIncomingLoanMonthsLeft(cachedLoanedOutPartial), null);
+  assert.equal(resolveClubWeeklyWageShare(cachedLoanedOutPartial), 4_000);
+
+  // Full borrower wage coverage -> club retains 0
+  assert.equal(isLoanedOutSquadPlayer(cachedLoanedOutFull), true);
+  assert.equal(isIncomingLoanPlayer(cachedLoanedOutFull), false);
+  assert.equal(resolveClubWeeklyWageShare(cachedLoanedOutFull), 0);
+
+  // Incoming loan with parentClub remains an incoming loan
+  assert.equal(isLoanedOutSquadPlayer(incomingWithParent), false);
+  assert.equal(isIncomingLoanPlayer(incomingWithParent), true);
+  assert.equal(canRenewPlayerContract(incomingWithParent), false);
+  assert.equal(resolveIncomingLoanMonthsLeft(incomingWithParent), 5);
+  assert.equal(resolveClubWeeklyWageShare(incomingWithParent), 16_000);
+
+  // Downstream consumers: Contract Expiry & Transfer Audit
+  const expiryCounts = countExpiringPlayerContracts(
+    [cachedLoanedOutPartial, incomingWithParent],
+    '2027-01-01',
+    12,
+  );
+  assert.equal(expiryCounts.allClubCount, 1);
+  assert.equal(expiryCounts.onLoanCount, 1);
+  assert.notEqual(classifySquadTier(cachedLoanedOutPartial), 'on_loan');
+  assert.equal(classifySquadTier(incomingWithParent), 'on_loan');
+  const audit = buildSquadTransferAudit(
+    [cachedLoanedOutPartial, incomingWithParent],
+    '2027-01-01',
+    {
+      wagePayrollWeekly: 100_000,
+      wageBudgetWeekly: 120_000,
+      balanceNum: 500_000,
+    },
+  );
+  const loanedOutAdvice = audit.playerAdvice.find((a) => a.player.id === 'r966-lo-partial');
+  const incomingAdvice = audit.playerAdvice.find((a) => a.player.id === 'r966-in-loan');
+  assert.ok(loanedOutAdvice && !loanedOutAdvice.tags.includes('Loaned In'));
+  assert.ok(incomingAdvice && incomingAdvice.tags.includes('Loaned In'));
 });

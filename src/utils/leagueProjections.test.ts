@@ -1303,11 +1303,12 @@ describe('R603 Poisson Goal Model, Monte Carlo Projections & Season Trajectory',
     });
 
     assert.equal(result.playedFixturesCount, 0);
-    assert.equal(result.remainingFixturesCount, sentinelFixtures.length);
+    assert.equal(result.remainingFixturesCount, 0);
+    assert.equal(result.malformedPlayedFixturesCount, sentinelFixtures.length);
     assert.equal(result.hasFullSchedule, true);
 
-    // A partial schedule containing only sentinel fixtures must not be treated as a completed season
-    // and must keep playedFixturesCount at 0 while simulating the unplayed fixtures.
+    // A partial schedule containing only malformed played sentinel fixtures must not be treated
+    // as a completed season and must not queue played fixtures into remainingFixturesCount.
     const partialSentinel = sentinelFixtures.slice(0, 2);
     const partialResult = simulateLeagueProjections({
       leagueStanding: {
@@ -1321,8 +1322,10 @@ describe('R603 Poisson Goal Model, Monte Carlo Projections & Season Trajectory',
       iterations: 200,
     });
 
+    assert.equal(partialResult.hasFullSchedule, false);
     assert.equal(partialResult.playedFixturesCount, 0);
-    assert.equal(partialResult.remainingFixturesCount, 2);
+    assert.equal(partialResult.remainingFixturesCount, 0);
+    assert.equal(partialResult.malformedPlayedFixturesCount, 2);
   });
 
   test('R950: buildStandingsRaceFrames computes per-matchday ranks, official point deductions, 5-round deltas, and zone cutlines', () => {
@@ -1588,5 +1591,171 @@ describe('R603 Poisson Goal Model, Monte Carlo Projections & Season Trajectory',
     assert.equal(emptyElo.hasFullSchedule, false);
     assert.equal(emptyElo.hasEnoughMatches, false);
     assert.equal(emptyElo.series.length, 0);
+  });
+
+  test('R966: three-bucket fixture partitioning excludes malformed played fixtures from remainingIndices on completed and mid-season schedules', () => {
+    const completedRows: LeagueTableRow[] = [
+      {
+        position: 1,
+        clubUid: 101,
+        clubName: 'Alpha FC',
+        played: 2,
+        won: 2,
+        drawn: 0,
+        lost: 0,
+        goalsFor: 4,
+        goalsAgainst: 0,
+        goalDifference: 4,
+        points: 6,
+        form: ['W', 'W'],
+      },
+      {
+        position: 2,
+        clubUid: 102,
+        clubName: 'Beta United',
+        played: 2,
+        won: 0,
+        drawn: 0,
+        lost: 2,
+        goalsFor: 0,
+        goalsAgainst: 4,
+        goalDifference: -4,
+        points: 0,
+        form: ['L', 'L'],
+      },
+    ];
+
+    const completedWithNegativeSentinel = simulateLeagueProjections({
+      leagueStanding: {
+        competitionId: 9661,
+        competitionName: 'R966 Completed League',
+        position: 1,
+        totalTeams: 2,
+        points: 6,
+        won: 2,
+        drawn: 0,
+        lost: 0,
+        goalsFor: 4,
+        goalsAgainst: 0,
+        goalDiff: 4,
+        played: 2,
+        nextOpponentStanding: null,
+        top5: [],
+        rows: completedRows,
+        fixtures: [
+          {
+            homeClubUid: 101,
+            awayClubUid: 102,
+            homeGoals: 2,
+            awayGoals: 0,
+            dateIso: '2026-08-15',
+            played: true,
+          },
+          {
+            homeClubUid: 102,
+            awayClubUid: 101,
+            homeGoals: -1,
+            awayGoals: -1,
+            dateIso: '2026-08-22',
+            played: true,
+          },
+        ],
+      },
+      clubUid: 101,
+      clubName: 'Alpha FC',
+      saveDate: '2026-09-01',
+      iterations: 200,
+    });
+
+    assert.equal(completedWithNegativeSentinel.hasFullSchedule, true);
+    assert.equal(completedWithNegativeSentinel.remainingFixturesCount, 0);
+    assert.equal(completedWithNegativeSentinel.playedFixturesCount, 1);
+    assert.equal(completedWithNegativeSentinel.malformedPlayedFixturesCount, 1);
+    const alphaCompleted = completedWithNegativeSentinel.rows.find((r) => r.clubUid === 101)!;
+    assert.equal(alphaCompleted.projectedPoints, 6);
+
+    // Mid-season with 1 valid played, 1 malformed played (null goals), and 1 truly unplayed fixture
+    const midSeasonRows: LeagueTableRow[] = [
+      {
+        ...completedRows[0],
+        played: 2,
+        won: 1,
+        drawn: 1,
+        points: 4,
+        goalsFor: 2,
+        goalsAgainst: 1,
+        goalDifference: 1,
+      },
+      {
+        ...completedRows[1],
+        played: 2,
+        won: 0,
+        drawn: 1,
+        lost: 1,
+        points: 1,
+        goalsFor: 1,
+        goalsAgainst: 2,
+        goalDifference: -1,
+      },
+    ];
+    const midSeason = simulateLeagueProjections({
+      leagueStanding: {
+        competitionId: 9662,
+        competitionName: 'R966 Mid-Season League',
+        position: 1,
+        totalTeams: 2,
+        points: 4,
+        won: 1,
+        drawn: 1,
+        lost: 0,
+        goalsFor: 2,
+        goalsAgainst: 1,
+        goalDiff: 1,
+        played: 2,
+        nextOpponentStanding: null,
+        top5: [],
+        rows: midSeasonRows,
+        fixtures: [
+          {
+            homeClubUid: 101,
+            awayClubUid: 102,
+            homeGoals: 1,
+            awayGoals: 0,
+            dateIso: '2026-08-15',
+            played: true,
+          },
+          {
+            homeClubUid: 102,
+            awayClubUid: 101,
+            homeGoals: null,
+            awayGoals: null,
+            dateIso: '2026-08-22',
+            played: true,
+          },
+          {
+            homeClubUid: 101,
+            awayClubUid: 102,
+            homeGoals: null,
+            awayGoals: null,
+            dateIso: '2026-08-29',
+            played: false,
+          },
+        ],
+      },
+      clubUid: 101,
+      clubName: 'Alpha FC',
+      saveDate: '2026-08-25',
+      iterations: 200,
+    });
+
+    assert.equal(midSeason.hasFullSchedule, true);
+    assert.equal(midSeason.playedFixturesCount, 1);
+    assert.equal(midSeason.malformedPlayedFixturesCount, 1);
+    assert.equal(midSeason.remainingFixturesCount, 1);
+    const alphaMid = midSeason.rows.find((r) => r.clubUid === 101)!;
+    assert.ok(
+      alphaMid.projectedPoints >= 4 && alphaMid.projectedPoints <= 7,
+      `Expected Alpha projectedPoints within [4, 7] for 1 remaining fixture, got ${alphaMid.projectedPoints}`,
+    );
   });
 });

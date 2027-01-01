@@ -2319,3 +2319,109 @@ test('R945: pre-resolved local search and dirty-trio tracking preserve exact par
     sim.assignedGroup.unitLabel,
   );
 });
+
+test('R966: isFirstTeamPool and buildMentoringOptimizationPlan exclude loaned-out First Team players while keeping incoming loans', () => {
+  const loanedOutExplicit: PlayerRecord & { isLoanedOut?: boolean } = {
+    ...mkPlayer({
+      id: 'lo1',
+      name: 'Loaned Captain',
+      position: 'MC',
+      age: 30,
+      ability: 4.0,
+      potential: 4.0,
+      squadUnit: 'First Team',
+      personality: 'Model Citizen',
+      onLoan: true,
+      attributes: { ...mkPlayer().attributes, determination: 19, leadership: 18 },
+    }),
+    isLoanedOut: true,
+  };
+  const loanedOutLegacy = mkPlayer({
+    id: 'lo2',
+    name: 'Legacy Cached Loanee',
+    position: 'DC',
+    age: 29,
+    ability: 3.5,
+    potential: 3.5,
+    squadUnit: 'First Team',
+    personality: 'Resolute',
+    onLoan: true,
+    teamType: 5,
+    ownerTeamType: 0,
+    loanDetails: null,
+    attributes: { ...mkPlayer().attributes, determination: 17, leadership: 16 },
+  });
+  const incomingLoan = mkPlayer({
+    id: 'in1',
+    name: 'Incoming Midfielder',
+    position: 'MC',
+    age: 27,
+    ability: 3.5,
+    potential: 3.5,
+    squadUnit: 'First Team',
+    personality: 'Professional',
+    onLoan: true,
+    loanDetails: {
+      parentClub: 'Parent FC',
+      parentClubUid: 77,
+      loanStart: '2026-08-01',
+      loanEnd: '2027-06-30',
+      loanMonthsLeft: 6,
+      parentWagePw: 10_000,
+      borrowerWagePw: 5_000,
+      wageSharePct: 50,
+    },
+    attributes: { ...mkPlayer().attributes, determination: 16, leadership: 15 },
+  });
+  const youth1 = mkPlayer({
+    id: 'y1',
+    name: 'Youth Midfielder 1',
+    position: 'MC',
+    age: 19,
+    ability: 2.0,
+    potential: 4.5,
+    squadUnit: 'First Team',
+    personality: 'Balanced',
+    attributes: { ...mkPlayer().attributes, determination: 11, leadership: 8 },
+  });
+  const youth2 = mkPlayer({
+    id: 'y2',
+    name: 'Youth Midfielder 2',
+    position: 'MC',
+    age: 18,
+    ability: 2.0,
+    potential: 4.5,
+    squadUnit: 'First Team',
+    personality: 'Balanced',
+    attributes: { ...mkPlayer().attributes, determination: 10, leadership: 7 },
+  });
+
+  assert.equal(isFirstTeamPool(loanedOutExplicit), false);
+  assert.equal(isFirstTeamPool(loanedOutLegacy), false);
+  assert.equal(isFirstTeamPool(incomingLoan), true);
+
+  // Squad with only loaned-out captain + two youths -> zero groups containing lo1, and lo1 not in youthPool
+  const plan = buildMentoringOptimizationPlan([loanedOutExplicit, loanedOutLegacy, youth1, youth2]);
+  const allGroupMemberIds = plan.recommendedGroups.flatMap((g) => [
+    ...g.mentors.map((m) => m.playerId),
+    ...g.mentees.map((m) => m.playerId),
+  ]);
+  assert.equal(allGroupMemberIds.includes('lo1'), false);
+  assert.equal(allGroupMemberIds.includes('lo2'), false);
+  const solverCtx = prepareMentoringSolverContext([
+    loanedOutExplicit,
+    loanedOutLegacy,
+    youth1,
+    youth2,
+  ]);
+  assert.equal(
+    solverCtx.youthPool.some((p) => p.id === 'lo1' || p.id === 'lo2'),
+    false,
+  );
+
+  // Incoming loan with First Team squadUnit remains eligible to form a mentoring group with the youths
+  const planWithIncoming = buildMentoringOptimizationPlan([incomingLoan, youth1, youth2]);
+  assert.ok(
+    planWithIncoming.recommendedGroups.some((g) => g.mentors.some((m) => m.playerId === 'in1')),
+  );
+});
