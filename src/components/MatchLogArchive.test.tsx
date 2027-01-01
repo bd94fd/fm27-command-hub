@@ -3345,16 +3345,16 @@ describe('MatchLogArchive R882 Saved Record Tables bar & debrief managerNote', (
         importCoverage="full_save"
       />,
     );
-    const showMoreBtn = screen.getByRole('button', { name: 'Show 3 More' });
+    const showMoreBtn = screen.getByRole('button', { name: 'Show 3 more' });
     activateAndAssertFocusPreserved(showMoreBtn, {
-      label: 'MatchLogArchive Show 3 More (final page)',
+      label: 'MatchLogArchive Show 3 more (final page)',
       expectTarget: (el) => el.tagName === 'BUTTON' && el.isConnected,
       expectedDescription: 'first newly revealed match card button',
     });
-    assert.equal(screen.queryByRole('button', { name: 'Show 3 More' }) === null, true);
+    assert.equal(screen.queryByRole('button', { name: 'Show 3 more' }) === null, true);
     moreView.unmount();
 
-    // 3. Pagination Show All with 25 matches (page size 10)
+    // 3. Pagination Show all with 25 matches (page size 10)
     const allView = render(
       <MatchLogArchive
         matches={makePagedMatches(25)}
@@ -3363,13 +3363,13 @@ describe('MatchLogArchive R882 Saved Record Tables bar & debrief managerNote', (
         importCoverage="full_save"
       />,
     );
-    const showAllBtn = screen.getByRole('button', { name: 'Show All (25)' });
+    const showAllBtn = screen.getByRole('button', { name: 'Show all (25)' });
     activateAndAssertFocusPreserved(showAllBtn, {
-      label: 'MatchLogArchive Show All (25)',
+      label: 'MatchLogArchive Show all (25)',
       expectTarget: (el) => el.tagName === 'BUTTON' && el.isConnected,
       expectedDescription: 'first newly revealed match card button',
     });
-    assert.equal(screen.queryByRole('button', { name: 'Show All (25)' }) === null, true);
+    assert.equal(screen.queryByRole('button', { name: 'Show all (25)' }) === null, true);
     allView.unmount();
   });
 });

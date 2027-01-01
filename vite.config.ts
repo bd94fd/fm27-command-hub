@@ -952,7 +952,7 @@ for arg in sys.argv[1:]:
                 minSize: 0,
                 name(moduleId) {
                   if (
-                    /[\\/]src[\\/](?:components[\\/](?:InlineAiErrorBanner|MobileSheetFrame|ToggleButton)\.tsx|components[\\/]ui[\\/](?:ArmedConfirmButton|EmptyStateActionButtons|FilterResultsStatus|PartialSaveNotice|SlideOverDrawerShell)\.tsx|components[\\/]form[\\/]FormField\.tsx|components[\\/]shell[\\/]InlineMetricStrip\.tsx|components[\\/]charts[\\/]ResponsiveChartFrame\.tsx|hooks[\\/](?:useArmedConfirm|useCancellableAiRequest|useInlineFocusHandoff|usePopoverDialog|useRowSelection)\.ts|utils[\\/](?:balancedGrid|listboxKeyboard|mobileMoreCopy)\.ts)$/.test(
+                    /[\\/]src[\\/](?:components[\\/](?:InlineAiErrorBanner|MobileSheetFrame|ToggleButton)\.tsx|components[\\/]ui[\\/](?:ArmedConfirmButton|EmptyStateActionButtons|FilterResultsStatus|ListWindowFooter|PartialSaveNotice|SlideOverDrawerShell)\.tsx|components[\\/]form[\\/]FormField\.tsx|components[\\/]shell[\\/]InlineMetricStrip\.tsx|components[\\/]charts[\\/]ResponsiveChartFrame\.tsx|hooks[\\/](?:useArmedConfirm|useCancellableAiRequest|useInlineFocusHandoff|usePopoverDialog|useRowSelection)\.ts|utils[\\/](?:balancedGrid|listboxKeyboard|mobileMoreCopy)\.ts)$/.test(
                       moduleId,
                     )
                   ) {

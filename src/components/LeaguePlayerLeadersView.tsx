@@ -30,6 +30,7 @@ import {
 import { DataTable, type DataTableColumn } from './DataTable';
 import { captureEvent } from '../utils/telemetry';
 import { FilterResultsStatus } from './ui/FilterResultsStatus';
+import { ListWindowFooter } from './ui/ListWindowFooter';
 import { PartialSaveNotice } from './ui/PartialSaveNotice';
 import { SectionHeading } from './ui/SectionHeading';
 import { StatusBadge } from './ui/StatusBadge';
@@ -672,47 +673,19 @@ export const LeaguePlayerLeadersView: React.FC<LeaguePlayerLeadersViewProps> = R
                 return `group border-l-2 border-l-transparent hover:bg-slate-800/70 transition-colors ${interactiveCls}`.trim();
               }}
             />
-            {result.rows.length > visibleRows.length &&
-              (() => {
-                const remaining = result.rows.length - visibleRows.length;
-                const nextStep = Math.min(PLAYER_LEADERS_PAGE_SIZE, remaining);
-                return (
-                  <div
-                    data-testid="player-leaders-pagination"
-                    className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-800 px-3 py-2 surface-recessed"
-                  >
-                    <span className="type-meta text-slate-400">
-                      Showing {visibleRows.length} of {result.rows.length} matching players
-                    </span>
-                    <div className="flex flex-wrap items-center gap-2">
-                      <button
-                        type="button"
-                        onClick={() =>
-                          expandLeadersWindow(
-                            nextWindowLimit(
-                              visibleLimit,
-                              PLAYER_LEADERS_PAGE_SIZE,
-                              result.rows.length,
-                            ),
-                          )
-                        }
-                        className="min-h-[44px] desktop-shell:min-h-[36px] rounded-lg border border-slate-700 bg-slate-800/70 px-3 py-1 text-xs font-semibold text-slate-200 hover:bg-slate-800 cursor-pointer transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
-                      >
-                        Show {nextStep} more
-                      </button>
-                      {remaining > PLAYER_LEADERS_PAGE_SIZE && (
-                        <button
-                          type="button"
-                          onClick={() => expandLeadersWindow(result.rows.length)}
-                          className="min-h-[44px] desktop-shell:min-h-[36px] rounded-lg border border-emerald-500/40 bg-emerald-500/15 px-3 py-1 text-xs font-semibold text-emerald-300 hover:bg-emerald-500/25 cursor-pointer transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
-                        >
-                          Show all ({result.rows.length})
-                        </button>
-                      )}
-                    </div>
-                  </div>
-                );
-              })()}
+            <ListWindowFooter
+              visibleCount={visibleRows.length}
+              totalCount={result.rows.length}
+              pageSize={PLAYER_LEADERS_PAGE_SIZE}
+              itemLabel="matching players"
+              testId="player-leaders-pagination"
+              onShowMore={() =>
+                expandLeadersWindow(
+                  nextWindowLimit(visibleLimit, PLAYER_LEADERS_PAGE_SIZE, result.rows.length),
+                )
+              }
+              onShowAll={() => expandLeadersWindow(result.rows.length)}
+            />
           </div>
         ) : (
           <div

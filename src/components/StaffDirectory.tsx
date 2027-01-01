@@ -24,6 +24,7 @@ import {
 import { CompactListToolbar } from './CompactListToolbar';
 import { DataTable, type DataTableColumn } from './DataTable';
 import { FilteredEmptyState, type FilteredEmptyStateBadge } from './ui/FilteredEmptyState';
+import { ListWindowFooter } from './ui/ListWindowFooter';
 import { EmptyStatePanel } from './EmptyStatePanel';
 import { KpiStrip, KpiTile } from './KpiTile';
 import { SectionHeading } from './ui/SectionHeading';
@@ -886,45 +887,33 @@ const StaffDirectoryInner: React.FC<StaffDirectoryProps> = ({
                       </button>
                     );
                   })}
-                  {filtered.length > mobileStaffLimit &&
-                    (() => {
-                      const remaining = filtered.length - mobileStaffLimit;
-                      const nextStep = Math.min(8, remaining);
-                      const expandMobileStaffWindow = (nextLimit: number) => {
-                        const firstRevealed = filtered[mobileStaffLimit];
-                        focusHandoff.requestFocus(
-                          firstRevealed
-                            ? [`mobile-staff:${firstRevealed.id}`, 'search-input']
-                            : ['search-input'],
-                        );
-                        setMobileStaffLimit(nextLimit);
-                      };
-                      return (
-                        <div className="p-3 flex flex-wrap items-center justify-between gap-2 surface-recessed">
-                          <span className="text-xs text-slate-400">
-                            Showing {mobileStaffLimit} of {filtered.length} staff
-                          </span>
-                          <div className="flex items-center gap-2">
-                            <button
-                              type="button"
-                              onClick={() => expandMobileStaffWindow(mobileStaffLimit + nextStep)}
-                              className="min-h-[44px] desktop-shell:min-h-[32px] rounded-xl border border-slate-700 bg-slate-800/70 px-3 text-xs font-semibold text-slate-200 hover:bg-slate-800 cursor-pointer"
-                            >
-                              Show {nextStep} more
-                            </button>
-                            {remaining > 8 && (
-                              <button
-                                type="button"
-                                onClick={() => expandMobileStaffWindow(filtered.length)}
-                                className="min-h-[44px] desktop-shell:min-h-[32px] rounded-xl border border-emerald-500/40 bg-emerald-500/15 px-3 text-xs font-semibold text-emerald-300 hover:bg-emerald-500/25 cursor-pointer"
-                              >
-                                Show all
-                              </button>
-                            )}
-                          </div>
-                        </div>
+                  {(() => {
+                    const visibleMobileCount = Math.min(mobileStaffLimit, filtered.length);
+                    const expandMobileStaffWindow = (nextLimit: number) => {
+                      const firstRevealed = filtered[visibleMobileCount];
+                      focusHandoff.requestFocus(
+                        firstRevealed
+                          ? [`mobile-staff:${firstRevealed.id}`, 'search-input']
+                          : ['search-input'],
                       );
-                    })()}
+                      setMobileStaffLimit(nextLimit);
+                    };
+                    return (
+                      <ListWindowFooter
+                        visibleCount={visibleMobileCount}
+                        totalCount={filtered.length}
+                        pageSize={8}
+                        itemLabel="staff"
+                        className="p-3 surface-recessed"
+                        onShowMore={() =>
+                          expandMobileStaffWindow(
+                            nextWindowLimit(mobileStaffLimit, 8, filtered.length),
+                          )
+                        }
+                        onShowAll={() => expandMobileStaffWindow(filtered.length)}
+                      />
+                    );
+                  })()}
                 </div>
               ) : (
                 /* Desktop table (md:+) */
@@ -945,53 +934,35 @@ const StaffDirectoryInner: React.FC<StaffDirectoryProps> = ({
                     }}
                     rowClassName="cursor-pointer hover:bg-slate-800/70 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
                   />
-                  {filtered.length > visibleDesktopStaff.length &&
-                    (() => {
-                      const remaining = filtered.length - visibleDesktopStaff.length;
-                      const nextStep = Math.min(DESKTOP_STAFF_PAGE_SIZE, remaining);
-                      const expandDesktopStaffWindow = (nextLimit: number) => {
-                        const firstRevealed = filtered[visibleDesktopStaff.length];
-                        focusHandoff.requestFocus(
-                          firstRevealed
-                            ? [`desktop-staff:${firstRevealed.id}`, 'search-input']
-                            : ['search-input'],
-                        );
-                        setDesktopStaffLimit(nextLimit);
-                      };
-                      return (
-                        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-800 px-3 py-2 surface-recessed">
-                          <span className="type-meta text-slate-400">
-                            Showing {visibleDesktopStaff.length} of {filtered.length} staff
-                          </span>
-                          <div className="flex items-center gap-2">
-                            <button
-                              type="button"
-                              onClick={() =>
-                                expandDesktopStaffWindow(
-                                  nextWindowLimit(
-                                    desktopStaffLimit,
-                                    DESKTOP_STAFF_PAGE_SIZE,
-                                    filtered.length,
-                                  ),
-                                )
-                              }
-                              className="min-h-[44px] desktop-shell:min-h-[32px] rounded-lg border border-slate-700 bg-slate-800/70 px-3 py-1 text-xs font-semibold text-slate-200 hover:bg-slate-800 cursor-pointer transition"
-                            >
-                              Show {nextStep} More
-                            </button>
-                            {remaining > DESKTOP_STAFF_PAGE_SIZE && (
-                              <button
-                                type="button"
-                                onClick={() => expandDesktopStaffWindow(filtered.length)}
-                                className="min-h-[44px] desktop-shell:min-h-[32px] rounded-lg border border-emerald-500/40 bg-emerald-500/15 px-3 py-1 text-xs font-semibold text-emerald-300 hover:bg-emerald-500/25 cursor-pointer transition"
-                              >
-                                Show All ({filtered.length})
-                              </button>
-                            )}
-                          </div>
-                        </div>
+                  {(() => {
+                    const expandDesktopStaffWindow = (nextLimit: number) => {
+                      const firstRevealed = filtered[visibleDesktopStaff.length];
+                      focusHandoff.requestFocus(
+                        firstRevealed
+                          ? [`desktop-staff:${firstRevealed.id}`, 'search-input']
+                          : ['search-input'],
                       );
-                    })()}
+                      setDesktopStaffLimit(nextLimit);
+                    };
+                    return (
+                      <ListWindowFooter
+                        visibleCount={visibleDesktopStaff.length}
+                        totalCount={filtered.length}
+                        pageSize={DESKTOP_STAFF_PAGE_SIZE}
+                        itemLabel="staff"
+                        onShowMore={() =>
+                          expandDesktopStaffWindow(
+                            nextWindowLimit(
+                              desktopStaffLimit,
+                              DESKTOP_STAFF_PAGE_SIZE,
+                              filtered.length,
+                            ),
+                          )
+                        }
+                        onShowAll={() => expandDesktopStaffWindow(filtered.length)}
+                      />
+                    );
+                  })()}
                 </>
               )}
             </div>

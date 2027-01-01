@@ -16,6 +16,7 @@ import {
 import { DisclosureButton } from '../DisclosureButton';
 import { ToggleButton } from '../ToggleButton';
 import { FilterResultsStatus } from '../ui/FilterResultsStatus';
+import { ListWindowFooter } from '../ui/ListWindowFooter';
 import { PrimaryButton } from '../ui/PrimaryButton';
 import { SectionHeading } from '../ui/SectionHeading';
 import { StatusBadge } from '../ui/StatusBadge';
@@ -1324,48 +1325,24 @@ export const SquadProgressionView: React.FC<SquadProgressionViewProps> = ({
                     );
                   })}
                 </div>
-                {filteredSummaries.length > visibleSummaries.length && (
-                  <div
-                    data-testid="progression-cards-pagination"
-                    className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-800"
-                  >
-                    <span className="type-meta font-mono tabular-nums text-slate-400">
-                      Showing {visibleSummaries.length} of {filteredSummaries.length} players
-                    </span>
-                    <div className="flex flex-wrap items-center gap-2">
-                      <button
-                        type="button"
-                        onClick={() =>
-                          expandProgressionCards(
-                            nextWindowLimit(
-                              visibleProgressionLimit,
-                              PROGRESSION_CARD_PAGE_SIZE,
-                              filteredSummaries.length,
-                            ),
-                          )
-                        }
-                        className="min-h-[44px] desktop-shell:min-h-[36px] px-3 py-1 rounded-lg text-xs font-semibold bg-slate-800 text-slate-200 hover:bg-slate-700 cursor-pointer transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
-                      >
-                        Show{' '}
-                        {Math.min(
-                          PROGRESSION_CARD_PAGE_SIZE,
-                          filteredSummaries.length - visibleSummaries.length,
-                        )}{' '}
-                        More
-                      </button>
-                      {filteredSummaries.length - visibleSummaries.length >
-                        PROGRESSION_CARD_PAGE_SIZE && (
-                        <button
-                          type="button"
-                          onClick={() => expandProgressionCards(filteredSummaries.length)}
-                          className="min-h-[44px] desktop-shell:min-h-[36px] px-3 py-1 rounded-lg text-xs font-semibold bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 hover:bg-emerald-500/25 cursor-pointer transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
-                        >
-                          Show All ({filteredSummaries.length})
-                        </button>
-                      )}
-                    </div>
-                  </div>
-                )}
+                <ListWindowFooter
+                  visibleCount={visibleSummaries.length}
+                  totalCount={filteredSummaries.length}
+                  pageSize={PROGRESSION_CARD_PAGE_SIZE}
+                  itemLabel="players"
+                  testId="progression-cards-pagination"
+                  className="pt-2 border-t border-slate-800"
+                  onShowMore={() =>
+                    expandProgressionCards(
+                      nextWindowLimit(
+                        visibleProgressionLimit,
+                        PROGRESSION_CARD_PAGE_SIZE,
+                        filteredSummaries.length,
+                      ),
+                    )
+                  }
+                  onShowAll={() => expandProgressionCards(filteredSummaries.length)}
+                />
               </div>
             )}
           </div>
@@ -1669,46 +1646,23 @@ export const SquadProgressionView: React.FC<SquadProgressionViewProps> = ({
                       );
                     })}
                   </div>
-                  {filteredWorldwideRadar.length > visibleWorldwideRadar.length && (
-                    <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-800">
-                      <span className="type-meta font-mono tabular-nums text-slate-400">
-                        Showing {visibleWorldwideRadar.length} of {filteredWorldwideRadar.length}{' '}
-                        prospects
-                      </span>
-                      <div className="flex flex-wrap items-center gap-2">
-                        <button
-                          type="button"
-                          onClick={() =>
-                            expandWorldwideRadar(
-                              nextWindowLimit(
-                                visibleWorldwideLimit,
-                                WORLDWIDE_U18_PAGE_SIZE,
-                                filteredWorldwideRadar.length,
-                              ),
-                            )
-                          }
-                          className="min-h-[44px] desktop-shell:min-h-[32px] px-3 py-1 rounded-lg text-xs font-semibold bg-slate-800 text-slate-200 hover:bg-slate-700 cursor-pointer transition"
-                        >
-                          Show{' '}
-                          {Math.min(
-                            WORLDWIDE_U18_PAGE_SIZE,
-                            filteredWorldwideRadar.length - visibleWorldwideRadar.length,
-                          )}{' '}
-                          More
-                        </button>
-                        {filteredWorldwideRadar.length - visibleWorldwideRadar.length >
-                          WORLDWIDE_U18_PAGE_SIZE && (
-                          <button
-                            type="button"
-                            onClick={() => expandWorldwideRadar(filteredWorldwideRadar.length)}
-                            className="min-h-[44px] desktop-shell:min-h-[32px] px-3 py-1 rounded-lg text-xs font-semibold bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 hover:bg-emerald-500/25 cursor-pointer transition"
-                          >
-                            Show All ({filteredWorldwideRadar.length})
-                          </button>
-                        )}
-                      </div>
-                    </div>
-                  )}
+                  <ListWindowFooter
+                    visibleCount={visibleWorldwideRadar.length}
+                    totalCount={filteredWorldwideRadar.length}
+                    pageSize={WORLDWIDE_U18_PAGE_SIZE}
+                    itemLabel="prospects"
+                    className="pt-2 border-t border-slate-800"
+                    onShowMore={() =>
+                      expandWorldwideRadar(
+                        nextWindowLimit(
+                          visibleWorldwideLimit,
+                          WORLDWIDE_U18_PAGE_SIZE,
+                          filteredWorldwideRadar.length,
+                        ),
+                      )
+                    }
+                    onShowAll={() => expandWorldwideRadar(filteredWorldwideRadar.length)}
+                  />
                 </div>
               )
             ) : filteredManagedRadar.length === 0 ? (

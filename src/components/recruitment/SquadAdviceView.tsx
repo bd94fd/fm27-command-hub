@@ -20,6 +20,7 @@ import { FilteredEmptyState, type FilteredEmptyStateBadge } from './FilteredEmpt
 import { InlineMetricStrip, type InlineMetricItem } from '../shell/InlineMetricStrip';
 import { StatusPillOverflow } from '../StatusPillOverflow';
 import { StatusBadge } from '../ui/StatusBadge';
+import { ListWindowFooter } from '../ui/ListWindowFooter';
 import {
   getTransferVerdictTone,
   STATUS_PRIORITY,
@@ -410,40 +411,19 @@ export const SquadAdviceView: React.FC<SquadAdviceViewProps> = ({
               </div>
             );
           })}
-          {filteredAdvice.length > visibleAdvice.length &&
-            (() => {
-              const remaining = filteredAdvice.length - visibleAdvice.length;
-              const nextStep = Math.min(MOBILE_LIST_PAGE_SIZE, remaining);
-              return (
-                <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-800">
-                  <span className="type-meta text-slate-400">
-                    Showing {visibleAdvice.length} of {filteredAdvice.length} players
-                  </span>
-                  <div className="flex items-center gap-2">
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setVisibleLimit((prev) =>
-                          nextWindowLimit(prev, MOBILE_LIST_PAGE_SIZE, filteredAdvice.length),
-                        )
-                      }
-                      className="min-h-[44px] desktop-shell:min-h-[32px] px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-800 text-slate-200 hover:bg-slate-700 cursor-pointer transition"
-                    >
-                      Show {nextStep} More
-                    </button>
-                    {remaining > MOBILE_LIST_PAGE_SIZE && (
-                      <button
-                        type="button"
-                        onClick={() => setVisibleLimit(filteredAdvice.length)}
-                        className="min-h-[44px] desktop-shell:min-h-[32px] px-3 py-1.5 rounded-lg text-xs font-semibold bg-emerald-500/15 text-emerald-300 border border-emerald-500/35 hover:bg-emerald-500/25 cursor-pointer transition"
-                      >
-                        Show All ({filteredAdvice.length})
-                      </button>
-                    )}
-                  </div>
-                </div>
-              );
-            })()}
+          <ListWindowFooter
+            visibleCount={visibleAdvice.length}
+            totalCount={filteredAdvice.length}
+            pageSize={MOBILE_LIST_PAGE_SIZE}
+            itemLabel="players"
+            className="pt-2 border-t border-slate-800"
+            onShowMore={() =>
+              setVisibleLimit((prev) =>
+                nextWindowLimit(prev, MOBILE_LIST_PAGE_SIZE, filteredAdvice.length),
+              )
+            }
+            onShowAll={() => setVisibleLimit(filteredAdvice.length)}
+          />
         </div>
       )}
     </div>

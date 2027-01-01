@@ -16,6 +16,7 @@ import { useCancellableAiRequest } from '../hooks/useCancellableAiRequest';
 import { EmptyStatePanel } from './EmptyStatePanel';
 import { FilterResultsStatus } from './ui/FilterResultsStatus';
 import { FilteredEmptyState, type FilteredEmptyStateBadge } from './ui/FilteredEmptyState';
+import { ListWindowFooter } from './ui/ListWindowFooter';
 import { PartialSaveNotice } from './ui/PartialSaveNotice';
 import { KpiStrip, KpiTile } from './KpiTile';
 import { SectionHeading } from './ui/SectionHeading';
@@ -2185,60 +2186,40 @@ const MatchLogArchiveInner: React.FC<MatchLogArchiveProps> = ({
                     />
                   );
                 })}
-                {filteredMatches.length > visibleMatches.length &&
-                  (() => {
-                    const expandMatchesWindow = (nextLimit: number) => {
-                      const firstRevealed = filteredMatches[visibleMatches.length];
-                      requestOpponentFilterFocus(
-                        firstRevealed
-                          ? [
-                              `match-card:${firstRevealed.id}`,
-                              'match-filter-comp-all',
-                              'conquest-dex-toggle',
-                            ]
-                          : ['match-filter-comp-all', 'conquest-dex-toggle'],
-                      );
-                      setVisibleMatchLimit(nextLimit);
-                    };
-                    return (
-                      <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-800">
-                        <span className="type-meta text-slate-400">
-                          Showing {visibleMatches.length} of {filteredMatches.length} matches
-                        </span>
-                        <div className="flex items-center gap-2">
-                          <button
-                            type="button"
-                            onClick={() =>
-                              expandMatchesWindow(
-                                nextWindowLimit(
-                                  visibleMatchLimit,
-                                  MATCH_ROW_PAGE_SIZE,
-                                  filteredMatches.length,
-                                ),
-                              )
-                            }
-                            className="min-h-[44px] desktop-shell:min-h-[32px] px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-800 text-slate-200 hover:bg-slate-700 cursor-pointer transition"
-                          >
-                            Show{' '}
-                            {Math.min(
-                              MATCH_ROW_PAGE_SIZE,
-                              filteredMatches.length - visibleMatches.length,
-                            )}{' '}
-                            More
-                          </button>
-                          {filteredMatches.length - visibleMatches.length > MATCH_ROW_PAGE_SIZE && (
-                            <button
-                              type="button"
-                              onClick={() => expandMatchesWindow(filteredMatches.length)}
-                              className="min-h-[44px] desktop-shell:min-h-[32px] px-3 py-1.5 rounded-lg text-xs font-semibold bg-emerald-600/15 text-emerald-300 border border-emerald-500/30 hover:bg-emerald-600/25 cursor-pointer transition"
-                            >
-                              Show All ({filteredMatches.length})
-                            </button>
-                          )}
-                        </div>
-                      </div>
+                {(() => {
+                  const expandMatchesWindow = (nextLimit: number) => {
+                    const firstRevealed = filteredMatches[visibleMatches.length];
+                    requestOpponentFilterFocus(
+                      firstRevealed
+                        ? [
+                            `match-card:${firstRevealed.id}`,
+                            'match-filter-comp-all',
+                            'conquest-dex-toggle',
+                          ]
+                        : ['match-filter-comp-all', 'conquest-dex-toggle'],
                     );
-                  })()}
+                    setVisibleMatchLimit(nextLimit);
+                  };
+                  return (
+                    <ListWindowFooter
+                      visibleCount={visibleMatches.length}
+                      totalCount={filteredMatches.length}
+                      pageSize={MATCH_ROW_PAGE_SIZE}
+                      itemLabel="matches"
+                      className="pt-2 border-t border-slate-800"
+                      onShowMore={() =>
+                        expandMatchesWindow(
+                          nextWindowLimit(
+                            visibleMatchLimit,
+                            MATCH_ROW_PAGE_SIZE,
+                            filteredMatches.length,
+                          ),
+                        )
+                      }
+                      onShowAll={() => expandMatchesWindow(filteredMatches.length)}
+                    />
+                  );
+                })()}
               </div>
             )}
           </div>

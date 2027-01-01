@@ -27,6 +27,7 @@ import type { SemanticTone } from '../../design/statusTokens';
 import { MetricInfoPopover } from '../MetricInfoPopover';
 import { ScrollableTableRegion } from '../ScrollableTableRegion';
 import { FilterResultsStatus } from '../ui/FilterResultsStatus';
+import { ListWindowFooter } from '../ui/ListWindowFooter';
 import { StatusBadge } from '../ui/StatusBadge';
 
 export type AuditUnitFilter = 'all' | 'first' | 'u21';
@@ -503,8 +504,6 @@ export const IndividualTrainingAuditPanel: React.FC<IndividualTrainingAuditPanel
   );
 
   const pageSize = isMobileViewport ? MOBILE_LIST_PAGE_SIZE : DESKTOP_TRAINING_AUDIT_PAGE_SIZE;
-  const remainingRows = filteredRows.length - visibleRows.length;
-  const nextStep = Math.min(pageSize, remainingRows);
   const setActiveLimit = isMobileViewport ? setMobileLimit : setDesktopLimit;
   const expandRowsWindow = (nextLimit: number) => {
     const firstRevealed = filteredRows[visibleRows.length];
@@ -516,39 +515,24 @@ export const IndividualTrainingAuditPanel: React.FC<IndividualTrainingAuditPanel
     );
     setActiveLimit(nextLimit);
   };
-  const paginationBar =
-    remainingRows > 0 ? (
-      <div
-        data-testid="individual-training-audit-pagination"
-        className={`flex flex-wrap items-center justify-between gap-2 px-3 py-2 surface-recessed ${
-          isMobileViewport ? 'rounded-xl border border-slate-800' : 'border-t border-slate-800'
-        }`}
-      >
-        <span className="type-meta font-mono tabular-nums text-slate-400">
-          Showing {visibleRows.length} of {filteredRows.length} players
-        </span>
-        <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            onClick={() =>
-              expandRowsWindow(nextWindowLimit(activeLimit, pageSize, filteredRows.length))
-            }
-            className="min-h-[44px] desktop-shell:min-h-[36px] rounded-lg border border-slate-700 bg-slate-800/70 px-3 py-1 text-xs font-semibold text-slate-200 hover:bg-slate-800 cursor-pointer transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
-          >
-            Show {nextStep} more
-          </button>
-          {remainingRows > pageSize && (
-            <button
-              type="button"
-              onClick={() => expandRowsWindow(filteredRows.length)}
-              className="min-h-[44px] desktop-shell:min-h-[36px] rounded-lg border border-emerald-500/40 bg-emerald-500/15 px-3 py-1 text-xs font-semibold text-emerald-300 hover:bg-emerald-500/25 cursor-pointer transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
-            >
-              Show all ({filteredRows.length})
-            </button>
-          )}
-        </div>
-      </div>
-    ) : null;
+  const paginationBar = (
+    <ListWindowFooter
+      visibleCount={visibleRows.length}
+      totalCount={filteredRows.length}
+      pageSize={pageSize}
+      itemLabel="players"
+      testId="individual-training-audit-pagination"
+      className={
+        isMobileViewport
+          ? 'rounded-xl border border-slate-800 px-3 py-2 surface-recessed'
+          : undefined
+      }
+      onShowMore={() =>
+        expandRowsWindow(nextWindowLimit(activeLimit, pageSize, filteredRows.length))
+      }
+      onShowAll={() => expandRowsWindow(filteredRows.length)}
+    />
+  );
 
   return (
     <div className="space-y-4 desktop-shell:space-y-3">

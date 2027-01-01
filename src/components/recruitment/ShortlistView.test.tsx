@@ -1181,13 +1181,13 @@ describe('ShortlistView interactive DOM tests (R410)', () => {
     fireEvent.click(screen.getByLabelText('Select Custom Target 01'));
     assert.ok(screen.getByText(/1 selected/i));
 
-    // Click Show 10 More -> 20 cards
-    fireEvent.click(screen.getByRole('button', { name: 'Show 10 More' }));
+    // Click Show 10 more -> 20 cards
+    fireEvent.click(screen.getByRole('button', { name: 'Show 10 more' }));
     assert.equal(container.querySelectorAll('article').length, 20);
     assert.ok(screen.getByText('Showing 20 of 25 shortlisted players'));
 
-    // Click Show 5 More -> all 25 cards
-    fireEvent.click(screen.getByRole('button', { name: 'Show 5 More' }));
+    // Click Show 5 more -> all 25 cards
+    fireEvent.click(screen.getByRole('button', { name: 'Show 5 more' }));
     assert.equal(container.querySelectorAll('article').length, 25);
     assert.equal(screen.queryByText(/Showing \d+ of 25 shortlisted players/) === null, true);
 
@@ -1196,8 +1196,8 @@ describe('ShortlistView interactive DOM tests (R410)', () => {
     fireEvent.change(sortSelect, { target: { value: 'age' } });
     assert.equal(container.querySelectorAll('article').length, 10);
 
-    // Clicking Show All (25) reveals all 25 cards at once
-    fireEvent.click(screen.getByRole('button', { name: 'Show All (25)' }));
+    // Clicking Show all (25) reveals all 25 cards at once
+    fireEvent.click(screen.getByRole('button', { name: 'Show all (25)' }));
     assert.equal(container.querySelectorAll('article').length, 25);
 
     // Switching custom list resets window back to 10
@@ -3107,13 +3107,13 @@ describe('ShortlistView interactive DOM tests (R410)', () => {
         />
       </CompareTrayProvider>,
     );
-    const showMoreBtn = screen.getByRole('button', { name: 'Show 3 More' });
+    const showMoreBtn = screen.getByRole('button', { name: 'Show 3 more' });
     activateAndAssertFocusPreserved(showMoreBtn, {
-      label: 'ShortlistView Show 3 More (final page)',
+      label: 'ShortlistView Show 3 more (final page)',
       expectTarget: (el) => el.tagName === 'BUTTON' && el.isConnected,
       expectedDescription: 'first newly revealed shortlist card button',
     });
-    assert.equal(screen.queryByRole('button', { name: 'Show 3 More' }) === null, true);
+    assert.equal(screen.queryByRole('button', { name: 'Show 3 more' }) === null, true);
     moreView.unmount();
 
     const allView = render(
@@ -3133,13 +3133,13 @@ describe('ShortlistView interactive DOM tests (R410)', () => {
         />
       </CompareTrayProvider>,
     );
-    const showAllBtn = screen.getByRole('button', { name: 'Show All (25)' });
+    const showAllBtn = screen.getByRole('button', { name: 'Show all (25)' });
     activateAndAssertFocusPreserved(showAllBtn, {
-      label: 'ShortlistView Show All (25)',
+      label: 'ShortlistView Show all (25)',
       expectTarget: (el) => el.tagName === 'BUTTON' && el.isConnected,
       expectedDescription: 'first newly revealed shortlist card button',
     });
-    assert.equal(screen.queryByRole('button', { name: 'Show All (25)' }) === null, true);
+    assert.equal(screen.queryByRole('button', { name: 'Show all (25)' }) === null, true);
     allView.unmount();
 
     // 2. Quick dismiss, Restore, and Worth Another Try (Restore & Keep Hidden)

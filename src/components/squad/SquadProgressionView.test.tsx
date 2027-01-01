@@ -706,12 +706,12 @@ describe('R774: SquadProgressionView departed-player progression UI (R716)', () 
     const initialCards = document.querySelectorAll('[data-testid^="worldwide-u18-card-"]');
     assert.equal(initialCards.length, 36);
     assert.match(document.body.textContent || '', /Showing 36 of 500 prospects/);
-    assert.ok(screen.getByRole('button', { name: 'Show 36 More' }));
-    assert.ok(screen.getByRole('button', { name: 'Show All (500)' }));
+    assert.ok(screen.getByRole('button', { name: 'Show 36 more' }));
+    assert.ok(screen.getByRole('button', { name: 'Show all (500)' }));
 
-    // Click Show 36 More -> 72 cards with aligned rank labels + R841 focus handoff to newly revealed card #37
-    activateAndAssertFocusPreserved(screen.getByRole('button', { name: 'Show 36 More' }), {
-      label: 'SquadProgressionView Show 36 More',
+    // Click Show 36 more -> 72 cards with aligned rank labels + R841 focus handoff to newly revealed card #37
+    activateAndAssertFocusPreserved(screen.getByRole('button', { name: 'Show 36 more' }), {
+      label: 'SquadProgressionView Show 36 more',
       expectTarget: (el) =>
         el.getAttribute('data-testid')?.startsWith('worldwide-u18-card-') ||
         Boolean(el.closest('[data-testid^="worldwide-u18-card-"]')),
@@ -736,7 +736,7 @@ describe('R774: SquadProgressionView departed-player progression UI (R716)', () 
       'Showing 125 of 500 worldwide U18 intake prospects for GK.',
     );
     assert.equal(document.querySelectorAll('[data-testid^="worldwide-u18-card-"]').length, 36);
-    assert.ok(screen.getByRole('button', { name: 'Show All (125)' }));
+    assert.ok(screen.getByRole('button', { name: 'Show all (125)' }));
 
     // Switching back to All starts at 36 (does not retain prior 72) and takes 1 commit
     commits.length = 0;
@@ -744,9 +744,9 @@ describe('R774: SquadProgressionView departed-player progression UI (R716)', () 
     assert.equal(commits.length, 1);
     assert.equal(document.querySelectorAll('[data-testid^="worldwide-u18-card-"]').length, 36);
 
-    // Show All (500) expands all 500 cards + R841 focus handoff to newly revealed card #37
-    activateAndAssertFocusPreserved(screen.getByRole('button', { name: 'Show All (500)' }), {
-      label: 'SquadProgressionView Show All (500)',
+    // Show all (500) expands all 500 cards + R841 focus handoff to newly revealed card #37
+    activateAndAssertFocusPreserved(screen.getByRole('button', { name: 'Show all (500)' }), {
+      label: 'SquadProgressionView Show all (500)',
       expectTarget: (el) =>
         el.getAttribute('data-testid')?.startsWith('worldwide-u18-card-') ||
         Boolean(el.closest('[data-testid^="worldwide-u18-card-"]')),
@@ -2296,14 +2296,14 @@ describe('R814: SquadProgressionView FilterResultsStatus, grouping, card semanti
     assert.equal(document.querySelectorAll('[data-testid^="progression-player-card-"]').length, 24);
     const pagination = screen.getByTestId('progression-cards-pagination');
     assert.match(pagination.textContent ?? '', /Showing 24 of 50 players/);
-    assert.ok(within(pagination).getByRole('button', { name: 'Show 24 More' }));
-    assert.ok(within(pagination).getByRole('button', { name: 'Show All (50)' }));
+    assert.ok(within(pagination).getByRole('button', { name: 'Show 24 more' }));
+    assert.ok(within(pagination).getByRole('button', { name: 'Show all (50)' }));
 
-    // Show 24 More -> 48 cards and hands focus to newly revealed player #25
+    // Show 24 more -> 48 cards and hands focus to newly revealed player #25
     activateAndAssertFocusPreserved(
-      within(pagination).getByRole('button', { name: 'Show 24 More' }),
+      within(pagination).getByRole('button', { name: 'Show 24 more' }),
       {
-        label: 'SquadProgressionView Show 24 More',
+        label: 'SquadProgressionView Show 24 more',
         expectTarget: (el) =>
           el.getAttribute('data-testid')?.startsWith('progression-player-card-') ||
           Boolean(el.closest('[data-testid^="progression-player-card-"]')),
@@ -2311,12 +2311,12 @@ describe('R814: SquadProgressionView FilterResultsStatus, grouping, card semanti
       },
     );
     assert.equal(document.querySelectorAll('[data-testid^="progression-player-card-"]').length, 48);
-    assert.ok(screen.getByRole('button', { name: 'Show 2 More' }));
-    assert.equal(screen.queryByRole('button', { name: /Show All \(/i }), null);
+    assert.ok(screen.getByRole('button', { name: 'Show 2 more' }));
+    assert.equal(screen.queryByRole('button', { name: /Show all \(/i }), null);
 
     // Final batch unmounts pagination bar and preserves focus on newly revealed player #49
-    activateAndAssertFocusPreserved(screen.getByRole('button', { name: 'Show 2 More' }), {
-      label: 'SquadProgressionView final batch Show 2 More',
+    activateAndAssertFocusPreserved(screen.getByRole('button', { name: 'Show 2 more' }), {
+      label: 'SquadProgressionView final batch Show 2 more',
       expectTarget: (el) =>
         el.getAttribute('data-testid')?.startsWith('progression-player-card-') ||
         Boolean(el.closest('[data-testid^="progression-player-card-"]')),
@@ -2328,27 +2328,27 @@ describe('R814: SquadProgressionView FilterResultsStatus, grouping, card semanti
     // Changing progressionDirection resets window to 24 immediately
     view.rerender(renderView({ progressionDirection: 'RISERS' }));
     assert.equal(document.querySelectorAll('[data-testid^="progression-player-card-"]').length, 24);
-    assert.ok(screen.getByRole('button', { name: 'Show 1 More' }));
+    assert.ok(screen.getByRole('button', { name: 'Show 1 more' }));
 
-    // Show All expands all 50 back under ALL and hands focus to newly revealed card
+    // Show all expands all 50 back under ALL and hands focus to newly revealed card
     view.rerender(renderView({ progressionDirection: 'ALL' }));
     assert.equal(document.querySelectorAll('[data-testid^="progression-player-card-"]').length, 24);
-    activateAndAssertFocusPreserved(screen.getByRole('button', { name: 'Show All (50)' }), {
-      label: 'SquadProgressionView Show All (50)',
+    activateAndAssertFocusPreserved(screen.getByRole('button', { name: 'Show all (50)' }), {
+      label: 'SquadProgressionView Show all (50)',
       expectTarget: (el) =>
         el.getAttribute('data-testid')?.startsWith('progression-player-card-') ||
         Boolean(el.closest('[data-testid^="progression-player-card-"]')),
-      expectedDescription: 'first newly revealed progression card on Show All',
+      expectedDescription: 'first newly revealed progression card on Show all',
     });
     assert.equal(document.querySelectorAll('[data-testid^="progression-player-card-"]').length, 50);
 
     // Changing showMinorProgressionShifts resets window to 24 immediately
     view.rerender(renderView({ showMinorProgressionShifts: true }));
     assert.equal(document.querySelectorAll('[data-testid^="progression-player-card-"]').length, 24);
-    assert.ok(screen.getByRole('button', { name: 'Show All (56)' }));
+    assert.ok(screen.getByRole('button', { name: 'Show all (56)' }));
 
     // Expand then toggle Include Departed -> resets to 24 immediately
-    fireEvent.click(screen.getByRole('button', { name: 'Show All (56)' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Show all (56)' }));
     assert.equal(document.querySelectorAll('[data-testid^="progression-player-card-"]').length, 56);
     fireEvent.click(screen.getByRole('button', { name: /Include Departed/i }));
     assert.equal(document.querySelectorAll('[data-testid^="progression-player-card-"]').length, 24);

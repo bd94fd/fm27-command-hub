@@ -17,6 +17,7 @@ import { useInlineFocusHandoff } from '../../hooks/useInlineFocusHandoff';
 import { useIsMobileViewport } from '../../hooks/useIsMobileViewport';
 import { formatWeeklyWage } from '../../utils/formatting';
 import { MOBILE_LIST_PAGE_SIZE, nextWindowLimit, takeLeadingWindow } from '../../utils/listWindow';
+import { ListWindowFooter } from '../ui/ListWindowFooter';
 import { getStaffStarSuitabilityTone } from '../../design/statusTokens';
 import {
   formatStars,
@@ -593,57 +594,37 @@ export const HireTargetsPanel: React.FC<HireTargetsPanelProps> = ({
                 rowClassName="cursor-pointer hover:bg-slate-800/70 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
               />
             )}
-            {scoredRows.length > visibleCount &&
-              (() => {
-                const pageSize = isMobileViewport
-                  ? MOBILE_LIST_PAGE_SIZE
-                  : DESKTOP_HIRE_TARGETS_PAGE_SIZE;
-                const remaining = scoredRows.length - visibleCount;
-                const nextStep = Math.min(pageSize, remaining);
-                const setLimit = isMobileViewport ? setMobileLimit : setDesktopLimit;
-                const expandCandidatesWindow = (nextLimit: number) => {
-                  const firstRevealed = scoredRows[visibleCount];
-                  const targetPrefix = isMobileViewport ? 'mobile-candidate' : 'desktop-candidate';
-                  focusHandoff.requestFocus(
-                    firstRevealed
-                      ? [`${targetPrefix}:${firstRevealed.candidate.id}`, 'search-input']
-                      : ['search-input'],
-                  );
-                  setLimit(nextLimit);
-                };
-                return (
-                  <div
-                    data-testid="hire-targets-pagination"
-                    className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-800 px-3 py-2 surface-recessed"
-                  >
-                    <span className="type-meta text-slate-400">
-                      Showing {visibleCount} of {scoredRows.length} targets
-                    </span>
-                    <div className="flex items-center gap-2">
-                      <button
-                        type="button"
-                        onClick={() =>
-                          expandCandidatesWindow(
-                            nextWindowLimit(visibleCount, pageSize, scoredRows.length),
-                          )
-                        }
-                        className="min-h-[44px] desktop-shell:min-h-[36px] rounded-lg border border-slate-700 bg-slate-800/70 px-3 py-1 text-xs font-semibold text-slate-200 hover:bg-slate-800 cursor-pointer transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
-                      >
-                        Show {nextStep} more
-                      </button>
-                      {remaining > pageSize && (
-                        <button
-                          type="button"
-                          onClick={() => expandCandidatesWindow(scoredRows.length)}
-                          className="min-h-[44px] desktop-shell:min-h-[36px] rounded-lg border border-emerald-500/40 bg-emerald-500/15 px-3 py-1 text-xs font-semibold text-emerald-300 hover:bg-emerald-500/25 cursor-pointer transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
-                        >
-                          Show all ({scoredRows.length})
-                        </button>
-                      )}
-                    </div>
-                  </div>
+            {(() => {
+              const pageSize = isMobileViewport
+                ? MOBILE_LIST_PAGE_SIZE
+                : DESKTOP_HIRE_TARGETS_PAGE_SIZE;
+              const setLimit = isMobileViewport ? setMobileLimit : setDesktopLimit;
+              const expandCandidatesWindow = (nextLimit: number) => {
+                const firstRevealed = scoredRows[visibleCount];
+                const targetPrefix = isMobileViewport ? 'mobile-candidate' : 'desktop-candidate';
+                focusHandoff.requestFocus(
+                  firstRevealed
+                    ? [`${targetPrefix}:${firstRevealed.candidate.id}`, 'search-input']
+                    : ['search-input'],
                 );
-              })()}
+                setLimit(nextLimit);
+              };
+              return (
+                <ListWindowFooter
+                  visibleCount={visibleCount}
+                  totalCount={scoredRows.length}
+                  pageSize={pageSize}
+                  itemLabel="targets"
+                  testId="hire-targets-pagination"
+                  onShowMore={() =>
+                    expandCandidatesWindow(
+                      nextWindowLimit(visibleCount, pageSize, scoredRows.length),
+                    )
+                  }
+                  onShowAll={() => expandCandidatesWindow(scoredRows.length)}
+                />
+              );
+            })()}
           </>
         )}
       </section>
