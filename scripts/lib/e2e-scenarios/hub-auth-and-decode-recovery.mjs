@@ -13,12 +13,14 @@
  *      the local browser worker (`/fm-save-worker.js`) without AppErrorBoundary
  */
 
-import { withExpectedErrors, withFetchStub } from '../browser.mjs';
+import { SAVE_HYDRATED_MARKER_EXPR, withExpectedErrors, withFetchStub } from '../browser.mjs';
 import {
   clearSaveCacheDb,
   dispatchSyntheticFmFile,
   hasErrorBoundary,
+  reloadAndWait,
   reloadAndWaitHydrated,
+  resetBrowserState,
   seedAndReload,
   seedTwoJourneySnapshotsInIndexedDb,
   selectSubTabDeterministic,
@@ -806,6 +808,127 @@ export async function runHubAuthAndDecodeRecoveryScenario({
       'R807 Offline server_unreachable FM import promotes Decode on this device as sole primary CTA without duplicate secondary CTAs',
       r807OfflineOk,
       r807Detail,
+    );
+
+    // -------------------------------------------------------------------------
+    // Part F (R930/R960): Unseeded HubOnboardingCard auto-expands Import &
+    // privacy options when decode target is `server` and /api/fm27/decode-status
+    // reports `serverDecodeAvailable: false`, then switches to local on CTA click
+    // -------------------------------------------------------------------------
+    let onboardingAutoExpandOk = false;
+    let onboardingSwitchedLocalOk = false;
+    let onboardingDetail = '';
+
+    await resetBrowserState(client, args.url);
+    await client.evaluate(
+      `localStorage.setItem(${JSON.stringify(DECODE_TARGET_KEY)}, 'server'); true;`,
+    );
+
+    await withFetchStub(
+      client,
+      {
+        patterns: [{ urlPattern: '*api/fm27/decode-status*' }],
+        onRequest: async (_params, controls) => {
+          await controls.fulfillJson({ serverDecodeAvailable: false, activeUploads: 0 }, 200);
+        },
+      },
+      async () => {
+        await reloadAndWait(
+          client,
+          `(() => {
+            if (Boolean(${SAVE_HYDRATED_MARKER_EXPR})) return false;
+            const details = [...document.querySelectorAll('details')].find((d) =>
+              /Import & privacy options/i.test(d.innerText || ''),
+            );
+            return Boolean(details && details.open && /Server decoder isn.?t available right now/i.test(details.innerText || ''));
+          })()`,
+          {
+            timeout: 15000,
+            interval: 150,
+            label: 'HubOnboardingCard auto-expanded server-unavailable warning',
+          },
+        );
+
+        if (profile.name === 'mobile') {
+          await client.evaluate(`(() => {
+            const guideBtn = document.querySelector('button[aria-label="Show save import guide"]');
+            if (guideBtn && guideBtn.getClientRects().length > 0) {
+              guideBtn.click();
+            }
+          })()`);
+          await client
+            .waitFor(
+              `(() => {
+                const details = [...document.querySelectorAll('details')].find(
+                  (d) => d.getClientRects().length > 0 && /Import & privacy options/i.test(d.innerText || ''),
+                );
+                return Boolean(details && details.open);
+              })()`,
+              { timeout: 6000, interval: 100, label: 'Mobile HubOnboardingCard guide expanded' },
+            )
+            .catch(() => false);
+        }
+
+        const expandedState = await client.evaluate(`(() => {
+          const details = [...document.querySelectorAll('details')].find(
+            (d) => d.getClientRects().length > 0 && /Import & privacy options/i.test(d.innerText || ''),
+          );
+          if (!details) return { open: false, hasWarning: false, hasSwitchCta: false };
+          const text = (details.innerText || '').replace(/\\s+/g, ' ');
+          const switchBtn = [...details.querySelectorAll('button')].find(
+            (b) => b.getClientRects().length > 0 && /^Switch to /i.test((b.textContent || '').trim()),
+          );
+          return {
+            open: Boolean(details.open),
+            hasWarning: /Server decoder isn.?t available right now/i.test(text),
+            hasSwitchCta: Boolean(switchBtn),
+          };
+        })()`);
+
+        onboardingAutoExpandOk = Boolean(
+          expandedState.open && expandedState.hasWarning && expandedState.hasSwitchCta,
+        );
+
+        if (onboardingAutoExpandOk) {
+          await client.evaluate(`(() => {
+            const details = [...document.querySelectorAll('details')].find((d) =>
+              /Import & privacy options/i.test(d.innerText || ''),
+            );
+            const switchBtn = details
+              ? [...details.querySelectorAll('button')].find(
+                  (b) => b.getClientRects().length > 0 && /^Switch to /i.test((b.textContent || '').trim()),
+                )
+              : null;
+            if (switchBtn) switchBtn.click();
+          })()`);
+
+          onboardingSwitchedLocalOk = Boolean(
+            await client
+              .waitFor(
+                `(() => {
+                  const target = localStorage.getItem(${JSON.stringify(DECODE_TARGET_KEY)});
+                  const text = (document.querySelector('main')?.innerText || '').replace(/\\s+/g, ' ');
+                  return target === 'local' && !/Server decoder isn.?t available right now/i.test(text);
+                })()`,
+                {
+                  timeout: 8000,
+                  interval: 100,
+                  label: 'HubOnboardingCard switched decode target to local',
+                },
+              )
+              .catch(() => false),
+          );
+        }
+
+        onboardingDetail = `autoExpand=${onboardingAutoExpandOk} (open=${expandedState.open}, warn=${expandedState.hasWarning}, cta=${expandedState.hasSwitchCta}), switchedLocal=${onboardingSwitchedLocalOk}`;
+      },
+    );
+
+    const onboardingBoundary = await hasErrorBoundary(client);
+    check(
+      'HubOnboardingCard auto-expands Import & privacy options when serverDecodeAvailable is false and switches to local decode on CTA click',
+      Boolean(onboardingAutoExpandOk && onboardingSwitchedLocalOk && !onboardingBoundary),
+      onboardingBoundary ? 'AppErrorBoundary rendered' : onboardingDetail,
     );
   } finally {
     await client

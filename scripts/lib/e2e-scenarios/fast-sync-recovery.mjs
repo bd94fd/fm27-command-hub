@@ -393,6 +393,238 @@ export async function runFastSyncRecoveryScenario({ client, profile, args, seedJ
         ? 'AppErrorBoundary rendered'
         : `squadAnalytics=${squadAnalyticsNoticeOk}, playVsInstructions=${playVsInstructionsNoticeOk}, shareModal=${shareModalNoticeOk}, sharedBadge=${sharedBadgeOk}`,
     );
+
+    // 5. R930: Partial-save indicators and Run Full Sync CTAs across Match Prep,
+    // Action Radar, Squad Training, and Individual Training Audit
+    const r930CleanFastSync = (() => {
+      const parsed = JSON.parse(fastSyncSeed);
+      parsed.players = (parsed.players || []).map((p) => ({
+        ...p,
+        condition: 96,
+        sharpness: 96,
+        expires: '2029-06-30',
+        contract: '30/6/2029',
+        morale: 'Superb',
+      }));
+      parsed.shortlistTargets = [];
+      if (parsed.hydratedFmSave) {
+        parsed.hydratedFmSave.upcomingFixtures = [];
+        parsed.hydratedFmSave.activeInjuries = [];
+        parsed.hydratedFmSave.activeSuspensions = [];
+        parsed.hydratedFmSave.loansOut = [];
+        parsed.hydratedFmSave.mentoringGroups = [];
+        parsed.hydratedFmSave.nextOpponentScout = {
+          opponentName: 'Chelsea',
+          truncated: true,
+          absences: [],
+        };
+        if (parsed.hydratedFmSave.governance) {
+          parsed.hydratedFmSave.governance.clubPromises = [];
+          parsed.hydratedFmSave.governance.playerPromiseAudits = [];
+        }
+        if (parsed.hydratedFmSave.decodedPayload) {
+          parsed.hydratedFmSave.decodedPayload.upcomingFixtures = [];
+          parsed.hydratedFmSave.decodedPayload.activeInjuries = [];
+          parsed.hydratedFmSave.decodedPayload.activeSuspensions = [];
+          parsed.hydratedFmSave.decodedPayload.loansOut = [];
+          parsed.hydratedFmSave.decodedPayload.mentoringGroups = [];
+          parsed.hydratedFmSave.decodedPayload.nextOpponentScout = {
+            opponentName: 'Chelsea',
+            truncated: true,
+            absences: [],
+          };
+        }
+      }
+      return JSON.stringify(parsed);
+    })();
+
+    await seedAndReload(client, r930CleanFastSync, 'R930 clean Fast Sync partial-save seed');
+
+    // 5a. Match Prep (?tab=tactics&panel=prep): opponent-scout-truncated-badge + xi-readiness-fast-sync + Run Full Sync
+    const prepUrl = new URL('?tab=tactics&panel=prep', args.url).toString();
+    await client.navigate(prepUrl, 0);
+    const matchPrepCleanOk = Boolean(
+      await client
+        .waitFor(
+          `(() => {
+            const scoutBadge = document.querySelector('[data-testid="opponent-scout-truncated-badge"]');
+            const xiReadiness = document.querySelector('[data-testid="xi-readiness-fast-sync"]');
+            if (!scoutBadge || scoutBadge.getClientRects().length === 0) return false;
+            if (!xiReadiness || xiReadiness.getClientRects().length === 0) return false;
+            const hasCta = [...xiReadiness.querySelectorAll('button')].some(
+              (b) => b.getClientRects().length > 0 && /Run Full Sync/i.test(b.textContent || ''),
+            );
+            return hasCta;
+          })()`,
+          { timeout: 15000, interval: 150, label: 'R930 MatchPrepCard clean Fast Sync indicators' },
+        )
+        .catch(() => false),
+    );
+
+    // 5b. Action Radar (?tab=sync&panel=analyst): radar-coverage-badge + radar-recovery-action
+    const analystUrl = new URL('?tab=sync&panel=analyst', args.url).toString();
+    await client.navigate(analystUrl, 0);
+    const radarCoverageOk = Boolean(
+      await client
+        .waitFor(
+          `(() => {
+            const badge = document.querySelector('[data-testid="radar-coverage-badge"]');
+            const recovery = document.querySelector('[data-testid="radar-recovery-action"]');
+            if (!badge || badge.getClientRects().length === 0) return false;
+            if (!recovery || recovery.getClientRects().length === 0) return false;
+            return /Run Full Sync/i.test(recovery.textContent || '');
+          })()`,
+          {
+            timeout: 15000,
+            interval: 150,
+            label: 'R930 ManagerActionRadarCard Fast Sync coverage',
+          },
+        )
+        .catch(() => false),
+    );
+
+    // 5c. Squad & Individual Training (?tab=squad&panel=training): training-planner-fallback-badge + Run Full Sync + individual-training-coverage-note
+    const trainingUrl = new URL('?tab=squad&panel=training', args.url).toString();
+    await client.navigate(trainingUrl, 0);
+    const squadTrainingOk = Boolean(
+      await client
+        .waitFor(
+          `(() => {
+            const badge = document.querySelector('[data-testid="training-planner-fallback-badge"]');
+            const notice = document.querySelector('[data-testid="squad-training-partial-save-notice"]');
+            if (!badge || badge.getClientRects().length === 0) return false;
+            if (!notice || notice.getClientRects().length === 0) return false;
+            return [...notice.querySelectorAll('button')].some(
+              (b) => b.getClientRects().length > 0 && /Run Full Sync/i.test(b.textContent || ''),
+            );
+          })()`,
+          { timeout: 15000, interval: 150, label: 'R930 SquadTrainingView fallback badge & CTA' },
+        )
+        .catch(() => false),
+    );
+
+    // Switch to Individual Focus & Traits sub-tab (desktop segmented button or mobile MobileViewLensPicker)
+    const switchedToIndividual =
+      squadTrainingOk &&
+      (profile.name === 'desktop'
+        ? Boolean(
+            await client.evaluate(`(() => {
+              const group = document.querySelector('[role="group"][aria-label="Squad Training Views"]');
+              const btn = group
+                ? [...group.querySelectorAll('button')].find(
+                    (b) => b.getClientRects().length > 0 && /Individual/i.test(b.textContent || ''),
+                  )
+                : null;
+              if (!btn) return false;
+              btn.click();
+              return true;
+            })()`),
+          )
+        : Boolean(
+            await (async () => {
+              const openedPicker = Boolean(
+                await client.evaluate(`(() => {
+                  const main = document.querySelector('main');
+                  const btn = main
+                    ? [...main.querySelectorAll('button')].find(
+                        (b) =>
+                          b.getClientRects().length > 0 &&
+                          /View/i.test(b.textContent || '') &&
+                          /Team Schedule|Training/i.test(b.textContent || ''),
+                      )
+                    : null;
+                  if (!btn) return false;
+                  btn.click();
+                  return true;
+                })()`),
+              );
+              if (!openedPicker) return false;
+              const pickerReady = Boolean(
+                await client
+                  .waitFor(`Boolean(document.querySelector('[role="dialog"]'))`, {
+                    timeout: 6000,
+                    interval: 100,
+                    label: 'Squad Training mobile view picker dialog',
+                  })
+                  .catch(() => false),
+              );
+              if (!pickerReady) return false;
+              return Boolean(
+                await client.evaluate(`(() => {
+                  const dialog = document.querySelector('[role="dialog"]');
+                  const opt = dialog
+                    ? [...dialog.querySelectorAll('button')].find((b) =>
+                        /Individual/i.test(b.textContent || ''),
+                      )
+                    : null;
+                  if (!opt) return false;
+                  opt.click();
+                  return true;
+                })()`),
+              );
+            })(),
+          ));
+
+    const individualNoteOk =
+      switchedToIndividual &&
+      Boolean(
+        await client
+          .waitFor(
+            `(() => {
+              const note = document.querySelector('[data-testid="individual-training-coverage-note"]');
+              return Boolean(note && note.getClientRects().length > 0);
+            })()`,
+            {
+              timeout: 12000,
+              interval: 150,
+              label: 'R930 IndividualTrainingAuditPanel coverage note',
+            },
+          )
+          .catch(() => false),
+      );
+
+    // 5d. Match Prep with XI warning active: assert xi-warnings-fast-sync-caveat
+    const r930WarningFastSync = (() => {
+      const parsed = JSON.parse(r930CleanFastSync);
+      parsed.players = (parsed.players || []).map((p) => ({
+        ...p,
+        sharpness: 52,
+      }));
+      return JSON.stringify(parsed);
+    })();
+    await seedAndReload(client, r930WarningFastSync, 'R930 Fast Sync XI warning caveat seed');
+    await client.navigate(prepUrl, 0);
+    const xiWarningsCaveatOk = Boolean(
+      await client
+        .waitFor(
+          `(() => {
+            const caveat = document.querySelector('[data-testid="xi-warnings-fast-sync-caveat"]');
+            return Boolean(caveat && caveat.getClientRects().length > 0);
+          })()`,
+          {
+            timeout: 15000,
+            interval: 150,
+            label: 'R930 MatchPrepCard xi-warnings-fast-sync-caveat',
+          },
+        )
+        .catch(() => false),
+    );
+
+    const r930Boundary = await hasErrorBoundary(client);
+    check(
+      'R930 Fast Sync partial-save indicators and recovery CTAs render across Match Prep, Action Radar, and Squad/Individual Training',
+      Boolean(
+        matchPrepCleanOk &&
+        radarCoverageOk &&
+        squadTrainingOk &&
+        individualNoteOk &&
+        xiWarningsCaveatOk &&
+        !r930Boundary,
+      ),
+      r930Boundary
+        ? 'AppErrorBoundary rendered'
+        : `matchPrepClean=${matchPrepCleanOk}, radar=${radarCoverageOk}, squadTraining=${squadTrainingOk}, individualNote=${individualNoteOk}, xiCaveat=${xiWarningsCaveatOk}`,
+    );
   } finally {
     await seedAndReload(client, seedJson, 're-seed full Arsenal after Fast Sync recovery scenario');
   }

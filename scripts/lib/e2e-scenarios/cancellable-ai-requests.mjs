@@ -18,6 +18,7 @@ import {
   seedTwoJourneySnapshotsInIndexedDb,
   selectSubTabDeterministic,
   selectTabDeterministic,
+  sendAnalystPrompt,
 } from './helpers.mjs';
 
 async function openFirstMatchDebrief(client) {
@@ -240,7 +241,6 @@ export async function runCancellableAiRequestsScenario({ client, profile, args, 
       await reloadAndWaitHydrated(client, 'hydration after seeding Journey snapshots in IndexedDB');
       const firstJourneyStarted = createDeferred();
       const releaseFirstJourney = createDeferred();
-      const secondJourneyStarted = createDeferred();
       let journeyReqCount = 0;
 
       const journeyUrl = new URL('?tab=sync&panel=journey', args.url).toString();
@@ -279,7 +279,6 @@ export async function runCancellableAiRequestsScenario({ client, profile, args, 
               await controls.fail('Aborted');
               return;
             }
-            secondJourneyStarted.resolve();
             await controls.fulfillJson(
               {
                 briefing: {
@@ -307,22 +306,15 @@ export async function runCancellableAiRequestsScenario({ client, profile, args, 
             const journeyPanelReady = await openHubJourneyPanel();
 
             if (journeyPanelReady) {
-              // Auto-trigger fires on uncached pair; fall back to manual click if needed.
-              const maybeAuto = await Promise.race([
-                firstJourneyStarted.promise.then(() => 'auto'),
-                new Promise((resolve) => setTimeout(() => resolve('manual'), 2500)),
-              ]);
-              if (maybeAuto === 'manual') {
-                await client.evaluate(`(() => {
-                  const btn = [...document.querySelectorAll('main button')].find(
-                    (b) =>
-                      !b.disabled &&
-                      b.getClientRects().length > 0 &&
-                      /Generate AI Briefing/i.test((b.textContent || '').replace(/\\s+/g, ' ').trim()),
-                  );
-                  if (btn) btn.click();
-                })()`);
-              }
+              await client.evaluate(`(() => {
+                const btn = [...document.querySelectorAll('main button')].find(
+                  (b) =>
+                    !b.disabled &&
+                    b.getClientRects().length > 0 &&
+                    /Generate AI Briefing/i.test((b.textContent || '').replace(/\\s+/g, ' ').trim()),
+                );
+                if (btn) btn.click();
+              })()`);
 
               const interceptResult = await Promise.race([
                 firstJourneyStarted.promise.then(() => 'intercepted'),
@@ -346,23 +338,17 @@ export async function runCancellableAiRequestsScenario({ client, profile, args, 
               );
 
               if (journeyAbortedCleanly) {
-                const secondAuto = await Promise.race([
-                  secondJourneyStarted.promise.then(() => 'auto'),
-                  new Promise((resolve) => setTimeout(() => resolve('manual'), 2500)),
-                ]);
-                if (secondAuto === 'manual') {
-                  await client.evaluate(`(() => {
-                    const btn = [...document.querySelectorAll('main button')].find(
-                      (b) =>
-                        !b.disabled &&
-                        b.getClientRects().length > 0 &&
-                        /Generate AI Briefing|Refresh Briefing/i.test(
-                          (b.textContent || '').replace(/\\s+/g, ' ').trim(),
-                        ),
-                    );
-                    if (btn) btn.click();
-                  })()`);
-                }
+                await client.evaluate(`(() => {
+                  const btn = [...document.querySelectorAll('main button')].find(
+                    (b) =>
+                      !b.disabled &&
+                      b.getClientRects().length > 0 &&
+                      /Generate AI Briefing|Refresh Briefing/i.test(
+                        (b.textContent || '').replace(/\\s+/g, ' ').trim(),
+                      ),
+                  );
+                  if (btn) btn.click();
+                })()`);
 
                 journeyRecoveryRendered = Boolean(
                   await client
@@ -398,6 +384,183 @@ export async function runCancellableAiRequestsScenario({ client, profile, args, 
         !journeyBoundary,
       ),
       `seeded=${snapshotsSeeded}, intercepted=${journeyFirstIntercepted}, cleanAbort=${journeyAbortedCleanly}, recovered=${journeyRecoveryRendered}, consoleErrs=${journeyConsoleErrors.length}`,
+    );
+
+    // -------------------------------------------------------------------------
+    // Part C: Clear Chat mid-flight /api/fm27/tactical-chat abort + 200 recovery
+    // -------------------------------------------------------------------------
+    const chatConsoleBaseline = client.consoleErrors.length;
+    const chatStalePrompt = `R960-STALE-PROMPT-${profile.name}`;
+    const chatRecoveryMarker = `R960-CHAT-RECOVERY-OK-${profile.name}`;
+    let chatFirstIntercepted = false;
+    let chatClearedMidFlight = false;
+    let chatAbortedCleanly = false;
+    let chatRecoveryRendered = false;
+
+    if (profile.name === 'desktop') {
+      const onHub = await selectTabDeterministic(client, 'Hub');
+      if (onHub) {
+        await selectSubTabDeterministic(client, 'Analyst', 'Hub Analyst').catch(() => false);
+      }
+    } else {
+      const analystUrl = new URL('?tab=sync&panel=analyst', args.url).toString();
+      await client.navigate(analystUrl, 0);
+    }
+    await client
+      .waitFor(
+        `(() => {
+          const ta = document.querySelector('textarea[aria-label="Message your FM27 Tactical Analyst"]');
+          return Boolean(ta && !ta.disabled && ta.getClientRects().length > 0);
+        })()`,
+        { timeout: 15000, interval: 150, label: 'Analyst composer ready before Clear Chat abort' },
+      )
+      .catch(() => false);
+
+    const firstChatStarted = createDeferred();
+    const releaseFirstChat = createDeferred();
+    let chatReqCount = 0;
+
+    await withFetchStub(
+      client,
+      {
+        patterns: [{ urlPattern: '*api/fm27/tactical-chat*' }],
+        onRequest: async (_params, controls) => {
+          chatReqCount += 1;
+          if (chatReqCount === 1) {
+            firstChatStarted.resolve();
+            await releaseFirstChat.promise;
+            await controls.fail('Aborted');
+            return;
+          }
+          await controls.fulfillJson(
+            {
+              analysisMarkdown: `## ${chatRecoveryMarker}\n\nTactical chat recovered cleanly after Clear Chat.`,
+              sourceCitations: [],
+            },
+            200,
+          );
+        },
+      },
+      async () => {
+        try {
+          const sentFirst = await sendAnalystPrompt(client, chatStalePrompt);
+          if (sentFirst) {
+            const raceResult = await Promise.race([
+              firstChatStarted.promise.then(() => 'intercepted'),
+              new Promise((resolve) => setTimeout(() => resolve('timeout'), 10000)),
+            ]);
+            chatFirstIntercepted = raceResult === 'intercepted';
+          }
+
+          if (chatFirstIntercepted) {
+            if (profile.name === 'mobile') {
+              await client.evaluate(`(() => {
+                const toolsBtn = document.querySelector('button[aria-label="Chat tools and sync status"]');
+                if (toolsBtn && toolsBtn.getClientRects().length > 0 && toolsBtn.getAttribute('aria-expanded') !== 'true') {
+                  toolsBtn.click();
+                }
+              })()`);
+              await client
+                .waitFor(
+                  `[...document.querySelectorAll('main button')].some((b) => b.getClientRects().length > 0 && /^Clear Chat$/i.test((b.textContent || '').replace(/\\s+/g, ' ').trim()))`,
+                  { timeout: 6000, interval: 100, label: 'Mobile Clear Chat button visible' },
+                )
+                .catch(() => false);
+            }
+            const armedClear = Boolean(
+              await client.evaluate(`(() => {
+                const btn = [...document.querySelectorAll('main button')].find(
+                  (b) =>
+                    b.getClientRects().length > 0 &&
+                    /^Clear Chat$/i.test((b.textContent || '').replace(/\\s+/g, ' ').trim()),
+                );
+                if (!btn) return false;
+                btn.click();
+                return true;
+              })()`),
+            );
+            const confirmReady =
+              armedClear &&
+              Boolean(
+                await client
+                  .waitFor(
+                    `[...document.querySelectorAll('main button')].some((b) => b.getClientRects().length > 0 && /^Confirm Clear$/i.test((b.textContent || '').replace(/\\s+/g, ' ').trim()))`,
+                    { timeout: 6000, interval: 100, label: 'Confirm Clear button visible' },
+                  )
+                  .catch(() => false),
+              );
+            if (confirmReady) {
+              chatClearedMidFlight = Boolean(
+                await client.evaluate(`(() => {
+                  const btn = [...document.querySelectorAll('main button')].find(
+                    (b) =>
+                      b.getClientRects().length > 0 &&
+                      /^Confirm Clear$/i.test((b.textContent || '').replace(/\\s+/g, ' ').trim()),
+                  );
+                  if (!btn) return false;
+                  btn.click();
+                  return true;
+                })()`),
+              );
+            }
+          }
+
+          releaseFirstChat.resolve();
+
+          if (chatClearedMidFlight) {
+            const feedEmpty = Boolean(
+              await client
+                .waitFor(
+                  `!(document.querySelector('main')?.innerText || '').includes(${JSON.stringify(chatStalePrompt)})`,
+                  { timeout: 8000, interval: 100, label: 'Chat feed cleared after Confirm Clear' },
+                )
+                .catch(() => false),
+            );
+            const hasErrBanner = await hasInlineAiErrorBanner(client);
+            const newConsole = client.consoleErrors.slice(chatConsoleBaseline);
+            const hasAbortConsoleErr = newConsole.some((msg) => /AbortError|aborted/i.test(msg));
+            chatAbortedCleanly = Boolean(feedEmpty && !hasErrBanner && !hasAbortConsoleErr);
+
+            if (chatAbortedCleanly) {
+              const sentSecond = await sendAnalystPrompt(
+                client,
+                'Confirm post-clear tactical chat recovery',
+              );
+              if (sentSecond) {
+                chatRecoveryRendered = Boolean(
+                  await client
+                    .waitFor(
+                      `(document.querySelector('main')?.innerText || '').includes(${JSON.stringify(chatRecoveryMarker)})`,
+                      {
+                        timeout: 12000,
+                        interval: 150,
+                        label: 'Tactical chat HTTP 200 recovery after Clear Chat',
+                      },
+                    )
+                    .catch(() => false),
+                );
+              }
+            }
+          }
+        } finally {
+          releaseFirstChat.resolve();
+        }
+      },
+    );
+
+    const chatBoundary = await hasErrorBoundary(client);
+    const chatConsoleErrors = client.consoleErrors.slice(chatConsoleBaseline);
+    check(
+      'Clear Chat aborts mid-flight /api/fm27/tactical-chat without AbortError or stale turns and recovers on HTTP 200',
+      Boolean(
+        chatFirstIntercepted &&
+        chatClearedMidFlight &&
+        chatAbortedCleanly &&
+        chatRecoveryRendered &&
+        chatConsoleErrors.length === 0 &&
+        !chatBoundary,
+      ),
+      `intercepted=${chatFirstIntercepted}, cleared=${chatClearedMidFlight}, cleanAbort=${chatAbortedCleanly}, recovered=${chatRecoveryRendered}, consoleErrs=${chatConsoleErrors.length}`,
     );
   } finally {
     await clearSaveCacheDb(client);
