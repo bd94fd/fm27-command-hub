@@ -1,5 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
+import { createDeferred, flushMicrotasks } from '../src/testUtils/asyncSync.ts';
 import { measureAsyncWithGuardrail } from '../src/testUtils/timingGuardrail.ts';
 import { loadServerConfig } from './config.ts';
 import {
@@ -201,21 +202,23 @@ describe('server/geminiService', () => {
     assert.deepEqual(calledModels, ['gemini-3.6-flash', 'gemini-3.5-flash-lite']);
   });
 
-  it('throws AnalystTimeoutError when request exceeds timeoutMs', async () => {
+  it('throws AnalystTimeoutError when request exceeds timeoutMs', async (t) => {
+    t.mock.timers.enable({ apis: ['setTimeout'] });
+    const hang = createDeferred<void>();
     const service = new GeminiService({
       config: loadServerConfig({ GEMINI_API_KEY: 'test-key' } as NodeJS.ProcessEnv),
       clientFactory: () => ({
         models: {
           list: async () => ({ models: [{ name: 'models/gemini-3.5-flash-lite' }] }),
           generateContent: (async () => {
-            await new Promise((resolve) => setTimeout(resolve, 2_000));
+            await hang.promise;
             return { text: '{}' };
           }) as never,
         },
       }),
     });
 
-    await assert.rejects(
+    const pending = assert.rejects(
       () =>
         service.generateContent(
           { contents: 'Slow call' },
@@ -223,6 +226,9 @@ describe('server/geminiService', () => {
         ),
       AnalystTimeoutError,
     );
+    await flushMicrotasks(6);
+    t.mock.timers.tick(650);
+    await pending;
   });
 
   it('retries 503/429 up to 2 times with 1.5s/3s backoff and fails over between gemini-3.6-flash and gemini-3.5-flash-lite', async () => {
@@ -1408,12 +1414,14 @@ describe('server/geminiService', () => {
     const preAborted = new AbortController();
     preAborted.abort();
     let calls = 0;
+    const entered = createDeferred<void>();
     const service = new GeminiService({
       config: loadServerConfig({ GEMINI_API_KEY: 'test-key' } as NodeJS.ProcessEnv),
       clientFactory: () => ({
         models: {
           generateContent: (async (params: { config?: { abortSignal?: AbortSignal } }) => {
             calls += 1;
+            entered.resolve();
             return await new Promise((_resolve, reject) => {
               params.config?.abortSignal?.addEventListener(
                 'abort',
@@ -1443,7 +1451,7 @@ describe('server/geminiService', () => {
       { contents: 'In-flight request' },
       { reasoningMode: 'deep_high', timeoutMs: 30_000, abortSignal: controller.signal },
     );
-    await new Promise((r) => setTimeout(r, 15));
+    await entered.promise;
     controller.abort();
     await assert.rejects(() => pending, AnalystAbortedError);
     assert.equal(calls, 1);
@@ -1591,12 +1599,14 @@ describe('server/geminiService', () => {
 
   it('R689: aborts immediately (<100ms) during 503 overload backoff sleep and skips failover models', async () => {
     const calledModels: string[] = [];
+    const controller = new AbortController();
     const service = new GeminiService({
       config: loadServerConfig({ GEMINI_API_KEY: 'test-key' } as NodeJS.ProcessEnv),
       clientFactory: () => ({
         models: {
           generateContent: (async (params: { model: string }) => {
             calledModels.push(params.model);
+            setImmediate(() => controller.abort());
             const err = new Error('503 Service Unavailable') as Error & { status?: number };
             err.status = 503;
             throw err;
@@ -1605,29 +1615,23 @@ describe('server/geminiService', () => {
       }),
     });
 
-    const controller = new AbortController();
-    const abortTimer = setTimeout(() => controller.abort(), 30);
-    try {
-      await measureAsyncWithGuardrail({
-        label: 'abort during retry backoff',
-        run: () =>
-          assert.rejects(
-            () =>
-              service.generateContent(
-                { contents: 'Match debrief prompt' },
-                { reasoningMode: 'deep_high', abortSignal: controller.signal },
-              ),
-            AnalystAbortedError,
-          ),
-      });
-      assert.deepEqual(
-        calledModels,
-        [DEEP_MODEL_ID],
-        'Expected zero retry or failover attempts after abort during backoff',
-      );
-    } finally {
-      clearTimeout(abortTimer);
-    }
+    await measureAsyncWithGuardrail({
+      label: 'abort during retry backoff',
+      run: () =>
+        assert.rejects(
+          () =>
+            service.generateContent(
+              { contents: 'Match debrief prompt' },
+              { reasoningMode: 'deep_high', abortSignal: controller.signal },
+            ),
+          AnalystAbortedError,
+        ),
+    });
+    assert.deepEqual(
+      calledModels,
+      [DEEP_MODEL_ID],
+      'Expected zero retry or failover attempts after abort during backoff',
+    );
 
     // Also verify custom sleep option remains abort-aware and backwards-compatible
     const customCalledModels: string[] = [];
@@ -1798,7 +1802,7 @@ describe('server/geminiService', () => {
     assert.deepEqual(budgetSleeps, []);
   });
 
-  it('R741: retries deep_high primary on upstream 504 before downgrading, preserves local deadline timeout and caller abort', async () => {
+  it('R741: retries deep_high primary on upstream 504 before downgrading, preserves local deadline timeout and caller abort', async (t) => {
     // 1. deep_high primary gets 504 DEADLINE_EXCEEDED -> retries primary twice before downgrading to FAST_MODEL_ID
     const deepCalls: string[] = [];
     const deepSleeps: number[] = [];
@@ -1839,27 +1843,36 @@ describe('server/geminiService', () => {
 
     // 2. Genuine local deadline timeout on fast_lite still throws AnalystTimeoutError with 0 failover calls
     const localTimeoutCalls: string[] = [];
+    const localHang = createDeferred<void>();
     const localTimeoutService = new GeminiService({
       config: loadServerConfig({ GEMINI_API_KEY: 'test-key' } as NodeJS.ProcessEnv),
       clientFactory: () => ({
         models: {
           generateContent: (async (params: { model: string }) => {
             localTimeoutCalls.push(params.model);
-            await new Promise((resolve) => setTimeout(resolve, 1_500));
+            await localHang.promise;
             return { text: '{}' };
           }) as never,
         },
       }),
     });
 
-    await assert.rejects(
-      () =>
-        localTimeoutService.generateContent(
-          { contents: 'Local timeout test' },
-          { reasoningMode: 'fast_lite', timeoutMs: 600 },
-        ),
-      AnalystTimeoutError,
-    );
+    t.mock.timers.enable({ apis: ['setTimeout'] });
+    try {
+      const pendingTimeout = assert.rejects(
+        () =>
+          localTimeoutService.generateContent(
+            { contents: 'Local timeout test' },
+            { reasoningMode: 'fast_lite', timeoutMs: 600 },
+          ),
+        AnalystTimeoutError,
+      );
+      await flushMicrotasks(6);
+      t.mock.timers.tick(650);
+      await pendingTimeout;
+    } finally {
+      t.mock.timers.reset();
+    }
     assert.deepEqual(localTimeoutCalls, [FAST_MODEL_ID]);
 
     // 3. Caller abort during upstream 504 rejects immediately with AnalystAbortedError (0 retries, 0 failovers)

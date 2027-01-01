@@ -7,6 +7,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
+import { flushMicrotasks, waitForCondition, yieldToEventLoop } from '../testUtils/asyncSync.ts';
 import {
   getCoreOfflineWorkspaceLoaders,
   getOfflineShellWarmupLoaders,
@@ -268,7 +269,8 @@ test('offline warmup contract warms default Tactics/Matches child chunks and gat
   );
 });
 
-test('scheduleOfflineWorkspaceWarmup uses setTimeout fallback, yields per step, resets failed tier to idle for non-forced retry, and prevents duplicates', async () => {
+test('scheduleOfflineWorkspaceWarmup uses setTimeout fallback, yields per step, resets failed tier to idle for non-forced retry, and prevents duplicates', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
   resetOfflineWorkspaceWarmupForTests();
 
   const calls: string[] = [];
@@ -313,20 +315,12 @@ test('scheduleOfflineWorkspaceWarmup uses setTimeout fallback, yields per step, 
   });
   noopCancel();
 
-  let safetyTimer: ReturnType<typeof setTimeout> | null = null;
-  try {
-    await Promise.race([
-      done,
-      new Promise<void>((resolve) => {
-        safetyTimer = setTimeout(resolve, 2000);
-      }),
-    ]);
-    await new Promise((resolve) => setTimeout(resolve, 10));
-  } finally {
-    if (safetyTimer !== null) {
-      clearTimeout(safetyTimer);
-    }
+  for (let i = 0; i < 6 && getOfflineWorkspaceWarmupState('workspace') !== 'idle'; i += 1) {
+    t.mock.timers.tick(10);
+    await flushMicrotasks(6);
   }
+  await done;
+  await flushMicrotasks(6);
   assert.deepEqual(calls, ['squad', 'failing', 'tactics']);
   assert.equal(getOfflineWorkspaceWarmupState('workspace'), 'idle');
   cancel();
@@ -353,20 +347,12 @@ test('scheduleOfflineWorkspaceWarmup uses setTimeout fallback, yields per step, 
   });
   assert.equal(getOfflineWorkspaceWarmupState('workspace'), 'scheduled');
 
-  let retrySafetyTimer: ReturnType<typeof setTimeout> | null = null;
-  try {
-    await Promise.race([
-      retryDone,
-      new Promise<void>((resolve) => {
-        retrySafetyTimer = setTimeout(resolve, 2000);
-      }),
-    ]);
-    await new Promise((resolve) => setTimeout(resolve, 10));
-  } finally {
-    if (retrySafetyTimer !== null) {
-      clearTimeout(retrySafetyTimer);
-    }
+  for (let i = 0; i < 4 && getOfflineWorkspaceWarmupState('workspace') !== 'completed'; i += 1) {
+    t.mock.timers.tick(10);
+    await flushMicrotasks(6);
   }
+  await retryDone;
+  await flushMicrotasks(6);
   assert.deepEqual(retryCalls, ['retry-ok']);
   assert.equal(getOfflineWorkspaceWarmupState('workspace'), 'completed');
   cancelRetry();
@@ -564,7 +550,7 @@ test('scheduleOfflineWorkspaceWarmup yields one loader per requestIdleCallback t
   );
 });
 
-test('scheduleOfflineWorkspaceWarmup waits for navigator.serviceWorker.controller via controllerchange, cleans up on cancel, and honors fallback timeout', async () => {
+test('scheduleOfflineWorkspaceWarmup waits for navigator.serviceWorker.controller via controllerchange, cleans up on cancel, and honors fallback timeout', async (t) => {
   resetOfflineWorkspaceWarmupForTests();
   const scheduledCbs: Array<() => void> = [];
   const listeners = new Set<() => void>();
@@ -681,16 +667,36 @@ test('scheduleOfflineWorkspaceWarmup waits for navigator.serviceWorker.controlle
       });
       assert.equal(getOfflineWorkspaceWarmupState('workspace'), 'waiting');
       assert.equal(listeners.size, 1);
-      await new Promise((resolve) => setTimeout(resolve, 35));
-      assert.equal(listeners.size, 0);
-      assert.equal(getOfflineWorkspaceWarmupState('workspace'), 'scheduled');
-      assert.equal(scheduledCbs.length, 1);
+      // Enable mock timers only around the SW controller fallback timeout.
+      t.mock.timers.enable({ apis: ['setTimeout'] });
+      try {
+        cancelFallback();
+        resetOfflineWorkspaceWarmupForTests();
+        const cancelTimedFallback = scheduleOfflineWorkspaceWarmup({
+          hasLoadedSave: true,
+          tier: 'workspace',
+          swControllerTimeoutMs: 15,
+          loaders: [
+            async () => {
+              fallbackCalls.push('fallback-ws');
+            },
+          ],
+        });
+        assert.equal(getOfflineWorkspaceWarmupState('workspace'), 'waiting');
+        assert.equal(listeners.size, 1);
+        t.mock.timers.tick(20);
+        assert.equal(listeners.size, 0);
+        assert.equal(getOfflineWorkspaceWarmupState('workspace'), 'scheduled');
+        assert.equal(scheduledCbs.length, 1);
 
-      scheduledCbs.shift()!();
-      await new Promise((resolve) => setTimeout(resolve, 0));
-      assert.deepEqual(fallbackCalls, ['fallback-ws']);
-      assert.equal(getOfflineWorkspaceWarmupState('workspace'), 'completed');
-      cancelFallback();
+        scheduledCbs.shift()!();
+        await flushMicrotasks(6);
+        assert.deepEqual(fallbackCalls, ['fallback-ws']);
+        assert.equal(getOfflineWorkspaceWarmupState('workspace'), 'completed');
+        cancelTimedFallback();
+      } finally {
+        t.mock.timers.reset();
+      }
     },
   );
 });
@@ -811,7 +817,9 @@ test('scheduleOfflineWorkspaceWarmup runs default two-tier warmup on direct load
       assert.equal(scheduledCbs.length, 1);
 
       scheduledCbs.shift()!();
-      await new Promise((resolve) => setTimeout(resolve, 25));
+      await waitForCondition(() => scheduledCbs.length > 0, {
+        message: 'Expected first default shell loader to finish and schedule next step',
+      });
       cancelPreSave();
       assert.equal(getOfflineWorkspaceWarmupState('shell'), 'idle');
 
@@ -825,10 +833,24 @@ test('scheduleOfflineWorkspaceWarmup runs default two-tier warmup on direct load
       assert.equal(getOfflineWorkspaceWarmupState('workspace'), 'scheduled');
 
       let turns = 0;
-      while (scheduledCbs.length > 0 && turns < 40) {
+      while (
+        (getOfflineWorkspaceWarmupState('shell') !== 'completed' ||
+          getOfflineWorkspaceWarmupState('workspace') !== 'completed') &&
+        turns < 40
+      ) {
+        if (scheduledCbs.length === 0) {
+          await waitForCondition(
+            () =>
+              scheduledCbs.length > 0 ||
+              (getOfflineWorkspaceWarmupState('shell') === 'completed' &&
+                getOfflineWorkspaceWarmupState('workspace') === 'completed'),
+            { message: 'Expected next warmup step or completion' },
+          );
+          if (scheduledCbs.length === 0) break;
+        }
         turns += 1;
         scheduledCbs.shift()!();
-        await new Promise((resolve) => setTimeout(resolve, 25));
+        await yieldToEventLoop();
       }
       assert.equal(turns, 28);
       assert.equal(getOfflineWorkspaceWarmupState('shell'), 'completed');

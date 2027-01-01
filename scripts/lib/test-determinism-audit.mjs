@@ -82,9 +82,64 @@ function isMathRandomCallee(callee) {
   );
 }
 
+function isUndefinedNode(node) {
+  return Boolean(node && node.type === 'Identifier' && node.name === 'undefined');
+}
+
+function isNonZeroOrDynamicDelayArg(delayArg) {
+  if (!delayArg || isUndefinedNode(delayArg)) {
+    return { flagged: false, ms: 0, dynamic: false };
+  }
+  const ms = extractNumericLiteral(delayArg);
+  if (ms !== null) {
+    return ms > 0
+      ? { flagged: true, ms, dynamic: false }
+      : { flagged: false, ms: 0, dynamic: false };
+  }
+  return { flagged: true, ms: 0, dynamic: true };
+}
+
+function collectLocalSetTimeoutWrappers(program) {
+  const wrappers = new Map();
+
+  const inspectFunctionBody = (name, fnNode) => {
+    if (!name || !fnNode || typeof fnNode !== 'object') return;
+    let wrapsNonZeroTimeout = false;
+    walkAst(fnNode.body, (inner) => {
+      if (wrapsNonZeroTimeout || inner.type !== 'CallExpression') return;
+      if (isSetTimeoutCallee(inner.callee)) {
+        const args = Array.isArray(inner.arguments) ? inner.arguments : [];
+        const check = isNonZeroOrDynamicDelayArg(args[1]);
+        if (check.dynamic) {
+          wrapsNonZeroTimeout = true;
+        }
+      }
+    });
+    if (wrapsNonZeroTimeout) {
+      wrappers.set(name, fnNode);
+    }
+  };
+
+  walkAst(program, (node) => {
+    if (node.type === 'FunctionDeclaration' && node.id?.type === 'Identifier') {
+      inspectFunctionBody(node.id.name, node);
+    } else if (
+      node.type === 'VariableDeclarator' &&
+      node.id?.type === 'Identifier' &&
+      node.init &&
+      (node.init.type === 'ArrowFunctionExpression' || node.init.type === 'FunctionExpression')
+    ) {
+      inspectFunctionBody(node.id.name, node.init);
+    }
+  });
+
+  return wrappers;
+}
+
 /**
- * Scans a single TypeScript/TSX test file AST for non-zero wall-clock sleeps
- * (`setTimeout(..., N > 0)` / `delay(N > 0)`) and unseeded `Math.random()`.
+ * Scans a single TypeScript/TSX test file AST for non-zero or dynamic wall-clock sleeps
+ * (`setTimeout(..., N > 0 | expr)` / `delay(...)` / local `setTimeout` wrapper helpers)
+ * and unseeded `Math.random()`.
  *
  * @param {string} relPath
  * @param {string} code
@@ -94,41 +149,95 @@ export function auditTestDeterminismFile(relPath, code) {
   const lineStarts = buildLineStarts(code);
   const sleeps = [];
   const mathRandomCalls = [];
+  const wrappers = collectLocalSetTimeoutWrappers(parsed.program);
+  const wrapperNodes = new Set(wrappers.values());
+  const wrapperCallCounts = new Map();
+  const deferredWrapperTimeouts = new Map();
 
-  walkAst(parsed.program, (node) => {
-    if (node.type !== 'CallExpression') return;
-    const args = Array.isArray(node.arguments) ? node.arguments : [];
-
-    if (isMathRandomCallee(node.callee)) {
-      mathRandomCalls.push({
-        line: getLineNumber(lineStarts, node.start ?? 0),
-      });
+  const walkWithWrapperContext = (node, activeWrapperName) => {
+    if (!node || typeof node !== 'object') return;
+    if (Array.isArray(node)) {
+      for (const item of node) walkWithWrapperContext(item, activeWrapperName);
       return;
     }
 
-    if (isSetTimeoutCallee(node.callee)) {
-      const ms = extractNumericLiteral(args[1]);
-      if (ms !== null && ms > 0) {
-        sleeps.push({
-          line: getLineNumber(lineStarts, node.start ?? 0),
-          ms,
-          kind: 'setTimeout',
-        });
+    let nextWrapperName = activeWrapperName;
+    if (wrapperNodes.has(node)) {
+      for (const [name, fnNode] of wrappers.entries()) {
+        if (fnNode === node) {
+          nextWrapperName = name;
+          break;
+        }
       }
-      return;
     }
 
-    if (isDelayCallee(node.callee)) {
-      const ms = extractNumericLiteral(args[0]);
-      if (ms !== null && ms > 0) {
-        sleeps.push({
+    if (node.type === 'CallExpression') {
+      const args = Array.isArray(node.arguments) ? node.arguments : [];
+
+      if (isMathRandomCallee(node.callee)) {
+        mathRandomCalls.push({
           line: getLineNumber(lineStarts, node.start ?? 0),
-          ms,
-          kind: 'delay',
         });
+      } else if (isSetTimeoutCallee(node.callee)) {
+        const check = isNonZeroOrDynamicDelayArg(args[1]);
+        if (check.flagged) {
+          const hit = {
+            line: getLineNumber(lineStarts, node.start ?? 0),
+            ms: check.ms,
+            kind: 'setTimeout',
+            ...(check.dynamic ? { dynamic: true } : {}),
+          };
+          if (nextWrapperName) {
+            const list = deferredWrapperTimeouts.get(nextWrapperName);
+            if (list) list.push(hit);
+            else deferredWrapperTimeouts.set(nextWrapperName, [hit]);
+          } else {
+            sleeps.push(hit);
+          }
+        }
+      } else if (isDelayCallee(node.callee)) {
+        const check = isNonZeroOrDynamicDelayArg(args[0]);
+        if (check.flagged) {
+          sleeps.push({
+            line: getLineNumber(lineStarts, node.start ?? 0),
+            ms: check.ms,
+            kind: 'delay',
+            ...(check.dynamic ? { dynamic: true } : {}),
+          });
+        }
+      } else if (node.callee?.type === 'Identifier' && wrappers.has(node.callee.name)) {
+        const wrapperName = node.callee.name;
+        const firstArgMs = extractNumericLiteral(args[0]);
+        if (firstArgMs === null || firstArgMs > 0) {
+          wrapperCallCounts.set(wrapperName, (wrapperCallCounts.get(wrapperName) ?? 0) + 1);
+          sleeps.push({
+            line: getLineNumber(lineStarts, node.start ?? 0),
+            ms: firstArgMs ?? 0,
+            kind: wrapperName,
+            ...(firstArgMs === null ? { dynamic: true } : {}),
+          });
+        }
       }
     }
-  });
+
+    for (const key of Object.keys(node)) {
+      if (key === 'type' || key === 'start' || key === 'end' || key === 'loc') continue;
+      const value = node[key];
+      if (value && typeof value === 'object') {
+        walkWithWrapperContext(value, nextWrapperName);
+      }
+    }
+  };
+
+  walkWithWrapperContext(parsed.program, null);
+
+  for (const [wrapperName, hits] of deferredWrapperTimeouts.entries()) {
+    if ((wrapperCallCounts.get(wrapperName) ?? 0) === 0) {
+      sleeps.push(...hits);
+    }
+  }
+
+  sleeps.sort((a, b) => a.line - b.line);
 
   return {
     path: relPath,
@@ -204,7 +313,7 @@ export function runTestDeterminismAudit({
     if (sleepCount > cap) {
       const sampleLines = result.sleeps
         .slice(0, 5)
-        .map((s) => `L${s.line}(${s.kind} ${s.ms}ms)`)
+        .map((s) => `L${s.line}(${s.kind} ${s.dynamic ? 'dynamic' : `${s.ms}ms`})`)
         .join(', ');
       const suffix = sleepCount > 5 ? `, +${sleepCount - 5} more` : '';
       if (cap === 0) {

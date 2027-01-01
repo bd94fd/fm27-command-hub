@@ -16,6 +16,7 @@ import path from 'node:path';
 import test from 'node:test';
 import { pathToFileURL } from 'node:url';
 import vm from 'node:vm';
+import { waitForCondition } from '../testUtils/asyncSync.ts';
 
 const WORKER_ABS_PATH = path.resolve(process.cwd(), 'public/fm-save-worker.js');
 const WORKER_FILE_URL = pathToFileURL(WORKER_ABS_PATH).href;
@@ -744,7 +745,16 @@ test('R572: overlapping warmup and parse_fm replays latest boot stage and broadc
   // 3. Release loadPyodide -> install stage must broadcast to BOTH 801 and 802, and a third caller (803)
   //    arriving during install must immediately receive replayed install stage.
   releasePyodide();
-  await new Promise((resolve) => setTimeout(resolve, 10));
+  await waitForCondition(
+    () =>
+      harness.posted.some(
+        (m) => m.type === 'stage' && m.stage === 'install' && m.requestId === 801,
+      ) &&
+      harness.posted.some(
+        (m) => m.type === 'stage' && m.stage === 'install' && m.requestId === 802,
+      ),
+    { message: 'Expected broadcast install stage for requestIds 801 and 802' },
+  );
   assert.ok(
     harness.posted.some((m) => m.type === 'stage' && m.stage === 'install' && m.requestId === 801),
     'warmup must receive broadcast install stage',
@@ -837,7 +847,11 @@ test('R774: overlapping parse_fm across yieldTick rejects with parse_busy withou
     notifyPaused = resolve;
   });
 
-  const customSetTimeout = ((fn: (...args: unknown[]) => void, ms?: number, ...args: unknown[]) => {
+  const customSetTimeout = ((
+    fn: (...args: unknown[]) => void,
+    _ms?: number,
+    ...args: unknown[]
+  ) => {
     if (pauseNextYield) {
       pauseNextYield = false;
       releaseYield = () => {
@@ -846,7 +860,7 @@ test('R774: overlapping parse_fm across yieldTick rejects with parse_busy withou
       notifyPaused();
       return 0 as unknown as ReturnType<typeof setTimeout>;
     }
-    return setTimeout(fn, ms, ...args);
+    return setTimeout(() => fn(...args), 0);
   }) as typeof setTimeout;
 
   const harness = createWorkerHarness({ setTimeoutImpl: customSetTimeout });

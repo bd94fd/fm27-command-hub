@@ -753,6 +753,7 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = React
     const aiBriefingRef = useRef<AiJourneyBriefingResult | null>(null);
     aiBriefingRef.current = aiBriefing;
     const briefingCacheEpochRef = useRef<number>(0);
+    const activeBriefingContextKeyRef = useRef<string | null>(null);
 
     const isMountedRef = useRef<boolean>(true);
     const loadRequestIdRef = useRef<number>(0);
@@ -890,13 +891,10 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = React
     }, [activeTab, formerFilter, fromKey, toKey]);
 
     const briefingContextKey = `${isDemoMode ? 'demo' : 'real'}::${sessionResetNonce}::${fromSnapshot?.cacheKey ?? ''}::${toSnapshot?.cacheKey ?? ''}::${journey?.clubName ?? ''}`;
-    const {
-      currencySymbol,
-      beginRequest: beginBriefingRequest,
-      cancel: cancelBriefingRequest,
-    } = useCancellableAiRequest({
+    const { currencySymbol, beginRequest: beginBriefingRequest } = useCancellableAiRequest({
       contextKey: briefingContextKey,
       onContextReset: () => {
+        activeBriefingContextKeyRef.current = null;
         setAiError(null);
         setAiLoading(false);
       },
@@ -1077,6 +1075,7 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = React
           return;
         }
         briefingCacheEpochRef.current += 1;
+        activeBriefingContextKeyRef.current = briefingContextKey;
         const { signal, isCurrent, resolveFailure, finish } = beginBriefingRequest();
         const trigger = 'manual' as const;
         setAiLoading(true);
@@ -1169,6 +1168,7 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = React
         currencySymbol,
         activeBuild,
         isDemoMode,
+        briefingContextKey,
         beginBriefingRequest,
       ],
     );
@@ -1181,6 +1181,10 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = React
     // Keyed on primitive pair identity rather than object references so background refreshToken or
     // liveMatches updates do not abort an in-flight briefing for the same pair or leave aiLoading stuck.
     useEffect(() => {
+      if (activeBriefingContextKeyRef.current === briefingContextKey) {
+        return;
+      }
+      activeBriefingContextKeyRef.current = null;
       let active = true;
       const cacheLoadEpoch = briefingCacheEpochRef.current;
       setAiError(null);
@@ -1235,18 +1239,14 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = React
         });
       return () => {
         active = false;
-        cancelBriefingRequest();
-        if (isMountedRef.current) {
-          setAiLoading(false);
-        }
       };
     }, [
+      briefingContextKey,
       fromCacheKey,
       toCacheKey,
       hasJourneyReport,
       isDemoMode,
       currencySymbol,
-      cancelBriefingRequest,
     ]);
 
     const reportSnapshotStorageFailure = (

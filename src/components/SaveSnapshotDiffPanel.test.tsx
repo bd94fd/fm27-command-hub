@@ -520,6 +520,47 @@ describe('SaveSnapshotDiffPanel interactive component tests', () => {
     assert.equal(body.currencySymbol, '€');
   });
 
+  test('R958: clicking Generate AI Briefing on DOM commit before passive effects flush completes without abort or cache-miss overwrite', async () => {
+    const [older, newer] = makeComponentSaveHistoryPoints();
+    restoreIdb = installInMemoryIndexedDb([newer, older]);
+    let clickedPreEffect = false;
+
+    const { container } = render(
+      <CurrencyProvider currencySymbol="€">
+        <SaveSnapshotDiffPanel refreshToken="r958-pre-effect-click" />
+      </CurrencyProvider>,
+    );
+
+    const observer = new MutationObserver(() => {
+      if (clickedPreEffect) return;
+      const btn = Array.from(container.querySelectorAll('button')).find((el) =>
+        /Generate AI Briefing/i.test(el.textContent ?? ''),
+      );
+      if (btn) {
+        clickedPreEffect = true;
+        observer.disconnect();
+        fireEvent.click(btn);
+      }
+    });
+    observer.observe(container, { childList: true, subtree: true });
+
+    try {
+      await screen.findByText('Strong promotion push');
+      assert.equal(clickedPreEffect, true, 'Expected pre-effect MutationObserver click to fire');
+      const journeyCalls = harness.fetchStub.calls.filter((c) =>
+        c.url.includes('/api/fm27/journey-report'),
+      );
+      assert.equal(journeyCalls.length, 1, 'Expected exactly one POST /api/fm27/journey-report');
+      assert.equal(
+        journeyCalls[0].init?.signal?.aborted,
+        false,
+        'Manual briefing request signal must stay unaborted across passive effect flush',
+      );
+    } finally {
+      observer.disconnect();
+    }
+  });
+
   test('R446: includes activeBuild in /api/fm27/journey-report POST body when provided', async () => {
     const [older, newer] = makeComponentSaveHistoryPoints();
     restoreIdb = installInMemoryIndexedDb([newer, older]);

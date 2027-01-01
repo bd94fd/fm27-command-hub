@@ -2807,3 +2807,100 @@ test('R754: non-interim save import bumps snapshotResetNonce once synchronously 
     'stale persistAndList after resetImportBaseline must not bump snapshotHistoryRevision',
   );
 });
+
+test('R958: useFmSaveImport hook delegates before and after lazy controller load and reuses cached controller', async () => {
+  const React = await import('react');
+  const { renderToStaticMarkup } = await import('react-dom/server');
+  const { useFmSaveImport } = await import('./useFmSaveImport.ts');
+
+  const deps: FmSaveImportDeps = {
+    players: [],
+    staff: [],
+    matches: [],
+    saveDate: '10/03/2027',
+    nextFixture: '--',
+    leagueStandingSub: '--',
+    wageSpend: '--',
+    balance: '--',
+    hydratedFmSave: null,
+    setPlayers: () => {},
+    setStaff: () => {},
+    setMatches: () => {},
+    setSaveDate: () => {},
+    setNextFixture: () => {},
+    setLeagueStandingSub: () => {},
+    setWageSpend: () => {},
+    setBalance: () => {},
+    setHydratedFmSave: () => {},
+    setSnapshotHistoryRevision: () => {},
+    setLatestJourneyReport: () => {},
+    setBackgroundSyncStatus: () => {},
+    showGlobalToast: () => {},
+    onRecoveryPreviewChange: () => {},
+  };
+
+  let loadCount = 0;
+  let rollbackCalls = 0;
+  let confirmCalls = 0;
+  let resetCalls = 0;
+  let applyCalls = 0;
+
+  const stubController = {
+    applyDecodedSave: async (_decoded: DecodedFmSavePayload) => {
+      applyCalls += 1;
+      return {} as HydratedSaveState;
+    },
+    rollbackInterimSave: () => {
+      rollbackCalls += 1;
+      return true;
+    },
+    confirmPartialRecovery: () => {
+      confirmCalls += 1;
+      return true;
+    },
+    resetImportBaseline: () => {
+      resetCalls += 1;
+    },
+    getImportEpoch: () => 0,
+    preSyncBaselineRef: { current: null },
+    latestJourneyPromiseRef: { current: null },
+  };
+
+  let api: ReturnType<typeof useFmSaveImport> | null = null;
+  function Probe() {
+    api = useFmSaveImport(deps, {
+      loadRuntime: async () => {
+        loadCount += 1;
+        return {
+          createFmSaveImportController: () => stubController,
+        } as unknown as typeof import('./fmSaveImportRuntime.ts');
+      },
+    });
+    return null;
+  }
+  renderToStaticMarkup(React.createElement(Probe));
+  assert.ok(api);
+  const hookApi = api as ReturnType<typeof useFmSaveImport>;
+
+  // Before controller loads, wrapper methods advance importEpoch and return false safely
+  assert.equal(hookApi.getImportEpoch(), 0);
+  assert.equal(hookApi.rollbackInterimSave(), false);
+  assert.equal(hookApi.confirmPartialRecovery(), false);
+  hookApi.resetImportBaseline();
+  assert.equal(hookApi.getImportEpoch(), 3);
+
+  // First applyDecodedSave triggers lazy load; second reuses cached controllerRef.current
+  const payload = makeDecodedPayload('Wrexham', 'Paul Mullin', '12/03/2027');
+  await hookApi.applyDecodedSave(payload);
+  await hookApi.applyDecodedSave(payload, { expectedImportEpoch: 3 });
+  assert.equal(loadCount, 1);
+  assert.equal(applyCalls, 2);
+
+  // After controller loads, wrapper methods delegate directly to loaded controller
+  assert.equal(hookApi.rollbackInterimSave('error'), true);
+  assert.equal(hookApi.confirmPartialRecovery(), true);
+  hookApi.resetImportBaseline();
+  assert.equal(rollbackCalls, 1);
+  assert.equal(confirmCalls, 1);
+  assert.equal(resetCalls, 1);
+});

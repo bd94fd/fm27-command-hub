@@ -5,7 +5,7 @@
 
 import assert from 'node:assert/strict';
 import { afterEach, beforeEach, describe, test } from 'node:test';
-import { createElement } from 'react';
+import { createElement, useLayoutEffect } from 'react';
 import {
   act,
   createComponentTestHarness,
@@ -105,7 +105,83 @@ describe('useCancellableAiRequest (R689)', () => {
     assert.equal(req3.didTimeout(), false);
   });
 
-  test('R795: tracks client timeout aborts separately from manual cancel, supersede, and finish', async () => {
+  test('R958: beginRequest called after contextKey DOM commit but before passive effects flush stays unaborted and skips onContextReset', async () => {
+    let latest: UseCancellableAiRequestResult | null = null;
+    let resetCount = 0;
+    let preEffectReq: ReturnType<UseCancellableAiRequestResult['beginRequest']> | null = null;
+
+    function Probe({ contextKey }: { contextKey: string }) {
+      latest = useCancellableAiRequest({
+        contextKey,
+        onContextReset: () => {
+          resetCount += 1;
+        },
+      });
+      useLayoutEffect(() => {
+        if (contextKey === 'club-b' && latest && !preEffectReq) {
+          preEffectReq = latest.beginRequest();
+        }
+      }, [contextKey]);
+      return null;
+    }
+
+    const { rerender, unmount } = render(
+      createElement(CurrencyProvider, {
+        currencySymbol: '€',
+        children: createElement(Probe, { contextKey: 'club-a' }),
+      }),
+    );
+
+    assert.ok(latest);
+    const oldReq = (latest as UseCancellableAiRequestResult).beginRequest();
+    assert.equal(oldReq.signal.aborted, false);
+    assert.equal(resetCount, 0);
+
+    // Rerender to club-b: useLayoutEffect invokes beginRequest() after DOM commit
+    // and strictly before passive useEffect flushes.
+    await act(async () => {
+      rerender(
+        createElement(CurrencyProvider, {
+          currencySymbol: '€',
+          children: createElement(Probe, { contextKey: 'club-b' }),
+        }),
+      );
+    });
+
+    assert.equal(oldReq.signal.aborted, true, 'Prior contextKey request must be aborted');
+    assert.equal(oldReq.isCurrent(), false);
+    assert.ok(preEffectReq, 'Expected pre-effect request handle');
+    const started = preEffectReq as ReturnType<UseCancellableAiRequestResult['beginRequest']>;
+    assert.equal(
+      started.signal.aborted,
+      false,
+      'Pre-effect request for current contextKey must not be aborted by passive effect flush',
+    );
+    assert.equal(started.isCurrent(), true);
+    assert.equal(
+      resetCount,
+      0,
+      'onContextReset must be skipped when a request for the current contextKey already started',
+    );
+
+    // Subsequent contextKey switch without a pre-effect beginRequest still aborts and resets once
+    await act(async () => {
+      rerender(
+        createElement(CurrencyProvider, {
+          currencySymbol: '€',
+          children: createElement(Probe, { contextKey: 'club-c' }),
+        }),
+      );
+    });
+    assert.equal(started.signal.aborted, true);
+    assert.equal(started.isCurrent(), false);
+    assert.equal(resetCount, 1);
+
+    unmount();
+  });
+
+  test('R795: tracks client timeout aborts separately from manual cancel, supersede, and finish', async (t) => {
+    t.mock.timers.enable({ apis: ['setTimeout'] });
     let latest: UseCancellableAiRequestResult | null = null;
 
     function Probe() {
@@ -126,7 +202,7 @@ describe('useCancellableAiRequest (R689)', () => {
     const timedReq = (latest as UseCancellableAiRequestResult).beginRequest(15);
     assert.equal(timedReq.didTimeout(), false);
     assert.equal(timedReq.signal.aborted, false);
-    await new Promise((resolve) => setTimeout(resolve, 40));
+    t.mock.timers.tick(40);
     assert.equal(timedReq.signal.aborted, true);
     assert.equal(timedReq.didTimeout(), true);
     assert.equal(timedReq.isCurrent(), true);
@@ -137,13 +213,13 @@ describe('useCancellableAiRequest (R689)', () => {
     assert.equal(cancelledReq.signal.aborted, true);
     assert.equal(cancelledReq.didTimeout(), false);
     assert.equal(cancelledReq.isCurrent(), false);
-    await new Promise((resolve) => setTimeout(resolve, 40));
+    t.mock.timers.tick(40);
     assert.equal(cancelledReq.didTimeout(), false);
 
     // 3. finish() clears timer before expiry so settled requests never time out
     const settledReq = (latest as UseCancellableAiRequestResult).beginRequest(20);
     settledReq.finish();
-    await new Promise((resolve) => setTimeout(resolve, 40));
+    t.mock.timers.tick(40);
     assert.equal(settledReq.signal.aborted, false);
     assert.equal(settledReq.didTimeout(), false);
     assert.equal(settledReq.isCurrent(), true);
@@ -161,7 +237,8 @@ describe('useCancellableAiRequest (R689)', () => {
     assert.equal(err.reason, 'Client request timeout');
   });
 
-  test('R894: resolveFailure suppresses stale and non-timeout aborts while classifying timeouts and real failures', async () => {
+  test('R894: resolveFailure suppresses stale and non-timeout aborts while classifying timeouts and real failures', async (t) => {
+    t.mock.timers.enable({ apis: ['setTimeout'] });
     let latest: UseCancellableAiRequestResult | null = null;
 
     function Probe() {
@@ -206,7 +283,7 @@ describe('useCancellableAiRequest (R689)', () => {
 
     // 5. Client timeout with createTimeoutError factory returns canonical ApiResponseError 408
     const timedReq = (latest as UseCancellableAiRequestResult).beginRequest(15);
-    await new Promise((resolve) => setTimeout(resolve, 40));
+    t.mock.timers.tick(40);
     const resolvedTimeout = timedReq.resolveFailure(abortErr, createAiRequestTimeoutError);
     assert.ok(resolvedTimeout);
     assert.ok(resolvedTimeout.error instanceof ApiResponseError);

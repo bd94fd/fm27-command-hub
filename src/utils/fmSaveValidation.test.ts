@@ -226,3 +226,78 @@ test('R266: allowPartialCheckpoint defaults to true, rejects non-empty checkpoin
       error.issues.some((issue) => issue.path === 'checkpointStage'),
   );
 });
+
+test('R958: validates meta field types, player/staff/match/fixture/tactic elements, optional collections, and 20-issue cap', () => {
+  const badMeta = validPayload() as Record<string, unknown>;
+  badMeta.meta = {
+    game: 'FM27',
+    build: '27.1.0',
+    knownBuild: 'yes',
+    saveName: 42,
+    gameDateIso: 123,
+    gameDateDmy: false,
+    clubName: 'KVV Zelzate',
+    balance: '1000',
+    fmsaveVersion: '1.0',
+  };
+  assert.throws(
+    () => assertValidDecodedFmSavePayload(badMeta),
+    (error: unknown) =>
+      error instanceof FmSaveValidationError &&
+      error.issues.some((i) => i.path === 'meta.knownBuild') &&
+      error.issues.some((i) => i.path === 'meta.saveName') &&
+      error.issues.some((i) => i.path === 'meta.gameDateIso') &&
+      error.issues.some((i) => i.path === 'meta.gameDateDmy') &&
+      error.issues.some((i) => i.path === 'meta.balance'),
+  );
+
+  const badElements = validPayload() as Record<string, unknown>;
+  badElements.players = [
+    null,
+    {
+      uid: 0,
+      name: 'Valid Name',
+      position: 'CM',
+      attributes: null,
+      secondaryPositions: 'RW',
+      traits: 'Plays One-Twos',
+    },
+  ];
+  badElements.staff = [null, { uid: -1, name: '' }];
+  badElements.playedMatches = [null, { dateIso: '', dateDmy: '', opponent: '' }];
+  badElements.upcomingFixtures = [null, { opponent: '' }];
+  badElements.tactics = [null, { name: '' }, null, null, null, null];
+  badElements.monthlyFinances = 'not-array';
+  badElements.finances = 'not-object';
+  badElements.fastSync = 'true';
+
+  assert.throws(
+    () => assertValidDecodedFmSavePayload(badElements),
+    (error: unknown) =>
+      error instanceof FmSaveValidationError &&
+      error.issues.length === 20 &&
+      error.issues.some((i) => i.path === 'players[0]') &&
+      error.issues.some((i) => i.path === 'players[1].uid') &&
+      error.issues.some((i) => i.path === 'players[1].secondaryPositions') &&
+      error.issues.some((i) => i.path === 'players[1].traits') &&
+      error.issues.some((i) => i.path === 'staff[0]') &&
+      error.issues.some((i) => i.path === 'staff[1].uid') &&
+      error.issues.some((i) => i.path === 'playedMatches[0]') &&
+      error.issues.some((i) => i.path === 'playedMatches[1].dateIso') &&
+      error.issues.some((i) => i.path === 'upcomingFixtures[0]') &&
+      error.issues.some((i) => i.path === 'tactics[0]') &&
+      error.issues.some((i) => i.path === 'monthlyFinances'),
+  );
+
+  // Separate check for optionalObject and fastSync (beyond the 20-issue cap above)
+  const badOptional = validPayload() as Record<string, unknown>;
+  badOptional.finances = 'not-object';
+  badOptional.fastSync = 'true';
+  assert.throws(
+    () => assertValidDecodedFmSavePayload(badOptional),
+    (error: unknown) =>
+      error instanceof FmSaveValidationError &&
+      error.issues.some((i) => i.path === 'finances') &&
+      error.issues.some((i) => i.path === 'fastSync'),
+  );
+});

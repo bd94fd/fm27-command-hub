@@ -662,3 +662,104 @@ test('R883: ChronicleStorageAdapter.listAllChapters lists all clubs in real Inde
     env.restore();
   }
 });
+
+test('R958: Demo Mode ChronicleStorageAdapter covers update, sort tie-breaking, partial/empty reorder, delete, and scoped/full clear', async () => {
+  const memoryStorage = createMemoryStorage();
+  const demoAdapter = createChronicleStorageAdapter({
+    isDemoMode: true,
+    storage: memoryStorage,
+    sessionResetNonce: 11,
+  });
+
+  // Reordering an empty club is a safe no-op
+  assert.equal(await demoAdapter.saveChaptersOrder('Ajax', ['missing-id']), true);
+
+  // Equal sortOrder chapters tie-break by createdAt; blank updatedAt is auto-filled
+  assert.equal(
+    await demoAdapter.putChapter(
+      makeChapter({
+        id: 'ajax-late',
+        clubScope: 'Ajax',
+        sortOrder: 0,
+        createdAt: '2026-09-01T10:00:00.000Z',
+        updatedAt: '',
+      }),
+    ),
+    true,
+  );
+  assert.equal(
+    await demoAdapter.putChapter(
+      makeChapter({
+        id: 'ajax-early',
+        clubScope: 'Ajax',
+        sortOrder: 0,
+        createdAt: '2026-08-01T10:00:00.000Z',
+      }),
+    ),
+    true,
+  );
+  assert.equal(
+    await demoAdapter.putChapter(
+      makeChapter({
+        id: 'psv-1',
+        clubScope: 'PSV',
+        sortOrder: 0,
+      }),
+    ),
+    true,
+  );
+
+  // Update existing chapter in place
+  assert.equal(
+    await demoAdapter.putChapter(
+      makeChapter({
+        id: 'ajax-early',
+        clubScope: 'Ajax',
+        title: 'Updated Early',
+        sortOrder: 0,
+        createdAt: '2026-08-01T10:00:00.000Z',
+      }),
+    ),
+    true,
+  );
+
+  const ajaxBefore = await demoAdapter.listChapters('Ajax');
+  assert.deepEqual(
+    ajaxBefore.map((c) => ({ id: c.id, title: c.title })),
+    [
+      { id: 'ajax-early', title: 'Updated Early' },
+      { id: 'ajax-late', title: 'The Youth Reset' },
+    ],
+  );
+  assert.ok(ajaxBefore[1]?.updatedAt, 'blank updatedAt should be defaulted');
+
+  // Partial orderedIds places omitted club chapters after listed ones without touching other clubs
+  assert.equal(await demoAdapter.saveChaptersOrder('Ajax', ['ajax-late']), true);
+  assert.deepEqual(
+    (await demoAdapter.listChapters('Ajax')).map((c) => c.id),
+    ['ajax-late', 'ajax-early'],
+  );
+  assert.deepEqual(
+    (await demoAdapter.listChapters('PSV')).map((c) => c.id),
+    ['psv-1'],
+  );
+
+  // Delete single chapter
+  assert.equal(await demoAdapter.deleteChapter('ajax-late'), true);
+  assert.deepEqual(
+    (await demoAdapter.listChapters('Ajax')).map((c) => c.id),
+    ['ajax-early'],
+  );
+
+  // Scoped clear removes only Ajax while preserving PSV
+  assert.equal(await demoAdapter.clearChapters('Ajax'), true);
+  assert.deepEqual(await demoAdapter.listChapters('Ajax'), []);
+  assert.deepEqual(
+    (await demoAdapter.listChapters('PSV')).map((c) => c.id),
+    ['psv-1'],
+  );
+
+  // Unscoped clear removes all remaining chapters
+  assert.equal(await demoAdapter.clearChapters(), true);
+  assert.deepEqual(await demoAdapter.listAllChapters(), []);
+});

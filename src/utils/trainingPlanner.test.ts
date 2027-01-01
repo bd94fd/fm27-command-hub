@@ -205,6 +205,88 @@ describe('trainingPlanner', () => {
     assert.equal(formatCompactPlannerDate(''), '');
     assert.equal(formatCompactPlannerDate(undefined), '');
   });
+
+  it('R958: covers JSON/CSV schedule variants, malformed inputs, and High/Moderate/Optimal load tiers', () => {
+    assert.equal(parseFm27TrainerSchedule('   '), null);
+    assert.equal(parseFm27TrainerSchedule('{invalid json'), null);
+    assert.equal(parseFm27TrainerSchedule('single-column-line'), null);
+
+    // Top-level schedule_name + schedule object map (Monday/Thursday/Sunday)
+    const mapSchedule = parseFm27TrainerSchedule(
+      JSON.stringify({
+        schedule_name: 'Object Map Plan',
+        schedule: {
+          Monday: ['Quickness', 'Shooting', 'Free Kick'],
+          Thursday: ['Compact Shape', 'Unknown Custom Drill', ''],
+          Sunday: ['Post-Match Rest', 'Rest', 'Rest'],
+        },
+      }),
+    );
+    assert.ok(mapSchedule);
+    assert.equal(mapSchedule.sourceLabel, 'Object Map Plan');
+    assert.equal(mapSchedule.days[0].slots[1].category, 'attacking');
+    assert.equal(mapSchedule.days[0].slots[2].category, 'set_pieces');
+    assert.equal(mapSchedule.days[3].slots[0].category, 'defending');
+    assert.equal(mapSchedule.days[3].slots[1].category, 'tactics');
+    assert.equal(mapSchedule.days[6].slots[0].category, 'rest');
+
+    // weeks[0].start fallback label + slot1/slot2/slot3 fields
+    const weekFallback = parseFm27TrainerSchedule(
+      JSON.stringify({
+        weeks: [
+          {
+            start: '2027-03-01',
+            days: [
+              { date: '2027-03-01', slot1: 'Endurance', slot2: 'Strength', slot3: 'Quickness' },
+              { date: '2027-03-02', slot1: 'Endurance', slot2: 'Strength', slot3: 'Quickness' },
+              { date: '2027-03-03', slot1: 'Endurance', slot2: 'Strength', slot3: 'Quickness' },
+              { date: '2027-03-04', slot1: 'Endurance', slot2: 'Strength', slot3: 'Quickness' },
+              { date: '2027-03-05', slot1: 'Endurance', slot2: 'Strength', slot3: 'Quickness' },
+              {
+                date: '2027-03-06',
+                slot1: 'Matchday',
+                slot2: 'Match Tactics',
+                slot3: 'Set Pieces',
+              },
+              { date: '2027-03-07', slot1: 'Match Review', slot2: 'Recovery', slot3: 'Rest' },
+            ],
+          },
+        ],
+      }),
+    );
+    assert.ok(weekFallback);
+    assert.equal(weekFallback.sourceLabel, 'fm27-trainer Week (2027-03-01)');
+    const highLoad = summarizeWeeklyTrainingLoad(weekFallback.days);
+    assert.equal(highLoad.riskTier, 'High Fatigue / Injury Risk');
+
+    // Top-level array-of-arrays JSON + Moderate load summary
+    const arrayOfArrays = parseFm27TrainerSchedule(
+      JSON.stringify([
+        ['Attacking Movement', 'Ball Retention', 'Rest'],
+        ['Defending Engaged', 'Match Tactics', 'Set Pieces'],
+        ['Attacking Movement', 'Match Tactics', 'Rest'],
+        ['Attacking Movement', 'Defending Engaged', 'Set Pieces'],
+        ['Match Preview', 'Ball Retention', 'Rest'],
+        ['Matchday', 'Rest', 'Rest'],
+        ['Recovery', 'Match Review', 'Rest'],
+      ]),
+    );
+    assert.ok(arrayOfArrays);
+    const moderateLoad = summarizeWeeklyTrainingLoad(arrayOfArrays.days);
+    assert.equal(moderateLoad.riskTier, 'Moderate Load');
+
+    // Semicolon-delimited 3-column CSV with quoted escaped value & headerless 8-column TSV
+    const semiCsv = parseFm27TrainerSchedule('"Quickness ""A""";Attacking Movement;Rest');
+    assert.ok(semiCsv);
+    assert.equal(semiCsv.days[0].slots[0].label, 'Quickness "A"');
+
+    const headerless8ColTsv = parseFm27TrainerSchedule(
+      '2027-03-01\tMonday\tIn-Season\tTraining\tQuickness\tMatch Tactics\tTeam Bonding\tTSV Plan',
+    );
+    assert.ok(headerless8ColTsv);
+    assert.equal(headerless8ColTsv.sourceLabel, 'TSV Plan');
+    assert.equal(headerless8ColTsv.days[0].fixtureContext, 'Training');
+  });
 });
 
 describe('staffRatings coaching matrix & expiring contracts', () => {

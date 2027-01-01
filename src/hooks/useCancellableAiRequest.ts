@@ -62,6 +62,8 @@ export function useCancellableAiRequest(
   const epochRef = useRef(0);
   const isMountedRef = useRef(true);
   const prevContextKeyRef = useRef<string | undefined>(contextKey);
+  const latestContextKeyRef = useRef<string | undefined>(contextKey);
+  latestContextKeyRef.current = contextKey;
   const onContextResetRef = useRef(onContextReset);
   onContextResetRef.current = onContextReset;
 
@@ -85,6 +87,7 @@ export function useCancellableAiRequest(
   const beginRequest = useCallback(
     (timeoutMs: number = DEFAULT_AI_REQUEST_TIMEOUT_MS): CancellableAiRequestHandle => {
       cancel();
+      prevContextKeyRef.current = latestContextKeyRef.current;
       const epoch = epochRef.current;
       const controller = new AbortController();
       abortControllerRef.current = controller;
