@@ -467,7 +467,7 @@ for arg in sys.argv[1:]:
                 includeDependenciesRecursively: false,
                 name(moduleId) {
                   if (
-                    /[\\/]src[\\/](?:context[\\/](?:CurrencyContext|CompareTrayContext|WorkspaceSessionContext)\.tsx|components[\\/](?:DisclosureButton|IconButton|WorkspaceSkeletons|mobile[\\/]MobileSectionBanner)\.tsx|hooks[\\/](?:useIsMobileViewport|useInlineConfirm|useHistoryNavigation|useMobileSwipeNav)\.ts|data[\\/](?:fm27PatchVersion|squadData)\.ts|utils[\\/](?:accessibleName|ageValidity|attributeValidity|browserStorage|checkpointStageLabel|clubKey|playedFixtureGuard|playerIdentity|playerMetricGuards|playerSurname|feedbackBus|sectionLabels|navigationUrl|mobileSwipeNav|privacyCopy|viewPreferences|matchScopeHelpers|pwaUpdateCheck|viewportBreakpoints|compareTray|valueGuards)\.ts)$/.test(
+                    /[\\/]src[\\/](?:context[\\/](?:CurrencyContext|CompareTrayContext|WorkspaceSessionContext)\.tsx|components[\\/](?:DisclosureButton|IconButton|WorkspaceSkeletons|mobile[\\/]MobileSectionBanner)\.tsx|hooks[\\/](?:useIsMobileViewport|useInlineConfirm|useHistoryNavigation|useMobileSwipeNav)\.ts|data[\\/](?:fm27PatchVersion|squadData)\.ts|utils[\\/](?:accessibleName|ageValidity|attributeValidity|browserStorage|checkpointStageLabel|clubKey|playedFixtureGuard|playerIdentity|playerMetricGuards|playerSurname|feedbackBus|sectionLabels|navigationUrl|mobileMoreCopy|mobileSwipeNav|privacyCopy|viewPreferences|matchScopeHelpers|pwaUpdateCheck|viewportBreakpoints|compareTray|valueGuards)\.ts)$/.test(
                       moduleId,
                     )
                   ) {
@@ -658,7 +658,7 @@ for arg in sys.argv[1:]:
                 includeDependenciesRecursively: false,
                 name(moduleId) {
                   if (
-                    /[\\/]src[\\/](?:utils[\\/](?:fmPositionParser|roleAttributeFit|goalkeeperHelpers|tacticalPositionParity|percentileCohort|metaScoreEngine|rollingXgTrend|squadPlannerHelper|fm27RoleMatcher|dualPhaseRoleEngine|playerFilterPredicates)|hooks[\\/]useRoleWeightProfiles)\.ts$/.test(
+                    /[\\/]src[\\/](?:utils[\\/](?:contractClauseFormat|fmPositionParser|roleAttributeFit|goalkeeperHelpers|tacticalPositionParity|percentileCohort|metaScoreEngine|rollingXgTrend|squadPlannerHelper|fm27RoleMatcher|dualPhaseRoleEngine|playerFilterPredicates)|hooks[\\/]useRoleWeightProfiles)\.ts$/.test(
                       moduleId,
                     )
                   ) {
@@ -688,11 +688,22 @@ for arg in sys.argv[1:]:
                 minSize: 0,
                 name(moduleId) {
                   if (
-                    /[\\/]src[\\/]utils[\\/](?:staffRatings|staffOrgChart|staffActionPlan|hydrateStaff|listSortHelpers|jobVacancies)\.ts$/.test(
+                    /[\\/]src[\\/]utils[\\/](?:staffRatings|staffOrgChart|staffActionPlan|staffSortHelpers)\.ts$/.test(
                       moduleId,
                     )
                   ) {
                     return 'shared-lazy-staff';
+                  }
+                  return null;
+                },
+              },
+              {
+                debugName: 'shared-lazy-staff-hydration',
+                includeDependenciesRecursively: false,
+                minSize: 0,
+                name(moduleId) {
+                  if (/[\\/]src[\\/]utils[\\/](?:hydrateStaff|jobVacancies)\.ts$/.test(moduleId)) {
+                    return 'shared-lazy-staff-hydration';
                   }
                   return null;
                 },
@@ -907,7 +918,7 @@ for arg in sys.argv[1:]:
                 minSize: 0,
                 name(moduleId) {
                   if (
-                    /[\\/]src[\\/](?:utils[\\/](?:seasonRecapAwards|seasonRecapStyleHelpers)|hooks[\\/]useSeasonRecapReport)\.ts$/.test(
+                    /[\\/]src[\\/](?:utils[\\/](?:seasonGrade|seasonRecapAwards|seasonRecapStyleHelpers)|hooks[\\/]useSeasonRecapReport)\.ts$/.test(
                       moduleId,
                     )
                   ) {
@@ -952,7 +963,7 @@ for arg in sys.argv[1:]:
                 minSize: 0,
                 name(moduleId) {
                   if (
-                    /[\\/]src[\\/](?:components[\\/](?:InlineAiErrorBanner|MobileSheetFrame|ToggleButton)\.tsx|components[\\/]ui[\\/](?:ArmedConfirmButton|EmptyStateActionButtons|FilterResultsStatus|ListWindowFooter|PartialSaveNotice|SlideOverDrawerShell)\.tsx|components[\\/]form[\\/]FormField\.tsx|components[\\/]shell[\\/]InlineMetricStrip\.tsx|components[\\/]charts[\\/]ResponsiveChartFrame\.tsx|hooks[\\/](?:useArmedConfirm|useCancellableAiRequest|useInlineFocusHandoff|usePopoverDialog|useRowSelection)\.ts|utils[\\/](?:balancedGrid|listboxKeyboard|mobileMoreCopy)\.ts)$/.test(
+                    /[\\/]src[\\/](?:components[\\/](?:InlineAiErrorBanner|MobileSheetFrame|ToggleButton)\.tsx|components[\\/]ui[\\/](?:ArmedConfirmButton|EmptyStateActionButtons|FilterResultsStatus|ListWindowFooter|PartialSaveNotice|SlideOverDrawerShell)\.tsx|components[\\/]form[\\/]FormField\.tsx|components[\\/]shell[\\/]InlineMetricStrip\.tsx|components[\\/]charts[\\/]ResponsiveChartFrame\.tsx|hooks[\\/](?:useArmedConfirm|useCancellableAiRequest|useInlineFocusHandoff|usePopoverDialog|useRowSelection)\.ts|utils[\\/](?:balancedGrid|listboxKeyboard)\.ts)$/.test(
                       moduleId,
                     )
                   ) {
@@ -982,7 +993,7 @@ for arg in sys.argv[1:]:
                 minSize: 0,
                 name(moduleId) {
                   if (
-                    /[\\/]src[\\/](?:types[\\/]fmSave\.ts|utils[\\/](?:caPaPrivacy|chronicleScope|standingsZone|staffScoutingKnowledge|staffStandardRoles|squadWageSubtotal|playerShirtNumber|playerBadgeFormatters|playerDurability|hydrateAvailability|nextMatchBriefing|metricExplainers|metaScoreMetadata|fm27AttributeRegistry|saveJourneyTimeline|squadCardColumns|squadPoolSummary|activeTransferOffersSummary|valuationGuards|targetWagePrecedence|suspensionHelpers|saveImportErrorCopy|saveValidationCopy)\.ts|components[\\/]squad[\\/]squadTableConfig\.ts)$/.test(
+                    /[\\/]src[\\/](?:types[\\/]fmSave\.ts|utils[\\/](?:caPaPrivacy|chronicleScope|standingsZone|staffScoutingKnowledge|staffStandardRoles|squadWageSubtotal|playerShirtNumber|playerBadgeFormatters|playerDurability|hydrateAvailability|listSortHelpers|nextMatchBriefing|metricExplainers|metaScoreMetadata|fm27AttributeRegistry|saveJourneyTimeline|squadCardColumns|squadPoolSummary|activeTransferOffersSummary|valuationGuards|targetWagePrecedence|suspensionHelpers|saveImportErrorCopy|saveValidationCopy)\.ts|components[\\/]squad[\\/]squadTableConfig\.ts)$/.test(
                       moduleId,
                     )
                   ) {
@@ -1047,6 +1058,17 @@ for arg in sys.argv[1:]:
                 },
               },
               {
+                debugName: 'shared-lazy-status-pill',
+                includeDependenciesRecursively: false,
+                minSize: 0,
+                name(moduleId) {
+                  if (/[\\/]src[\\/]components[\\/]StatusPillOverflow\.tsx$/.test(moduleId)) {
+                    return 'shared-lazy-status-pill';
+                  }
+                  return null;
+                },
+              },
+              {
                 debugName: 'shared-lazy-compare',
                 includeDependenciesRecursively: false,
                 name(moduleId) {
@@ -1066,7 +1088,7 @@ for arg in sys.argv[1:]:
                 minSize: 0,
                 name(moduleId) {
                   if (
-                    /[\\/]src[\\/](?:components[\\/](?:StatusPillOverflow|filters[\\/]PlayerFilterControls|mobile[\\/]MobilePlayerCard|recruitment[\\/]LazySelectionCompareDock)\.tsx|utils[\\/]mobilePlayerCardSignals\.ts)$/.test(
+                    /[\\/]src[\\/](?:components[\\/](?:filters[\\/]PlayerFilterControls|mobile[\\/]MobilePlayerCard|recruitment[\\/]LazySelectionCompareDock)\.tsx|utils[\\/]mobilePlayerCardSignals\.ts)$/.test(
                       moduleId,
                     )
                   ) {
@@ -1095,7 +1117,7 @@ for arg in sys.argv[1:]:
                 minSize: 0,
                 name(moduleId) {
                   if (
-                    /[\\/]src[\\/]components[\\/](?:squad[\\/](?:SquadCompareView|SquadProgressionView|SquadTrainingView|IndividualTrainingAuditPanel)\.tsx|(?:MentoringOptimizerCard|MentoringInfluenceMap|MentoringMarketFinder|CaptaincyAuditPanel)\.tsx)$/.test(
+                    /[\\/]src[\\/]components[\\/](?:squad[\\/](?:SquadTrainingView|IndividualTrainingAuditPanel)\.tsx|(?:MentoringOptimizerCard|MentoringInfluenceMap|MentoringMarketFinder|CaptaincyAuditPanel)\.tsx)$/.test(
                       moduleId,
                     )
                   ) {
@@ -1133,15 +1155,22 @@ for arg in sys.argv[1:]:
                 },
               },
               {
+                debugName: 'shared-lazy-set-piece-editor',
+                includeDependenciesRecursively: false,
+                minSize: 0,
+                name(moduleId) {
+                  if (/[\\/]src[\\/]utils[\\/]setPieceEditor\.ts$/.test(moduleId)) {
+                    return 'shared-lazy-set-piece-editor';
+                  }
+                  return null;
+                },
+              },
+              {
                 debugName: 'lazy-tactics-set-pieces',
                 includeDependenciesRecursively: false,
                 minSize: 0,
                 name(moduleId) {
-                  if (
-                    /[\\/]src[\\/](?:components[\\/]SetPiecesAndTraining\.tsx|utils[\\/]setPieceEditor\.ts)$/.test(
-                      moduleId,
-                    )
-                  ) {
+                  if (/[\\/]src[\\/]components[\\/]SetPiecesAndTraining\.tsx$/.test(moduleId)) {
                     return 'lazy-tactics-set-pieces';
                   }
                   return null;
@@ -1415,7 +1444,7 @@ for arg in sys.argv[1:]:
                 minSize: 0,
                 name(moduleId) {
                   if (
-                    /[\\/]src[\\/]components[\\/](?:ClubGovernanceBanner|LiveFmSaveProofCard|analyst[\\/]HubJourneySubTab)\.tsx$/.test(
+                    /[\\/]src[\\/]components[\\/](?:ClubGovernanceBanner|LiveFmSaveProofCard)\.tsx$/.test(
                       moduleId,
                     )
                   ) {

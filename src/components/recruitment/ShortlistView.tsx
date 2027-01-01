@@ -9,6 +9,8 @@ import React, {
   useState,
   useSyncExternalStore,
 } from 'react';
+import { createRetryableLazy } from '../../utils/lazyModuleCache';
+import { LazyBoundary } from '../LazyBoundary';
 import { WindowVirtualizer } from 'virtua';
 import { useCurrency } from '../../context/CurrencyContext';
 import { formatDisplayDate } from '../../utils/dateFormat';
@@ -341,12 +343,7 @@ import {
   type ShortlistWatchlistChangeBadge,
 } from '../../utils/progressionDiff';
 import { useDeferredProgressionArchive } from '../../hooks/useDeferredProgressionArchive';
-import {
-  buildShortlistCsv,
-  buildSluggedCsvFileName,
-  type ShortlistCsvRowInput,
-} from '../../utils/reportExport';
-import { downloadTextFile } from '../../utils/reportDelivery';
+import type { ShortlistCsvRowInput } from '../../utils/reportExport';
 import { emitStorageQuotaWarning, feedback } from '../../utils/feedbackBus';
 import { subscribeCrossTabStore } from '../../services/crossTabSync';
 import { useWorkspaceSession } from '../../context/WorkspaceSessionContext';
@@ -359,7 +356,13 @@ import {
   subscribeToMediaQuery,
   useIsMobileViewport,
 } from '../../hooks/useIsMobileViewport';
-import { BulkSelectionBar } from '../BulkSelectionBar';
+const BulkSelectionBar = createRetryableLazy(
+  () =>
+    import('../BulkSelectionBar').then((m) => ({
+      default: m.BulkSelectionBar,
+    })),
+  'ShortlistView:BulkSelectionBar',
+);
 import {
   EXPIRING_MARKET_LIST_ID,
   IN_GAME_SHORTLIST_ID,
@@ -2871,7 +2874,7 @@ const ShortlistViewInner: React.FC<ShortlistViewProps> = ({
     [selectedInGameItems, trackedTargetKeys],
   );
 
-  const handleExportActiveCsv = () => {
+  const handleExportActiveCsv = async () => {
     const rows: ShortlistCsvRowInput[] = activeCustomShortlist
       ? customListEntries
           .filter((entry) => entry.advice || entry.player)
@@ -2882,7 +2885,7 @@ const ShortlistViewInner: React.FC<ShortlistViewProps> = ({
           )
       : filteredItems.map(adviceToCsvRow);
     if (rows.length === 0) return;
-    const outcome = runTrackedReportExport(
+    const outcome = await runTrackedReportExport(
       {
         reportKind: 'shortlist',
         format: 'csv',
@@ -2892,7 +2895,12 @@ const ShortlistViewInner: React.FC<ShortlistViewProps> = ({
         message: 'Active shortlist CSV download failed',
         prepareMessage: 'Active shortlist CSV export preparation failed',
       },
-      () => {
+      async () => {
+        const [{ buildShortlistCsv, buildSluggedCsvFileName }, { downloadTextFile }] =
+          await Promise.all([
+            import('../../utils/reportExport'),
+            import('../../utils/reportDelivery'),
+          ]);
         const csv = buildShortlistCsv(rows);
         const csvPrefix = isReleaseClausesView
           ? 'fm27-release-clauses'
@@ -2912,12 +2920,14 @@ const ShortlistViewInner: React.FC<ShortlistViewProps> = ({
       feedback.success(
         `Exported ${rows.length} ${rows.length === 1 ? 'target' : 'targets'} to CSV`,
       );
+    } else if (outcome.stage === 'prepare') {
+      feedback.error('Could not load CSV export tools. Check your connection and try again.');
     } else {
       feedback.error('Could not download CSV in this browser.');
     }
   };
 
-  const handleExportSelectedCsv = () => {
+  const handleExportSelectedCsv = async () => {
     const rows: ShortlistCsvRowInput[] = activeCustomShortlist
       ? selectedCustomEntries
           .filter((entry) => entry.advice || entry.player)
@@ -2928,7 +2938,7 @@ const ShortlistViewInner: React.FC<ShortlistViewProps> = ({
           )
       : selectedInGameItems.map(adviceToCsvRow);
     if (rows.length === 0) return;
-    const outcome = runTrackedReportExport(
+    const outcome = await runTrackedReportExport(
       {
         reportKind: 'shortlist',
         format: 'csv',
@@ -2938,7 +2948,12 @@ const ShortlistViewInner: React.FC<ShortlistViewProps> = ({
         message: 'Selected shortlist CSV download failed',
         prepareMessage: 'Selected shortlist CSV export preparation failed',
       },
-      () => {
+      async () => {
+        const [{ buildShortlistCsv, buildSluggedCsvFileName }, { downloadTextFile }] =
+          await Promise.all([
+            import('../../utils/reportExport'),
+            import('../../utils/reportDelivery'),
+          ]);
         const csv = buildShortlistCsv(rows);
         const csvPrefix = isReleaseClausesView
           ? 'fm27-release-clauses-selected'
@@ -2958,6 +2973,8 @@ const ShortlistViewInner: React.FC<ShortlistViewProps> = ({
       feedback.success(
         `Exported ${rows.length} selected ${rows.length === 1 ? 'target' : 'targets'} to CSV`,
       );
+    } else if (outcome.stage === 'prepare') {
+      feedback.error('Could not load CSV export tools. Check your connection and try again.');
     } else {
       feedback.error('Could not download CSV in this browser.');
     }
@@ -4326,38 +4343,45 @@ const ShortlistViewInner: React.FC<ShortlistViewProps> = ({
         </>
       )}
 
-      <BulkSelectionBar
-        selectedCount={
-          activeCustomShortlist ? selectedCustomEntries.length : selectedInGameItems.length
-        }
-        onClear={selection.clear}
-        shortlists={shortlists}
-        onAddToShortlist={
-          onAddPlayersToShortlist || onAddToShortlist ? handleBulkAddToShortlist : undefined
-        }
-        onCreateShortlistAndAdd={
-          onCreateShortlist
-            ? (name, description) => {
-                const ids = activeCustomShortlist
-                  ? selectedCustomEntries.map((entry) => entry.entryId)
-                  : selectedInGameItems.map(adviceSelectionKey);
-                onCreateShortlist(name, description, ids);
-                selection.clear();
-              }
-            : undefined
-        }
-        allSelectedPinned={allSelectedInGamePinned}
-        onBulkPin={activeCustomShortlist ? undefined : handleBulkPin}
-        onBulkUnpin={activeCustomShortlist ? undefined : handleBulkUnpin}
-        onBulkRemoveFromList={
-          activeCustomShortlist && (onRemovePlayersFromShortlist || onRemoveFromShortlist)
-            ? handleBulkRemoveFromCustomList
-            : undefined
-        }
-        onBulkAddToCompare={handleBulkAddToCompare}
-        onExportSelectedCsv={handleExportSelectedCsv}
-        hasCompareDock={compareTrayTargets.length > 0}
-      />
+      {(activeCustomShortlist ? selectedCustomEntries.length : selectedInGameItems.length) > 0 && (
+        <LazyBoundary
+          scopeLabel="Bulk Selection Bar"
+          fallback={<span className="sr-only" aria-hidden="true" />}
+        >
+          <BulkSelectionBar
+            selectedCount={
+              activeCustomShortlist ? selectedCustomEntries.length : selectedInGameItems.length
+            }
+            onClear={selection.clear}
+            shortlists={shortlists}
+            onAddToShortlist={
+              onAddPlayersToShortlist || onAddToShortlist ? handleBulkAddToShortlist : undefined
+            }
+            onCreateShortlistAndAdd={
+              onCreateShortlist
+                ? (name, description) => {
+                    const ids = activeCustomShortlist
+                      ? selectedCustomEntries.map((entry) => entry.entryId)
+                      : selectedInGameItems.map(adviceSelectionKey);
+                    onCreateShortlist(name, description, ids);
+                    selection.clear();
+                  }
+                : undefined
+            }
+            allSelectedPinned={allSelectedInGamePinned}
+            onBulkPin={activeCustomShortlist ? undefined : handleBulkPin}
+            onBulkUnpin={activeCustomShortlist ? undefined : handleBulkUnpin}
+            onBulkRemoveFromList={
+              activeCustomShortlist && (onRemovePlayersFromShortlist || onRemoveFromShortlist)
+                ? handleBulkRemoveFromCustomList
+                : undefined
+            }
+            onBulkAddToCompare={handleBulkAddToCompare}
+            onExportSelectedCsv={handleExportSelectedCsv}
+            hasCompareDock={compareTrayTargets.length > 0}
+          />
+        </LazyBoundary>
+      )}
       {clubFinancesContent && (
         <SlideOverDrawerShell
           id={clubFinancesDrawerId}
