@@ -16,12 +16,14 @@
 import { withExpectedErrors, withFetchStub } from '../browser.mjs';
 import {
   clearSaveCacheDb,
+  dispatchSyntheticFmFile,
   hasErrorBoundary,
   reloadAndWaitHydrated,
   seedAndReload,
   seedTwoJourneySnapshotsInIndexedDb,
   selectSubTabDeterministic,
   selectTabDeterministic,
+  sendAnalystPrompt,
 } from './helpers.mjs';
 
 const HUB_TOKEN_KEY = 'fm27_hub_access_token_v1';
@@ -60,42 +62,6 @@ async function openAnalystView(client, profile, args) {
   );
 }
 
-async function sendAnalystPrompt(client, prompt) {
-  const typed = Boolean(
-    await client.evaluate(`(() => {
-      const ta = document.querySelector('textarea[aria-label="Message your FM27 Tactical Analyst"]');
-      if (!ta || ta.disabled) return false;
-      const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')?.set;
-      if (setter) setter.call(ta, ${JSON.stringify(prompt)});
-      else ta.value = ${JSON.stringify(prompt)};
-      ta.dispatchEvent(new Event('input', { bubbles: true }));
-      return true;
-    })()`),
-  );
-  if (!typed) return false;
-  const readyToClick = Boolean(
-    await client
-      .waitFor(
-        `(() => {
-          const ta = document.querySelector('textarea[aria-label="Message your FM27 Tactical Analyst"]');
-          const btn = document.querySelector('button[aria-label="Send message"]');
-          return Boolean(ta && ta.value === ${JSON.stringify(prompt)} && btn && !btn.disabled);
-        })()`,
-        { timeout: 5000, interval: 50, label: 'Analyst send button enabled' },
-      )
-      .catch(() => false),
-  );
-  if (!readyToClick) return false;
-  return Boolean(
-    await client.evaluate(`(() => {
-      const btn = document.querySelector('button[aria-label="Send message"]');
-      if (!btn || btn.disabled) return false;
-      btn.click();
-      return true;
-    })()`),
-  );
-}
-
 async function waitForUnlockModal(client, open, label) {
   return Boolean(
     await client
@@ -127,24 +93,6 @@ async function submitUnlockToken(client, tokenValue) {
         return true;
       }
       form.requestSubmit();
-      return true;
-    })()`),
-  );
-}
-
-async function dispatchSyntheticFmFile(client, fileName, headerBytes, totalLength) {
-  return Boolean(
-    await client.evaluate(`(() => {
-      const input = document.getElementById('header-quick-fm-upload');
-      if (!input) return false;
-      const buf = new Uint8Array(${totalLength});
-      const hdr = ${JSON.stringify(headerBytes)};
-      for (let i = 0; i < hdr.length && i < buf.length; i++) buf[i] = hdr[i];
-      const file = new File([buf], ${JSON.stringify(fileName)}, { type: 'application/octet-stream' });
-      const dt = new DataTransfer();
-      dt.items.add(file);
-      Object.defineProperty(input, 'files', { value: dt.files, configurable: true });
-      input.dispatchEvent(new Event('change', { bubbles: true }));
       return true;
     })()`),
   );

@@ -7,13 +7,9 @@
  * and ClubGovernanceBanner (suppressed playing-time promise breaches).
  */
 
+import { applyProfileEmulation } from '../browser.mjs';
 import { buildFastSyncCampaignSeed } from '../campaign-seed.mjs';
-import {
-  applyProfileEmulation,
-  hasErrorBoundary,
-  seedAndReload,
-  SEEDED_HYDRATED_EXPR,
-} from './helpers.mjs';
+import { hasErrorBoundary, seedAndReload, SEEDED_HYDRATED_EXPR } from './helpers.mjs';
 
 export async function runFastSyncRecoveryScenario({ client, profile, args, seedJson, check }) {
   try {

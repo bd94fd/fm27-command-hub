@@ -8,7 +8,8 @@
  * on-demand hub activation (R242/R453/R497/R889).
  */
 
-import { applyProfileEmulation, hasErrorBoundary, SEEDED_HYDRATED_EXPR } from './helpers.mjs';
+import { applyProfileEmulation } from '../browser.mjs';
+import { hasErrorBoundary, SEEDED_HYDRATED_EXPR } from './helpers.mjs';
 
 const FORBIDDEN_SHARE_OUTBOUND_RE =
   /CommandHubApp|\/api\/fm27\/|posthog|sentry|\/_vercel\/speed-insights|speed-insights|hub-shared-storage|lazy-error-recovery/i;

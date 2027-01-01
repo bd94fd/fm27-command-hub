@@ -8,6 +8,7 @@
 
 import {
   hasErrorBoundary,
+  openShortlistFilterDrawer,
   openTransfersShortlistSubTab,
   reloadAndWaitHydrated,
   seedAndReload,
@@ -17,39 +18,6 @@ import {
 } from './helpers.mjs';
 
 const FOREIGN_U18_TARGET = 'Estevao Willian';
-
-async function openShortlistFilterDrawer(client) {
-  const alreadyOpen = Boolean(
-    await client.evaluate(
-      `Boolean(document.querySelector('[role="group"][aria-label="Passport eligibility"]'))`,
-    ),
-  );
-  if (alreadyOpen) return true;
-
-  const clicked = Boolean(
-    await client.evaluate(`(() => {
-      const main = document.querySelector('main') || document;
-      const btn = [...main.querySelectorAll('button')].find(
-        (b) =>
-          b.getClientRects().length > 0 &&
-          /^Filters(\\s*\\(\\d+\\))?$/i.test((b.textContent || '').replace(/\\s+/g, ' ').trim()),
-      );
-      if (!btn) return false;
-      btn.click();
-      return true;
-    })()`),
-  );
-  if (!clicked) return false;
-
-  return Boolean(
-    await client
-      .waitFor(
-        `Boolean(document.querySelector('[role="group"][aria-label="Passport eligibility"]'))`,
-        { timeout: 10000, interval: 150, label: 'ShortlistFilterDrawer opened' },
-      )
-      .catch(() => false),
-  );
-}
 
 async function closeShortlistFilterDrawerIfModal(client) {
   await client.evaluate(`(() => {
@@ -98,7 +66,11 @@ export async function runShortlistPassportRecheckScenario({ client, seedJson, ch
           .catch(() => false),
       );
 
-      drawerOpened = await openShortlistFilterDrawer(client);
+      drawerOpened = await openShortlistFilterDrawer(client, {
+        readySelector: '[role="group"][aria-label="Passport eligibility"]',
+        requireVisible: false,
+        label: 'ShortlistFilterDrawer opened',
+      });
 
       if (drawerOpened && u18VisibleInitially) {
         // 1. Toggle hideForeignU18 switch ON then OFF

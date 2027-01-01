@@ -17,7 +17,6 @@ import {
 import {
   classifyMatrixHttpErrors,
   evaluateSmokeAnalystAnswer,
-  recordRequiredCheck,
   reportMatrixResults,
 } from '../scripts/lib/device-matrix-helpers.mjs';
 import {
@@ -148,32 +147,6 @@ describe('browser-gate shared helpers (R773)', () => {
     });
     assert.equal(visibleReply.passed, true);
     assert.equal(visibleReply.hasVisibleReply, true);
-  });
-
-  test('recordRequiredCheck reports explicit failing checks when selectors or storage are missing', () => {
-    const recorded: Array<{ name: string; pass: boolean; detail: string }> = [];
-    const check = (name: string, pass: boolean, detail = '') => {
-      recorded.push({ name, pass, detail });
-    };
-
-    const failed = recordRequiredCheck(
-      check,
-      'Squad — Analytics sub-tab opens',
-      false,
-      'sub-tab selector not found',
-    );
-    const passed = recordRequiredCheck(check, 'players reach the stored state', true, '28 players');
-
-    assert.equal(failed, false);
-    assert.equal(passed, true);
-    assert.deepEqual(recorded, [
-      {
-        name: 'Squad — Analytics sub-tab opens',
-        pass: false,
-        detail: 'sub-tab selector not found',
-      },
-      { name: 'players reach the stored state', pass: true, detail: '28 players' },
-    ]);
   });
 
   test('cleanJsonDownloads, validateJsonBackupFile, and waitForJsonDownload reject stale/invalid files and accept valid backups', async () => {

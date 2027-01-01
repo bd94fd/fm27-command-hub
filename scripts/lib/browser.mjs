@@ -1188,13 +1188,32 @@ export async function connect(cdp, { listeners = [] } = {}) {
 }
 
 /**
- * Applies viewport, network, touch, and user-agent emulation for an audit profile.
- * Always resets the user agent (`profile.userAgent || ''`) so switching from mobile
- * to desktop clears any previous override, and treats optional CDP calls as non-fatal.
+ * Applies viewport, network, media, touch, and user-agent emulation for an audit
+ * or E2E profile. Accepts either a CDP `send` function or a client object with
+ * a `send` method. Always resets the user agent (`profile.userAgent || ''`) so
+ * switching from mobile to desktop clears any previous override, and treats
+ * optional CDP calls as non-fatal.
  */
-export async function applyProfileEmulation(send, profile) {
+export async function applyProfileEmulation(target, profile, options = {}) {
+  const send =
+    typeof target === 'function'
+      ? target
+      : typeof target?.send === 'function'
+        ? target.send.bind(target)
+        : null;
+  if (!send) {
+    throw new TypeError(
+      'applyProfileEmulation requires a CDP send function or a client object with a send method',
+    );
+  }
+  const bypassServiceWorker = Boolean(
+    options?.bypassServiceWorker ?? profile?.bypassServiceWorker ?? false,
+  );
   await send('Page.bringToFront').catch(() => null);
   await send('Network.enable');
+  if (bypassServiceWorker) {
+    await send('Network.setBypassServiceWorker', { bypass: true });
+  }
   await send('Network.setCacheDisabled', { cacheDisabled: true });
   await send('Network.emulateNetworkConditions', {
     offline: false,
@@ -1208,6 +1227,9 @@ export async function applyProfileEmulation(send, profile) {
     deviceScaleFactor: profile.deviceScaleFactor,
     mobile: profile.mobile,
   });
+  if (Array.isArray(profile?.mediaFeatures)) {
+    await send('Emulation.setEmulatedMedia', { features: profile.mediaFeatures });
+  }
   await send('Emulation.setTouchEmulationEnabled', {
     enabled: profile.touch,
     maxTouchPoints: profile.touch ? 5 : 1,

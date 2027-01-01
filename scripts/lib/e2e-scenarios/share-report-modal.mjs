@@ -7,8 +7,8 @@
  * `?share=` link in `SharedReportView` (R585).
  */
 
-import { withExpectedErrors, withFetchStub } from '../browser.mjs';
-import { applyProfileEmulation, hasErrorBoundary, seedAndReload } from './helpers.mjs';
+import { applyProfileEmulation, withExpectedErrors, withFetchStub } from '../browser.mjs';
+import { hasErrorBoundary, seedAndReload } from './helpers.mjs';
 
 async function openShareReportModal(client, profileName) {
   await client.send('Page.bringToFront').catch(() => undefined);

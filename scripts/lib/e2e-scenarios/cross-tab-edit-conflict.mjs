@@ -8,8 +8,8 @@
  * and `Keep Local` recovery actions resume autosave cleanly.
  */
 
+import { applyProfileEmulation } from '../browser.mjs';
 import {
-  applyProfileEmulation,
   hasErrorBoundary,
   SEEDED_HYDRATED_EXPR,
   seedAndReload,

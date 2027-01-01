@@ -11,22 +11,6 @@ import {
 } from './ast-audit-helpers.mjs';
 
 export const PITCH_ALLOWED_FILES = new Set(['InteractivePitchBuilder.tsx', 'PitchBenchRail.tsx']);
-export const SVG_CHART_FILES = new Set([
-  'AgeMinutesCurveChart.tsx',
-  'FinishingDumbbellChart.tsx',
-  'LeagueTrajectoryChart.tsx',
-  'MatchXgMomentumChart.tsx',
-  'MentoringInfluenceMap.tsx',
-  'MultiPlayerComparisonChart.tsx',
-  'OutputPercentilePizzaChart.tsx',
-  'PitchZoneHeatmap.tsx',
-  'PlayerRadarAndPizzaCharts.tsx',
-  'PressingLeadersCard.tsx',
-  'RollingXgTrendChart.tsx',
-  'SaveSnapshotDiffPanel.tsx',
-  'SquadScatterAndPlannerCharts.tsx',
-  'WageValueAndPulseCharts.tsx',
-]);
 
 const STRICT_TEXT_TAGS = new Set(['h1', 'h2', 'h3', 'h4', 'p', 'td']);
 const STRICT_NON_PITCH_TAGS = new Set(['th', 'dt', 'label', 'button', 'select', 'input', 'a']);
