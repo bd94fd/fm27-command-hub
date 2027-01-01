@@ -19,7 +19,11 @@ import {
 } from './contractExpiryHelper';
 import { parseFmPositions } from './fmPositionParser';
 import { formatPlayedMinutes, formatStarRating, MISSING_VALUE } from './formatting';
-import { isIncomingLoanPlayer, resolveIncomingLoanMonthsLeft } from './loanSemantics';
+import {
+  isIncomingLoanPlayer,
+  isLoanedOutSquadPlayer,
+  resolveIncomingLoanMonthsLeft,
+} from './loanSemantics';
 import { readValidStarHeadroom } from './playerMetricGuards';
 
 export interface DecodedMentoringGroup {
@@ -529,7 +533,7 @@ export function toMemberSlot(p: PlayerRecord, role: 'mentor' | 'mentee'): Mentor
 }
 
 export function isFirstTeamPool(p: PlayerRecord): boolean {
-  return !p.onTrial && (!p.squadUnit || p.squadUnit === 'First Team');
+  return !p.onTrial && !isLoanedOutSquadPlayer(p) && (!p.squadUnit || p.squadUnit === 'First Team');
 }
 
 export function normalizeName(name: string): string {
@@ -1129,7 +1133,7 @@ export function prepareMentoringSolverContext(
     }
   }
 
-  const contractedPlayers = players.filter((p) => !p.onTrial);
+  const contractedPlayers = players.filter((p) => !p.onTrial && !isLoanedOutSquadPlayer(p));
   const firstTeam = contractedPlayers.filter(isFirstTeamPool);
   const youthPool = contractedPlayers.filter((p) => !isFirstTeamPool(p));
 

@@ -282,14 +282,32 @@ def fm27_verified_builds() -> tuple[str, ...]:
     return _FALLBACK_FM27_VERIFIED_BUILDS
 
 
+def _resolve_effective_fm27_build(build: str | None) -> str | None:
+    """Resolve dynamically registered/overridden FM27 builds to their canonical base build."""
+    if not build:
+        return build
+    try:
+        from fm_layout_patcher import resolve_effective_fm27_build
+
+        return resolve_effective_fm27_build(build)
+    except (ImportError, AttributeError):
+        return build
+
+
 def should_read_fm27_grades(game_db_schema: int | None, build: str | None) -> bool:
     """Parity helper matching `fmsave._save.Save.facilities()` `read_fm27_grades` flag."""
-    return game_db_schema == 4000 and bool(build) and build in fm27_verified_builds()
+    effective_build = _resolve_effective_fm27_build(build)
+    return (
+        game_db_schema == 4000
+        and bool(effective_build)
+        and effective_build in fm27_verified_builds()
+    )
 
 
 def should_allow_calendar_variants(build: str | None) -> bool:
     """Parity helper matching `fmsave._save.Save.facilities()` `allow_calendar_variants` flag."""
-    if not build:
+    effective_build = _resolve_effective_fm27_build(build)
+    if not effective_build:
         return False
     try:
         from fmsave._save import FM27_27_2_0_BUILD, FM27_27_2_1_BUILD
@@ -298,15 +316,16 @@ def should_allow_calendar_variants(build: str | None) -> bool:
             b for b in (FM27_27_2_0_BUILD, FM27_27_2_1_BUILD) if isinstance(b, str) and b
         )
         if builds:
-            return build in builds
+            return effective_build in builds
     except (ImportError, AttributeError):
         pass
-    return build in ("27.2.0+2531741", _FALLBACK_FM27_27_2_1_BUILD)
+    return effective_build in ("27.2.0+2531741", _FALLBACK_FM27_27_2_1_BUILD)
 
 
 def has_verified_training_intensity(build: str | None) -> bool:
     """Parity helper matching `fmsave._save.Save.players()` `has_verified_training_intensity`."""
-    return bool(build) and build in fm27_verified_builds()
+    effective_build = _resolve_effective_fm27_build(build)
+    return bool(effective_build) and effective_build in fm27_verified_builds()
 
 
 def resolve_finance_month_label_clock(save: Any, clock: date) -> date:

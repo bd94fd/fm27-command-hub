@@ -151,6 +151,54 @@ def _captaincy_schema_for_base(base: str) -> tuple[int, int]:
     return (24, 27) if base == "27.2" else (24, 26)
 
 
+_FALLBACK_CANONICAL_BASE_BUILDS: dict[str, str] = {
+    "27.0": "27.0.0+2486695",
+    "27.1": "27.1.1+2511875",
+    "27.2": "27.2.1+2536568",
+}
+
+
+def _canonical_build_for_base(base: str) -> str | None:
+    """Map a normalized FM27 layout base ('27.0', '27.1', '27.2') to its canonical upstream build."""
+    normalized_base = normalize_layout_base(base)
+    if normalized_base is None:
+        return None
+    try:
+        from fmsave._layouts import fm27_27_0_0, fm27_27_1_1, fm27_27_2_1
+
+        base_map = {
+            "27.0": str(getattr(fm27_27_0_0, "BUILD", "") or ""),
+            "27.1": str(getattr(fm27_27_1_1, "BUILD", "") or ""),
+            "27.2": str(getattr(fm27_27_2_1, "BUILD", "") or ""),
+        }
+        resolved = base_map.get(normalized_base, "")
+        if resolved:
+            return resolved
+    except (ImportError, AttributeError):
+        pass
+    return _FALLBACK_CANONICAL_BASE_BUILDS.get(normalized_base)
+
+
+def resolve_effective_fm27_build(build_str: str | None) -> str | None:
+    """Resolve dynamically registered or overridden FM27 builds to their canonical base build.
+
+    Native upstream builds without an active override pass through unchanged.
+    """
+    if not isinstance(build_str, str):
+        return build_str
+    normalized = build_str.strip()
+    if not normalized.startswith("27."):
+        return normalized
+    active_override = _ACTIVE_BUILD_OVERRIDES.get(normalized)
+    if active_override is not None:
+        return _canonical_build_for_base(active_override) or normalized
+    if normalized in _REGISTERED_SYNTHETIC_BUILDS:
+        inferred_base = _layout_base_for_build(normalized)
+        if inferred_base is not None:
+            return _canonical_build_for_base(inferred_base) or normalized
+    return normalized
+
+
 def _uses_fm27_27_2_contract_terms(build_str: str) -> bool:
     """Return True when build uses FM27 27.2+ counted/competition contract terms."""
     normalized = str(build_str or "").strip()
@@ -988,6 +1036,81 @@ def apply_fmsave_runtime_patches() -> bool:
 
     layouts_mod._build_modules = _patched_build_modules
     layouts_mod._synthetic_modules_registry = synthetic_modules
+
+    # ── 7. Dynamic FM27 base-build capability wrappers (season_stats & loan offers) ─
+    # Upstream fmsave checks exact build strings in find_season_stats_layout and
+    # has_verified_loan_offer_layout. Wrap them idempotently so dynamically registered
+    # or overridden FM27 builds resolve to their canonical upstream base build while
+    # native builds without an override pass through unchanged.
+    try:
+        import fmsave._save as save_mod_cap
+    except (ImportError, AttributeError):
+        save_mod_cap = None
+
+    try:
+        import fmsave.readers.season_stats as season_stats_reader
+
+        orig_find_season_stats_layout = getattr(
+            season_stats_reader,
+            "_orig_find_season_stats_layout_fn",
+            getattr(season_stats_reader, "find_season_stats_layout", None),
+        )
+        if callable(orig_find_season_stats_layout):
+            if not hasattr(season_stats_reader, "_orig_find_season_stats_layout_fn"):
+                season_stats_reader._orig_find_season_stats_layout_fn = (
+                    orig_find_season_stats_layout
+                )
+
+            def _patched_find_season_stats_layout(
+                build: str,
+                _orig: Any = orig_find_season_stats_layout,
+            ) -> Any:
+                effective_build = resolve_effective_fm27_build(build) or build
+                return _orig(effective_build)
+
+            season_stats_reader.find_season_stats_layout = _patched_find_season_stats_layout
+            for _reexport_mod in (save_mod_cap, context_mod):
+                if _reexport_mod is not None and hasattr(
+                    _reexport_mod, "find_season_stats_layout"
+                ):
+                    _reexport_mod.find_season_stats_layout = _patched_find_season_stats_layout
+    except (ImportError, AttributeError):
+        pass
+
+    try:
+        import fmsave.readers.transfer_offers as transfer_offers_reader
+
+        orig_has_verified_loan_offer_layout = getattr(
+            transfer_offers_reader,
+            "_orig_has_verified_loan_offer_layout_fn",
+            getattr(transfer_offers_reader, "has_verified_loan_offer_layout", None),
+        )
+        if callable(orig_has_verified_loan_offer_layout):
+            if not hasattr(transfer_offers_reader, "_orig_has_verified_loan_offer_layout_fn"):
+                transfer_offers_reader._orig_has_verified_loan_offer_layout_fn = (
+                    orig_has_verified_loan_offer_layout
+                )
+
+            def _patched_has_verified_loan_offer_layout(
+                build: str,
+                schema: int | None,
+                _orig: Any = orig_has_verified_loan_offer_layout,
+            ) -> bool:
+                effective_build = resolve_effective_fm27_build(build) or build
+                return bool(_orig(effective_build, schema))
+
+            transfer_offers_reader.has_verified_loan_offer_layout = (
+                _patched_has_verified_loan_offer_layout
+            )
+            for _reexport_mod in (save_mod_cap, context_mod):
+                if _reexport_mod is not None and hasattr(
+                    _reexport_mod, "has_verified_loan_offer_layout"
+                ):
+                    _reexport_mod.has_verified_loan_offer_layout = (
+                        _patched_has_verified_loan_offer_layout
+                    )
+    except (ImportError, AttributeError):
+        pass
 
     _PATCH_APPLIED = True
     _PATCH_TELEMETRY["patchesApplied"] = True

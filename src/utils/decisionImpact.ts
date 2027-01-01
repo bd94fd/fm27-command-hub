@@ -169,12 +169,10 @@ export function detectDecisionPivots(
     }))
     .filter((item): item is typeof item & { timestamp: number } => item.timestamp !== null);
 
-  const matchingClubSnapshots =
+  const scopedSnapshots =
     normalizedActiveClub.length > 0
       ? datedSnapshots.filter((item) => item.clubKey === normalizedActiveClub)
       : datedSnapshots;
-  const scopedSnapshots =
-    matchingClubSnapshots.length >= 2 ? matchingClubSnapshots : datedSnapshots;
 
   const sortedSnapshots = [...scopedSnapshots].sort((a, b) => {
     if (a.timestamp !== b.timestamp) return a.timestamp - b.timestamp;

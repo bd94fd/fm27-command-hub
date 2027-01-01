@@ -2301,12 +2301,14 @@ describe('SaveSnapshotDiffPanel interactive component tests', () => {
     // Ensure consecutive snapshots trigger a formation shift + squad arrival
     snapshots[1] = {
       ...snapshots[1],
+      clubName: 'Arsenal',
       inGameDate: '2026-10-01',
       tacticFormation: '4-3-3 DM Wide',
       players: snapshots[1].players.slice(0, 2),
     };
     snapshots[0] = {
       ...snapshots[0],
+      clubName: 'Arsenal',
       inGameDate: '2026-11-14',
       tacticFormation: '4-2-3-1',
       players: [

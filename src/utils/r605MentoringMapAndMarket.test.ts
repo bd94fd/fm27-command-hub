@@ -1246,6 +1246,90 @@ describe('R605: findMentorMarketSignings', () => {
       'Expected mid-run abort to stop partway through uncached candidates',
     );
   });
+
+  test('R966: buildSquadInfluenceMapData and prepareMentorMarketIndex exclude loaned-out players while keeping them in squadUids/squadNames', () => {
+    const loanedOutCaptain: PlayerRecord & { isLoanedOut?: boolean } = {
+      ...makePlayer({
+        id: 'lo1',
+        uid: 5001,
+        name: 'Loaned Captain',
+        position: 'MC',
+        age: 30,
+        ability: 4.5,
+        potential: 4.5,
+        squadUnit: 'First Team',
+        personality: 'Model Citizen',
+        onLoan: true,
+        attributes: {
+          ...makePlayer({ id: 'tmp', uid: 1, name: 'tmp' }).attributes,
+          determination: 19,
+          leadership: 19,
+        },
+      }),
+      isLoanedOut: true,
+    };
+    const loanedOutLegacy = makePlayer({
+      id: 'lo2',
+      uid: 5002,
+      name: 'Cached Loaned Out',
+      position: 'DC',
+      age: 28,
+      ability: 3.5,
+      potential: 3.5,
+      squadUnit: 'First Team',
+      personality: 'Casual',
+      onLoan: true,
+      teamType: 5,
+      ownerTeamType: 0,
+      loanDetails: null,
+      attributes: {
+        ...makePlayer({ id: 'tmp2', uid: 2, name: 'tmp2' }).attributes,
+        determination: 8,
+        leadership: 16,
+      },
+    });
+    const youthReserve = makePlayer({
+      id: 'u21-1',
+      uid: 5003,
+      name: 'Reserve Youth',
+      position: 'MC',
+      age: 19,
+      ability: 2.0,
+      potential: 4.5,
+      squadUnit: 'U21',
+      personality: 'Balanced',
+    });
+
+    // Even when First Team pool is empty (only U21 + loaned-out players), fallback must exclude loaned-out players
+    const mapData = buildSquadInfluenceMapData(
+      [loanedOutCaptain, loanedOutLegacy, youthReserve],
+      [],
+    );
+    assert.deepEqual(
+      mapData.points.map((pt) => pt.playerId),
+      ['u21-1'],
+    );
+    assert.equal(mapData.links.length, 0);
+
+    // Mentor market fallback excludes loaned-out players from squadMutable, yet still blocks signing them by UID/name
+    const marketIndex = prepareMentorMarketIndex(
+      [loanedOutCaptain, loanedOutLegacy, youthReserve],
+      [
+        makeTarget({ uid: 5001, name: 'Loaned Captain', primaryPosition: 'MC' }),
+        makeTarget({ uid: 9999, name: 'Cached Loaned Out', primaryPosition: 'DC' }),
+        makeTarget({ uid: 8888, name: 'External Mentor', primaryPosition: 'MC' }),
+      ],
+      [],
+    );
+    assert.deepEqual(
+      marketIndex.squadMutable.map((p) => p.id),
+      ['u21-1'],
+    );
+    assert.deepEqual(
+      marketIndex.preparedCandidates.map((c) => c.target.uid),
+      [8888],
+    );
+  });
 });
 
 describe('R605: static zero-raw-CA/PA guardrail', () => {
