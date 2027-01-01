@@ -362,7 +362,7 @@ export const SeasonTurningPointsPanel: React.FC<SeasonTurningPointsPanelProps> =
                   isFlipped ? 'border-sky-500/50 bg-sky-500/5' : 'border-slate-800 bg-slate-900/50'
                 }`}
               >
-                <div className="flex items-start gap-3 min-w-0">
+                <div className="flex flex-col sm:flex-row items-start gap-2 sm:gap-3 min-w-0">
                   <StatusBadge
                     tone={match.rank === 1 ? 'info' : 'neutral'}
                     size="sm"
@@ -370,16 +370,16 @@ export const SeasonTurningPointsPanel: React.FC<SeasonTurningPointsPanelProps> =
                   >
                     #{match.rank}
                   </StatusBadge>
-                  <div className="min-w-0 space-y-1">
+                  <div className="w-full min-w-0 space-y-1">
                     <div className="heading-card text-slate-100 leading-snug break-words">
                       vs {match.opponentName} ({match.venue})
                     </div>
                     <div className="flex flex-wrap items-center gap-x-2 gap-y-1 type-meta">
-                      <span className="font-mono text-slate-400 tabular-nums whitespace-nowrap">
+                      <span className="font-mono text-slate-400 tabular-nums whitespace-normal break-words max-w-full">
                         {match.dateLabel}
                       </span>
                       <span
-                        className={`font-mono tabular-nums whitespace-nowrap ${getActualOutcomeTextClass(match.actualOutcome)}`}
+                        className={`font-mono tabular-nums whitespace-normal break-words max-w-full ${getActualOutcomeTextClass(match.actualOutcome)}`}
                       >
                         Actual: {match.scoreline} {getOutcomeLabel(match.actualOutcome)}
                       </span>

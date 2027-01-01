@@ -619,8 +619,19 @@ describe('R583: Unified Compare Tray across Squad Compare and Shortlist', () => 
     );
 
     // 2-player mode: + 3rd uses 36px desktop control height and rounded-lg
+    const vsHeader = screen.getByTestId('squad-compare-vs-header');
+    assert.ok(vsHeader.className.split(/\s+/).includes('@container'));
+    assert.match(vsHeader.className, /\bshort-viewport:static\b/);
+    assert.match(vsHeader.className, /\bsticky\b/);
+
     const slotsGrid = screen.getByTestId('compare-slots-grid');
     assert.match(slotsGrid.className, /\bgrid-cols-\[minmax\(0,1fr\)_auto_minmax\(0,1fr\)\]/);
+    assert.match(slotsGrid.className, /@max-\[14rem\]:grid-cols-1/);
+    const wageSpan = screen.getAllByText(/\/wk$/)[0];
+    assert.ok(wageSpan);
+    assert.match(wageSpan.className, /\bbreak-words\b/);
+    assert.doesNotMatch(wageSpan.className, /\bwhitespace-nowrap\b/);
+
     const addThirdBtn = screen.getByRole('button', { name: 'Add 3rd player to comparison' });
     assert.match(addThirdBtn.className, /\bmin-h-\[44px\]/);
     assert.match(addThirdBtn.className, /\bdesktop-shell:min-h-\[36px\]/);
@@ -637,10 +648,13 @@ describe('R583: Unified Compare Tray across Squad Compare and Shortlist', () => 
       'Player B leader cell should keep rounded-r in 2-player mode',
     );
 
-    // Add 3rd player: grid switches to 1-col mobile / 3-col desktop single row
+    // Add 3rd player: grid switches to 1-col portrait / 3-col sm & desktop single row, header unsticks below desktop-shell
     fireEvent.click(addThirdBtn);
     assert.match(slotsGrid.className, /\bgrid-cols-1\b/);
+    assert.match(slotsGrid.className, /\bsm:grid-cols-3\b/);
     assert.match(slotsGrid.className, /\bdesktop-shell:grid-cols-3\b/);
+    assert.match(vsHeader.className, /\bstatic\b/);
+    assert.match(vsHeader.className, /\bdesktop-shell:sticky\b/);
 
     // Clear Tray uses 36px desktop height and rounded-lg
     const clearTrayBtn = screen.getByRole('button', { name: 'Clear Tray' });

@@ -2,12 +2,14 @@
  * @license
  * SPDX-License-Identifier: Apache-2.0
  *
- * Modular E2E scenario (R944 / R960):
- *   A. `SaveSnapshotDiffPanel` virtualized detail lists (`snapshot-diff-virtual-list`)
- *      across all six detail tabs (`stats`, `risers`, `fallers`, `contracts`, `arrivals`,
- *      `departed` with multiple former-player statuses): height <= 256px, positive
- *      non-clipped row visibility, scroll movement, and `scrollTop === 0` reset on tab
- *      and former-player filter switches on desktop and mobile.
+ * Modular E2E scenario (R944 / R960 / R979):
+ *   A. `SaveSnapshotDiffPanel` detail lists across all six detail tabs (`stats`, `risers`,
+ *      `fallers`, `contracts`, `arrivals`, `departed` with multiple former-player statuses):
+ *      long lists (> 15 items) virtualize (`snapshot-diff-virtual-list`) with height <= 448px
+ *      (`min(60dvh, 28rem)`), positive non-clipped row visibility, scroll movement, and
+ *      `scrollTop === 0` reset on tab/filter switches; short filtered lists (<= 15 items,
+ *      such as individual former-player status chips) render in document flow
+ *      (`snapshot-diff-flow-list`) without nested scrollbars.
  *   B. `KnowledgeBaseRolesTab` windowing: initial 20 `kb-role-card` out of 79,
  *      `kb-roles-pagination` expansion (`Show 20 More` -> 40, `Show All (79)` -> 79),
  *      and filter-driven reset on desktop and mobile.
@@ -32,7 +34,7 @@ import {
   setInputValue,
 } from './helpers.mjs';
 
-const DETAIL_TAB_MAX_HEIGHT_PX = 256;
+const DETAIL_TAB_MAX_HEIGHT_PX = 448;
 const KB_TOTAL_ROLES = 79;
 const KB_PAGE_SIZE = 20;
 const BARGAIN_TOTAL_LEAGUES = 32;
@@ -158,8 +160,8 @@ function buildSyntheticTwoSnapshots(seedJson, cacheKeyPrefix = 'r960-vlist-arsen
     });
   }
 
-  // 15 fallers: ability drops (>= 14 in fallers)
-  for (let i = 1; i <= 15; i += 1) {
+  // 16 fallers: ability drops (> 15 virtualization threshold)
+  for (let i = 1; i <= 16; i += 1) {
     const uid = 960200 + i;
     const position = POSITIONS[(i + 2) % POSITIONS.length];
     const name = `Faller Veteran ${String(i).padStart(2, '0')}`;
@@ -201,8 +203,8 @@ function buildSyntheticTwoSnapshots(seedJson, cacheKeyPrefix = 'r960-vlist-arsen
     });
   }
 
-  // 15 arrivals: present only in current snapshot (>= 14 in arrivals)
-  for (let i = 1; i <= 15; i += 1) {
+  // 16 arrivals: present only in current snapshot (> 15 virtualization threshold)
+  for (let i = 1; i <= 16; i += 1) {
     const uid = 960300 + i;
     const position = POSITIONS[(i + 4) % POSITIONS.length];
     currPlayers.push({
@@ -720,8 +722,23 @@ export async function runVirtualizedListsAndWindowingScenario({
             });
           }
 
-          // Former Players filter switches reset scrollTop === 0
-          const clickFormerChip = async (chipPattern) => {
+          // Former Players filter switches: <=15 filtered chips render as document-flow lists
+          // (`snapshot-diff-flow-list`), and returning to All (16) re-mounts `snapshot-diff-virtual-list`
+          // at `scrollTop === 0`.
+          const inspectFlowListState = async () =>
+            client.evaluate(`(() => {
+              const flow = document.querySelector('[data-testid="snapshot-diff-flow-list"]');
+              const vlist = document.querySelector('[data-testid="snapshot-diff-virtual-list"]');
+              if (!flow) return null;
+              const rows = [...flow.children].filter((el) => el.getBoundingClientRect().height > 0);
+              return {
+                hasVlist: Boolean(vlist),
+                rowCount: rows.length,
+                allVisibleRowsPositive: rows.length > 0,
+              };
+            })()`);
+
+          const clickFormerChip = async (chipPattern, expectVirtualized = false) => {
             const clickedChip = Boolean(
               await client.evaluate(`(() => {
                 const re = new RegExp(${JSON.stringify(chipPattern)}, 'i');
@@ -741,39 +758,36 @@ export async function runVirtualizedListsAndWindowingScenario({
                 `new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve(true))))`,
               )
               .catch(() => null);
-            return inspectVirtualListState(client);
+            return expectVirtualized ? inspectVirtualListState(client) : inspectFlowListState();
           };
 
-          const afterAtNewClub = await clickFormerChip('^At New Club\\s*\\(');
-          const scrolledAtNewClub = afterAtNewClub ? await scrollVirtualList(client, 200) : null;
-          const afterOnLoan = await clickFormerChip('^On Loan\\s*\\(');
-          const afterFreeAgent = await clickFormerChip('^Free Agent\\s*\\(');
-          const afterAll = await clickFormerChip('^All\\s*\\(');
+          const afterAtNewClub = await clickFormerChip('^At New Club\\s*\\(', false);
+          const afterOnLoan = await clickFormerChip('^On Loan\\s*\\(', false);
+          const afterFreeAgent = await clickFormerChip('^Free Agent\\s*\\(', false);
+          const afterAll = await clickFormerChip('^All\\s*\\(', true);
 
           formerFilterResetOk = Boolean(
             afterAtNewClub &&
-            afterAtNewClub.scrollTop === 0 &&
+            !afterAtNewClub.hasVlist &&
             afterAtNewClub.allVisibleRowsPositive &&
-            scrolledAtNewClub &&
-            scrolledAtNewClub.scrollTop > 0 &&
             afterOnLoan &&
-            afterOnLoan.scrollTop === 0 &&
+            !afterOnLoan.hasVlist &&
             afterOnLoan.allVisibleRowsPositive &&
             afterFreeAgent &&
-            afterFreeAgent.scrollTop === 0 &&
+            !afterFreeAgent.hasVlist &&
             afterFreeAgent.allVisibleRowsPositive &&
             afterAll &&
             afterAll.scrollTop === 0 &&
             afterAll.allVisibleRowsPositive,
           );
-          formerFilterDetail = `atNewClubTop=${afterAtNewClub?.scrollTop ?? 'n/a'},scrolled=${scrolledAtNewClub?.scrollTop ?? 'n/a'},onLoanTop=${afterOnLoan?.scrollTop ?? 'n/a'},freeTop=${afterFreeAgent?.scrollTop ?? 'n/a'},allTop=${afterAll?.scrollTop ?? 'n/a'}`;
+          formerFilterDetail = `atNewClubRows=${afterAtNewClub?.rowCount ?? 'n/a'},onLoanRows=${afterOnLoan?.rowCount ?? 'n/a'},freeRows=${afterFreeAgent?.rowCount ?? 'n/a'},allTop=${afterAll?.scrollTop ?? 'n/a'}`;
         }
       },
     );
 
     const diffBoundary = await hasErrorBoundary(client);
     check(
-      'R944 SaveSnapshotDiffPanel virtualizes all 6 detail tabs <=256px, scrolls cleanly, and resets scrollTop on tab/filter switches',
+      'R944/R979 SaveSnapshotDiffPanel virtualizes >15 rows (<=448px), renders <=15 filtered lists in flow, and resets scrollTop on tab/filter switches',
       Boolean(
         snapshotsSeeded &&
         tabResults.length === tabSpecs.length &&

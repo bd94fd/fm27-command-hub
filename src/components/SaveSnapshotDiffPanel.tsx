@@ -188,12 +188,9 @@ function normalizeJourneyBriefing(
   };
 }
 
-const DETAIL_TAB_MAX_HEIGHT_PX = 256;
+const DETAIL_TAB_VIRTUALIZE_THRESHOLD = 15;
+const DETAIL_TAB_VIRTUAL_LIST_HEIGHT = 'min(60dvh, 28rem)';
 const DETAIL_TAB_SSR_COUNT = 10;
-
-function getDetailListHeight(count: number, rowHeight: number): number {
-  return Math.min(DETAIL_TAB_MAX_HEIGHT_PX, Math.max(rowHeight, count * rowHeight));
-}
 
 function formatDecisionSignedNumber(value: number, decimals: number): string {
   const roundedValue = Number(value.toFixed(decimals));
@@ -1783,11 +1780,14 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = React
               ) : (
                 <div className="space-y-4">
                   {/* KPI Deltas Strip (Zero raw CA/PA — Star Rating ★ only) */}
-                  <div className="surface-recessed rounded-xl grid grid-cols-2 lg:grid-cols-4 divide-y lg:divide-y-0 lg:divide-x divide-slate-800/80 text-xs">
+                  <div
+                    data-testid="snapshot-diff-kpi-strip"
+                    className="surface-recessed rounded-xl grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 divide-y lg:divide-y-0 lg:divide-x divide-slate-800/80 text-xs"
+                  >
                     <div className="p-3 min-w-0">
                       <div className="type-label text-slate-400">Squad Size</div>
                       <div className="mt-1 flex flex-wrap items-baseline justify-between gap-x-2 font-mono tabular-nums">
-                        <span className="type-kpi-value text-white truncate">
+                        <span className="type-kpi-value text-white break-words">
                           {diff.kpiDeltas.toSquadCount}
                         </span>
                         <span
@@ -1808,7 +1808,7 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = React
                     <div className="p-3 min-w-0">
                       <div className="type-label text-slate-400">Avg Squad Rating (★)</div>
                       <div className="mt-1 flex flex-wrap items-baseline justify-between gap-x-2 font-mono tabular-nums">
-                        <span className="type-kpi-value text-white truncate">
+                        <span className="type-kpi-value text-white break-words">
                           {formatStarRating(diff.kpiDeltas.toAvgAbility)}
                         </span>
                         <span
@@ -1829,7 +1829,7 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = React
                       <div className="type-label text-slate-400">Player Wages (Basic)</div>
                       <div className="mt-1 flex flex-wrap items-baseline justify-between gap-x-2 font-mono tabular-nums">
                         <span
-                          className="type-kpi-value text-white truncate"
+                          className="type-kpi-value text-white break-words"
                           title={formatExactWeeklyWage(
                             diff.kpiDeltas.toTotalWagePw,
                             currencySymbol,
@@ -1859,7 +1859,7 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = React
                       {typeof diff.kpiDeltas.toClubWagePayrollWeekly === 'number' &&
                         diff.kpiDeltas.toClubWagePayrollWeekly > 0 && (
                           <div
-                            className="mt-0.5 type-meta font-mono text-slate-400 tabular-nums truncate"
+                            className="mt-0.5 type-meta font-mono text-slate-400 tabular-nums break-words"
                             title={`Player Wage Bill: ${formatExactWeeklyWage(diff.kpiDeltas.toClubWagePayrollWeekly, currencySymbol)}${
                               typeof diff.kpiDeltas.toWageBudgetWeekly === 'number' &&
                               diff.kpiDeltas.toWageBudgetWeekly > 0
@@ -1891,7 +1891,7 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = React
                       <div className="type-label text-slate-400">Balance / Table</div>
                       <div className="mt-1 flex flex-wrap items-baseline gap-x-2 font-mono tabular-nums">
                         <span
-                          className="type-kpi-value text-white truncate"
+                          className="type-kpi-value text-white break-words"
                           title={diff.kpiDeltas.toBalance || undefined}
                         >
                           {diff.kpiDeltas.toBalance || MISSING_VALUE}
@@ -2387,19 +2387,8 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = React
                             {formatDisplayDate(diff.fromDate)} and {formatDisplayDate(diff.toDate)}.
                           </div>
                         ) : (
-                          <VList
-                            ref={detailListRef}
-                            tabIndex={0}
-                            role="region"
-                            aria-label="Match-stat changes list"
-                            className="focus-visible:outline-offset-[-2px]"
-                            style={{
-                              height: getDetailListHeight(journey.playerStatDeltas.length, 48),
-                            }}
-                            ssrCount={DETAIL_TAB_SSR_COUNT}
-                            data-testid="snapshot-diff-virtual-list"
-                          >
-                            {journey.playerStatDeltas.map((p, index) => (
+                          (() => {
+                            const rows = journey.playerStatDeltas.map((p, index) => (
                               <div
                                 key={p.uid}
                                 className={`flex flex-wrap items-center justify-between gap-2 px-4 py-3 ${index > 0 ? 'border-t border-slate-800/70' : ''}`}
@@ -2408,7 +2397,7 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = React
                                   <span className="font-semibold text-white">{p.name}</span>
                                   <span className="ml-2 text-slate-400">{p.position}</span>
                                 </div>
-                                <div className="flex items-center gap-3 font-mono type-meta tabular-nums">
+                                <div className="flex flex-wrap items-center gap-3 font-mono type-meta tabular-nums">
                                   {p.minutesDelta !== 0 && (
                                     <span className="text-slate-300">
                                       {p.minutesDelta > 0 ? '+' : ''}
@@ -2439,14 +2428,40 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = React
                                   )}
                                 </div>
                               </div>
-                            ))}
-                          </VList>
+                            ));
+                            return journey.playerStatDeltas.length <=
+                              DETAIL_TAB_VIRTUALIZE_THRESHOLD ? (
+                              <div
+                                role="region"
+                                aria-label="Match-stat changes list"
+                                data-testid="snapshot-diff-flow-list"
+                              >
+                                {rows}
+                              </div>
+                            ) : (
+                              <VList
+                                ref={detailListRef}
+                                tabIndex={0}
+                                role="region"
+                                aria-label="Match-stat changes list"
+                                className="focus-visible:outline-offset-[-2px]"
+                                style={{ height: DETAIL_TAB_VIRTUAL_LIST_HEIGHT }}
+                                ssrCount={DETAIL_TAB_SSR_COUNT}
+                                data-testid="snapshot-diff-virtual-list"
+                              >
+                                {rows}
+                              </VList>
+                            );
+                          })()
                         ))}
 
                       {(activeTab === 'risers' || activeTab === 'fallers') &&
                         (() => {
                           const isRisers = activeTab === 'risers';
                           const list = isRisers ? diff.risers : diff.fallers;
+                          const regionLabel = isRisers
+                            ? 'Star-rating risers list'
+                            : 'Star-rating declines list';
                           if (list.length === 0) {
                             return (
                               <div className="p-4 text-slate-400">
@@ -2456,44 +2471,51 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = React
                               </div>
                             );
                           }
-                          return (
+                          const rows = list.map((p, index) => (
+                            <div
+                              key={p.uid}
+                              className={`flex flex-wrap items-center justify-between gap-2 px-4 py-3 ${index > 0 ? 'border-t border-slate-800/70' : ''}`}
+                            >
+                              <div className="min-w-0">
+                                <span className="font-semibold text-white">{p.name}</span>
+                                <span className="ml-2 text-slate-400">
+                                  {p.position} · Age {formatAge(p.age)}
+                                </span>
+                              </div>
+                              <div
+                                className={`min-w-0 font-mono ${isRisers ? 'text-emerald-400' : 'text-rose-400'} tabular-nums`}
+                              >
+                                {isRisers ? '+' : ''}
+                                {p.abilityDelta.toFixed(1)}★
+                                {isRisers && p.potentialDelta !== 0 && (
+                                  <span className="ml-2 text-sky-300">
+                                    Pot {p.potentialDelta > 0 ? '+' : ''}
+                                    {p.potentialDelta.toFixed(1)}★
+                                  </span>
+                                )}
+                              </div>
+                            </div>
+                          ));
+                          return list.length <= DETAIL_TAB_VIRTUALIZE_THRESHOLD ? (
+                            <div
+                              role="region"
+                              aria-label={regionLabel}
+                              data-testid="snapshot-diff-flow-list"
+                            >
+                              {rows}
+                            </div>
+                          ) : (
                             <VList
                               ref={detailListRef}
                               tabIndex={0}
                               role="region"
-                              aria-label={
-                                isRisers ? 'Star-rating risers list' : 'Star-rating declines list'
-                              }
+                              aria-label={regionLabel}
                               className="focus-visible:outline-offset-[-2px]"
-                              style={{ height: getDetailListHeight(list.length, 48) }}
+                              style={{ height: DETAIL_TAB_VIRTUAL_LIST_HEIGHT }}
                               ssrCount={DETAIL_TAB_SSR_COUNT}
                               data-testid="snapshot-diff-virtual-list"
                             >
-                              {list.map((p, index) => (
-                                <div
-                                  key={p.uid}
-                                  className={`flex items-center justify-between gap-2 px-4 py-3 ${index > 0 ? 'border-t border-slate-800/70' : ''}`}
-                                >
-                                  <div className="min-w-0">
-                                    <span className="font-semibold text-white">{p.name}</span>
-                                    <span className="ml-2 text-slate-400">
-                                      {p.position} · Age {formatAge(p.age)}
-                                    </span>
-                                  </div>
-                                  <div
-                                    className={`font-mono ${isRisers ? 'text-emerald-400' : 'text-rose-400'} shrink-0 tabular-nums`}
-                                  >
-                                    {isRisers ? '+' : ''}
-                                    {p.abilityDelta.toFixed(1)}★
-                                    {isRisers && p.potentialDelta !== 0 && (
-                                      <span className="ml-2 text-sky-300">
-                                        Pot {p.potentialDelta > 0 ? '+' : ''}
-                                        {p.potentialDelta.toFixed(1)}★
-                                      </span>
-                                    )}
-                                  </div>
-                                </div>
-                              ))}
+                              {rows}
                             </VList>
                           );
                         })()}
@@ -2504,28 +2526,19 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = React
                             No contract expiry or wage changes detected.
                           </div>
                         ) : (
-                          <VList
-                            ref={detailListRef}
-                            tabIndex={0}
-                            role="region"
-                            aria-label="Contract changes list"
-                            className="focus-visible:outline-offset-[-2px]"
-                            style={{ height: getDetailListHeight(diff.contractChanges.length, 56) }}
-                            ssrCount={DETAIL_TAB_SSR_COUNT}
-                            data-testid="snapshot-diff-virtual-list"
-                          >
-                            {diff.contractChanges.map((c, index) => (
+                          (() => {
+                            const rows = diff.contractChanges.map((c, index) => (
                               <div
                                 key={c.uid}
-                                className={`flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1 px-4 py-3 ${index > 0 ? 'border-t border-slate-800/70' : ''}`}
+                                className={`flex flex-col sm:flex-row sm:flex-wrap sm:items-center sm:justify-between gap-1 px-4 py-3 ${index > 0 ? 'border-t border-slate-800/70' : ''}`}
                               >
-                                <div>
+                                <div className="min-w-0">
                                   <span className="font-semibold text-white">{c.name}</span>
                                   <span className="ml-2 text-slate-400">{c.position}</span>
                                 </div>
-                                <div className="font-mono type-meta text-slate-300 tabular-nums">
+                                <div className="min-w-0 flex flex-wrap items-center gap-x-3 gap-y-0.5 font-mono type-meta text-slate-300 tabular-nums">
                                   {c.previousExpires !== c.currentExpires && (
-                                    <span className="mr-3 text-sky-300">
+                                    <span className="text-sky-300">
                                       Exp: {formatDisplayDate(c.previousExpires)} →{' '}
                                       {formatDisplayDate(c.currentExpires)}
                                     </span>
@@ -2550,8 +2563,31 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = React
                                   )}
                                 </div>
                               </div>
-                            ))}
-                          </VList>
+                            ));
+                            return diff.contractChanges.length <=
+                              DETAIL_TAB_VIRTUALIZE_THRESHOLD ? (
+                              <div
+                                role="region"
+                                aria-label="Contract changes list"
+                                data-testid="snapshot-diff-flow-list"
+                              >
+                                {rows}
+                              </div>
+                            ) : (
+                              <VList
+                                ref={detailListRef}
+                                tabIndex={0}
+                                role="region"
+                                aria-label="Contract changes list"
+                                className="focus-visible:outline-offset-[-2px]"
+                                style={{ height: DETAIL_TAB_VIRTUAL_LIST_HEIGHT }}
+                                ssrCount={DETAIL_TAB_SSR_COUNT}
+                                data-testid="snapshot-diff-virtual-list"
+                              >
+                                {rows}
+                              </VList>
+                            );
+                          })()
                         ))}
 
                       {activeTab === 'arrivals' &&
@@ -2560,34 +2596,47 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = React
                             No new arrivals or youth intake players detected.
                           </div>
                         ) : (
-                          <VList
-                            ref={detailListRef}
-                            tabIndex={0}
-                            role="region"
-                            aria-label="New arrivals list"
-                            className="focus-visible:outline-offset-[-2px]"
-                            style={{ height: getDetailListHeight(diff.newgens.length, 48) }}
-                            ssrCount={DETAIL_TAB_SSR_COUNT}
-                            data-testid="snapshot-diff-virtual-list"
-                          >
-                            {diff.newgens.map((p, index) => (
+                          (() => {
+                            const rows = diff.newgens.map((p, index) => (
                               <div
                                 key={p.uid}
-                                className={`flex items-center justify-between gap-2 px-4 py-3 ${index > 0 ? 'border-t border-slate-800/70' : ''}`}
+                                className={`flex flex-wrap items-center justify-between gap-2 px-4 py-3 ${index > 0 ? 'border-t border-slate-800/70' : ''}`}
                               >
-                                <div>
+                                <div className="min-w-0">
                                   <span className="font-semibold text-white">{p.name}</span>
                                   <span className="ml-2 text-slate-400">
                                     {p.position} · Age {formatAge(p.age)}
                                   </span>
                                 </div>
-                                <span className="font-mono type-meta text-emerald-300">
+                                <span className="min-w-0 font-mono type-meta text-emerald-300">
                                   New Arrival
                                   {p.abilityDelta > 0 ? ` · +${p.abilityDelta.toFixed(1)}★` : ''}
                                 </span>
                               </div>
-                            ))}
-                          </VList>
+                            ));
+                            return diff.newgens.length <= DETAIL_TAB_VIRTUALIZE_THRESHOLD ? (
+                              <div
+                                role="region"
+                                aria-label="New arrivals list"
+                                data-testid="snapshot-diff-flow-list"
+                              >
+                                {rows}
+                              </div>
+                            ) : (
+                              <VList
+                                ref={detailListRef}
+                                tabIndex={0}
+                                role="region"
+                                aria-label="New arrivals list"
+                                className="focus-visible:outline-offset-[-2px]"
+                                style={{ height: DETAIL_TAB_VIRTUAL_LIST_HEIGHT }}
+                                ssrCount={DETAIL_TAB_SSR_COUNT}
+                                data-testid="snapshot-diff-virtual-list"
+                              >
+                                {rows}
+                              </VList>
+                            );
+                          })()
                         ))}
 
                       {activeTab === 'departed' &&
@@ -2639,17 +2688,8 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = React
                                 No former players match this status filter.
                               </div>
                             ) : (
-                              <VList
-                                ref={detailListRef}
-                                tabIndex={0}
-                                role="region"
-                                aria-label="Former players list"
-                                className="focus-visible:outline-offset-[-2px]"
-                                style={{ height: getDetailListHeight(visibleFormer.length, 92) }}
-                                ssrCount={DETAIL_TAB_SSR_COUNT}
-                                data-testid="snapshot-diff-virtual-list"
-                              >
-                                {visibleFormer.map((p, index) => {
+                              (() => {
+                                const rows = visibleFormer.map((p, index) => {
                                   const badgeTone =
                                     p.status === 'at_new_club'
                                       ? 'info'
@@ -2773,8 +2813,30 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = React
                                       </div>
                                     </div>
                                   );
-                                })}
-                              </VList>
+                                });
+                                return visibleFormer.length <= DETAIL_TAB_VIRTUALIZE_THRESHOLD ? (
+                                  <div
+                                    role="region"
+                                    aria-label="Former players list"
+                                    data-testid="snapshot-diff-flow-list"
+                                  >
+                                    {rows}
+                                  </div>
+                                ) : (
+                                  <VList
+                                    ref={detailListRef}
+                                    tabIndex={0}
+                                    role="region"
+                                    aria-label="Former players list"
+                                    className="focus-visible:outline-offset-[-2px]"
+                                    style={{ height: DETAIL_TAB_VIRTUAL_LIST_HEIGHT }}
+                                    ssrCount={DETAIL_TAB_SSR_COUNT}
+                                    data-testid="snapshot-diff-virtual-list"
+                                  >
+                                    {rows}
+                                  </VList>
+                                );
+                              })()
                             )}
                           </div>
                         ))}

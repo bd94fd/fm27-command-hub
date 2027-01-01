@@ -497,6 +497,61 @@ describe('R380: DOM integration for bottom docks, sticky VS header, and DataTabl
     assert.equal(document.documentElement.style.getPropertyValue('--sub-header-offset'), '0px');
   });
 
+  test('R979: SquadCompareView resets --sub-header-offset to 0px when unstuck on compact 3-player, tall 2-player, or short viewports', () => {
+    const playerA = makePlayer('p1', 101, 'Bukayo Saka');
+    const playerB = makePlayer('p2', 102, 'Martin Odegaard');
+    const playerC = makePlayer('p3', 103, 'Declan Rice');
+
+    const origWidth = window.innerWidth;
+    const origHeight = window.innerHeight;
+    const setViewport = (w: number, h: number) => {
+      Object.defineProperty(window, 'innerWidth', { configurable: true, value: w });
+      Object.defineProperty(window, 'innerHeight', { configurable: true, value: h });
+    };
+
+    try {
+      setViewport(390, 844);
+      const view = render(
+        <CurrencyProvider currencySymbol="£">
+          <SquadCompareView players={[playerA, playerB, playerC]} />
+        </CurrencyProvider>,
+      );
+
+      const header = view.container.querySelector('[data-testid="squad-compare-vs-header"]');
+      assert.ok(header);
+      mockElementRect(header, { top: 56, bottom: 130, height: 74 });
+      fireEvent(window, new Event('resize'));
+      assert.equal(document.documentElement.style.getPropertyValue('--sub-header-offset'), '74px');
+
+      // Tall 2-player header (>35% of 844px = 295.4px) unsticks and zeroes --sub-header-offset
+      mockElementRect(header, { top: 56, bottom: 456, height: 400 });
+      fireEvent(window, new Event('resize'));
+      assert.match(header.className, /\bstatic\b/);
+      assert.match(header.className, /\bdesktop-shell:sticky\b/);
+      assert.equal(document.documentElement.style.getPropertyValue('--sub-header-offset'), '0px');
+
+      // Shrink back to normal height: re-sticks in 2-player portrait
+      mockElementRect(header, { top: 56, bottom: 130, height: 74 });
+      fireEvent(window, new Event('resize'));
+      assert.equal(document.documentElement.style.getPropertyValue('--sub-header-offset'), '74px');
+
+      // Adding 3rd player on compact viewport unsticks and zeroes --sub-header-offset
+      fireEvent.click(view.getByRole('button', { name: 'Add 3rd player to comparison' }));
+      assert.match(header.className, /\bstatic\b/);
+      assert.equal(document.documentElement.style.getPropertyValue('--sub-header-offset'), '0px');
+
+      // Short landscape viewport (844x390) keeps --sub-header-offset at 0px even after removing 3rd player
+      setViewport(844, 390);
+      fireEvent.click(view.getByRole('button', { name: 'Remove third player' }));
+      fireEvent(window, new Event('resize'));
+      assert.equal(document.documentElement.style.getPropertyValue('--sub-header-offset'), '0px');
+
+      view.unmount();
+    } finally {
+      setViewport(origWidth, origHeight);
+    }
+  });
+
   test('DataTable applies default scroll-pt-* utility and live measured thead scrollPaddingTop in both wrapped and bare modes', () => {
     interface Row {
       id: string;

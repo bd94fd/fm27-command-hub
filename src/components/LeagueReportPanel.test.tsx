@@ -3641,15 +3641,16 @@ describe('R374 LeagueReportPanel & ClubBaselineStrip integration', () => {
         </CurrencyProvider>,
       );
 
-      // Standings mode pins Club with left-0, mobile width cap, mobile right border, and opaque bg-slate-900
+      // Standings mode pins Club with left-0, responsive mobile width, mobile right border, and opaque bg-slate-900
       const standingsClubHeader = screen.getByRole('columnheader', { name: 'Club' });
       const standingsHeaderTokens = standingsClubHeader.className.split(/\s+/);
       assert.ok(standingsHeaderTokens.includes('sticky'));
       assert.ok(standingsHeaderTokens.includes('left-0'));
       assert.ok(!standingsHeaderTokens.includes('sm:left-16'));
-      assert.ok(standingsHeaderTokens.includes('w-[132px]'));
-      assert.ok(standingsHeaderTokens.includes('min-w-[132px]'));
-      assert.ok(standingsHeaderTokens.includes('max-w-[132px]'));
+      assert.ok(standingsHeaderTokens.includes('w-[min(10rem,48vw)]'));
+      assert.ok(standingsHeaderTokens.includes('min-w-[min(8.25rem,46vw)]'));
+      assert.ok(standingsHeaderTokens.includes('max-w-[48vw]'));
+      assert.ok(!standingsHeaderTokens.includes('w-[132px]'));
       assert.ok(standingsHeaderTokens.includes('sm:w-auto'));
       assert.ok(standingsHeaderTokens.includes('sm:min-w-0'));
       assert.ok(standingsHeaderTokens.includes('sm:max-w-none'));
@@ -3664,10 +3665,19 @@ describe('R374 LeagueReportPanel & ClubBaselineStrip integration', () => {
       assert.ok(standingsCellTokens.includes('sticky'));
       assert.ok(standingsCellTokens.includes('left-0'));
       assert.ok(standingsCellTokens.includes('bg-slate-900'));
-      assert.ok(standingsCellTokens.includes('w-[132px]'));
+      assert.ok(standingsCellTokens.includes('w-[min(10rem,48vw)]'));
+      assert.ok(!standingsCellTokens.includes('w-[132px]'));
       assert.ok(standingsCellTokens.includes('border-r'));
       assert.ok(standingsCellTokens.includes('border-slate-800'));
       assert.ok(standingsCellTokens.includes('sm:border-r-0'));
+      const standingsInnerFlex = standingsClubCell.firstElementChild as HTMLElement | null;
+      assert.ok(standingsInnerFlex);
+      const standingsInnerTokens = standingsInnerFlex.className.split(/\s+/);
+      assert.ok(standingsInnerTokens.includes('flex-wrap'));
+      assert.ok(standingsInnerTokens.includes('sm:flex-nowrap'));
+      assert.ok(standingsInnerTokens.includes('w-full'));
+      assert.ok(standingsInnerTokens.includes('max-w-full'));
+      assert.ok(!standingsInnerTokens.includes('max-w-[116px]'));
       const yourClubBadgeSpan = within(standingsClubCell).getByText('Your Club');
       assert.ok(yourClubBadgeSpan.className.split(/\s+/).includes('sr-only'));
       assert.ok(yourClubBadgeSpan.className.split(/\s+/).includes('2xl:not-sr-only'));
@@ -3762,21 +3772,30 @@ describe('R374 LeagueReportPanel & ClubBaselineStrip integration', () => {
         assert.equal(document.activeElement, albionWonBtn);
       });
 
-      // Switching to All mode preserves dual-sticky Pos + Club (left-0 sm:left-16)
+      // Switching to All mode preserves dual-sticky Pos + Club (left-0 sm:left-16) and responsive wrapping cell
       fireEvent.click(screen.getByRole('button', { name: 'All' }));
       const allClubHeader = screen.getByRole('columnheader', { name: 'Club' });
       const allHeaderTokens = allClubHeader.className.split(/\s+/);
       assert.ok(allHeaderTokens.includes('sticky'));
       assert.ok(allHeaderTokens.includes('left-0'));
       assert.ok(allHeaderTokens.includes('sm:left-16'));
+      assert.ok(allHeaderTokens.includes('w-[min(10rem,48vw)]'));
+      assert.ok(!allHeaderTokens.includes('w-[132px]'));
       assert.ok(!allHeaderTokens.includes('sm:border-r-0'));
+      const allFirstBodyRow = screen.getAllByRole('row')[1];
+      const allClubCell = allFirstBodyRow.querySelector('th[scope="row"]') as HTMLElement | null;
+      assert.ok(allClubCell);
+      const allInnerFlex = allClubCell.firstElementChild as HTMLElement | null;
+      assert.ok(allInnerFlex);
+      assert.ok(allInnerFlex.className.split(/\s+/).includes('flex-wrap'));
+      assert.ok(allInnerFlex.className.split(/\s+/).includes('max-w-full'));
 
       // Switching to Finances keeps Club non-sticky
       fireEvent.click(screen.getByRole('button', { name: 'Finances' }));
       const financesClubHeader = screen.getByRole('columnheader', { name: 'Club' });
       const financesHeaderTokens = financesClubHeader.className.split(/\s+/);
       assert.ok(!financesHeaderTokens.includes('left-0'));
-      assert.ok(!financesHeaderTokens.includes('w-[132px]'));
+      assert.ok(!financesHeaderTokens.includes('w-[min(10rem,48vw)]'));
 
       view.unmount();
     } finally {
@@ -4955,5 +4974,111 @@ describe('R374 LeagueReportPanel & ClubBaselineStrip integration', () => {
     assert.ok(screen.getByText(/Domestic fixture schedule unavailable/i));
     fireEvent.click(screen.getByRole('button', { name: 'Run Full Sync' }));
     assert.equal(fullSyncClicks, 2);
+  });
+
+  test('R979: sticky clubName cell preserves >= 44px rival buttons and You/Next badge wrapping in Standings and All views', () => {
+    const rows = make16ClubRows().slice(0, 4);
+    rows[0] = { ...rows[0], clubUid: 201, clubName: 'Arsenal' };
+    rows[1] = { ...rows[1], clubUid: 202, clubName: 'Nottingham Forest' };
+
+    const view = render(
+      <CurrencyProvider currencySymbol="£">
+        <LeagueReportPanel
+          clubName="Arsenal"
+          players={[makePlayer({ id: 'p1', name: 'Bukayo Saka', position: 'AM (R)' })]}
+          leagueStanding={{
+            competitionName: 'Premier Division',
+            position: 1,
+            totalTeams: 4,
+            played: 12,
+            won: 9,
+            drawn: 2,
+            lost: 1,
+            goalsFor: 26,
+            goalsAgainst: 10,
+            goalDiff: 16,
+            points: 29,
+            nextOpponentStanding: {
+              clubName: 'Nottingham Forest',
+              position: 2,
+              points: 28,
+              played: 12,
+              goalDiff: 14,
+            },
+            top5: [],
+            rows,
+          }}
+          divisionBenchmarks={{
+            ...SAMPLE_BENCHMARKS,
+            clubSummaries: [
+              {
+                clubUid: 202,
+                clubName: 'Nottingham Forest',
+                reputation: 7600,
+                squadValue: 120_000_000,
+                weeklyWageBill: 900_000,
+                avgAge: 25.1,
+                playerCount: 24,
+                roster: [
+                  {
+                    uid: 5001,
+                    name: 'Morgan Gibbs-White',
+                    position: 'AM (C)',
+                    positionGroup: 'MID',
+                    age: 26,
+                    wagePw: 80_000,
+                    contractEnd: '2029-06-30',
+                    marketValue: 45_000_000,
+                    abilityStars: 4.0,
+                    keyAttributes: [{ key: 'passing', label: 'Passing', value: 16 }],
+                  },
+                ],
+              },
+            ],
+          }}
+          competitionRules={SAMPLE_RULES}
+        />
+      </CurrencyProvider>,
+    );
+
+    const assertClubCellLayout = (modeLabel: string) => {
+      const forestBtn = screen.getByRole('button', {
+        name: 'Inspect Nottingham Forest rival squad',
+      });
+      const btnTokens = forestBtn.className.split(/\s+/);
+      assert.ok(
+        btnTokens.includes('min-w-[44px]'),
+        `${modeLabel}: rival button needs min-w-[44px]`,
+      );
+      assert.ok(
+        btnTokens.includes('min-h-[44px]'),
+        `${modeLabel}: rival button needs min-h-[44px]`,
+      );
+      const primaryGroup = forestBtn.parentElement;
+      assert.ok(primaryGroup);
+      assert.ok(
+        primaryGroup.className.split(/\s+/).includes('min-w-[4.5rem]'),
+        `${modeLabel}: primary club row group needs min-w-[4.5rem]`,
+      );
+      const cellWrapper = primaryGroup.parentElement;
+      assert.ok(cellWrapper);
+      assert.ok(cellWrapper.className.split(/\s+/).includes('flex-wrap'));
+      assert.ok(cellWrapper.className.split(/\s+/).includes('sm:flex-nowrap'));
+      assert.ok(within(cellWrapper).getByText('Next'));
+      assert.ok(within(cellWrapper).getByText('Next Opponent'));
+
+      const arsenalCell = screen
+        .getByText('Arsenal')
+        .closest('th[scope="row"]') as HTMLElement | null;
+      assert.ok(arsenalCell);
+      assert.ok(within(arsenalCell).getByText('You'));
+      assert.ok(within(arsenalCell).getByText('Your Club'));
+    };
+
+    assertClubCellLayout('Standings');
+    fireEvent.click(screen.getByRole('button', { name: 'All' }));
+    assertClubCellLayout('All');
+
+    view.unmount();
   });
 });

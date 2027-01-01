@@ -4,9 +4,6 @@
     "src/CommandHubApp.tsx": {
       "functions": 76
     },
-    "src/components/charts/OutputPercentilePizzaChart.tsx": {
-      "functions": 73
-    },
     "src/hooks/useClearAllData.ts": {
       "functions": 83
     },

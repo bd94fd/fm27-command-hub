@@ -1,4 +1,4 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ChevronDown, Plus, Search, X } from 'lucide-react';
 import { useRovingTablist } from '../../hooks/useRovingTablist';
 import { useInlineFocusHandoff } from '../../hooks/useInlineFocusHandoff';
@@ -289,7 +289,77 @@ export const SquadCompareView: React.FC<SquadCompareViewProps> = ({
   const vsHeaderRef = useRef<HTMLDivElement | null>(null);
   const focusHandoff = useInlineFocusHandoff();
   const canCompare = selectedPlayers.length >= 2;
-  useSubHeaderOffset('squad-compare-vs-header', vsHeaderRef, canCompare, Boolean(comparePlayerC));
+
+  const [viewportMetrics, setViewportMetrics] = useState<{
+    isDesktopShell: boolean;
+    isShortViewport: boolean;
+  }>(() => {
+    if (typeof window === 'undefined') {
+      return { isDesktopShell: true, isShortViewport: false };
+    }
+    const width = window.innerWidth;
+    const height = window.innerHeight;
+    return {
+      isDesktopShell: width >= 1024 && height > 500,
+      isShortViewport: height <= 500,
+    };
+  });
+  const [isHeaderTooTall, setIsHeaderTooTall] = useState(false);
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || !canCompare) return;
+
+    const evaluateStickyGuard = () => {
+      const width = window.innerWidth;
+      const height = window.innerHeight;
+      const isShortViewport = height <= 500;
+      const isDesktopShell = width >= 1024 && !isShortViewport;
+      setViewportMetrics((prev) =>
+        prev.isDesktopShell === isDesktopShell && prev.isShortViewport === isShortViewport
+          ? prev
+          : { isDesktopShell, isShortViewport },
+      );
+
+      if (isDesktopShell || isShortViewport) {
+        setIsHeaderTooTall(false);
+        return;
+      }
+
+      const el = vsHeaderRef.current;
+      if (!el || height <= 0) {
+        setIsHeaderTooTall(false);
+        return;
+      }
+      const headerHeight = el.getBoundingClientRect().height;
+      setIsHeaderTooTall(headerHeight > height * 0.35);
+    };
+
+    evaluateStickyGuard();
+    window.addEventListener('resize', evaluateStickyGuard);
+
+    let observer: ResizeObserver | null = null;
+    const el = vsHeaderRef.current;
+    if (el && typeof ResizeObserver === 'function') {
+      observer = new ResizeObserver(evaluateStickyGuard);
+      observer.observe(el);
+    }
+
+    return () => {
+      window.removeEventListener('resize', evaluateStickyGuard);
+      observer?.disconnect();
+    };
+  }, [canCompare, Boolean(comparePlayerC)]);
+
+  const shouldUnstickOnCompact = Boolean(comparePlayerC) || isHeaderTooTall;
+  const isStickyHeaderActive =
+    !viewportMetrics.isShortViewport && (viewportMetrics.isDesktopShell || !shouldUnstickOnCompact);
+
+  useSubHeaderOffset(
+    'squad-compare-vs-header',
+    vsHeaderRef,
+    canCompare && isStickyHeaderActive,
+    Boolean(comparePlayerC),
+  );
 
   const renderSlotMeta = (entry: ComparablePlayer, positionToneClass: string) => {
     const position = resolveComparisonPosition(entry, MISSING_VALUE);
@@ -311,7 +381,7 @@ export const SquadCompareView: React.FC<SquadCompareViewProps> = ({
         <span aria-hidden="true" className="text-slate-500">
           ·
         </span>{' '}
-        <span className="text-slate-200 whitespace-nowrap">
+        <span className="text-slate-200 break-words">
           {formatWeeklyWage(wagePw, currencySymbol)}
         </span>
       </div>
@@ -364,7 +434,10 @@ export const SquadCompareView: React.FC<SquadCompareViewProps> = ({
           {/* Single Sticky VS Header (replaces stacked selects & duplicate snapshot cards) */}
           <div
             ref={vsHeaderRef}
-            className="sticky top-[var(--app-header-offset,0px)] desktop-shell:top-16 z-20 transition-[top] duration-200 rounded-xl border border-slate-800 bg-slate-900 p-3 desktop-shell:py-2 space-y-2 desktop-shell:space-y-1 shadow-sm"
+            data-testid="squad-compare-vs-header"
+            className={`@container ${
+              shouldUnstickOnCompact ? 'static desktop-shell:sticky' : 'sticky'
+            } short-viewport:static top-[var(--app-header-offset,0px)] desktop-shell:top-16 z-20 transition-[top] duration-200 rounded-xl border border-slate-800 bg-slate-900 p-3 desktop-shell:py-2 space-y-2 desktop-shell:space-y-1 shadow-sm`}
           >
             {compareTrayTargets && compareTrayActions && compareTrayTargets.length > 0 && (
               <div className="flex items-center justify-between gap-2 pb-1 border-b border-slate-800/80">
@@ -389,8 +462,8 @@ export const SquadCompareView: React.FC<SquadCompareViewProps> = ({
               data-testid="compare-slots-grid"
               className={
                 comparePlayerC
-                  ? 'grid grid-cols-1 desktop-shell:grid-cols-3 items-stretch gap-2'
-                  : 'grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-stretch gap-2'
+                  ? 'grid grid-cols-1 sm:grid-cols-3 desktop-shell:grid-cols-3 items-stretch gap-2'
+                  : 'grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] @max-[14rem]:grid-cols-1 items-stretch gap-2'
               }
             >
               {renderSlotChip('a', comparePlayerA)}

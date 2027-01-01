@@ -2657,11 +2657,26 @@ describe('SeasonRecapAwardsCard (R767)', () => {
     assert.ok(screen.getByTestId('turning-point-card-3'));
     assert.match(card1.textContent ?? '', /vs Arsenal \(A\)/);
 
-    // R946: Matchup heading is separate from the atomic nowrap type-meta metadata row with no raw middots
+    // R946 / R979: Card header stacks rank badge on mobile, text container spans full width, and metadata spans wrap cleanly without middots
     const matchupHeading = card1.querySelector('.heading-card');
     assert.ok(matchupHeading, 'Expected separate .heading-card matchup heading');
     assert.equal(matchupHeading.textContent?.trim(), 'vs Arsenal (A)');
     assert.ok(!matchupHeading.textContent?.includes('·'));
+    const textContainer = matchupHeading.parentElement;
+    assert.ok(textContainer, 'Expected text container wrapping matchup heading');
+    const textContainerTokens = textContainer.className.split(/\s+/);
+    assert.ok(textContainerTokens.includes('w-full'));
+    assert.ok(textContainerTokens.includes('min-w-0'));
+    const infoContainer = textContainer.parentElement;
+    assert.ok(infoContainer, 'Expected card info container wrapping badge and text');
+    const infoTokens = infoContainer.className.split(/\s+/);
+    assert.ok(infoTokens.includes('flex'));
+    assert.ok(infoTokens.includes('flex-col'));
+    assert.ok(infoTokens.includes('sm:flex-row'));
+    assert.ok(infoTokens.includes('items-start'));
+    assert.ok(infoTokens.includes('gap-2'));
+    assert.ok(infoTokens.includes('sm:gap-3'));
+    assert.ok(infoTokens.includes('min-w-0'));
     const metaRow = matchupHeading.nextElementSibling;
     assert.ok(metaRow, 'Expected metadata row immediately below matchup heading');
     const metaTokens = metaRow.className.split(/\s+/);
@@ -2675,10 +2690,20 @@ describe('SeasonRecapAwardsCard (R767)', () => {
     const metaSpans = Array.from(metaRow.querySelectorAll('span')) as HTMLElement[];
     assert.equal(metaSpans.length, 2, 'Expected separate date and Actual spans');
     for (const span of metaSpans) {
+      const spanTokens = span.className.split(/\s+/);
       assert.ok(
-        span.className.split(/\s+/).includes('whitespace-nowrap'),
-        'Date and Actual spans must include whitespace-nowrap',
+        !spanTokens.includes('whitespace-nowrap'),
+        'Date and Actual spans must not apply whitespace-nowrap',
       );
+      assert.ok(
+        spanTokens.includes('whitespace-normal'),
+        'Date and Actual spans must include whitespace-normal',
+      );
+      assert.ok(
+        spanTokens.includes('break-words'),
+        'Date and Actual spans must include break-words',
+      );
+      assert.ok(spanTokens.includes('max-w-full'), 'Date and Actual spans must include max-w-full');
     }
     assert.match(metaSpans[1].textContent ?? '', /^Actual:\s+/);
 
