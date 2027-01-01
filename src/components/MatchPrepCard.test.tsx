@@ -919,6 +919,46 @@ describe('R448 MatchPrepCard fixture run-in & opponent scouting', () => {
     assert.ok(screen.getByText('[LOAD RISK]'));
   });
 
+  test('R968: renders clean [BANNED] badge without undefinedm when matchesRemaining is omitted', () => {
+    const bannedPlayer = makeComponentPlayer({
+      id: 'w-ban-undef',
+      uid: 6099,
+      name: 'Indefinite Ban',
+      position: 'M (C)',
+    });
+    const squad = [bannedPlayer];
+    const suspensions: ActiveSuspensionRecord[] = [
+      {
+        playerUid: 6099,
+        playerName: 'Indefinite Ban',
+        matchesRemaining: undefined as unknown as number,
+        competitionName: 'Premier League',
+        scope: 'league',
+        reason: 'Disciplinary suspension',
+      },
+    ];
+    const base = makeComponentHydratedSave({ updatedSquad: squad });
+    const hydrated = {
+      ...base,
+      decodedPayload: {
+        ...base.decodedPayload!,
+        upcomingFixtures: [EIGHT_FIXTURES[0]],
+      },
+    };
+
+    const { container } = render(
+      <MatchPrepCard
+        players={squad}
+        hydratedFmSave={hydrated}
+        activeSuspensions={suspensions}
+        clubName="Brighton"
+      />,
+    );
+
+    assert.ok(screen.getByText('[BANNED]'));
+    assert.equal(container.textContent?.includes('undefinedm'), false);
+  });
+
   test('R511: builds 62m and 75m sub scripts, enforces dual-CB continuity lock, and picks set-piece takers', () => {
     const gkStarter = makeComponentPlayer({
       id: 's-gk',

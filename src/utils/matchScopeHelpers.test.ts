@@ -844,16 +844,111 @@ test('R548: aggregateCompetitiveMatchRecord ignores unparseable scores, tracks c
   assert.equal(preferAway.biggestWin?.margin, 3);
   assert.equal(preferAway.biggestWin?.goalsFor, 3);
 
-  // Even when preferAwayWinOnMarginTie is true, higher goalsFor on equal margin still wins
-  const awayThenHigherGoals: MatchLogEntry[] = [
-    makeMatch({ id: 'away-3-0', opponent: 'Away Rival', venue: 'A', result: 'W', score: '3-0' }),
-    makeMatch({ id: 'home-4-1', opponent: 'Home GoalFest', venue: 'H', result: 'W', score: '4-1' }),
-  ];
-  const preferAwayHigherGf = aggregateCompetitiveMatchRecord(awayThenHigherGoals, {
+  // R968: When preferAwayWinOnMarginTie is true, away venue strictly outranks higher goalsFor
+  // on equal margin regardless of input order (total-order comparator).
+  const home52 = makeMatch({
+    id: 'home-5-2',
+    date: '2026-10-10',
+    opponent: 'Home GoalFest',
+    venue: 'H',
+    result: 'W',
+    score: '5-2',
+  });
+  const away30 = makeMatch({
+    id: 'away-3-0',
+    date: '2026-10-05',
+    opponent: 'Away Rival',
+    venue: 'A',
+    result: 'W',
+    score: '3-0',
+  });
+  const neutral41 = makeMatch({
+    id: 'neutral-4-1',
+    date: '2026-10-12',
+    opponent: 'Neutral Cup',
+    venue: 'N' as unknown as MatchLogEntry['venue'],
+    result: 'W',
+    score: '4-1',
+  });
+
+  const awayBeatsHomeForward = aggregateCompetitiveMatchRecord([home52, away30], {
     preferAwayWinOnMarginTie: true,
   });
-  assert.equal(preferAwayHigherGf.biggestWin?.match.id, 'home-4-1');
-  assert.equal(preferAwayHigherGf.biggestWin?.goalsFor, 4);
+  const awayBeatsHomeReverse = aggregateCompetitiveMatchRecord([away30, home52], {
+    preferAwayWinOnMarginTie: true,
+  });
+  assert.equal(awayBeatsHomeForward.biggestWin?.match.id, 'away-3-0');
+  assert.equal(awayBeatsHomeReverse.biggestWin?.match.id, 'away-3-0');
+
+  // Neutral venue shares non-away rank: away beats neutral, while neutral 4-1 beats home 3-0 by goalsFor
+  assert.equal(
+    aggregateCompetitiveMatchRecord([neutral41, away30], { preferAwayWinOnMarginTie: true })
+      .biggestWin?.match.id,
+    'away-3-0',
+  );
+  assert.equal(
+    aggregateCompetitiveMatchRecord([away30, neutral41], { preferAwayWinOnMarginTie: true })
+      .biggestWin?.match.id,
+    'away-3-0',
+  );
+  const home30 = makeMatch({
+    id: 'home-3-0-n',
+    date: '2026-10-14',
+    opponent: 'Home Clean',
+    venue: 'H',
+    result: 'W',
+    score: '3-0',
+  });
+  assert.equal(
+    aggregateCompetitiveMatchRecord([home30, neutral41], { preferAwayWinOnMarginTie: true })
+      .biggestWin?.match.id,
+    'neutral-4-1',
+  );
+  assert.equal(
+    aggregateCompetitiveMatchRecord([neutral41, home30], { preferAwayWinOnMarginTie: true })
+      .biggestWin?.match.id,
+    'neutral-4-1',
+  );
+
+  // Default mode (preferAwayWinOnMarginTie: false) skips venue and picks higher goalsFor in any order
+  assert.equal(
+    aggregateCompetitiveMatchRecord([home52, away30], { preferAwayWinOnMarginTie: false })
+      .biggestWin?.match.id,
+    'home-5-2',
+  );
+  assert.equal(
+    aggregateCompetitiveMatchRecord([away30, home52], { preferAwayWinOnMarginTie: false })
+      .biggestWin?.match.id,
+    'home-5-2',
+  );
+
+  // Exact ties (same margin, venue, goalsFor) break deterministically by date then id in any order
+  const tieA = makeMatch({
+    id: 'tie-a',
+    date: '2026-10-01',
+    opponent: 'Tie A',
+    venue: 'A',
+    result: 'W',
+    score: '3-0',
+  });
+  const tieB = makeMatch({
+    id: 'tie-b',
+    date: '2026-10-01',
+    opponent: 'Tie B',
+    venue: 'A',
+    result: 'W',
+    score: '3-0',
+  });
+  assert.equal(
+    aggregateCompetitiveMatchRecord([tieA, tieB], { preferAwayWinOnMarginTie: true }).biggestWin
+      ?.match.id,
+    'tie-b',
+  );
+  assert.equal(
+    aggregateCompetitiveMatchRecord([tieB, tieA], { preferAwayWinOnMarginTie: true }).biggestWin
+      ?.match.id,
+    'tie-b',
+  );
 });
 
 test('R614: filterMatchesForActiveSeason scopes matches to saveDate season without mutating input and falls back on unparseable saveDate', () => {

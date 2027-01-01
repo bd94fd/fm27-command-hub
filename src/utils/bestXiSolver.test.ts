@@ -2,6 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   applyCustomSlotOverrides,
+  buildSlotWarnings,
+  buildSuspensionLookup,
   solveBestXi,
   solveBestXiBatch,
   evaluatePlayerForSlot,
@@ -2112,4 +2114,59 @@ test('R904: solveBestXi keeps unrated zero-sharpness players eligible under minS
   assert.deepEqual(excludedMap.get('st_decoded_zero'), ['Sharpness 0% < 60%']);
   assert.deepEqual(excludedMap.get('st_decoded_low'), ['Sharpness 45% < 60%']);
   assert.deepEqual(excludedMap.get('st_pos_low_no_phys'), ['Sharpness 45% < 60%']);
+});
+
+test('R968: solveBestXi excludes only suspended duplicate-name UID and buildSlotWarnings avoids undefinedm', () => {
+  const suspendedMid = makePlayer('carlos_mid', 'Carlos Silva', 'MC', {
+    uid: 101,
+    ability: 4.8,
+    positionRatings: { MC: 20 },
+  });
+  const eligibleStriker = makePlayer('carlos_st', 'Carlos Silva', 'ST', {
+    uid: 202,
+    ability: 4.9,
+    positionRatings: { ST: 20 },
+  });
+  const squad = [...buildFullSquad().filter((p) => p.id !== 'p12'), suspendedMid, eligibleStriker];
+  const suspensions = [
+    {
+      playerUid: 101,
+      playerName: 'Carlos Silva',
+      competitionName: 'Premier League',
+      scope: 'league' as const,
+      matchesRemaining: undefined as unknown as number,
+      reason: 'Red card',
+    },
+  ];
+
+  const result = solveBestXi(squad, {
+    shape: '4-3-3 DM Wide',
+    excludeSuspended: true,
+    activeSuspensions: suspensions,
+    nextCompetitionName: 'Premier League',
+  });
+
+  assert.equal(
+    result.startingXI.some((slot) => slot.player?.uid === 202),
+    true,
+    'Eligible Carlos Silva (uid 202) should start in Best XI',
+  );
+  assert.equal(
+    result.excludedPlayers.some((entry) => entry.player.uid === 202),
+    false,
+    'Eligible Carlos Silva (uid 202) must not be listed in excludedPlayers',
+  );
+  assert.equal(
+    result.excludedPlayers.some((entry) => entry.player.uid === 101),
+    true,
+    'Suspended Carlos Silva (uid 101) should be excluded',
+  );
+
+  const lookup = buildSuspensionLookup(squad, suspensions, 'Premier League');
+  const warnings = buildSlotWarnings(suspendedMid, 'MC', true, { suspensionLookup: lookup });
+  assert.ok(warnings.some((w) => w === 'Suspended (Active ban · Premier League)'));
+  assert.equal(
+    warnings.some((w) => w.includes('undefinedm')),
+    false,
+  );
 });

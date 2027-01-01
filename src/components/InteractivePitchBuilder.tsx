@@ -67,6 +67,7 @@ import {
   FORMATION_PRESET_KEYS,
   FORMATION_PRESETS,
   FormationPresetKey,
+  formatSuspensionRemaining,
   isSuspensionActiveForCompetition,
   getPlayerSuspension,
   solveBestXi,
@@ -267,12 +268,14 @@ export function evaluatePlaybookGuardrails(
     const p = slot.player;
     const ban = getPlayerSuspension(p, suspensionLookup);
     if (ban) {
+      const duration = formatSuspensionRemaining(ban.matchesRemaining, '');
+      const banPrefix = duration ? `Banned for ${duration}` : 'Active ban';
       alerts.push({
         id: `ban-${slot.slotId}`,
         severity: 'error',
         category: 'availability',
         title: `${slot.label}: ${p.name} is SUSPENDED`,
-        detail: `Banned for ${ban.matchesRemaining}m (${ban.competitionName} · ${ban.reason}). Replace before matchday.`,
+        detail: `${banPrefix} (${ban.competitionName} · ${ban.reason}). Replace before matchday.`,
       });
     }
     if (p.status === 'Injured') {

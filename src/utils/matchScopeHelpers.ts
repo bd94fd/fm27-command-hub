@@ -330,6 +330,31 @@ export interface AggregateCompetitiveMatchOptions {
  * Tracks W/D/L, goals, clean sheets, PPG, longest unbeaten run, and biggest win
  * without re-parsing score strings on tie-breaks.
  */
+function compareBiggestWins(
+  a: CompetitiveBiggestWin,
+  b: CompetitiveBiggestWin,
+  preferAwayWinOnMarginTie: boolean,
+): number {
+  if (a.margin !== b.margin) return a.margin - b.margin;
+  if (preferAwayWinOnMarginTie) {
+    const aAway = a.match.venue === 'A' ? 1 : 0;
+    const bAway = b.match.venue === 'A' ? 1 : 0;
+    if (aAway !== bAway) return aAway - bAway;
+  }
+  if (a.goalsFor !== b.goalsFor) return a.goalsFor - b.goalsFor;
+  const aTime = parseFmDate(a.match.date, { allowBareYear: false })?.getTime() ?? null;
+  const bTime = parseFmDate(b.match.date, { allowBareYear: false })?.getTime() ?? null;
+  const timeDiff = compareMatchTimestamps(aTime, bTime);
+  if (timeDiff !== 0) return -timeDiff;
+  const aDate = (a.match.date || '').trim();
+  const bDate = (b.match.date || '').trim();
+  if (aDate !== bDate) return aDate < bDate ? 1 : -1;
+  const aId = a.match.id || '';
+  const bId = b.match.id || '';
+  if (aId !== bId) return aId < bId ? -1 : 1;
+  return 0;
+}
+
 export function aggregateCompetitiveMatchRecord(
   matches: ReadonlyArray<MatchLogEntry>,
   options?: AggregateCompetitiveMatchOptions,
@@ -367,17 +392,12 @@ export function aggregateCompetitiveMatchRecord(
       goalsAgainst += ga;
       if (ga === 0) cleanSheets += 1;
       if (m.result === 'W') {
-        const margin = gf - ga;
+        const candidate: CompetitiveBiggestWin = { match: m, margin: gf - ga, goalsFor: gf };
         if (
           !biggestWin ||
-          margin > biggestWin.margin ||
-          (margin === biggestWin.margin &&
-            preferAwayWinOnMarginTie &&
-            m.venue === 'A' &&
-            biggestWin.match.venue === 'H') ||
-          (margin === biggestWin.margin && gf > biggestWin.goalsFor)
+          compareBiggestWins(candidate, biggestWin, preferAwayWinOnMarginTie) > 0
         ) {
-          biggestWin = { match: m, margin, goalsFor: gf };
+          biggestWin = candidate;
         }
       }
     }

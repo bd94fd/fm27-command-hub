@@ -226,7 +226,9 @@ test('R548: buildSeasonRecapReport breaks equal-margin biggestWin ties by prefer
   assert.ok(awayAward);
   assert.equal(awayAward.winnerName, '3-0 vs Away Rival (A)');
 
-  const higherGoalsWins = buildSeasonRecapReport({
+  // R968: With preferAwayWinOnMarginTie enabled, away venue strictly outranks higher goalsFor
+  // on equal margin regardless of input order; higher goalsFor breaks ties within the same venue rank.
+  const awayBeatsHigherHomeGoals = buildSeasonRecapReport({
     isFastSync: false,
     clubName: 'KVV Zelzate',
     saveDate: '2026-11-20',
@@ -236,9 +238,23 @@ test('R548: buildSeasonRecapReport breaks equal-margin biggestWin ties by prefer
       mkMatch({ id: 'h-4-1', opponent: 'GoalFest FC', venue: 'H', result: 'W', score: '4-1' }),
     ],
   });
-  const goalsAward = higherGoalsWins.awards.find((a) => a.id === 'biggest_win');
+  const awayOverHomeAward = awayBeatsHigherHomeGoals.awards.find((a) => a.id === 'biggest_win');
+  assert.ok(awayOverHomeAward);
+  assert.equal(awayOverHomeAward.winnerName, '3-0 vs Away Rival (A)');
+
+  const higherAwayGoalsWins = buildSeasonRecapReport({
+    isFastSync: false,
+    clubName: 'KVV Zelzate',
+    saveDate: '2026-11-20',
+    players: [],
+    matches: [
+      mkMatch({ id: 'a-3-0', opponent: 'Away Rival', venue: 'A', result: 'W', score: '3-0' }),
+      mkMatch({ id: 'a-4-1', opponent: 'GoalFest Away', venue: 'A', result: 'W', score: '4-1' }),
+    ],
+  });
+  const goalsAward = higherAwayGoalsWins.awards.find((a) => a.id === 'biggest_win');
   assert.ok(goalsAward);
-  assert.equal(goalsAward.winnerName, '4-1 vs GoalFest FC (H)');
+  assert.equal(goalsAward.winnerName, '4-1 vs GoalFest Away (A)');
 });
 
 test('R560: buildSeasonRecapReport excludes trialists from all five player awards while keeping incoming loans eligible', () => {

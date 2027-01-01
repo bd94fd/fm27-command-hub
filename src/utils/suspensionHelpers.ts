@@ -58,6 +58,20 @@ export function isSuspensionActiveForCompetition(
   return true;
 }
 
+export function formatSuspensionRemaining(
+  matchesRemaining?: number | null,
+  fallback = 'Active ban',
+): string {
+  if (
+    typeof matchesRemaining === 'number' &&
+    Number.isFinite(matchesRemaining) &&
+    matchesRemaining > 0
+  ) {
+    return `${matchesRemaining}m`;
+  }
+  return fallback;
+}
+
 export interface SuspensionLookup {
   byUid: Map<number, ActiveSuspensionRecord>;
   byNameLower: Map<string, ActiveSuspensionRecord>;
@@ -76,10 +90,9 @@ export function buildSuspensionLookup(
 
   for (const ban of combined) {
     if (!isSuspensionActiveForCompetition(ban, nextCompetitionName)) continue;
-    if (ban.playerUid && ban.playerUid > 0) {
+    if (typeof ban.playerUid === 'number' && Number.isFinite(ban.playerUid) && ban.playerUid > 0) {
       byUid.set(ban.playerUid, ban);
-    }
-    if (ban.playerName) {
+    } else if (ban.playerName) {
       byNameLower.set(ban.playerName.trim().toLowerCase(), ban);
     }
   }
@@ -91,11 +104,29 @@ export function getPlayerSuspension(
   player: PlayerRecord,
   lookup: SuspensionLookup,
 ): ActiveSuspensionRecord | undefined {
-  if (player.uid && lookup.byUid.has(player.uid)) {
-    return lookup.byUid.get(player.uid);
+  const hasPositivePlayerUid =
+    typeof player.uid === 'number' && Number.isFinite(player.uid) && player.uid > 0;
+  if (hasPositivePlayerUid && lookup.byUid.has(player.uid!)) {
+    return lookup.byUid.get(player.uid!);
   }
-  const byName = lookup.byNameLower.get(player.name.trim().toLowerCase());
-  if (byName) return byName;
+  const nameLower = player.name.trim().toLowerCase();
+  const byName = lookup.byNameLower.get(nameLower);
+  if (byName) {
+    const hasPositiveBanUid =
+      typeof byName.playerUid === 'number' &&
+      Number.isFinite(byName.playerUid) &&
+      byName.playerUid > 0;
+    if (!hasPositivePlayerUid || !hasPositiveBanUid || byName.playerUid === player.uid) {
+      return byName;
+    }
+  }
+  if (!hasPositivePlayerUid && nameLower) {
+    for (const ban of lookup.byUid.values()) {
+      if (ban.playerName && ban.playerName.trim().toLowerCase() === nameLower) {
+        return ban;
+      }
+    }
+  }
   return player.activeSuspensions?.find((b) =>
     isSuspensionActiveForCompetition(b, lookup.nextCompetitionName),
   );
