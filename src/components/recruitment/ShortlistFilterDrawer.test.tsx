@@ -6,7 +6,13 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { useState } from 'react';
-import { createComponentTestHarness, fireEvent, render, screen } from '../../test/domTestHarness';
+import {
+  createComponentTestHarness,
+  fireEvent,
+  render,
+  screen,
+  within,
+} from '../../test/domTestHarness';
 import { COMPACT_SHELL_MEDIA_QUERY } from '../../utils/viewportBreakpoints';
 import { ShortlistFilterDrawer } from './ShortlistFilterDrawer';
 import type { ShortlistFilterPreset } from '../../utils/shortlistFilterPresets';
@@ -949,6 +955,75 @@ test('R805: ShortlistFilterDrawer shows Reset button when hideAgreedFutureTransf
     assert.equal(resetCalls, 1);
     assert.equal(futureSwitch.getAttribute('aria-checked'), 'false');
     assert.ok(screen.queryByRole('button', { name: /^Reset$/i }) === null);
+  } finally {
+    harness.cleanup();
+  }
+});
+
+test('R953: ShortlistFilterDrawer renders Recommendation Tier chips when provided and toggles tierFilter with aria-pressed', () => {
+  const harness = createComponentTestHarness({ width: 1280, height: 900 });
+  try {
+    const Wrapper: React.FC = () => {
+      const [tierFilter, setTierFilter] = useState<'ALL' | 'SIGN_NOW' | 'BOSMAN'>('ALL');
+      return (
+        <ShortlistFilterDrawer
+          filtersOpen={true}
+          numericRanges={{}}
+          setNumericRanges={() => {}}
+          preferredFoot="ALL"
+          setPreferredFoot={() => {}}
+          nationalityFilter=""
+          setNationalityFilter={() => {}}
+          hasReleaseClauseOnly={false}
+          setHasReleaseClauseOnly={() => {}}
+          ipRoleFilter="ALL"
+          setIpRoleFilter={() => {}}
+          oopRoleFilter="ALL"
+          setOopRoleFilter={() => {}}
+          roleMatchMode="fit"
+          setRoleMatchMode={() => {}}
+          roleFitMinPct={0}
+          setRoleFitMinPct={() => {}}
+          attributeRules={[]}
+          setAttributeRules={() => {}}
+          tierChips={[
+            { id: 'ALL', label: 'All (10)' },
+            { id: 'SIGN_NOW', label: 'Sign Now (3)' },
+            { id: 'BOSMAN', label: 'Bosman ≤6m (2)' },
+          ]}
+          tierFilter={tierFilter}
+          onTierFilterChange={(next) => setTierFilter(next as 'ALL' | 'SIGN_NOW' | 'BOSMAN')}
+          presets={[]}
+          activePresetId={null}
+          onApplyPreset={() => {}}
+          onSavePreset={() => {}}
+          onRenamePreset={() => {}}
+          onDeletePreset={() => {}}
+          hasAnyActiveFilter={tierFilter !== 'ALL'}
+          onResetFilters={() => setTierFilter('ALL')}
+        />
+      );
+    };
+
+    render(<Wrapper />);
+
+    const tierGroup = screen.getByRole('group', {
+      name: 'Filter shortlist by recommendation tier',
+    });
+    const allChip = within(tierGroup).getByRole('button', { name: 'All (10)' });
+    const signNowChip = within(tierGroup).getByRole('button', { name: 'Sign Now (3)' });
+    const bosmanChip = within(tierGroup).getByRole('button', { name: 'Bosman ≤6m (2)' });
+
+    assert.equal(allChip.getAttribute('aria-pressed'), 'true');
+    assert.equal(signNowChip.getAttribute('aria-pressed'), 'false');
+
+    fireEvent.click(signNowChip);
+    assert.equal(signNowChip.getAttribute('aria-pressed'), 'true');
+    assert.equal(allChip.getAttribute('aria-pressed'), 'false');
+
+    fireEvent.click(bosmanChip);
+    assert.equal(bosmanChip.getAttribute('aria-pressed'), 'true');
+    assert.equal(signNowChip.getAttribute('aria-pressed'), 'false');
   } finally {
     harness.cleanup();
   }

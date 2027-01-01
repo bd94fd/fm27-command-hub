@@ -259,6 +259,9 @@ describe('R368: Expiring Market filter engine, switcher strip, and ShortlistView
     // Manual Scouting View import remains present
     assert.ok(screen.getByRole('button', { name: /Import Scouting View/i }));
 
+    // Open Filters drawer to access Recommendation Tier chips (R953)
+    fireEvent.click(screen.getByRole('button', { name: /^Filters/i }));
+
     // Bosman <=6m chip appears alongside Free Agents and Expiring <=12m
     const bosmanChip = screen.getByRole('button', { name: 'Bosman ≤6m (1)' });
     const freeAgentChip = screen.getByRole('button', { name: 'Free Agents (1)' });

@@ -3758,4 +3758,53 @@ describe('SeasonRecapAwardsCard (R767)', () => {
     );
     assert.ok(screen.getByText('Statement Result'));
   });
+
+  test('R953: scopes headline, finance line, and 4-tile KPI strip to Overview, renders compact inline telemetry on secondary tabs, and unifies the Squad Grades toolbar', () => {
+    render(
+      <SeasonRecapAwardsCard
+        clubName="AFC Richmond"
+        saveDate="2027-05-24"
+        players={makeFullSquad()}
+        matches={makeMatches()}
+        loansOut={makeLoansOut()}
+        finances={{ balance: 35_000_000, wagePayrollWeekly: 120_000, wageBudgetWeekly: 180_000 }}
+      />,
+    );
+
+    // Overview tab keeps the full 4-tile KPI strip and omits compact secondary telemetry
+    assert.equal(screen.queryByTestId('season-recap-compact-telemetry'), null);
+    assert.ok(screen.getByText('Record'));
+    assert.ok(screen.getByText('PPG'));
+    assert.ok(screen.getByText('Goals'));
+    assert.ok(screen.getByText('Clean Sheets'));
+
+    // Secondary tabs (e.g., Squad Grades & Manager Card) replace the 4-tile strip with compact inline telemetry
+    fireEvent.click(screen.getByRole('tab', { name: 'Squad Grades (11)' }));
+    const compactTelemetry = screen.getByTestId('season-recap-compact-telemetry');
+    assert.ok(compactTelemetry);
+    assert.match(compactTelemetry.textContent ?? '', /\d+-\d+-\d+/);
+    assert.match(compactTelemetry.textContent ?? '', /PPG/);
+    assert.match(compactTelemetry.textContent ?? '', /CS/);
+    assert.equal(screen.queryByText('Record'), null);
+    assert.equal(screen.queryByText('Clean Sheets'), null);
+
+    // Squad Grades merges grade filter, position filter, sort select, player count, and View One by One in one toolbar
+    const unifiedToolbar = screen.getByTestId('season-recap-squad-grades-toolbar');
+    assert.ok(within(unifiedToolbar).getByRole('group', { name: 'Filter by grade tier' }));
+    assert.ok(within(unifiedToolbar).getByRole('group', { name: 'Filter by position group' }));
+    assert.ok(within(unifiedToolbar).getByLabelText('Sort squad grades by'));
+    assert.ok(within(unifiedToolbar).getByText('11/11'));
+    assert.ok(within(unifiedToolbar).getByRole('button', { name: /View One by One/i }));
+
+    // Tightened table cell padding uses py-2 while keeping 44px mobile touch targets on player buttons
+    const table = screen.getByRole('table');
+    const firstHeaderCell = table.querySelector('thead th');
+    assert.ok(firstHeaderCell?.className.includes('py-2'));
+    assert.ok(!firstHeaderCell?.className.includes('py-3'));
+
+    // Switching back to Overview restores the 4-tile KPI strip and hides compact telemetry
+    fireEvent.click(screen.getByRole('tab', { name: 'Overview & Awards' }));
+    assert.equal(screen.queryByTestId('season-recap-compact-telemetry'), null);
+    assert.ok(screen.getByText('Clean Sheets'));
+  });
 });

@@ -635,7 +635,7 @@ const SeasonRecapAwardsCardInner: React.FC<SeasonRecapAwardsCardProps> = ({
       aria-label="Season Recap and Awards"
       className="rounded-xl border border-slate-800 bg-slate-900/70 p-3 sm:p-4 space-y-3"
     >
-      <div className="flex flex-wrap items-start justify-between gap-2">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="min-w-0 flex-1 space-y-1">
           <div className="flex flex-wrap items-center gap-2">
             <Trophy className="w-4 h-4 text-amber-400 shrink-0" aria-hidden="true" />
@@ -645,9 +645,41 @@ const SeasonRecapAwardsCardInner: React.FC<SeasonRecapAwardsCardProps> = ({
             <span className="rounded-md border border-slate-700 bg-slate-900/70 px-2 py-0.5 font-mono type-meta text-slate-300">
               {formatDisplayDate(report.saveDate)}
             </span>
+            {activeTab !== 'overview' && report.record.played > 0 && (
+              <div
+                data-testid="season-recap-compact-telemetry"
+                className="inline-flex flex-wrap items-center gap-x-2 gap-y-1 rounded-md border border-slate-800 bg-slate-900/50 px-2 py-0.5 font-mono type-meta tabular-nums text-slate-300"
+              >
+                <span className="text-slate-100 font-semibold">
+                  {report.record.wins}-{report.record.draws}-{report.record.losses}
+                </span>
+                <span aria-hidden="true" className="text-slate-600">
+                  ·
+                </span>
+                <span className="text-emerald-300 font-semibold">
+                  {report.record.ppg !== null ? report.record.ppg.toFixed(2) : '--'} PPG
+                </span>
+                <span aria-hidden="true" className="text-slate-600">
+                  ·
+                </span>
+                <span className="text-slate-100">
+                  {report.record.goalsFor}:{report.record.goalsAgainst}
+                </span>
+                <span aria-hidden="true" className="text-slate-600">
+                  ·
+                </span>
+                <span className="text-sky-300">{report.record.cleanSheets} CS</span>
+              </div>
+            )}
           </div>
-          <p className="text-xs text-slate-200 font-medium">{report.headline}</p>
-          {report.financeLine && <p className="type-body text-slate-400">{report.financeLine}</p>}
+          {activeTab === 'overview' && (
+            <>
+              <p className="text-xs text-slate-200 font-medium">{report.headline}</p>
+              {report.financeLine && (
+                <p className="type-body text-slate-400">{report.financeLine}</p>
+              )}
+            </>
+          )}
         </div>
 
         <div className="flex flex-wrap items-center gap-2 max-w-full">
@@ -687,36 +719,6 @@ const SeasonRecapAwardsCardInner: React.FC<SeasonRecapAwardsCardProps> = ({
         </div>
       </div>
 
-      {/* Compact Competitive Summary Strip (fluid auto-fit holds 2x2 on 100% mobile and collapses to 1-col at 200% zoom) */}
-      {report.record.played > 0 && (
-        <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,7.5rem),1fr))] sm:grid-cols-4 gap-2 text-center">
-          <div className="min-w-0 rounded-lg border border-slate-800 bg-slate-900/50 p-2">
-            <div className="type-label uppercase text-slate-400">Record</div>
-            <div className="mt-0.5 type-kpi-value text-slate-100 tabular-nums">
-              {report.record.wins}-{report.record.draws}-{report.record.losses}
-            </div>
-          </div>
-          <div className="min-w-0 rounded-lg border border-slate-800 bg-slate-900/50 p-2">
-            <div className="type-label uppercase text-slate-400">PPG</div>
-            <div className="mt-0.5 type-kpi-value text-emerald-300 tabular-nums">
-              {report.record.ppg !== null ? report.record.ppg.toFixed(2) : '--'}
-            </div>
-          </div>
-          <div className="min-w-0 rounded-lg border border-slate-800 bg-slate-900/50 p-2">
-            <div className="type-label uppercase text-slate-400">Goals</div>
-            <div className="mt-0.5 type-kpi-value text-slate-100 tabular-nums">
-              {report.record.goalsFor}:{report.record.goalsAgainst}
-            </div>
-          </div>
-          <div className="min-w-0 rounded-lg border border-slate-800 bg-slate-900/50 p-2">
-            <div className="type-label uppercase text-slate-400">Clean Sheets</div>
-            <div className="mt-0.5 type-kpi-value text-sky-300 tabular-nums">
-              {report.record.cleanSheets}
-            </div>
-          </div>
-        </div>
-      )}
-
       {/* 8-Tab Horizontal Navigation Bar */}
       <div
         {...tablist.getTablistProps()}
@@ -743,6 +745,35 @@ const SeasonRecapAwardsCardInner: React.FC<SeasonRecapAwardsCardProps> = ({
       {/* Tab 1: Overview & Awards */}
       {activeTab === 'overview' && (
         <div {...tablist.getPanelProps('overview')} className="space-y-3">
+          {/* Compact Competitive Summary Strip (fluid auto-fit holds 2x2 on 100% mobile and collapses to 1-col at 200% zoom) */}
+          {report.record.played > 0 && (
+            <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,7.5rem),1fr))] sm:grid-cols-4 gap-2 text-center">
+              <div className="min-w-0 rounded-lg border border-slate-800 bg-slate-900/50 p-2">
+                <div className="type-label uppercase text-slate-400">Record</div>
+                <div className="mt-0.5 type-kpi-value text-slate-100 tabular-nums">
+                  {report.record.wins}-{report.record.draws}-{report.record.losses}
+                </div>
+              </div>
+              <div className="min-w-0 rounded-lg border border-slate-800 bg-slate-900/50 p-2">
+                <div className="type-label uppercase text-slate-400">PPG</div>
+                <div className="mt-0.5 type-kpi-value text-emerald-300 tabular-nums">
+                  {report.record.ppg !== null ? report.record.ppg.toFixed(2) : '--'}
+                </div>
+              </div>
+              <div className="min-w-0 rounded-lg border border-slate-800 bg-slate-900/50 p-2">
+                <div className="type-label uppercase text-slate-400">Goals</div>
+                <div className="mt-0.5 type-kpi-value text-slate-100 tabular-nums">
+                  {report.record.goalsFor}:{report.record.goalsAgainst}
+                </div>
+              </div>
+              <div className="min-w-0 rounded-lg border border-slate-800 bg-slate-900/50 p-2">
+                <div className="type-label uppercase text-slate-400">Clean Sheets</div>
+                <div className="mt-0.5 type-kpi-value text-sky-300 tabular-nums">
+                  {report.record.cleanSheets}
+                </div>
+              </div>
+            </div>
+          )}
           {report.awards.length > 0 ? (
             (() => {
               const awardsGrid = getBalancedGridLayout(report.awards.length, 'viewport');
@@ -1109,30 +1140,33 @@ const SeasonRecapAwardsCardInner: React.FC<SeasonRecapAwardsCardProps> = ({
       {/* Tab 3: Squad Grades */}
       {activeTab === 'squad_grades' && (
         <div {...tablist.getPanelProps('squad_grades')} className="space-y-3">
-          {/* Toolbar: Grade chips + Position group + Sort */}
-          <div className="rounded-xl border border-slate-800 bg-slate-900/50 p-3 flex flex-wrap items-center justify-between gap-2">
-            <div role="group" aria-label="Filter by grade tier" className="flex flex-wrap gap-1">
-              {gradeFilterOptions.map((opt) => {
-                const isActive = gradeFilter === opt.id;
-                return (
-                  <ToggleButton
-                    key={opt.id}
-                    ref={registerGradeFocusTarget(`grade-filter:${opt.id}`)}
-                    pressed={isActive}
-                    onClick={() => handleGradeFilterChange(opt.id)}
-                    className={`min-h-[44px] min-w-[44px] desktop-shell:min-h-[32px] desktop-shell:min-w-0 inline-flex items-center justify-center px-2 py-1 rounded-lg border font-mono type-meta transition cursor-pointer ${
-                      isActive
-                        ? 'bg-sky-500/15 border-sky-500/50 text-sky-300 font-semibold'
-                        : 'bg-slate-900 border-slate-800 text-slate-400 hover:text-slate-100'
-                    }`}
-                  >
-                    {opt.label}
-                  </ToggleButton>
-                );
-              })}
-            </div>
-
+          {/* Unified Toolbar: Grade chips + Position group + Sort + Count + View One by One */}
+          <div
+            data-testid="season-recap-squad-grades-toolbar"
+            className="rounded-xl border border-slate-800 bg-slate-900/50 px-3 py-2 flex flex-wrap items-center justify-between gap-2"
+          >
             <div className="flex flex-wrap items-center gap-2">
+              <div role="group" aria-label="Filter by grade tier" className="flex flex-wrap gap-1">
+                {gradeFilterOptions.map((opt) => {
+                  const isActive = gradeFilter === opt.id;
+                  return (
+                    <ToggleButton
+                      key={opt.id}
+                      ref={registerGradeFocusTarget(`grade-filter:${opt.id}`)}
+                      pressed={isActive}
+                      onClick={() => handleGradeFilterChange(opt.id)}
+                      className={`min-h-[44px] min-w-[44px] desktop-shell:min-h-[32px] desktop-shell:min-w-0 inline-flex items-center justify-center px-2 py-1 rounded-lg border font-mono type-meta transition cursor-pointer ${
+                        isActive
+                          ? 'bg-sky-500/15 border-sky-500/50 text-sky-300 font-semibold'
+                          : 'bg-slate-900 border-slate-800 text-slate-400 hover:text-slate-100'
+                      }`}
+                    >
+                      {opt.label}
+                    </ToggleButton>
+                  );
+                })}
+              </div>
+
               <div
                 role="group"
                 aria-label="Filter by position group"
@@ -1145,7 +1179,7 @@ const SeasonRecapAwardsCardInner: React.FC<SeasonRecapAwardsCardProps> = ({
                       key={opt.id}
                       pressed={isActive}
                       onClick={() => handlePositionFilterChange(opt.id)}
-                      className={`min-h-[44px] min-w-[44px] desktop-shell:min-h-[30px] desktop-shell:min-w-0 inline-flex items-center justify-center px-2 py-1 rounded-md font-mono type-meta transition cursor-pointer ${
+                      className={`min-h-[44px] min-w-[44px] desktop-shell:min-h-[32px] desktop-shell:min-w-0 inline-flex items-center justify-center px-2 py-1 rounded-md font-mono type-meta transition cursor-pointer ${
                         isActive
                           ? 'bg-sky-500/15 text-sky-300 font-semibold'
                           : 'text-slate-400 hover:text-slate-100'
@@ -1156,7 +1190,9 @@ const SeasonRecapAwardsCardInner: React.FC<SeasonRecapAwardsCardProps> = ({
                   );
                 })}
               </div>
+            </div>
 
+            <div className="flex flex-wrap items-center gap-2">
               <label className="sr-only" htmlFor="season-recap-grade-sort">
                 Sort squad grades by
               </label>
@@ -1165,30 +1201,29 @@ const SeasonRecapAwardsCardInner: React.FC<SeasonRecapAwardsCardProps> = ({
                 id="season-recap-grade-sort"
                 value={sortBy}
                 onChange={(e) => handleSortSelectChange(e.target.value as SquadSortKey)}
-                className="min-h-[44px] desktop-shell:min-h-[34px] rounded-lg border border-slate-700 bg-slate-900 px-3 py-1 font-mono type-meta text-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+                className="min-h-[44px] desktop-shell:min-h-[32px] rounded-lg border border-slate-700 bg-slate-900 px-3 py-1 font-mono type-meta text-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
               >
                 <option value="score">Sort: Score</option>
                 <option value="rating">Sort: Avg Rating</option>
                 <option value="minutes">Sort: Mins</option>
                 <option value="ga">Sort: G / A</option>
               </select>
-            </div>
-          </div>
 
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="type-meta font-mono text-slate-400">
-              Showing {filteredSquadGrades.length} of {squadGrades.length} active squad players
+              <span className="type-meta font-mono tabular-nums text-slate-400 whitespace-nowrap">
+                {filteredSquadGrades.length}/{squadGrades.length}
+              </span>
+
+              {filteredSquadGrades.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => openSquadPlayerInSpotlight(filteredSquadGrades[0]?.id ?? null)}
+                  className="min-h-[44px] desktop-shell:min-h-[32px] px-3 py-1 rounded-lg border border-sky-500/40 bg-sky-500/10 text-sky-300 hover:bg-sky-500/15 font-mono type-meta font-semibold inline-flex items-center gap-2 whitespace-nowrap cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+                >
+                  <UserRound className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                  <span>View One by One</span>
+                </button>
+              )}
             </div>
-            {filteredSquadGrades.length > 0 && (
-              <button
-                type="button"
-                onClick={() => openSquadPlayerInSpotlight(filteredSquadGrades[0]?.id ?? null)}
-                className="min-h-[44px] desktop-shell:min-h-[36px] px-3 py-1 rounded-lg border border-sky-500/40 bg-sky-500/10 text-sky-300 hover:bg-sky-500/15 font-mono type-meta font-semibold inline-flex items-center gap-2 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
-              >
-                <UserRound className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                <span>View One by One</span>
-              </button>
-            )}
           </div>
           <FilterResultsStatus
             message={
@@ -1285,7 +1320,7 @@ const SeasonRecapAwardsCardInner: React.FC<SeasonRecapAwardsCardProps> = ({
                       >
                         <th
                           scope="row"
-                          className="sticky left-0 z-10 bg-slate-900 group-hover:bg-slate-800 border-r border-slate-800 min-w-[128px] max-w-[144px] sm:min-w-[170px] sm:max-w-[240px] desktop-shell:max-w-none py-3 px-3 font-normal text-left"
+                          className="sticky left-0 z-10 bg-slate-900 group-hover:bg-slate-800 border-r border-slate-800 min-w-[128px] max-w-[144px] sm:min-w-[170px] sm:max-w-[240px] desktop-shell:max-w-none py-2 px-3 font-normal text-left"
                         >
                           <div className="flex flex-wrap items-center gap-2 min-w-0">
                             <button
@@ -1309,14 +1344,14 @@ const SeasonRecapAwardsCardInner: React.FC<SeasonRecapAwardsCardProps> = ({
                             )}
                           </div>
                         </th>
-                        <td className="py-3 px-2 text-center">
+                        <td className="py-2 px-2 text-center">
                           <span
                             className={`inline-flex items-center justify-center w-7 h-7 rounded-lg border font-mono text-xs font-bold ${getGradeBadgeClasses(player.grade)}`}
                           >
                             {player.grade}
                           </span>
                         </td>
-                        <td className="py-3 px-2 whitespace-nowrap">
+                        <td className="py-2 px-2 whitespace-nowrap">
                           <div className="flex items-center gap-2">
                             <span className="font-mono text-xs font-semibold text-slate-100 tabular-nums w-6 text-right">
                               {player.score}
@@ -1333,17 +1368,17 @@ const SeasonRecapAwardsCardInner: React.FC<SeasonRecapAwardsCardProps> = ({
                           </div>
                         </td>
                         <td
-                          className={`py-3 px-2 text-right font-mono text-xs font-semibold tabular-nums ${getRatingTextClass(player.rating)}`}
+                          className={`py-2 px-2 text-right font-mono text-xs font-semibold tabular-nums ${getRatingTextClass(player.rating)}`}
                         >
                           {player.rating !== null ? player.rating.toFixed(2) : '--'}
                         </td>
-                        <td className="py-3 px-2 text-right font-mono text-xs text-slate-400 tabular-nums">
+                        <td className="py-2 px-2 text-right font-mono text-xs text-slate-400 tabular-nums">
                           {formatPlayedMinutes(player.minutes)}
                         </td>
-                        <td className="py-3 px-2 text-right font-mono text-xs text-slate-100 tabular-nums whitespace-nowrap">
+                        <td className="py-2 px-2 text-right font-mono text-xs text-slate-100 tabular-nums whitespace-nowrap">
                           {player.goals} / {player.assists}
                         </td>
-                        <td className="py-3 px-3 type-body text-slate-400">{player.rationale}</td>
+                        <td className="py-2 px-3 type-body text-slate-400">{player.rationale}</td>
                       </tr>
                     ))}
                   </tbody>

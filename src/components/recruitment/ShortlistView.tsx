@@ -2739,48 +2739,117 @@ const ShortlistViewInner: React.FC<ShortlistViewProps> = ({
   }, [visibleSourceItems, trackedTargetKeys]);
 
   const shortlistChips = useMemo(() => {
-    const baseChips: Array<{ id: ShortlistFilterKey; label: string }> = [
-      { id: 'ALL', label: `All (${visibleSourceItems.length})` },
+    const baseChips: Array<{ id: ShortlistFilterKey; label: string; count: number }> = [
+      { id: 'ALL', label: `All (${visibleSourceItems.length})`, count: visibleSourceItems.length },
       ...(isExpiringMarketView
         ? [
-            { id: 'BOSMAN_6M' as const, label: `Bosman ≤6m (${quickCounts.bosman6m})` },
-            { id: 'FREE_AGENT' as const, label: `Free Agents (${quickCounts.freeAgents})` },
-            { id: 'EXPIRING_12M' as const, label: `Expiring ≤12m (${quickCounts.expiring12m})` },
+            {
+              id: 'BOSMAN_6M' as const,
+              label: `Bosman ≤6m (${quickCounts.bosman6m})`,
+              count: quickCounts.bosman6m,
+            },
+            {
+              id: 'FREE_AGENT' as const,
+              label: `Free Agents (${quickCounts.freeAgents})`,
+              count: quickCounts.freeAgents,
+            },
+            {
+              id: 'EXPIRING_12M' as const,
+              label: `Expiring ≤12m (${quickCounts.expiring12m})`,
+              count: quickCounts.expiring12m,
+            },
             {
               id: 'direct_xi_upgrade' as const,
               label: `Upgrades for XI (${activeTierCounts.directUpgrades})`,
+              count: activeTierCounts.directUpgrades,
             },
             {
               id: 'PROVEN_PERFORMERS' as const,
               label: `Proven Performers (${quickCounts.provenPerformers})`,
+              count: quickCounts.provenPerformers,
             },
-            { id: 'ACTIONABLE' as const, label: `Budget-Ready (${activeTierCounts.actionable})` },
+            {
+              id: 'ACTIONABLE' as const,
+              label: `Budget-Ready (${activeTierCounts.actionable})`,
+              count: activeTierCounts.actionable,
+            },
           ]
         : [
             {
               id: 'direct_xi_upgrade' as const,
               label: `Upgrades for XI (${activeTierCounts.directUpgrades})`,
+              count: activeTierCounts.directUpgrades,
             },
             {
               id: 'PROVEN_PERFORMERS' as const,
               label: `Proven Performers (${quickCounts.provenPerformers})`,
+              count: quickCounts.provenPerformers,
             },
-            { id: 'FREE_AGENT' as const, label: `Free Agents (${quickCounts.freeAgents})` },
-            { id: 'EXPIRING_12M' as const, label: `Expiring ≤12m (${quickCounts.expiring12m})` },
-            { id: 'ACTIONABLE' as const, label: `Budget-Ready (${activeTierCounts.actionable})` },
-            { id: 'LOAN' as const, label: `Loans (${activeTierCounts.loans})` },
+            {
+              id: 'FREE_AGENT' as const,
+              label: `Free Agents (${quickCounts.freeAgents})`,
+              count: quickCounts.freeAgents,
+            },
+            {
+              id: 'EXPIRING_12M' as const,
+              label: `Expiring ≤12m (${quickCounts.expiring12m})`,
+              count: quickCounts.expiring12m,
+            },
+            {
+              id: 'ACTIONABLE' as const,
+              label: `Budget-Ready (${activeTierCounts.actionable})`,
+              count: activeTierCounts.actionable,
+            },
+            {
+              id: 'LOAN' as const,
+              label: `Loans (${activeTierCounts.loans})`,
+              count: activeTierCounts.loans,
+            },
           ]),
-      { id: 'fills_gap_now', label: `Fills Gap (${activeTierCounts.gapFillers})` },
-      { id: 'cheaper_squad_upgrade', label: `Cheaper (${activeTierCounts.cheaperBackups})` },
-      { id: 'future_succession', label: `Future U23 (${activeTierCounts.futureSuccessors})` },
-      { id: 'monitor_budget_blocked', label: `Blocked (${activeTierCounts.budgetBlocked})` },
+      {
+        id: 'fills_gap_now',
+        label: `Fills Gap (${activeTierCounts.gapFillers})`,
+        count: activeTierCounts.gapFillers,
+      },
+      {
+        id: 'cheaper_squad_upgrade',
+        label: `Cheaper (${activeTierCounts.cheaperBackups})`,
+        count: activeTierCounts.cheaperBackups,
+      },
+      {
+        id: 'future_succession',
+        label: `Future U23 (${activeTierCounts.futureSuccessors})`,
+        count: activeTierCounts.futureSuccessors,
+      },
+      {
+        id: 'monitor_budget_blocked',
+        label: `Blocked (${activeTierCounts.budgetBlocked})`,
+        count: activeTierCounts.budgetBlocked,
+      },
       {
         id: 'PINNED',
         label: `★ Pinned (${activeTierCounts.pinned})`,
+        count: activeTierCounts.pinned,
       },
     ];
-    return baseChips;
-  }, [visibleSourceItems.length, isExpiringMarketView, quickCounts, activeTierCounts]);
+    return baseChips
+      .filter((chip) => chip.id === 'ALL' || chip.id === tierFilter || chip.count > 0)
+      .map(({ id, label }) => ({ id, label }));
+  }, [visibleSourceItems.length, isExpiringMarketView, quickCounts, activeTierCounts, tierFilter]);
+
+  const activeTierToolbarChips = useMemo(() => {
+    if (tierFilter === 'ALL') return undefined;
+    const activeChip = shortlistChips.find((chip) => chip.id === tierFilter);
+    return [
+      {
+        id: tierFilter,
+        label: `${activeChip?.label ?? tierFilter} ×`,
+      },
+    ];
+  }, [tierFilter, shortlistChips]);
+
+  const activeFiltersButtonCount =
+    activeAdvancedFilterCount + (!activeCustomShortlist && tierFilter !== 'ALL' ? 1 : 0);
 
   const selectedInGameItems = useMemo(
     () => filteredItems.filter((item) => selection.selectedIds.has(adviceSelectionKey(item))),
@@ -3040,7 +3109,7 @@ const ShortlistViewInner: React.FC<ShortlistViewProps> = ({
         aria-haspopup={isMobileViewport ? undefined : 'dialog'}
         onClick={() => setFiltersOpen((open) => !open)}
         className={`min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center gap-1.5 rounded-lg border px-3 desktop-shell:px-2 py-1 text-xs font-semibold transition cursor-pointer shrink-0 ${
-          filtersOpen || activeAdvancedFilterCount > 0
+          filtersOpen || activeFiltersButtonCount > 0
             ? 'bg-emerald-500/20 border-emerald-500/50 text-emerald-200'
             : 'surface-recessed border-slate-700 text-slate-200 hover:border-slate-500'
         }`}
@@ -3048,7 +3117,7 @@ const ShortlistViewInner: React.FC<ShortlistViewProps> = ({
         <SlidersHorizontal className="h-3.5 w-3.5" aria-hidden="true" />
         <span>
           Filters
-          {activeAdvancedFilterCount > 0 ? ` (${activeAdvancedFilterCount})` : ''}
+          {activeFiltersButtonCount > 0 ? ` (${activeFiltersButtonCount})` : ''}
         </span>
       </DisclosureButton>
       {(hiddenCount > 0 || showUnavailableTargets) && (
@@ -3077,6 +3146,13 @@ const ShortlistViewInner: React.FC<ShortlistViewProps> = ({
       <ShortlistFilterDrawer
         filtersOpen={filtersOpen}
         onClose={() => setFiltersOpen(false)}
+        tierChips={activeCustomShortlist ? undefined : shortlistChips}
+        tierFilter={activeCustomShortlist ? undefined : tierFilter}
+        onTierFilterChange={
+          activeCustomShortlist
+            ? undefined
+            : (nextTier) => setTierFilter(nextTier as ShortlistFilterKey)
+        }
         numericRanges={numericRanges}
         setNumericRanges={withPresetReset(setNumericRanges)}
         preferredFoot={preferredFootFilter}
@@ -3855,10 +3931,10 @@ const ShortlistViewInner: React.FC<ShortlistViewProps> = ({
                   setSortDir(getDefaultSortDir(SHORTLIST_SORT_OPTIONS, nextKey));
                 }}
                 onToggleSortDir={() => setSortDir((d) => (d === 'asc' ? 'desc' : 'asc'))}
-                chips={shortlistChips}
+                chips={activeTierToolbarChips}
                 activeChip={tierFilter}
-                onChipChange={setTierFilter}
-                chipsAriaLabel="Filter shortlist by recommendation tier"
+                onChipChange={() => setTierFilter('ALL')}
+                chipsAriaLabel="Active shortlist recommendation tier filter"
                 chipLayout="scroll"
                 extraControl={renderToolbarFilterControls({
                   positionAriaLabel: 'Filter shortlist by position',

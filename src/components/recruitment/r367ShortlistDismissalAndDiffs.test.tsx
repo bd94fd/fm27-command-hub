@@ -568,6 +568,9 @@ describe('R367: shortlist dismissal schema, default exclusion, quick actions, an
       </CurrencyProvider>,
     );
 
+    // Open Filters drawer to inspect non-zero Recommendation Tier chips (R953)
+    fireEvent.click(screen.getByRole('button', { name: /^Filters/i }));
+
     // Only 1 visible In-Game target; dismissedTarget is hidden and marketPinnedOnly is in Expiring Market
     assert.ok(screen.getByRole('button', { name: 'All (1)' }));
     assert.ok(screen.getByRole('button', { name: 'Upgrades for XI (1)' }));

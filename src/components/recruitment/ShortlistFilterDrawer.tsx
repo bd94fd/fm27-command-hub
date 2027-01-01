@@ -36,10 +36,18 @@ import {
 } from '../filters/PlayerFilterControls';
 import { ToggleButton } from '../ToggleButton';
 
+export interface ShortlistTierChipOption {
+  id: string;
+  label: string;
+}
+
 export interface ShortlistFilterDrawerProps {
   id?: string;
   filtersOpen: boolean;
   onClose?: () => void;
+  tierChips?: readonly ShortlistTierChipOption[];
+  tierFilter?: string;
+  onTierFilterChange?: (tierId: string) => void;
   numericRanges: ShortlistNumericRangeFilters;
   setNumericRanges: Dispatch<SetStateAction<ShortlistNumericRangeFilters>>;
   preferredFoot: ShortlistPreferredFootFilter;
@@ -83,6 +91,9 @@ export const ShortlistFilterDrawer: React.FC<ShortlistFilterDrawerProps> = ({
   id = 'shortlist-filter-drawer',
   filtersOpen,
   onClose,
+  tierChips,
+  tierFilter = 'ALL',
+  onTierFilterChange,
   numericRanges,
   setNumericRanges,
   preferredFoot,
@@ -488,6 +499,38 @@ export const ShortlistFilterDrawer: React.FC<ShortlistFilterDrawerProps> = ({
               </button>
             )}
           </div>
+
+          {/* 1b. Recommendation Tier Chips */}
+          {tierChips && tierChips.length > 0 && onTierFilterChange && (
+            <div className="space-y-2 pb-3 border-b border-slate-800/80">
+              <span className="type-label uppercase tracking-wider text-slate-400">
+                Recommendation Tier
+              </span>
+              <div
+                role="group"
+                aria-label="Filter shortlist by recommendation tier"
+                className="flex flex-wrap items-center gap-2"
+              >
+                {tierChips.map((chip) => {
+                  const isActive = tierFilter === chip.id;
+                  return (
+                    <ToggleButton
+                      key={chip.id}
+                      pressed={isActive}
+                      onClick={() => onTierFilterChange(chip.id)}
+                      className={`min-h-[44px] desktop-shell:min-h-[32px] inline-flex items-center px-3 py-1 rounded-lg border type-meta font-semibold transition cursor-pointer ${
+                        isActive
+                          ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-300'
+                          : 'bg-slate-900 border-slate-700 text-slate-300 hover:border-slate-500 hover:text-white'
+                      }`}
+                    >
+                      {chip.label}
+                    </ToggleButton>
+                  );
+                })}
+              </div>
+            </div>
+          )}
 
           {/* 2. Numeric Ranges Row */}
           <NumericRangeInputs
