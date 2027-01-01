@@ -18,6 +18,8 @@ import {
   MATRIX_TABS,
   MAX_SEED_FILE_BYTES,
   MIN_INPUT_FONT_PX,
+  MIN_TAP_PX_PHONE,
+  MIN_TAP_PX_TABLET,
   STATE_KEY,
   WEBKIT_DEFAULT_ARGS,
   WEBKIT_PROFILES,
@@ -26,6 +28,8 @@ import {
   collectTabFailures,
   parseMatrixArgs,
   resolveMatrixSeed,
+  resolveWebkitMinTapPx,
+  summarizeMatrixProfileTabs,
 } from '../../scripts/lib/device-matrix-helpers.mjs';
 
 describe('device-matrix-helpers (R729)', () => {
@@ -214,25 +218,40 @@ describe('device-matrix-helpers (R729)', () => {
     assert.match(probe, /style\.textOverflow === 'ellipsis'/);
   });
 
-  test('R891/R917: MATRIX_SEEDED_VIEWS covers all 14 populated sub-views and modals with zero duplicates and collectTabFailures uses per-view openError', () => {
+  test('R891/R917/R980: MATRIX_SEEDED_VIEWS covers all 29 populated sub-views, nested tabs, and overlays with zero duplicates and collectTabFailures uses per-view openError', () => {
     const labels = MATRIX_SEEDED_VIEWS.map((view) => view.label);
-    assert.equal(labels.length, 14);
-    assert.equal(new Set(labels).size, 14, 'Expected unique labels in MATRIX_SEEDED_VIEWS');
+    assert.equal(labels.length, 29);
+    assert.equal(new Set(labels).size, 29, 'Expected unique labels in MATRIX_SEEDED_VIEWS');
     for (const expected of [
       'Hub — Finances',
+      'League — Standings',
       'League — Player Leaders',
       'Hub — Journey',
+      'Journey — Turning Points',
       'Squad — Analytics',
+      'Squad — Compare',
       'Squad — Progression',
       'Squad — Training',
+      'Squad — Medical',
       'Tactics — Match Prep',
       'Tactics — Set Pieces',
       'Transfers — Shortlist',
+      'Transfers — Depth Audit',
+      'Transfers — Relegated Raids',
       'Transfers — Contract Horizon',
       'Matches — Trends & xG',
       'Staff — Matrix',
+      'Staff — Org Chart',
+      'Staff — Job Market',
+      'Staff — Hire Targets',
+      'Overlay — Squad Filter Drawer',
+      'Overlay — Shortlist Filter Drawer',
       'Modal — Share Report',
+      'Modal — Command Palette',
+      'Drawer — Save Library',
       'Modal — Scout Target Detail',
+      'Modal — Scout Target Detail (Attributes)',
+      'Modal — Scout Target Detail (Compare)',
     ]) {
       assert.ok(labels.includes(expected), `Missing seeded view: ${expected}`);
     }
@@ -255,6 +274,225 @@ describe('device-matrix-helpers (R729)', () => {
     assert.deepEqual(failures, [
       'Modal — Scout Target Detail: modal trigger "scout-target-detail" not found',
     ]);
+  });
+
+  test('R980: resolveWebkitMinTapPx enforces 36px phone floor on iphone-landscape-safari and 32px on ipad-safari', () => {
+    assert.equal(MIN_TAP_PX_PHONE, 36);
+    assert.equal(MIN_TAP_PX_TABLET, 32);
+
+    const landscape = WEBKIT_PROFILES.find((p) => p.name === 'iphone-landscape-safari');
+    const ipad = WEBKIT_PROFILES.find((p) => p.name === 'ipad-safari');
+    const iphone = WEBKIT_PROFILES.find((p) => p.name === 'iphone-safari');
+    assert.equal(resolveWebkitMinTapPx(landscape), 36);
+    assert.equal(resolveWebkitMinTapPx(ipad), 32);
+    assert.equal(resolveWebkitMinTapPx(iphone), 36);
+    assert.equal(
+      resolveWebkitMinTapPx({ isTablet: true, viewport: { width: 390, height: 844 } }),
+      32,
+    );
+    assert.equal(
+      resolveWebkitMinTapPx({ isTablet: false, viewport: { width: 820, height: 1180 } }),
+      36,
+    );
+  });
+
+  test('R980: summarizeMatrixProfileTabs sums smallCount across tabs and includes bodyOverflowX', () => {
+    const summary = summarizeMatrixProfileTabs([
+      { overflowX: 0, bodyOverflowX: 0, smallCount: 0 },
+      { overflowX: 0, bodyOverflowX: 14, smallCount: 4 },
+      { overflowX: 6, bodyOverflowX: 0, smallCount: 2 },
+    ]);
+    assert.deepEqual(summary, { maxOverflowX: 14, totalSmallTargets: 6 });
+
+    const clean = summarizeMatrixProfileTabs([
+      { overflowX: 0, bodyOverflowX: 0, smallCount: 0 },
+      { overflowX: 0, bodyOverflowX: 0, smallCount: 0 },
+    ]);
+    assert.deepEqual(clean, { maxOverflowX: 0, totalSmallTargets: 0 });
+  });
+
+  test('R980: collectTabFailures fails on bodyOverflowX, reports widthxheight small targets, and flags clippedContainers', () => {
+    const failures = collectTabFailures(
+      [
+        {
+          tab: 'Squad — Compare',
+          opened: true,
+          overflowX: 0,
+          bodyOverflowX: 18,
+          smallCount: 1,
+          smallTargets: [{ label: 'Pin', width: 20, height: 40 }],
+          zoomRiskInputs: [],
+          clippedText: [],
+          clippedContainers: [{ tag: 'section', overflowPx: 24, text: 'Card overflow content' }],
+        },
+      ],
+      { minTapPx: 36 },
+    );
+    assert.deepEqual(failures, [
+      'Squad — Compare: horizontal overflow 18px (body)',
+      'Squad — Compare: 1 target(s) under 36px (e.g. "Pin" 20x40px)',
+      'Squad — Compare: clipped container <section> "Card overflow content" (24px overflow)',
+    ]);
+
+    // Tracked waivers apply only for exact (profile, tab, text) matches
+    const waived = collectTabFailures(
+      [
+        {
+          tab: 'Hub — Finances',
+          opened: true,
+          overflowX: 0,
+          bodyOverflowX: 0,
+          smallCount: 0,
+          smallTargets: [],
+          zoomRiskInputs: [],
+          clippedText: [],
+          clippedContainers: [{ tag: 'div', overflowPx: 31, text: 'Show commitments' }],
+        },
+      ],
+      { minTapPx: 36, profile: 'text-200' },
+    );
+    assert.deepEqual(waived, []);
+
+    const unwaivedOnOtherProfile = collectTabFailures(
+      [
+        {
+          tab: 'Hub — Finances',
+          opened: true,
+          overflowX: 0,
+          bodyOverflowX: 0,
+          smallCount: 0,
+          smallTargets: [],
+          zoomRiskInputs: [],
+          clippedText: [],
+          clippedContainers: [{ tag: 'div', overflowPx: 31, text: 'Show commitments' }],
+        },
+      ],
+      { minTapPx: 36, profile: 'android-chrome' },
+    );
+    assert.deepEqual(unwaivedOnOtherProfile, [
+      'Hub — Finances: clipped container <div> "Show commitments" (31px overflow)',
+    ]);
+  });
+
+  test('R980: buildDeviceMatrixProbe detects narrow buttons, clipped button text, and clipped containers while respecting ellipsis and scroll containers', async () => {
+    const { Window } = await import('happy-dom');
+    const win = new Window({ url: 'http://localhost:12000/' });
+    try {
+      const doc = win.document;
+      doc.body.innerHTML = `
+        <button id="narrow-btn">Go</button>
+        <button id="ok-btn">Continue</button>
+        <button id="clipped-btn" style="overflow-x: hidden;">Very long button label</button>
+        <button id="ellipsis-btn" style="overflow-x: hidden; text-overflow: ellipsis;">Deliberately truncated</button>
+        <section id="clip-box" style="overflow-x: clip;">
+          <div id="clip-child">Clipped child text</div>
+        </section>
+        <div id="hidden-box" style="overflow-x: hidden;">
+          <div id="scroll-wrapper" style="overflow-x: auto;">
+            <div id="scroll-child">Scrollable table content</div>
+          </div>
+        </div>
+      `;
+
+      const setRect = (
+        el: object,
+        rect: { left: number; top: number; width: number; height: number },
+      ) => {
+        Object.defineProperty(el, 'getBoundingClientRect', {
+          configurable: true,
+          value: () => ({
+            ...rect,
+            right: rect.left + rect.width,
+            bottom: rect.top + rect.height,
+            x: rect.left,
+            y: rect.top,
+            toJSON: () => ({}),
+          }),
+        });
+      };
+      const setWidths = (el: object, clientWidth: number, scrollWidth: number) => {
+        Object.defineProperty(el, 'clientWidth', { configurable: true, value: clientWidth });
+        Object.defineProperty(el, 'scrollWidth', { configurable: true, value: scrollWidth });
+      };
+
+      const narrowBtn = doc.getElementById('narrow-btn')!;
+      const okBtn = doc.getElementById('ok-btn')!;
+      const clippedBtn = doc.getElementById('clipped-btn')!;
+      const ellipsisBtn = doc.getElementById('ellipsis-btn')!;
+      const clipBox = doc.getElementById('clip-box')!;
+      const clipChild = doc.getElementById('clip-child')!;
+      const hiddenBox = doc.getElementById('hidden-box')!;
+      const scrollWrapper = doc.getElementById('scroll-wrapper')!;
+      const scrollChild = doc.getElementById('scroll-child')!;
+
+      setRect(narrowBtn, { left: 0, top: 0, width: 20, height: 40 });
+      setWidths(narrowBtn, 20, 20);
+      setRect(okBtn, { left: 0, top: 50, width: 80, height: 40 });
+      setWidths(okBtn, 80, 80);
+      setRect(clippedBtn, { left: 0, top: 100, width: 60, height: 40 });
+      setWidths(clippedBtn, 60, 140);
+      setRect(ellipsisBtn, { left: 0, top: 150, width: 60, height: 40 });
+      setWidths(ellipsisBtn, 60, 140);
+
+      setRect(clipBox, { left: 0, top: 200, width: 200, height: 80 });
+      setWidths(clipBox, 200, 260);
+      setRect(clipChild, { left: 0, top: 200, width: 260, height: 40 });
+      setWidths(clipChild, 260, 260);
+
+      setRect(hiddenBox, { left: 0, top: 300, width: 200, height: 80 });
+      setWidths(hiddenBox, 200, 200);
+      setRect(scrollWrapper, { left: 0, top: 300, width: 200, height: 80 });
+      setWidths(scrollWrapper, 200, 420);
+      setRect(scrollChild, { left: 0, top: 300, width: 420, height: 40 });
+      setWidths(scrollChild, 420, 420);
+
+      const getStyle = (el: { getAttribute?: (name: string) => string | null }) => {
+        const inlineStyle = el.getAttribute?.('style') || '';
+        const overflowMatch = inlineStyle.match(/overflow-x:\s*([a-z-]+)/i);
+        const textOverflowMatch = inlineStyle.match(/text-overflow:\s*([a-z-]+)/i);
+        return {
+          visibility: 'visible',
+          display: 'block',
+          opacity: '1',
+          clip: 'auto',
+          clipPath: 'none',
+          position: 'static',
+          overflowX: overflowMatch ? overflowMatch[1].toLowerCase() : 'visible',
+          textOverflow: textOverflowMatch ? textOverflowMatch[1].toLowerCase() : 'clip',
+          borderLeftWidth: '0px',
+          borderRightWidth: '0px',
+          pointerEvents: 'auto',
+          fontSize: '16px',
+        };
+      };
+
+      const probeFn = new Function(
+        'window',
+        'document',
+        'getComputedStyle',
+        'matchMedia',
+        `return ${buildDeviceMatrixProbe(36, 16)};`,
+      );
+      const result = probeFn(win, doc, getStyle, () => ({ matches: false })) as {
+        smallTargets: Array<{ width: number; height: number; label: string }>;
+        smallCount: number;
+        clippedText: Array<{ text: string; scrollWidth: number; clientWidth: number }>;
+        clippedContainers: Array<{ tag: string; overflowPx: number; text: string }>;
+      };
+
+      assert.equal(result.smallCount, 1);
+      assert.deepEqual(result.smallTargets, [{ width: 20, height: 40, label: 'Go' }]);
+
+      assert.equal(result.clippedText.length, 1);
+      assert.equal(result.clippedText[0].text, 'Very long button label');
+
+      assert.equal(result.clippedContainers.length, 1);
+      assert.equal(result.clippedContainers[0].tag, 'section');
+      assert.equal(result.clippedContainers[0].text, 'Clipped child text');
+      assert.equal(result.clippedContainers[0].overflowPx, 60);
+    } finally {
+      await win.happyDOM.close();
+    }
   });
 
   test('R917: WEBKIT_PROFILES covers 6 Safari profiles including landscape, PWA standalone, and 200% text scaling', () => {

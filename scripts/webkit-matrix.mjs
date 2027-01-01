@@ -39,10 +39,10 @@ import {
   parseMatrixArgs,
   reportMatrixResults,
   resolveMatrixSeed,
+  resolveWebkitMinTapPx,
+  summarizeMatrixProfileTabs,
 } from './lib/device-matrix-helpers.mjs';
 
-const MIN_TAP_PX_PHONE = 36;
-const MIN_TAP_PX_TABLET = 32;
 const DEFAULT_ARGS = WEBKIT_DEFAULT_ARGS;
 const PROFILES = WEBKIT_PROFILES;
 
@@ -149,7 +149,7 @@ async function run() {
       await page.waitForTimeout(500);
     }
 
-    const floor = profile.viewport.width >= 700 ? MIN_TAP_PX_TABLET : MIN_TAP_PX_PHONE;
+    const floor = resolveWebkitMinTapPx(profile);
     const probeExpr = buildDeviceMatrixProbe(floor, MIN_INPUT_FONT_PX);
     const entry = {
       profile: profile.name,
@@ -185,7 +185,7 @@ async function run() {
           });
         }
         if (view.kind === 'modal' && outcome.opened) {
-          await closeMatrixModal(evaluate, () => page.keyboard.press('Escape'), sleep);
+          await closeMatrixModal(evaluate, () => page.keyboard.press('Escape'), sleep, view);
         }
       }
     }
@@ -194,6 +194,7 @@ async function run() {
         minTapPx: floor,
         minInputFontPx: MIN_INPUT_FONT_PX,
         unopenedMessage: 'navigation did not reach that tab, so this row measured the wrong screen',
+        profile: profile.name,
       }),
     );
 
@@ -222,7 +223,7 @@ async function run() {
     formatTextLines: (entries, failed) => {
       const lines = [];
       for (const entry of entries) {
-        const overflow = Math.max(...entry.tabs.map((tab) => tab.overflowX));
+        const { maxOverflowX: overflow } = summarizeMatrixProfileTabs(entry.tabs);
         lines.push(
           `${entry.failures.length === 0 ? 'PASS' : 'FAIL'} ${entry.profile.padEnd(16)} (${entry.note}${entry.seeded ? ', loaded save' : ''}) overflow=${overflow}px`,
         );

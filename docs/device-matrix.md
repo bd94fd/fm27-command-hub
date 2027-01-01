@@ -34,10 +34,18 @@ npm run device:webkit -- --seed=builtin
 ```
 
 `--seed=builtin` hydrates `fm27_command_hub_state_v1` from `buildBuiltinCampaignSeed()`
-in `scripts/lib/campaign-seed.mjs` and automatically sweeps populated sub-views and
-modals (`Hub — Finances`, `Squad — Progression`, `Squad — Training`, `Tactics — Match Prep`,
-`Transfers — Shortlist`, `Transfers — Contract Horizon`, `Modal — Share Report`, and
-`Modal — Scout Target Detail`) in addition to the six top-level tabs.
+in `scripts/lib/campaign-seed.mjs` and automatically sweeps all 29 populated sub-views,
+nested tabs, and priority overlays (`Hub — Finances`, `League — Standings`,
+`League — Player Leaders`, `Hub — Journey`, `Journey — Turning Points`,
+`Squad — Analytics`, `Squad — Compare`, `Squad — Progression`, `Squad — Training`,
+`Squad — Medical`, `Tactics — Match Prep`, `Tactics — Set Pieces`,
+`Transfers — Shortlist`, `Transfers — Depth Audit`, `Transfers — Relegated Raids`,
+`Transfers — Contract Horizon`, `Matches — Trends & xG`, `Staff — Matrix`,
+`Staff — Org Chart`, `Staff — Job Market`, `Staff — Hire Targets`,
+`Overlay — Squad Filter Drawer`, `Overlay — Shortlist Filter Drawer`,
+`Modal — Share Report`, `Modal — Command Palette`, `Drawer — Save Library`,
+`Modal — Scout Target Detail`, `Modal — Scout Target Detail (Attributes)`, and
+`Modal — Scout Target Detail (Compare)`) in addition to the six top-level tabs.
 
 `--seed=<path.json>` continues to accept a JSON copy of `fm27_command_hub_state_v1` from
 a browser that has decoded a real save (up to 5 MB; stored in gitignored `.agents_tmp/`).
@@ -52,24 +60,28 @@ a different build or an already running browser.
 
 ## Profiles
 
-Chromium (`device:matrix`):
+Chromium (`device:matrix` — 7 profiles):
 
 | Profile | Viewport | Notes |
 | --- | --- | --- |
 | `desktop-chrome` | 1440×900, 1x | Mouse and keyboard |
 | `android-chrome` | 412×915, 2.625x | Pixel 7 portrait, touch, Android Chrome UA |
+| `pixel-10-pro-xl` | 448×998, 2.625x | Pixel 10 Pro XL portrait, touch, Android Chrome UA |
 | `android-small` | 320×568, 2x | Smallest common Android, and iPhone SE class |
 | `android-landscape` | 844×390, 2.625x | Phone landscape, short viewport, `md:` layout |
 | `pwa-standalone` | 412×915, 2.625x | Installed app, no browser chrome |
 | `text-200` | 390×844, 2x | Root font at 200%, the WCAG 1.4.4 resize case |
 
-WebKit (`device:webkit`):
+WebKit (`device:webkit` — 6 profiles):
 
 | Profile | Viewport | Notes |
 | --- | --- | --- |
 | `iphone-safari` | 390×844, 3x | iPhone portrait, iOS 18 UA |
 | `iphone-se-safari` | 320×568, 2x | Smallest iPhone still in use, iOS 17 UA |
 | `ipad-safari` | 820×1180, 2x | iPad portrait, `md:` layout on a finger |
+| `iphone-landscape-safari` | 844×390, 3x | iPhone landscape, short viewport (enforces 36px phone tap floor) |
+| `iphone-pwa-standalone` | 390×844, 3x | iOS Home-Screen PWA standalone mode |
+| `iphone-text-200` | 390×844, 3x | iPhone with text scaled to 200% (WCAG 1.4.4) |
 
 ## What each profile is checked for
 
@@ -80,14 +92,17 @@ the current `dist/`. The probe inspects the full rendered document (including el
 below the initial viewport fold) while still excluding hidden, `opacity < 0.05`,
 `aria-hidden="true"`, and `sr-only` clipped nodes:
 
-- Horizontal overflow: `documentElement.scrollWidth` against the viewport width.
-- Touch targets under 36px on phones, under 32px on tablets, under 24px with a mouse.
+- Horizontal overflow: both `documentElement.scrollWidth` (`overflowX`) and `document.body.scrollWidth` (`bodyOverflowX`) against the viewport width.
+- Touch targets under 36px (both width and height) on phones (including phone landscape), under 32px on tablets (`Math.min(width, height) >= 700`), under 24px with a mouse.
   The 36px phone floor is this project's own rule; 32px is the tolerance for `md:`
   layouts that shrink controls for a tablet; 24px is the WCAG 2.2 SC 2.5.8 floor and
   applies everywhere, including the desktop.
 - Form controls under 16px font, because iOS zooms the page when one is focused.
-- Clipped text: overflow hidden with no ellipsis, which means words are cut rather
-  than shortened. Deliberate truncation with an ellipsis is not counted.
+- Clipped text: overflow hidden/clip with no ellipsis across headings, copy, table cells,
+  buttons, badges, and direct text wrappers. Deliberate truncation with an ellipsis is not counted.
+- Clipped containers: visible non-scrollable containers with `overflow-x: hidden` or
+  `overflow-x: clip` whose visible child content overflows the clip boundary without
+  horizontal scroll capability (`overflow-x: auto` / `scroll`) or `text-overflow: ellipsis`.
 - Console errors and any HTTP 4xx or 5xx.
 - Navigation is verified: the harness clicks the real bottom bar or the More sheet
   and then reads `main[data-active-tab]`. A probe that cannot confirm which tab
@@ -134,12 +149,12 @@ the tab name (matching suggestion chips instead of navigation, so it measured th
 while claiming to measure Squad), and it measured through a service worker from an
 earlier build, so it reported the pre-fix heights.
 
-## Result at the end of R28
+## Result after R980 hardening
 
-- `npm run device:matrix` with a loaded save: 6 of 6 profiles clean.
-- `npm run device:webkit` with a loaded save: 3 of 3 profiles clean.
-- `npm run ui:audit`: PASS, no overflow, no mobile target under 36px.
-- 591 node tests pass, `tsc --noEmit` clean, production build clean.
+- `npm run device:matrix -- --seed=builtin`: 7 of 7 Chromium profiles across 6 top-level tabs and 29 seeded sub-views, nested tabs, and overlays.
+- `npm run device:webkit -- --seed=builtin`: 6 of 6 Safari/WebKit profiles (with `iphone-landscape-safari` enforcing the 36px phone tap floor).
+- `npm run ui:audit -- --seed=builtin`: PASS, no overflow, no mobile target under 36px.
+- Newly surfaced pre-existing container-clipping defects at `320px` (`android-small` / `iphone-se-safari` on `Hub — Journey`) and `200%` text scale (`text-200` / `iphone-text-200` on `Hub — Finances`, `Hub — Journey`, `Staff — Hire Targets`, and `Modal — Command Palette`) are tracked in `CLIPPED_CONTAINER_WAIVERS` in `scripts/lib/device-matrix-helpers.mjs` for follow-up UI fixes while all other clipped containers fail CI immediately.
 
 ## Gaps
 

@@ -131,7 +131,7 @@ export const AUDIT_INLINE_FOCUS_HANDOFF_TARGETS = [
 /**
  * Populated sub-views and modals swept by Chromium and WebKit device matrices
  * when running with a seeded campaign state (`--seed=builtin` or `--seed=<file>`).
- * Covers all 14 seeded views including dense R881-R885 screens.
+ * Covers all non-gated URL sub-panels, high-risk nested tabs, and priority overlays.
  */
 export const AUDIT_SEEDED_DEVICE_VIEWS = [
   {
@@ -139,6 +139,13 @@ export const AUDIT_SEEDED_DEVICE_VIEWS = [
     label: 'Hub — Finances',
     tab: 'Hub & Analyst',
     subTabMatch: '^(Finances|Balance)\\b',
+  },
+  {
+    kind: 'subview',
+    label: 'League — Standings',
+    tab: 'Hub & Analyst',
+    subTabMatch: '^League\\b',
+    viewModeMatch: '^Standings$',
   },
   {
     kind: 'subview',
@@ -155,9 +162,23 @@ export const AUDIT_SEEDED_DEVICE_VIEWS = [
   },
   {
     kind: 'subview',
+    label: 'Journey — Turning Points',
+    tab: 'Hub & Analyst',
+    subTabMatch: '^Journey\\b',
+    nestedTabId: 'season-recap-tab-turning_points',
+    nestedTabMatch: '^Turning Points\\b',
+  },
+  {
+    kind: 'subview',
     label: 'Squad — Analytics',
     tab: 'Squad',
     subTabMatch: '^Analytics\\b',
+  },
+  {
+    kind: 'subview',
+    label: 'Squad — Compare',
+    tab: 'Squad',
+    subTabMatch: '^Compare\\b',
   },
   {
     kind: 'subview',
@@ -170,6 +191,12 @@ export const AUDIT_SEEDED_DEVICE_VIEWS = [
     label: 'Squad — Training',
     tab: 'Squad',
     subTabMatch: '^Training\\b',
+  },
+  {
+    kind: 'subview',
+    label: 'Squad — Medical',
+    tab: 'Squad',
+    subTabMatch: '^Medical\\b',
   },
   {
     kind: 'subview',
@@ -191,6 +218,18 @@ export const AUDIT_SEEDED_DEVICE_VIEWS = [
   },
   {
     kind: 'subview',
+    label: 'Transfers — Depth Audit',
+    tab: 'Transfers',
+    subTabMatch: '^(Squad Audit|Depth Audit)\\b',
+  },
+  {
+    kind: 'subview',
+    label: 'Transfers — Relegated Raids',
+    tab: 'Transfers',
+    subTabMatch: '^Relegated Raids\\b',
+  },
+  {
+    kind: 'subview',
     label: 'Transfers — Contract Horizon',
     tab: 'Transfers',
     subTabMatch: '^Decisions\\b',
@@ -209,10 +248,61 @@ export const AUDIT_SEEDED_DEVICE_VIEWS = [
     subTabMatch: '^(Training & Dept Matrix|Matrix)\\b',
   },
   {
+    kind: 'subview',
+    label: 'Staff — Org Chart',
+    tab: 'Staff',
+    subTabMatch: '^Org Chart\\b',
+  },
+  {
+    kind: 'subview',
+    label: 'Staff — Job Market',
+    tab: 'Staff',
+    subTabMatch: '^Job Market\\b',
+  },
+  {
+    kind: 'subview',
+    label: 'Staff — Hire Targets',
+    tab: 'Staff',
+    subTabMatch: '^Hire Targets\\b',
+  },
+  {
+    kind: 'modal',
+    label: 'Overlay — Squad Filter Drawer',
+    tab: 'Squad',
+    subTabMatch: '^(Players|Squad List)\\b',
+    opener: 'squad-filter-drawer',
+    closer: 'squad-filter-drawer',
+    dialogSelector: '[role="group"][aria-label="Position group filter"]',
+  },
+  {
+    kind: 'modal',
+    label: 'Overlay — Shortlist Filter Drawer',
+    tab: 'Transfers',
+    subTabMatch: '^Shortlist\\b',
+    opener: 'shortlist-filter-drawer',
+    closer: 'shortlist-filter-drawer',
+    dialogSelector:
+      '[role="dialog"][aria-modal="true"], main [aria-label*="Shortlist filters" i], main button[aria-expanded="true"]',
+  },
+  {
     kind: 'modal',
     label: 'Modal — Share Report',
     tab: 'Hub & Analyst',
     opener: 'share-report',
+    dialogSelector: '[role="dialog"][aria-modal="true"]',
+  },
+  {
+    kind: 'modal',
+    label: 'Modal — Command Palette',
+    tab: 'Hub & Analyst',
+    opener: 'command-palette',
+    dialogSelector: '[role="dialog"][aria-modal="true"]',
+  },
+  {
+    kind: 'modal',
+    label: 'Drawer — Save Library',
+    tab: 'Hub & Analyst',
+    opener: 'save-library',
     dialogSelector: '[role="dialog"][aria-modal="true"]',
   },
   {
@@ -222,6 +312,26 @@ export const AUDIT_SEEDED_DEVICE_VIEWS = [
     subTabMatch: '^Shortlist\\b',
     opener: 'scout-target-detail',
     dialogSelector: '[role="dialog"][aria-modal="true"][aria-label*="Shortlist player profile" i]',
+  },
+  {
+    kind: 'modal',
+    label: 'Modal — Scout Target Detail (Attributes)',
+    tab: 'Transfers',
+    subTabMatch: '^Shortlist\\b',
+    opener: 'scout-target-detail',
+    dialogSelector: '[role="dialog"][aria-modal="true"][aria-label*="Shortlist player profile" i]',
+    dialogTabId: 'scout-dossier-tab-attributes',
+    dialogTabMatch: '^(Attributes|Attrs)\\b',
+  },
+  {
+    kind: 'modal',
+    label: 'Modal — Scout Target Detail (Compare)',
+    tab: 'Transfers',
+    subTabMatch: '^Shortlist\\b',
+    opener: 'scout-target-detail',
+    dialogSelector: '[role="dialog"][aria-modal="true"][aria-label*="Shortlist player profile" i]',
+    dialogTabId: 'scout-dossier-tab-compare',
+    dialogTabMatch: '^(Compare|Head-to-Head)\\b',
   },
 ];
 

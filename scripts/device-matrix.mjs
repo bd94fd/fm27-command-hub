@@ -32,6 +32,7 @@ import {
   parseMatrixArgs,
   reportMatrixResults,
   resolveMatrixSeed,
+  summarizeMatrixProfileTabs,
 } from './lib/device-matrix-helpers.mjs';
 
 const MIN_TAP_PX = 36;
@@ -252,7 +253,7 @@ async function run() {
             ...probe,
           });
           if (view.kind === 'modal' && outcome.opened) {
-            await closeMatrixModal(client.evaluate, () => client.pressEscape(), sleep);
+            await closeMatrixModal(client.evaluate, () => client.pressEscape(), sleep, view);
           }
         }
       }
@@ -269,6 +270,7 @@ async function run() {
       entry.failures = collectTabFailures(entry.tabs, {
         minTapPx: minTapFloor,
         minInputFontPx: MIN_INPUT_FONT_PX,
+        profile: profile.name,
       });
       // The install banner is pointless once the app is on the home screen.
       if (profile.standalone && entry.pwa.installPromptVisible) {
@@ -299,11 +301,12 @@ async function run() {
       const lines = [];
       for (const entry of entries) {
         const status = entry.failures.length === 0 ? 'PASS' : 'FAIL';
-        const overflow = Math.max(...entry.tabs.map((tab) => tab.overflowX));
-        const smallest = Math.min(...entry.tabs.map((tab) => tab.smallCount));
+        const { maxOverflowX: overflow, totalSmallTargets } = summarizeMatrixProfileTabs(
+          entry.tabs,
+        );
         lines.push(
           `${status} ${entry.profile.padEnd(18)} (${entry.note}${entry.seeded ? ', loaded save' : ''}) ` +
-            `overflow=${overflow}px smallTargets=${smallest === 0 ? 0 : 'see below'} ` +
+            `overflow=${overflow}px smallTargets=${totalSmallTargets} ` +
             `root=${entry.tabs[0].rootFontSize}px standalone=${entry.tabs[0].standalone}`,
         );
         if (entry.unexercised?.length > 0) {
