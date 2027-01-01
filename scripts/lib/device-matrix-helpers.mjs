@@ -567,18 +567,3 @@ export function evaluateSmokeAnalystAnswer({
     : `${statusDetail}; no visible Analyst answer or fallback notice rendered`;
   return { passed, hasFallbackNotice, hasVisibleReply, detail };
 }
-
-/**
- * Records a required browser-gate check so missing selectors, unopened sheets,
- * or absent persistence never silently skip without failing the run.
- * @param {(name: string, pass: boolean, detail?: string) => void} check
- * @param {string} name
- * @param {unknown} condition
- * @param {string} [detail]
- * @returns {boolean}
- */
-export function recordRequiredCheck(check, name, condition, detail = '') {
-  const ok = Boolean(condition);
-  check(name, ok, detail);
-  return ok;
-}

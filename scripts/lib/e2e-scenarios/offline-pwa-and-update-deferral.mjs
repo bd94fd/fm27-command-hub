@@ -13,6 +13,7 @@
 
 import { withExpectedErrors, withFetchStub } from '../browser.mjs';
 import {
+  dispatchSyntheticFmFile,
   hasErrorBoundary,
   OFFLINE_NETWORK,
   ONLINE_NETWORK,
@@ -26,27 +27,6 @@ import {
 
 const DECODE_TARGET_KEY = 'fm27_decode_target_v1';
 const USAGE_SIGNALS_KEY = 'fm27_usage_signals_v1';
-const VALID_FMF_HEADER = [0x02, 0x01, 0x66, 0x6d, 0x66, 0x2e, 0x00, 0x00, 0x01, 0x02, 0x03, 0x04];
-
-async function dispatchSyntheticFmFile(client, fileName, totalLength = 4096) {
-  return Boolean(
-    await client.evaluate(`(() => {
-      const input =
-        document.getElementById('header-quick-fm-upload') ||
-        document.querySelector('input[type="file"][accept*=".fm"]');
-      if (!input) return false;
-      const buf = new Uint8Array(${totalLength});
-      const hdr = ${JSON.stringify(VALID_FMF_HEADER)};
-      for (let i = 0; i < hdr.length && i < buf.length; i++) buf[i] = hdr[i];
-      const file = new File([buf], ${JSON.stringify(fileName)}, { type: 'application/octet-stream' });
-      const dt = new DataTransfer();
-      dt.items.add(file);
-      Object.defineProperty(input, 'files', { value: dt.files, configurable: true });
-      input.dispatchEvent(new Event('change', { bubbles: true }));
-      return true;
-    })()`),
-  );
-}
 
 /**
  * Installs a scoped `window.Worker` override for `/fm-save-worker.js` URLs so

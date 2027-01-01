@@ -265,7 +265,7 @@ test('R235/R366 AST typography ratchet: 0 non-pitch text-3xs, 0 non-pitch sub-12
   );
   assert.deepEqual(pitchSvgText.violations, []);
 
-  // R769: 12px SVG fontSize floor applies to all non-pitch src/components/**/*.tsx files, not just SVG_CHART_FILES
+  // R769: 12px SVG fontSize floor applies to all non-pitch src/components/**/*.tsx files
   const sub12ArbitraryComponent = scanSourceTypography(
     'src/components/BestXiPitchCard.tsx',
     'export const Card = () => <svg><text fontSize={10}>GK</text></svg>;',

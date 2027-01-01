@@ -487,6 +487,85 @@ test('applyProfileEmulation configures mobile and desktop profiles, resets user 
     return {};
   };
   await assert.rejects(() => applyProfileEmulation(failingSend, mobileProfile), /metrics failed/);
+
+  // Client object `{ send }`, `bypassServiceWorker`, and `mediaFeatures` support.
+  const clientCalls: Array<{ method: string; params: Record<string, unknown> | undefined }> = [];
+  const cdpClient = {
+    prefix: 'tab-1',
+    async send(method: string, params?: Record<string, unknown>) {
+      assert.equal(this.prefix, 'tab-1');
+      clientCalls.push({ method, params });
+      return {};
+    },
+  };
+  const e2eProfile = {
+    viewport: { width: 1440, height: 900 },
+    deviceScaleFactor: 1,
+    mobile: false,
+    touch: false,
+    bypassServiceWorker: true,
+    userAgent: null,
+    mediaFeatures: [
+      { name: 'pointer', value: 'fine' },
+      { name: 'hover', value: 'hover' },
+    ],
+  };
+  await applyProfileEmulation(cdpClient, e2eProfile);
+  assert.deepEqual(clientCalls, [
+    { method: 'Page.bringToFront', params: undefined },
+    { method: 'Network.enable', params: undefined },
+    { method: 'Network.setBypassServiceWorker', params: { bypass: true } },
+    { method: 'Network.setCacheDisabled', params: { cacheDisabled: true } },
+    {
+      method: 'Network.emulateNetworkConditions',
+      params: { offline: false, latency: 0, downloadThroughput: -1, uploadThroughput: -1 },
+    },
+    {
+      method: 'Emulation.setDeviceMetricsOverride',
+      params: { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false },
+    },
+    {
+      method: 'Emulation.setEmulatedMedia',
+      params: {
+        features: [
+          { name: 'pointer', value: 'fine' },
+          { name: 'hover', value: 'hover' },
+        ],
+      },
+    },
+    {
+      method: 'Emulation.setTouchEmulationEnabled',
+      params: { enabled: false, maxTouchPoints: 1 },
+    },
+    {
+      method: 'Emulation.setUserAgentOverride',
+      params: { userAgent: '' },
+    },
+  ]);
+
+  // Explicit third options argument can enable or override bypassServiceWorker.
+  clientCalls.length = 0;
+  await applyProfileEmulation(cdpClient, mobileProfile, { bypassServiceWorker: true });
+  assert.equal(
+    clientCalls.some((entry) => entry.method === 'Network.setBypassServiceWorker'),
+    true,
+  );
+  clientCalls.length = 0;
+  await applyProfileEmulation(cdpClient, e2eProfile, { bypassServiceWorker: false });
+  assert.equal(
+    clientCalls.some((entry) => entry.method === 'Network.setBypassServiceWorker'),
+    false,
+  );
+
+  // Invalid target throws TypeError.
+  await assert.rejects(
+    () => applyProfileEmulation(null as unknown as typeof mockSend, mobileProfile),
+    TypeError,
+  );
+  await assert.rejects(
+    () => applyProfileEmulation({} as unknown as typeof mockSend, mobileProfile),
+    TypeError,
+  );
 });
 
 test('all browser audit scripts delegate headless Chrome startup to scripts/lib/browser.mjs', () => {
@@ -535,13 +614,23 @@ test('all browser audit scripts delegate headless Chrome startup to scripts/lib/
     );
   }
 
-  for (const file of ['a11y-audit.mjs', 'keyboard-audit.mjs']) {
+  for (const file of ['a11y-audit.mjs', 'keyboard-audit.mjs', 'e2e-seeded.mjs']) {
     const source = readFileSync(join(scriptsDir, file), 'utf8');
     assert.match(
       source,
       /import\s+\{[^}]*\bapplyProfileEmulation\b[^}]*\}\s+from\s+['"]\.\/lib\/browser\.mjs['"]/,
     );
   }
+
+  const e2eHelpersSource = readFileSync(
+    join(scriptsDir, 'lib', 'e2e-scenarios', 'helpers.mjs'),
+    'utf8',
+  );
+  assert.doesNotMatch(
+    e2eHelpersSource,
+    /\bfunction\s+applyProfileEmulation\b/,
+    'scripts/lib/e2e-scenarios/helpers.mjs should not redefine applyProfileEmulation',
+  );
 });
 
 test('ensureBrowser returns a no-op when CDP is reachable and delegates to startBrowser when unreachable', async () => {

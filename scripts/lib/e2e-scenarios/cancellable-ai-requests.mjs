@@ -11,6 +11,7 @@
 import { withFetchStub } from '../browser.mjs';
 import {
   clearSaveCacheDb,
+  createDeferred,
   hasErrorBoundary,
   reloadAndWaitHydrated,
   seedAndReload,
@@ -18,14 +19,6 @@ import {
   selectSubTabDeterministic,
   selectTabDeterministic,
 } from './helpers.mjs';
-
-function createDeferred() {
-  let resolve;
-  const promise = new Promise((r) => {
-    resolve = r;
-  });
-  return { promise, resolve };
-}
 
 async function openFirstMatchDebrief(client) {
   const clicked = Boolean(

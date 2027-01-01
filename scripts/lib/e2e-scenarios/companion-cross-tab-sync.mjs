@@ -14,8 +14,8 @@
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { applyProfileEmulation } from '../browser.mjs';
 import {
-  applyProfileEmulation,
   hasErrorBoundary,
   MENTORING_CARD_SELECTOR,
   openMentoringCard,

@@ -89,25 +89,6 @@ export async function withServiceWorkerEnabled(client, fn) {
   }
 }
 
-export async function applyProfileEmulation(client, profile) {
-  await client.send('Network.setBypassServiceWorker', { bypass: true });
-  await client.send('Network.setCacheDisabled', { cacheDisabled: true });
-  await client.send('Emulation.setDeviceMetricsOverride', {
-    width: profile.viewport.width,
-    height: profile.viewport.height,
-    deviceScaleFactor: profile.deviceScaleFactor,
-    mobile: profile.mobile,
-  });
-  await client.send('Emulation.setEmulatedMedia', { features: profile.mediaFeatures });
-  await client.send('Emulation.setTouchEmulationEnabled', {
-    enabled: profile.touch,
-    maxTouchPoints: profile.touch ? 5 : 0,
-  });
-  if (profile.userAgent) {
-    await client.send('Emulation.setUserAgentOverride', { userAgent: profile.userAgent });
-  }
-}
-
 export async function resetBrowserState(client, url) {
   await client.navigate(url, 0);
   await client.waitFor(`document.readyState !== 'loading'`, {
@@ -684,5 +665,276 @@ export async function setInputValue(client, selector, value) {
       el.dispatchEvent(new Event('change', { bubbles: true }));
       return el.value === ${JSON.stringify(value)};
     })()`),
+  );
+}
+
+export function createDeferred() {
+  let resolve;
+  const promise = new Promise((r) => {
+    resolve = r;
+  });
+  return { promise, resolve };
+}
+
+export const VALID_FMF_HEADER = [
+  0x02, 0x01, 0x66, 0x6d, 0x66, 0x2e, 0x00, 0x00, 0x01, 0x02, 0x03, 0x04,
+];
+
+export async function dispatchSyntheticFmFile(
+  client,
+  fileName,
+  headerBytes = VALID_FMF_HEADER,
+  totalLength = 4096,
+) {
+  return Boolean(
+    await client.evaluate(`(() => {
+      const input =
+        document.getElementById('header-quick-fm-upload') ||
+        document.querySelector('input[type="file"][accept*=".fm"]');
+      if (!input) return false;
+      const buf = new Uint8Array(${totalLength});
+      const hdr = ${JSON.stringify(headerBytes)};
+      for (let i = 0; i < hdr.length && i < buf.length; i++) buf[i] = hdr[i];
+      const file = new File([buf], ${JSON.stringify(fileName)}, { type: 'application/octet-stream' });
+      const dt = new DataTransfer();
+      dt.items.add(file);
+      Object.defineProperty(input, 'files', { value: dt.files, configurable: true });
+      input.dispatchEvent(new Event('change', { bubbles: true }));
+      return true;
+    })()`),
+  );
+}
+
+export const CLEAR_MODAL_SELECTOR =
+  'div[role="dialog"][aria-labelledby="clear-saved-data-dialog-title"]';
+
+export async function confirmClearSavedDataModal(client, profileName) {
+  const modalReady = Boolean(
+    await client
+      .waitFor(
+        `(() => {
+          const dialog = document.querySelector(${JSON.stringify(CLEAR_MODAL_SELECTOR)});
+          if (!dialog) return false;
+          return [...dialog.querySelectorAll('button')].some(
+            (b) => !b.disabled && /^Clear Saved Data$/i.test((b.textContent || '').trim()),
+          );
+        })()`,
+        { timeout: 8000, interval: 100, label: `${profileName} ClearSavedDataModal` },
+      )
+      .catch(() => false),
+  );
+  if (!modalReady) {
+    return { ok: false, detail: `${profileName} ClearSavedDataModal did not open` };
+  }
+
+  const confirmed = Boolean(
+    await client.evaluate(`(() => {
+      const dialog = document.querySelector(${JSON.stringify(CLEAR_MODAL_SELECTOR)});
+      if (!dialog) return false;
+      const btn = [...dialog.querySelectorAll('button')].find(
+        (b) => !b.disabled && /^Clear Saved Data$/i.test((b.textContent || '').trim()),
+      );
+      if (!btn) return false;
+      btn.click();
+      return true;
+    })()`),
+  );
+  return {
+    ok: confirmed,
+    detail: confirmed
+      ? `${profileName} modal clear confirmed`
+      : `${profileName} modal confirm click failed`,
+  };
+}
+
+export async function triggerBrowserStorageClear(client, profileName) {
+  await client.send('Page.bringToFront').catch(() => undefined);
+  await client.evaluate(`window.scrollTo(0, 0)`).catch(() => null);
+
+  if (profileName === 'desktop') {
+    const openedMenu = Boolean(
+      await client.evaluate(`(() => {
+        const trigger = document.querySelector('button[aria-label="More actions"]');
+        if (!trigger || trigger.getClientRects().length === 0) return false;
+        trigger.click();
+        return true;
+      })()`),
+    );
+    if (!openedMenu) return { ok: false, detail: 'desktop More actions trigger not found' };
+
+    const menuReady = Boolean(
+      await client
+        .waitFor(`Boolean(document.getElementById('desktop-header-overflow-menu'))`, {
+          timeout: 8000,
+          interval: 100,
+          label: 'desktop overflow menu for storage clear',
+        })
+        .catch(() => false),
+    );
+    if (!menuReady) return { ok: false, detail: 'desktop overflow menu did not open' };
+
+    const triggered = Boolean(
+      await client.evaluate(`(() => {
+        const menu = document.getElementById('desktop-header-overflow-menu');
+        if (!menu) return false;
+        const btn = [...menu.querySelectorAll('button[role="menuitem"]')].find((b) =>
+          /Clear Saved Data/i.test((b.getAttribute('aria-label') || b.textContent || '').trim()),
+        );
+        if (!btn) return false;
+        btn.click();
+        return true;
+      })()`),
+    );
+    if (!triggered) return { ok: false, detail: 'desktop Clear Saved Data menuitem not found' };
+
+    return confirmClearSavedDataModal(client, 'desktop');
+  }
+
+  // Mobile profile: open MobileMoreSheet and trigger unified ClearSavedDataModal
+  const openedSheet = Boolean(
+    await client.evaluate(`(() => {
+      if (document.getElementById('mobile-more-sheet')) return true;
+      const btn = document.querySelector('button[aria-label="Open navigation menu"]');
+      if (!btn || btn.getClientRects().length === 0) return false;
+      btn.click();
+      return true;
+    })()`),
+  );
+  if (!openedSheet) return { ok: false, detail: 'mobile More sheet trigger not found' };
+
+  const sheetReady = Boolean(
+    await client
+      .waitFor(`Boolean(document.getElementById('mobile-more-sheet'))`, {
+        timeout: 8000,
+        interval: 100,
+        label: 'mobile More sheet for storage clear',
+      })
+      .catch(() => false),
+  );
+  if (!sheetReady) return { ok: false, detail: 'mobile More sheet did not open' };
+
+  const triggered = Boolean(
+    await client.evaluate(`(() => {
+      const sheet = document.getElementById('mobile-more-sheet');
+      if (!sheet) return false;
+      const btn = [...sheet.querySelectorAll('button')].find((b) =>
+        /Clear saved phone data|Clear Saved Data/i.test((b.textContent || '').replace(/\\s+/g, ' ')),
+      );
+      if (!btn) return false;
+      btn.click();
+      return true;
+    })()`),
+  );
+  if (!triggered) return { ok: false, detail: 'mobile Clear Saved Data button not found' };
+
+  return confirmClearSavedDataModal(client, 'mobile');
+}
+
+export async function waitForAnalystComposer(client, timeout = 20000) {
+  return Boolean(
+    await client
+      .waitFor(
+        `(() => {
+          const box = document.querySelector('textarea[aria-label="Message your FM27 Tactical Analyst"]');
+          const button = document.querySelector('button[aria-label="Send message"]');
+          return Boolean(box && !box.disabled && button && !button.disabled);
+        })()`,
+        { timeout, interval: 150, label: 'Analyst composer ready' },
+      )
+      .catch(() => false),
+  );
+}
+
+export async function sendAnalystPrompt(client, message, timeout = 20000) {
+  const ready = await waitForAnalystComposer(client, timeout);
+  if (!ready) return false;
+  const typed = Boolean(
+    await client
+      .evaluate(
+        `(() => {
+          const box = document.querySelector('textarea[aria-label="Message your FM27 Tactical Analyst"]');
+          if (!box || box.disabled) return false;
+          const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')?.set;
+          if (setter) setter.call(box, ${JSON.stringify(message)});
+          else box.value = ${JSON.stringify(message)};
+          box.dispatchEvent(new Event('input', { bubbles: true }));
+          return true;
+        })()`,
+      )
+      .catch(() => false),
+  );
+  if (!typed) return false;
+  const valueCommitted = Boolean(
+    await client
+      .waitFor(
+        `(() => {
+          const box = document.querySelector('textarea[aria-label="Message your FM27 Tactical Analyst"]');
+          const button = document.querySelector('button[aria-label="Send message"]');
+          return Boolean(box && box.value === ${JSON.stringify(message)} && button && !button.disabled);
+        })()`,
+        { timeout: 5000, interval: 50, label: 'Analyst prompt value committed' },
+      )
+      .catch(() => false),
+  );
+  if (!valueCommitted) return false;
+  return Boolean(
+    await client
+      .evaluate(
+        `(() => {
+          const button = document.querySelector('button[aria-label="Send message"]');
+          if (!button || button.disabled) return false;
+          button.click();
+          return true;
+        })()`,
+      )
+      .catch(() => false),
+  );
+}
+
+export async function openShortlistFilterDrawer(
+  client,
+  {
+    readySelector = 'select[aria-label="Loan Realism"]',
+    requireVisible = false,
+    label = 'ShortlistFilterDrawer opened',
+    timeout = 10000,
+  } = {},
+) {
+  const readyExpr = requireVisible
+    ? `(() => {
+        const el = [...document.querySelectorAll(${JSON.stringify(readySelector)})].find(
+          (node) => node.getClientRects().length > 0,
+        );
+        return Boolean(el);
+      })()`
+    : `Boolean(document.querySelector(${JSON.stringify(readySelector)}))`;
+
+  const alreadyOpen = Boolean(await client.evaluate(readyExpr));
+  if (alreadyOpen) return true;
+
+  const clicked = Boolean(
+    await client.evaluate(`(() => {
+      const main = document.querySelector('main') || document;
+      const btn = [...main.querySelectorAll('button')].find((b) => {
+        if (b.getClientRects().length === 0) return false;
+        const t = (b.textContent || '').replace(/\\s+/g, ' ').trim();
+        const aria = (b.getAttribute('aria-label') || '').trim();
+        return /^Filters\\b/i.test(t) || /^Filters\\b/i.test(aria);
+      });
+      if (!btn) return false;
+      btn.click();
+      return true;
+    })()`),
+  );
+  if (!clicked) return false;
+
+  return Boolean(
+    await client
+      .waitFor(readyExpr, {
+        timeout,
+        interval: 150,
+        label,
+      })
+      .catch(() => false),
   );
 }

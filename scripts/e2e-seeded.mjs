@@ -41,6 +41,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os';
 import { basename, join, resolve } from 'node:path';
 import {
+  applyProfileEmulation,
   connect,
   currentBundle,
   ensureBrowser,
@@ -53,7 +54,6 @@ import {
 import { buildBuiltinCampaignSeed } from './lib/campaign-seed.mjs';
 import { HEADING_HIERARCHY_AUDIT_EXPR } from './lib/heading-hierarchy.mjs';
 import {
-  applyProfileEmulation,
   CHAT_STORAGE_KEY,
   EXPECTED_CLUB,
   EXPECTED_PLAYERS,
@@ -69,8 +69,10 @@ import {
   seedAndReload,
   selectSubTabDeterministic,
   selectTabDeterministic,
+  sendAnalystPrompt,
   STATE_KEY,
   TRACKED_TARGETS_KEY,
+  waitForAnalystComposer,
 } from './lib/e2e-scenarios/helpers.mjs';
 import { runBackupRestoreConfirmScenario } from './lib/e2e-scenarios/backup-restore-confirm.mjs';
 import { runCancellableAiRequestsScenario } from './lib/e2e-scenarios/cancellable-ai-requests.mjs';
@@ -122,6 +124,7 @@ const PROFILES = {
     deviceScaleFactor: 1,
     mobile: false,
     touch: false,
+    bypassServiceWorker: true,
     userAgent: null,
     mediaFeatures: [
       { name: 'pointer', value: 'fine' },
@@ -136,6 +139,7 @@ const PROFILES = {
     deviceScaleFactor: 2,
     mobile: true,
     touch: true,
+    bypassServiceWorker: true,
     userAgent:
       'Mozilla/5.0 (Linux; Android 14; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36',
     mediaFeatures: [
@@ -180,67 +184,6 @@ async function captureScreenshot(client, dir, filename) {
   if (data) {
     writeFileSync(join(dir, filename), Buffer.from(data, 'base64'));
   }
-}
-
-async function waitForAnalystComposer(client, timeout = 20000) {
-  return Boolean(
-    await client
-      .waitFor(
-        `(() => {
-          const box = document.querySelector('textarea[aria-label="Message your FM27 Tactical Analyst"]');
-          const button = document.querySelector('button[aria-label="Send message"]');
-          return Boolean(box && button && !button.disabled);
-        })()`,
-        { timeout, interval: 150, label: 'Analyst composer ready' },
-      )
-      .catch(() => false),
-  );
-}
-
-async function sendAnalystPrompt(client, message, timeout = 20000) {
-  const ready = await waitForAnalystComposer(client, timeout);
-  if (!ready) return false;
-  const typed = Boolean(
-    await client
-      .evaluate(
-        `(() => {
-          const box = document.querySelector('textarea[aria-label="Message your FM27 Tactical Analyst"]');
-          if (!box) return false;
-          const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')?.set;
-          if (!setter) return false;
-          setter.call(box, ${JSON.stringify(message)});
-          box.dispatchEvent(new Event('input', { bubbles: true }));
-          return true;
-        })()`,
-      )
-      .catch(() => false),
-  );
-  if (!typed) return false;
-  const valueCommitted = Boolean(
-    await client
-      .waitFor(
-        `(() => {
-          const box = document.querySelector('textarea[aria-label="Message your FM27 Tactical Analyst"]');
-          const button = document.querySelector('button[aria-label="Send message"]');
-          return Boolean(box && box.value === ${JSON.stringify(message)} && button && !button.disabled);
-        })()`,
-        { timeout: 5000, interval: 50, label: 'Analyst prompt value committed' },
-      )
-      .catch(() => false),
-  );
-  if (!valueCommitted) return false;
-  return Boolean(
-    await client
-      .evaluate(
-        `(() => {
-          const button = document.querySelector('button[aria-label="Send message"]');
-          if (!button || button.disabled) return false;
-          button.click();
-          return true;
-        })()`,
-      )
-      .catch(() => false),
-  );
 }
 
 async function checkHeadingHierarchy(client, axeSource, screenLabel, check) {

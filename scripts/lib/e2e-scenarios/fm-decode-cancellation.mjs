@@ -13,6 +13,8 @@
 
 import { SAVE_HYDRATED_MARKER_EXPR, withExpectedErrors, withFetchStub } from '../browser.mjs';
 import {
+  createDeferred,
+  dispatchSyntheticFmFile,
   EXPECTED_CLUB,
   EXPECTED_PLAYERS,
   hasErrorBoundary,
@@ -22,156 +24,11 @@ import {
   SEEDED_HYDRATED_EXPR,
   seedAndReload,
   STATE_KEY,
+  triggerBrowserStorageClear,
 } from './helpers.mjs';
 
 const DECODE_TARGET_KEY = 'fm27_decode_target_v1';
 const USAGE_SIGNALS_KEY = 'fm27_usage_signals_v1';
-const VALID_FMF_HEADER = [0x02, 0x01, 0x66, 0x6d, 0x66, 0x2e, 0x00, 0x00, 0x01, 0x02, 0x03, 0x04];
-const CLEAR_MODAL_SELECTOR = 'div[role="dialog"][aria-labelledby="clear-saved-data-dialog-title"]';
-
-function createDeferred() {
-  let resolve;
-  const promise = new Promise((r) => {
-    resolve = r;
-  });
-  return { promise, resolve };
-}
-
-async function dispatchSyntheticFmFile(
-  client,
-  fileName,
-  headerBytes = VALID_FMF_HEADER,
-  totalLength = 4096,
-) {
-  return Boolean(
-    await client.evaluate(`(() => {
-      const input =
-        document.getElementById('header-quick-fm-upload') ||
-        document.querySelector('input[type="file"][accept*=".fm"]');
-      if (!input) return false;
-      const buf = new Uint8Array(${totalLength});
-      const hdr = ${JSON.stringify(headerBytes)};
-      for (let i = 0; i < hdr.length && i < buf.length; i++) buf[i] = hdr[i];
-      const file = new File([buf], ${JSON.stringify(fileName)}, { type: 'application/octet-stream' });
-      const dt = new DataTransfer();
-      dt.items.add(file);
-      Object.defineProperty(input, 'files', { value: dt.files, configurable: true });
-      input.dispatchEvent(new Event('change', { bubbles: true }));
-      return true;
-    })()`),
-  );
-}
-
-async function confirmClearSavedDataModal(client, profileName) {
-  const modalReady = Boolean(
-    await client
-      .waitFor(
-        `(() => {
-          const dialog = document.querySelector(${JSON.stringify(CLEAR_MODAL_SELECTOR)});
-          if (!dialog) return false;
-          return [...dialog.querySelectorAll('button')].some(
-            (b) => !b.disabled && /^Clear Saved Data$/i.test((b.textContent || '').trim()),
-          );
-        })()`,
-        { timeout: 8000, interval: 100, label: `${profileName} ClearSavedDataModal` },
-      )
-      .catch(() => false),
-  );
-  if (!modalReady) return false;
-
-  return Boolean(
-    await client.evaluate(`(() => {
-      const dialog = document.querySelector(${JSON.stringify(CLEAR_MODAL_SELECTOR)});
-      if (!dialog) return false;
-      const btn = [...dialog.querySelectorAll('button')].find(
-        (b) => !b.disabled && /^Clear Saved Data$/i.test((b.textContent || '').trim()),
-      );
-      if (!btn) return false;
-      btn.click();
-      return true;
-    })()`),
-  );
-}
-
-async function triggerClearAllData(client, profileName) {
-  await client.send('Page.bringToFront').catch(() => undefined);
-  await client.evaluate(`window.scrollTo(0, 0)`).catch(() => null);
-
-  if (profileName === 'desktop') {
-    const openedMenu = Boolean(
-      await client.evaluate(`(() => {
-        const trigger = document.querySelector('button[aria-label="More actions"]');
-        if (!trigger || trigger.getClientRects().length === 0) return false;
-        trigger.click();
-        return true;
-      })()`),
-    );
-    if (!openedMenu) return false;
-
-    const menuReady = Boolean(
-      await client
-        .waitFor(`Boolean(document.getElementById('desktop-header-overflow-menu'))`, {
-          timeout: 8000,
-          interval: 100,
-          label: 'desktop overflow menu for decode cancel clear',
-        })
-        .catch(() => false),
-    );
-    if (!menuReady) return false;
-
-    const clickedClear = Boolean(
-      await client.evaluate(`(() => {
-        const menu = document.getElementById('desktop-header-overflow-menu');
-        if (!menu) return false;
-        const btn = [...menu.querySelectorAll('button[role="menuitem"]')].find((b) =>
-          /Clear Saved Data/i.test((b.getAttribute('aria-label') || b.textContent || '').trim()),
-        );
-        if (!btn) return false;
-        btn.click();
-        return true;
-      })()`),
-    );
-    if (!clickedClear) return false;
-    return confirmClearSavedDataModal(client, 'desktop');
-  }
-
-  const openedSheet = Boolean(
-    await client.evaluate(`(() => {
-      if (document.getElementById('mobile-more-sheet')) return true;
-      const btn = document.querySelector('button[aria-label="Open navigation menu"]');
-      if (!btn || btn.getClientRects().length === 0) return false;
-      btn.click();
-      return true;
-    })()`),
-  );
-  if (!openedSheet) return false;
-
-  const sheetReady = Boolean(
-    await client
-      .waitFor(`Boolean(document.getElementById('mobile-more-sheet'))`, {
-        timeout: 8000,
-        interval: 100,
-        label: 'mobile More sheet for decode cancel clear',
-      })
-      .catch(() => false),
-  );
-  if (!sheetReady) return false;
-
-  const clickedClear = Boolean(
-    await client.evaluate(`(() => {
-      const sheet = document.getElementById('mobile-more-sheet');
-      if (!sheet) return false;
-      const btn = [...sheet.querySelectorAll('button')].find((b) =>
-        /Clear saved phone data|Clear Saved Data/i.test((b.textContent || '').replace(/\\s+/g, ' ')),
-      );
-      if (!btn) return false;
-      btn.click();
-      return true;
-    })()`),
-  );
-  if (!clickedClear) return false;
-  return confirmClearSavedDataModal(client, 'mobile');
-}
 
 export async function runFmDecodeCancellationScenario({ client, profile, args, seedJson, check }) {
   try {
@@ -448,7 +305,7 @@ export async function runFmDecodeCancellationScenario({ client, profile, args, s
               return;
             }
 
-            clearConfirmed = await triggerClearAllData(client, profile.name);
+            clearConfirmed = (await triggerBrowserStorageClear(client, profile.name)).ok;
             const reachedOnboarding =
               clearConfirmed &&
               Boolean(

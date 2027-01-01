@@ -14,6 +14,7 @@
 
 import {
   hasErrorBoundary,
+  openShortlistFilterDrawer,
   openTransfersShortlistSubTab,
   seedAndReload,
   SEEDED_HYDRATED_EXPR,
@@ -22,47 +23,6 @@ import {
 } from './helpers.mjs';
 
 const TRANSFER_PLAN_KEY = 'fm27_command_hub_transfer_plan_v1';
-
-async function openShortlistFilterDrawer(client) {
-  const alreadyOpen = Boolean(
-    await client.evaluate(`(() => {
-      const sel = [...document.querySelectorAll('select[aria-label="Loan Realism"]')].find(
-        (el) => el.getClientRects().length > 0,
-      );
-      return Boolean(sel);
-    })()`),
-  );
-  if (alreadyOpen) return true;
-  await client.evaluate(`(() => {
-    const main = document.querySelector('main');
-    if (!main) return false;
-    const btn = [...main.querySelectorAll('button')].find((b) => {
-      if (b.getClientRects().length === 0) return false;
-      const t = (b.textContent || '').replace(/\\s+/g, ' ').trim();
-      const aria = (b.getAttribute('aria-label') || '').trim();
-      return /^Filters\\b/i.test(t) || /^Filters\\b/i.test(aria);
-    });
-    if (btn) btn.click();
-    return Boolean(btn);
-  })()`);
-  return Boolean(
-    await client
-      .waitFor(
-        `(() => {
-          const sel = [...document.querySelectorAll('select[aria-label="Loan Realism"]')].find(
-            (el) => el.getClientRects().length > 0,
-          );
-          return Boolean(sel);
-        })()`,
-        {
-          timeout: 10000,
-          interval: 150,
-          label: 'ShortlistFilterDrawer Loan Realism selector',
-        },
-      )
-      .catch(() => false),
-  );
-}
 
 async function setSelectValue(client, selector, value) {
   return Boolean(
@@ -192,7 +152,11 @@ export async function runFinanceShortlistPlannerScenario({ client, args, seedJso
       // Default In-Game Shortlist (3) spans Realistic (Martin Zubimendi), Stretch (Estevao Willian),
       // and Unavailable (Benjamin Sesko).
       const baselineCount = await countVisibleShortlistCards(client);
-      const drawerOpen = await openShortlistFilterDrawer(client);
+      const drawerOpen = await openShortlistFilterDrawer(client, {
+        readySelector: 'select[aria-label="Loan Realism"]',
+        requireVisible: true,
+        label: 'ShortlistFilterDrawer Loan Realism selector',
+      });
       if (drawerOpen) {
         await setSelectValue(client, 'select[aria-label="Loan Realism"]', 'REALISTIC');
         const realisticOk = Boolean(
