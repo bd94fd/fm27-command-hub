@@ -292,7 +292,124 @@ export type AnalystHandoffSurfaceValue =
   | 'loan_strategy'
   | 'loan_watch'
   | 'job_market_overview'
-  | 'job_market_vacancy';
+  | 'job_market_vacancy'
+  | 'shortlist_compare';
+export type SquadAdviceFilterControlValue =
+  'verdict' | 'sort_key' | 'sort_dir' | 'search' | 'reset' | 'expand';
+export type SquadAdviceVerdictValue =
+  | 'all'
+  | 'protect_youth'
+  | 'renew_now'
+  | 'sell_list'
+  | 'replace_before_selling'
+  | 'let_expire'
+  | 'loan_out'
+  | 'hold';
+export type SquadAdviceSortKeyValue = 'priority' | 'wage' | 'rating' | 'age' | 'expiry';
+export type SquadAdviceActionValue =
+  'open_player' | 'open_shortlist_upgrade' | 'compare_vs_starter';
+export type ContractExpiryFilterControlValue =
+  'kind' | 'sort_key' | 'sort_dir' | 'search' | 'reset' | 'expand';
+export type ContractExpiryKindFilterValue = 'all' | 'player' | 'staff';
+export type ContractExpirySortKeyValue = 'expiry' | 'wage' | 'name';
+export type ContractExpiryActionValue = 'open_player' | 'find_similar';
+export type ContractExpiryUrgencyValue = 'critical' | 'warning';
+export type RelegatedRaidsActionValue =
+  | 'inspect_target'
+  | 'track_toggle'
+  | 'toggle_club_expand'
+  | 'open_journey_custom'
+  | 'open_journey_empty'
+  | 'sync_another_save';
+export type ShortlistControlValue = 'sort_key' | 'sort_dir' | 'tier_chip' | 'search';
+export type ShortlistListScopeValue = 'in_game' | 'market_scan' | 'custom';
+export type ShortlistSortKeyValue =
+  | 'upgrade'
+  | 'role_fit'
+  | 'avg_rating'
+  | 'rating_vs_peers'
+  | 'goals_per_90'
+  | 'assists_per_90'
+  | 'xg_delta'
+  | 'key_passes_per_90'
+  | 'tackles_int_per_90'
+  | 'wage'
+  | 'age'
+  | 'name';
+export type ShortlistTierFilterValue =
+  | 'ALL'
+  | 'ACTIONABLE'
+  | 'PROVEN_PERFORMERS'
+  | 'FREE_AGENT'
+  | 'BOSMAN_6M'
+  | 'EXPIRING_12M'
+  | 'direct_xi_upgrade'
+  | 'fills_gap_now'
+  | 'cheaper_squad_upgrade'
+  | 'future_succession'
+  | 'monitor_budget_blocked'
+  | 'below_squad_level'
+  | 'LOAN'
+  | 'PINNED';
+export type ShortlistNearMissActionValue = 'inspect' | 'compare_vs_starter' | 'relax_filter';
+export type ShortlistRelaxKindValue =
+  | 'clear_pos'
+  | 'clear_tier'
+  | 'clear_search'
+  | 'clear_range'
+  | 'clear_ip_role'
+  | 'clear_oop_role'
+  | 'clear_preferred_foot'
+  | 'clear_nationality'
+  | 'clear_passport_filter'
+  | 'clear_hide_foreign_u18'
+  | 'clear_hide_agreed_transfers'
+  | 'clear_has_release_clause'
+  | 'clear_signing_realism'
+  | 'clear_loan_realism'
+  | 'clear_attribute_rule';
+export type BulkSelectionSurfaceValue =
+  'shortlist_in_game' | 'shortlist_custom' | 'squad_list' | 'other';
+export type BulkSelectionActionValue =
+  | 'add_to_shortlist'
+  | 'create_shortlist_and_add'
+  | 'pin'
+  | 'unpin'
+  | 'remove'
+  | 'compare'
+  | 'export_csv'
+  | 'clear';
+export type CommandPaletteDestinationOverrideValue = 'conquest_dex';
+export type QueryLengthBucketValue = 'empty' | 'short' | 'medium' | 'long';
+export type ModalDismissMethodValue = 'escape' | 'backdrop' | 'close_button' | 'browser_back';
+export type MobileMoreItemGroupValue =
+  'section' | 'tool' | 'diagnostics' | 'privacy' | 'destructive';
+export type MobileMoreItemIdValue =
+  | 'hub'
+  | 'tactics'
+  | 'matches'
+  | 'squad'
+  | 'transfers'
+  | 'analyst'
+  | 'league'
+  | 'staff'
+  | 'finances'
+  | 'journey'
+  | 'save_library'
+  | 'knowledge_base'
+  | 'share_export'
+  | 'export_backup'
+  | 'restore_backup'
+  | 'apply_update'
+  | 'check_update'
+  | 'install_app'
+  | 'storage_details'
+  | 'usage_signals'
+  | 'reset_access_token'
+  | 'dev_data_save'
+  | 'dev_calibration_lab'
+  | 'dev_diagnostics_toggle'
+  | 'clear_saved_data';
 type JourneySnapshotSelectorValue = 'from' | 'to';
 type JourneyTimelineMetricValue = 'avgAbility' | 'totalWagePw' | 'xgDiff' | 'leaguePosition';
 type JourneyDiffTabValue =
@@ -931,7 +1048,7 @@ CLDK:patch_report|agent_handoff
 CLDO:merged|invalid_json|read_error
 CLMA:reset|rule_deleted
 CLRK:role|team_instruction|governance_offset
-AHS:next_match_briefing|club_governance|season_recap|loan_strategy|loan_watch|job_market_overview|job_market_vacancy
+AHS:next_match_briefing|club_governance|season_recap|loan_strategy|loan_watch|job_market_overview|job_market_vacancy|shortlist_compare
 SMS:first_team|full_pool
 SMC:active_injuries|active_suspensions|injury_prone_starters|low_condition|low_sharpness
 SRTPA:outcome_flipped|outcome_reverted|flips_reset
@@ -948,7 +1065,30 @@ RSFC:position|search|reset
 RSA:inspect_player|track_toggle|open_relegated_raids
 TSDS:draft_bar|exit_confirm
 TCSA:swap_into_slot|compare_squad_cover|compare_shortlist_target|select_player_card|open_full_shortlist
-TES:war_room_header|pitch_builder`;
+TES:war_room_header|pitch_builder
+SAFC:verdict|sort_key|sort_dir|search|reset|expand
+SAV:all|protect_youth|renew_now|sell_list|replace_before_selling|let_expire|loan_out|hold
+SASK:priority|wage|rating|age|expiry
+SAA2:open_player|open_shortlist_upgrade|compare_vs_starter
+CEFC:kind|sort_key|sort_dir|search|reset|expand
+CEKF:all|player|staff
+CESK:expiry|wage|name
+CEAC:open_player|find_similar
+CEUR:critical|warning
+RRAC:inspect_target|track_toggle|toggle_club_expand|open_journey_custom|open_journey_empty|sync_another_save
+SHLC:sort_key|sort_dir|tier_chip|search
+SHLS:in_game|market_scan|custom
+SHSK:upgrade|role_fit|avg_rating|rating_vs_peers|goals_per_90|assists_per_90|xg_delta|key_passes_per_90|tackles_int_per_90|wage|age|name
+SHTF:ALL|ACTIONABLE|PROVEN_PERFORMERS|FREE_AGENT|BOSMAN_6M|EXPIRING_12M|direct_xi_upgrade|fills_gap_now|cheaper_squad_upgrade|future_succession|monitor_budget_blocked|below_squad_level|LOAN|PINNED
+SNMA:inspect|compare_vs_starter|relax_filter
+SNMR:clear_pos|clear_tier|clear_search|clear_range|clear_ip_role|clear_oop_role|clear_preferred_foot|clear_nationality|clear_passport_filter|clear_hide_foreign_u18|clear_hide_agreed_transfers|clear_has_release_clause|clear_signing_realism|clear_loan_realism|clear_attribute_rule
+BSS:shortlist_in_game|shortlist_custom|squad_list|other
+BSA:add_to_shortlist|create_shortlist_and_add|pin|unpin|remove|compare|export_csv|clear
+CPDO:conquest_dex
+QLB:empty|short|medium|long
+MDM:escape|backdrop|close_button|browser_back
+MMG:section|tool|diagnostics|privacy|destructive
+MMI:hub|tactics|matches|squad|transfers|analyst|league|staff|finances|journey|save_library|knowledge_base|share_export|export_backup|restore_backup|apply_update|check_update|install_app|storage_details|usage_signals|reset_access_token|dev_data_save|dev_calibration_lab|dev_diagnostics_toggle|clear_saved_data`;
 
 const RULE_ENUMS: Record<string, readonly string[]> = {
   S: USAGE_SECTIONS,
@@ -1000,7 +1140,11 @@ training_schedule_imported:day_count=i
 training_schedule_import_failed:reason=TS
 hub_panel_viewed:panel=HP
 workspace_subtab_viewed:workspace=WS,subtab=WT
-command_palette_item_selected:category=CPC,input_method=CPI,used_search=b,result_index=i
+command_palette_item_selected:category=CPC,input_method=CPI,used_search=b,result_index=i,destination_override=CPDO
+command_palette_dismissed:dismiss_method=MDM,used_search=b,query_length_bucket=QLB,had_zero_results=b
+command_palette_zero_results:query_length_bucket=QLB,has_loaded_save=b
+mobile_more_item_selected:item_group=MMG,item_id=MMI,is_active_section=b
+mobile_more_dismissed:dismiss_method=MDM,had_interaction=b
 journey_diff_cta_shown:source=JD
 journey_diff_cta_clicked:source=JD
 journey_snapshot_pair_changed:selector=JS,snapshot_count=i
@@ -1222,7 +1366,15 @@ tactics_preset_renamed:preset_count=i,is_sandbox_mode=b
 tactics_preset_duplicated:preset_count=i,is_sandbox_mode=b
 tactics_cover_sheet_opened:has_starter=b,cover_candidate_count=i,is_read_only=b
 tactics_cover_sheet_action:action=TCSA,is_natural_position=b,shortlist_candidate_count=i
-tactics_export_opened:surface=TES`;
+tactics_export_opened:surface=TES
+squad_advice_filtered:control=SAFC,verdict=SAV,sort_key=SASK,direction=SD,has_search=b,result_count=i
+squad_advice_action_clicked:action=SAA2,verdict=SAV,has_shortlist_upgrade=b
+contract_expiry_filtered:control=CEFC,kind_filter=CEKF,sort_key=CESK,direction=SD,has_search=b,expanded=b,result_count=i
+contract_expiry_action_clicked:action=CEAC,urgency=CEUR
+relegated_raids_action_clicked:action=RRAC,tracked=b,expanded=b,target_count=i
+shortlist_controls_changed:control=SHLC,list_scope=SHLS,sort_key=SHSK,direction=SD,tier_filter=SHTF,has_search=b
+shortlist_near_miss_action:action=SNMA,relax_kind=SNMR
+bulk_selection_action:surface=BSS,action=BSA,selected_count=i`;
 
 export type AnalyticsEventProperties = {
   section_viewed: { section: UsageSection; app_version?: string };
@@ -1318,6 +1470,26 @@ export type AnalyticsEventProperties = {
     input_method: CommandPaletteInputMethodValue;
     used_search: boolean;
     result_index: number;
+    destination_override?: CommandPaletteDestinationOverrideValue;
+  };
+  command_palette_dismissed: {
+    dismiss_method: ModalDismissMethodValue;
+    used_search: boolean;
+    query_length_bucket: QueryLengthBucketValue;
+    had_zero_results: boolean;
+  };
+  command_palette_zero_results: {
+    query_length_bucket: QueryLengthBucketValue;
+    has_loaded_save: boolean;
+  };
+  mobile_more_item_selected: {
+    item_group: MobileMoreItemGroupValue;
+    item_id: MobileMoreItemIdValue;
+    is_active_section?: boolean;
+  };
+  mobile_more_dismissed: {
+    dismiss_method: ModalDismissMethodValue;
+    had_interaction: boolean;
   };
   journey_diff_cta_shown: { source: JourneyDiffCtaSourceValue };
   journey_diff_cta_clicked: { source: JourneyDiffCtaSourceValue };
@@ -2215,6 +2387,55 @@ export type AnalyticsEventProperties = {
   };
   tactics_export_opened: {
     surface: TacticsExportSurfaceValue;
+  };
+  squad_advice_filtered: {
+    control: SquadAdviceFilterControlValue;
+    verdict?: SquadAdviceVerdictValue;
+    sort_key?: SquadAdviceSortKeyValue;
+    direction?: SortDirectionValue;
+    has_search?: boolean;
+    result_count?: number;
+  };
+  squad_advice_action_clicked: {
+    action: SquadAdviceActionValue;
+    verdict?: SquadAdviceVerdictValue;
+    has_shortlist_upgrade?: boolean;
+  };
+  contract_expiry_filtered: {
+    control: ContractExpiryFilterControlValue;
+    kind_filter?: ContractExpiryKindFilterValue;
+    sort_key?: ContractExpirySortKeyValue;
+    direction?: SortDirectionValue;
+    has_search?: boolean;
+    expanded?: boolean;
+    result_count?: number;
+  };
+  contract_expiry_action_clicked: {
+    action: ContractExpiryActionValue;
+    urgency: ContractExpiryUrgencyValue;
+  };
+  relegated_raids_action_clicked: {
+    action: RelegatedRaidsActionValue;
+    tracked?: boolean;
+    expanded?: boolean;
+    target_count?: number;
+  };
+  shortlist_controls_changed: {
+    control: ShortlistControlValue;
+    list_scope: ShortlistListScopeValue;
+    sort_key?: ShortlistSortKeyValue;
+    direction?: SortDirectionValue;
+    tier_filter?: ShortlistTierFilterValue;
+    has_search?: boolean;
+  };
+  shortlist_near_miss_action: {
+    action: ShortlistNearMissActionValue;
+    relax_kind?: ShortlistRelaxKindValue;
+  };
+  bulk_selection_action: {
+    surface: BulkSelectionSurfaceValue;
+    action: BulkSelectionActionValue;
+    selected_count: number;
   };
 };
 

@@ -1887,4 +1887,89 @@ describe('PostHog dashboard sync CLI & idempotency (R494)', () => {
       );
     }
   });
+
+  test('R982: managed dashboards include Command Palette & Mobile More funnels, recruitment sub-view tiles, and shortlist_compare handoff', () => {
+    const spec = loadDashboardSpec(DEFAULT_POSTHOG_SPEC_PATH, REPO_ROOT) as DashboardSpec;
+    const primary = spec.dashboards[0];
+    const tiles = primary.tiles as Array<{
+      slug: string;
+      description: string;
+      tags: string[];
+      query: { source: Record<string, unknown> };
+    }>;
+
+    const handoffTile = tiles.find((t) => t.slug === 'fm27-analyst-handoffs-by-surface');
+    assert.ok(handoffTile, 'Expected fm27-analyst-handoffs-by-surface tile');
+    assert.match(handoffTile.description, /shortlist_compare/);
+
+    const funnelTiles = [
+      {
+        slug: 'fm27-command-palette-funnel',
+        events: ['feature_opened', 'command_palette_item_selected'],
+      },
+      {
+        slug: 'fm27-mobile-more-funnel',
+        events: ['feature_opened', 'mobile_more_item_selected'],
+      },
+    ];
+    for (const expected of funnelTiles) {
+      const matchedTile = tiles.find((candidate) => candidate.slug === expected.slug);
+      assert.ok(matchedTile, `Expected funnel tile "${expected.slug}"`);
+      assert.deepEqual(matchedTile.tags, ['fm27-managed', `fm27-tile:${expected.slug}`]);
+      const refs = extractTileQueryReferences(matchedTile.query);
+      assert.equal(refs.sourceKind, 'FunnelsQuery');
+      assert.deepEqual(refs.events, expected.events);
+    }
+
+    const trendTiles = [
+      {
+        slug: 'fm27-command-palette-dismissals-and-misses',
+        events: ['command_palette_dismissed', 'command_palette_zero_results'],
+      },
+      {
+        slug: 'fm27-mobile-more-selections-by-group',
+        events: ['mobile_more_item_selected'],
+      },
+      {
+        slug: 'fm27-mobile-more-dismissals',
+        events: ['mobile_more_dismissed'],
+      },
+      {
+        slug: 'fm27-recruitment-subview-workflows',
+        events: [
+          'squad_advice_filtered',
+          'squad_advice_action_clicked',
+          'contract_expiry_filtered',
+          'contract_expiry_action_clicked',
+          'relegated_raids_action_clicked',
+        ],
+      },
+      {
+        slug: 'fm27-shortlist-controls-and-bulk-actions',
+        events: [
+          'shortlist_controls_changed',
+          'shortlist_near_miss_action',
+          'bulk_selection_action',
+        ],
+      },
+    ];
+    for (const expected of trendTiles) {
+      const matchedTile = tiles.find((candidate) => candidate.slug === expected.slug);
+      assert.ok(matchedTile, `Expected trend tile "${expected.slug}"`);
+      assert.deepEqual(matchedTile.tags, ['fm27-managed', `fm27-tile:${expected.slug}`]);
+      const refs = extractTileQueryReferences(matchedTile.query);
+      assert.equal(refs.sourceKind, 'TrendsQuery');
+      assert.deepEqual(refs.events, expected.events);
+      const props = matchedTile.query.source.properties as Array<Record<string, unknown>>;
+      assert.ok(
+        props.some(
+          (p) =>
+            p.key === 'distinct_id' &&
+            p.value === 'fm27-command-hub-server' &&
+            p.operator === 'is_not',
+        ),
+        `Tile "${matchedTile.slug}" must exclude fm27-command-hub-server`,
+      );
+    }
+  });
 });

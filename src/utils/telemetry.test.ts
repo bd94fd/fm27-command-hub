@@ -8091,4 +8091,294 @@ describe('telemetry', () => {
     });
     assert.equal(captured.length, 3, 'Opt-out must suppress R981 telemetry events');
   });
+
+  test('R982: recruitment sub-views, shortlist controls, bulk selection, Command Palette, and Mobile More events enforce strict allowlists, strip PII, and honor opt-out', async () => {
+    const r982Events = [
+      'command_palette_dismissed',
+      'command_palette_zero_results',
+      'mobile_more_item_selected',
+      'mobile_more_dismissed',
+      'squad_advice_filtered',
+      'squad_advice_action_clicked',
+      'contract_expiry_filtered',
+      'contract_expiry_action_clicked',
+      'relegated_raids_action_clicked',
+      'shortlist_controls_changed',
+      'shortlist_near_miss_action',
+      'bulk_selection_action',
+    ] as const;
+
+    for (const event of r982Events) {
+      assert.equal(
+        isAllowListedAnalyticsEvent(event),
+        true,
+        `Expected ${event} to be allow-listed`,
+      );
+    }
+
+    assert.deepEqual(
+      sanitizeAnalyticsProperties('analyst_handoff_clicked', {
+        surface: 'shortlist_compare',
+        prompt: 'Compare John Doe vs Jane Roe',
+      }),
+      { surface: 'shortlist_compare' },
+    );
+    assert.deepEqual(
+      sanitizeAnalyticsProperties('command_palette_item_selected', {
+        category: 'navigation',
+        input_method: 'keyboard',
+        used_search: true,
+        result_index: 0,
+        destination_override: 'conquest_dex',
+        query: 'conquest club brugge',
+      }),
+      {
+        category: 'navigation',
+        input_method: 'keyboard',
+        used_search: true,
+        result_index: 0,
+        destination_override: 'conquest_dex',
+      },
+    );
+    assert.deepEqual(
+      sanitizeAnalyticsProperties('command_palette_dismissed', {
+        dismiss_method: 'escape',
+        used_search: true,
+        query_length_bucket: 'medium',
+        had_zero_results: true,
+        raw_query: 'secret player',
+      }),
+      {
+        dismiss_method: 'escape',
+        used_search: true,
+        query_length_bucket: 'medium',
+        had_zero_results: true,
+      },
+    );
+    assert.deepEqual(
+      sanitizeAnalyticsProperties('command_palette_zero_results', {
+        query_length_bucket: 'long',
+        has_loaded_save: true,
+        query: 'nonexistent striker name',
+      }),
+      {
+        query_length_bucket: 'long',
+        has_loaded_save: true,
+      },
+    );
+    assert.deepEqual(
+      sanitizeAnalyticsProperties('mobile_more_item_selected', {
+        item_group: 'privacy',
+        item_id: 'usage_signals',
+        is_active_section: false,
+        clubName: 'KVV Zelzate',
+      }),
+      {
+        item_group: 'privacy',
+        item_id: 'usage_signals',
+        is_active_section: false,
+      },
+    );
+    assert.deepEqual(
+      sanitizeAnalyticsProperties('mobile_more_dismissed', {
+        dismiss_method: 'backdrop',
+        had_interaction: true,
+        sectionName: 'Secret',
+      }),
+      {
+        dismiss_method: 'backdrop',
+        had_interaction: true,
+      },
+    );
+    assert.deepEqual(
+      sanitizeAnalyticsProperties('squad_advice_filtered', {
+        control: 'verdict',
+        verdict: 'replace_before_selling',
+        sort_key: 'wage',
+        direction: 'desc',
+        has_search: true,
+        result_count: 4,
+        playerName: 'Jens Peeters',
+      }),
+      {
+        control: 'verdict',
+        verdict: 'replace_before_selling',
+        sort_key: 'wage',
+        direction: 'desc',
+        has_search: true,
+        result_count: 4,
+      },
+    );
+    assert.deepEqual(
+      sanitizeAnalyticsProperties('squad_advice_action_clicked', {
+        action: 'compare_vs_starter',
+        verdict: 'sell_list',
+        has_shortlist_upgrade: true,
+        targetName: 'Secret Target',
+      }),
+      {
+        action: 'compare_vs_starter',
+        verdict: 'sell_list',
+        has_shortlist_upgrade: true,
+      },
+    );
+    assert.deepEqual(
+      sanitizeAnalyticsProperties('contract_expiry_filtered', {
+        control: 'kind',
+        kind_filter: 'staff',
+        sort_key: 'expiry',
+        direction: 'asc',
+        has_search: false,
+        expanded: true,
+        result_count: 11,
+        query: 'smith',
+      }),
+      {
+        control: 'kind',
+        kind_filter: 'staff',
+        sort_key: 'expiry',
+        direction: 'asc',
+        has_search: false,
+        expanded: true,
+        result_count: 11,
+      },
+    );
+    assert.deepEqual(
+      sanitizeAnalyticsProperties('contract_expiry_action_clicked', {
+        action: 'find_similar',
+        urgency: 'critical',
+        playerName: 'Secret Player',
+      }),
+      {
+        action: 'find_similar',
+        urgency: 'critical',
+      },
+    );
+    assert.deepEqual(
+      sanitizeAnalyticsProperties('relegated_raids_action_clicked', {
+        action: 'toggle_club_expand',
+        tracked: true,
+        expanded: true,
+        target_count: 8,
+        clubName: 'Relegated FC',
+      }),
+      {
+        action: 'toggle_club_expand',
+        tracked: true,
+        expanded: true,
+        target_count: 8,
+      },
+    );
+    assert.deepEqual(
+      sanitizeAnalyticsProperties('shortlist_controls_changed', {
+        control: 'tier_chip',
+        list_scope: 'in_game',
+        sort_key: 'upgrade',
+        direction: 'desc',
+        tier_filter: 'ACTIONABLE',
+        has_search: true,
+        shortlistName: 'Summer Strikers',
+      }),
+      {
+        control: 'tier_chip',
+        list_scope: 'in_game',
+        sort_key: 'upgrade',
+        direction: 'desc',
+        tier_filter: 'ACTIONABLE',
+        has_search: true,
+      },
+    );
+    assert.deepEqual(
+      sanitizeAnalyticsProperties('shortlist_near_miss_action', {
+        action: 'relax_filter',
+        relax_kind: 'clear_range',
+        playerName: 'Near Miss Player',
+      }),
+      {
+        action: 'relax_filter',
+        relax_kind: 'clear_range',
+      },
+    );
+    assert.deepEqual(
+      sanitizeAnalyticsProperties('bulk_selection_action', {
+        surface: 'shortlist_custom',
+        action: 'create_shortlist_and_add',
+        selected_count: 3,
+        shortlistName: 'My Secret List',
+      }),
+      {
+        surface: 'shortlist_custom',
+        action: 'create_shortlist_and_add',
+        selected_count: 3,
+      },
+    );
+
+    // Reject invalid enums & negative integers
+    assert.equal(
+      sanitizeAnalyticsProperties('command_palette_dismissed', {
+        dismiss_method: 'swipe',
+        query_length_bucket: 'huge',
+      }),
+      undefined,
+    );
+    assert.equal(
+      sanitizeAnalyticsProperties('mobile_more_item_selected', {
+        item_group: 'unknown',
+        item_id: 'secret_button',
+      }),
+      undefined,
+    );
+    assert.equal(
+      sanitizeAnalyticsProperties('bulk_selection_action', {
+        surface: 'invalid',
+        action: 'delete_all',
+        selected_count: -2,
+      }),
+      undefined,
+    );
+
+    const captured: Array<{ event: string; properties?: Record<string, unknown> }> = [];
+    await initTelemetry(
+      { posthogKey: 'phc_r982_catalog_test' },
+      {
+        loadPostHog: async () => ({
+          init: () => {},
+          capture: (event, properties) => {
+            captured.push({ event, properties });
+          },
+        }),
+      },
+    );
+
+    captureEvent('command_palette_dismissed', {
+      dismiss_method: 'escape',
+      used_search: false,
+      query_length_bucket: 'empty',
+      had_zero_results: false,
+    });
+    captureEvent('mobile_more_item_selected', {
+      item_group: 'section',
+      item_id: 'staff',
+      is_active_section: false,
+    });
+    captureEvent('bulk_selection_action', {
+      surface: 'squad_list',
+      action: 'compare',
+      selected_count: 2,
+    });
+    assert.equal(captured.length, 3);
+
+    setUsageSignalsEnabled(false, storage);
+    captureEvent('command_palette_zero_results', {
+      query_length_bucket: 'short',
+      has_loaded_save: false,
+    });
+    captureEvent('shortlist_controls_changed', {
+      control: 'sort_key',
+      list_scope: 'in_game',
+      sort_key: 'age',
+      direction: 'asc',
+    });
+    assert.equal(captured.length, 3, 'Opt-out must suppress R982 telemetry events');
+  });
 });

@@ -10,6 +10,7 @@
 
 import React, { useId, useState } from 'react';
 import { DisclosureButton } from './DisclosureButton';
+import { captureEvent } from '../utils/telemetry';
 import {
   BarChart3,
   BookmarkCheck,
@@ -216,7 +217,12 @@ export const RelegatedClubRaidsTab: React.FC<RelegatedClubRaidsTabProps> = ({
                               {onOpenShortlistTarget ? (
                                 <button
                                   type="button"
-                                  onClick={() => onOpenShortlistTarget(resolveTarget())}
+                                  onClick={() => {
+                                    captureEvent('relegated_raids_action_clicked', {
+                                      action: 'inspect_target',
+                                    });
+                                    onOpenShortlistTarget(resolveTarget());
+                                  }}
                                   className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center text-left font-medium text-slate-100 hover:text-emerald-300 hover:underline transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 rounded-md"
                                 >
                                   {player.name}
@@ -254,7 +260,12 @@ export const RelegatedClubRaidsTab: React.FC<RelegatedClubRaidsTabProps> = ({
                                   {onOpenShortlistTarget && (
                                     <button
                                       type="button"
-                                      onClick={() => onOpenShortlistTarget(resolveTarget())}
+                                      onClick={() => {
+                                        captureEvent('relegated_raids_action_clicked', {
+                                          action: 'inspect_target',
+                                        });
+                                        onOpenShortlistTarget(resolveTarget());
+                                      }}
                                       aria-label={`Inspect ${player.name}`}
                                       className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center gap-1 rounded-lg border border-slate-700 bg-slate-900/70 px-2 py-1 text-xs font-semibold text-slate-200 hover:border-sky-500/50 hover:text-sky-300 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
                                     >
@@ -271,7 +282,13 @@ export const RelegatedClubRaidsTab: React.FC<RelegatedClubRaidsTabProps> = ({
                                           ? `Stop tracking ${player.name}`
                                           : `Track ${player.name}`
                                       }
-                                      onClick={() => onToggleTrackTarget(resolveTarget())}
+                                      onClick={() => {
+                                        captureEvent('relegated_raids_action_clicked', {
+                                          action: 'track_toggle',
+                                          tracked: !isTracked,
+                                        });
+                                        onToggleTrackTarget(resolveTarget());
+                                      }}
                                       className={`min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center gap-1 rounded-lg border px-2 py-1 text-xs font-semibold transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${
                                         isTracked
                                           ? 'border-emerald-500/50 bg-emerald-500/15 text-emerald-200 hover:bg-emerald-500/25'
@@ -317,9 +334,15 @@ export const RelegatedClubRaidsTab: React.FC<RelegatedClubRaidsTabProps> = ({
                       expanded={isExpanded}
                       controlsId={`${tableIdPrefix}-${clubKey}`}
                       alwaysMounted
-                      onClick={() =>
-                        setExpandedClubs((prev) => ({ ...prev, [clubKey]: !prev[clubKey] }))
-                      }
+                      onClick={() => {
+                        const nextExpanded = !isExpanded;
+                        setExpandedClubs((prev) => ({ ...prev, [clubKey]: nextExpanded }));
+                        captureEvent('relegated_raids_action_clicked', {
+                          action: 'toggle_club_expand',
+                          expanded: nextExpanded,
+                          target_count: club.targets.length,
+                        });
+                      }}
                       className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-900/70 px-3 py-1.5 text-xs font-semibold text-slate-200 hover:border-emerald-500/50 hover:text-emerald-300 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
                     >
                       {isExpanded ? (

@@ -1194,6 +1194,7 @@ const RecruitmentWorkspaceInner: React.FC<RecruitmentWorkspaceProps> = ({
       return `- ${t.name} (${t.primaryPosition}, Age ${formatAge(t.age)}, ${t.currentClub || 'Free Agent'}) | ${item.tierLabel} | ${item.bestIpRole}/${item.bestOopRole} (${item.ipRoleFitPct}%) | ${item.budget.feeLabel} · ${formatWeeklyWage(item.budget.expectedWagePw, currencySymbol)} | ${item.character.personalityLabel} | vs ${inc}`;
     });
     const prompt = `Review my In-Game FM27 Shortlist (${shortlistAudit.items.length} players, ${shortlistAudit.actionableCount} passing our Strict Club Budget Gate). Rank the top moves to sign or loan first — covering Direct First-Team Upgrades, Immediate Gap Fillers, and Future U23 Successors — and tell me who to remove from my shortlist:\n${summaryLines.join('\n')}`;
+    captureEvent('analyst_handoff_clicked', { surface: 'shortlist_compare' });
     onAskAnalyst(prompt);
   }, [onAskAnalyst, shortlistAudit.items, shortlistAudit.actionableCount, currencySymbol]);
 
@@ -1517,7 +1518,12 @@ const RecruitmentWorkspaceInner: React.FC<RecruitmentWorkspaceProps> = ({
                     {onViewSaveDiff && (
                       <button
                         type="button"
-                        onClick={onViewSaveDiff}
+                        onClick={() => {
+                          captureEvent('relegated_raids_action_clicked', {
+                            action: 'open_journey_custom',
+                          });
+                          onViewSaveDiff();
+                        }}
                         className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-900 px-3 text-xs font-medium text-slate-200 hover:text-white cursor-pointer whitespace-nowrap"
                       >
                         Compare custom snapshots in Journey
@@ -1545,7 +1551,12 @@ const RecruitmentWorkspaceInner: React.FC<RecruitmentWorkspaceProps> = ({
                         {onViewSaveDiff && (
                           <button
                             type="button"
-                            onClick={onViewSaveDiff}
+                            onClick={() => {
+                              captureEvent('relegated_raids_action_clicked', {
+                                action: 'open_journey_empty',
+                              });
+                              onViewSaveDiff();
+                            }}
                             className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-900 px-3 text-xs font-medium text-slate-200 hover:text-white cursor-pointer"
                           >
                             Open Journey History
@@ -1554,7 +1565,12 @@ const RecruitmentWorkspaceInner: React.FC<RecruitmentWorkspaceProps> = ({
                         {onRequestImport && (
                           <button
                             type="button"
-                            onClick={onRequestImport}
+                            onClick={() => {
+                              captureEvent('relegated_raids_action_clicked', {
+                                action: 'sync_another_save',
+                              });
+                              onRequestImport();
+                            }}
                             className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center gap-1.5 rounded-lg border border-sky-500/40 bg-sky-500/15 px-3 text-xs font-medium text-sky-300 hover:bg-sky-500/25 cursor-pointer"
                           >
                             Sync Another Save

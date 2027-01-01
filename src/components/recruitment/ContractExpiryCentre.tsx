@@ -1,5 +1,6 @@
-import React, { useId, useMemo, useState } from 'react';
+import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { DisclosureButton } from '../DisclosureButton';
+import { captureEvent } from '../../utils/telemetry';
 import { SectionHeading } from '../ui/SectionHeading';
 import { isContractDecisionAllowed, type ContractDecision } from '../../utils/contractDecision';
 import type { ContractCentreRow, ContractCentreSummary } from '../../utils/contractExpiryCentre';
@@ -74,6 +75,10 @@ export const ContractExpiryCentre: React.FC<ContractExpiryCentreProps> = ({
   const [search, setSearch] = useState('');
   const [sortBy, setSortBy] = useState<ContractExpirySortKey>('expiry');
   const [sortDir, setSortDir] = useState<SortDirection>('asc');
+  const prevHasSearchRef = useRef(false);
+  useEffect(() => {
+    prevHasSearchRef.current = search.trim().length > 0;
+  }, [search]);
 
   const filteredRows = useMemo(
     () => filterAndSortContractExpiryRows(summary.rows, kindFilter, search, sortBy, sortDir),
@@ -223,7 +228,18 @@ export const ContractExpiryCentre: React.FC<ContractExpiryCentreProps> = ({
 
           <CompactListToolbar
             search={search}
-            onSearchChange={setSearch}
+            onSearchChange={(nextValue) => {
+              const nextHasSearch = nextValue.trim().length > 0;
+              if (nextHasSearch !== prevHasSearchRef.current) {
+                prevHasSearchRef.current = nextHasSearch;
+                captureEvent('contract_expiry_filtered', {
+                  control: 'search',
+                  kind_filter: kindFilter,
+                  has_search: nextHasSearch,
+                });
+              }
+              setSearch(nextValue);
+            }}
             searchPlaceholder="Search expiring player or staff…"
             searchAriaLabel="Search expiring contracts"
             sortBy={sortBy}
@@ -231,15 +247,42 @@ export const ContractExpiryCentre: React.FC<ContractExpiryCentreProps> = ({
             sortOptions={CONTRACT_EXPIRY_SORT_OPTIONS}
             sortAriaLabel="Sort expiring contracts"
             onSortChange={(nextKey) => {
+              const nextDir = getDefaultSortDir(CONTRACT_EXPIRY_SORT_OPTIONS, nextKey);
               setSortBy(nextKey);
-              setSortDir(getDefaultSortDir(CONTRACT_EXPIRY_SORT_OPTIONS, nextKey));
+              setSortDir(nextDir);
+              captureEvent('contract_expiry_filtered', {
+                control: 'sort_key',
+                sort_key: nextKey,
+                direction: nextDir,
+                result_count: filteredRows.length,
+              });
             }}
-            onToggleSortDir={() => setSortDir((d) => (d === 'asc' ? 'desc' : 'asc'))}
+            onToggleSortDir={() => {
+              const nextDir: SortDirection = sortDir === 'asc' ? 'desc' : 'asc';
+              setSortDir(nextDir);
+              captureEvent('contract_expiry_filtered', {
+                control: 'sort_dir',
+                sort_key: sortBy,
+                direction: nextDir,
+                result_count: filteredRows.length,
+              });
+            }}
             chips={kindChips}
             activeChip={kindFilter}
             onChipChange={(nextKind) => {
               setKindFilter(nextKind);
               setExpanded(false);
+              captureEvent('contract_expiry_filtered', {
+                control: 'kind',
+                kind_filter: nextKind,
+                has_search: search.trim().length > 0,
+                result_count:
+                  nextKind === 'all'
+                    ? summary.rows.length
+                    : nextKind === 'player'
+                      ? summary.playerCount
+                      : summary.staffCount,
+              });
             }}
             chipsAriaLabel="Filter expiring contracts by players or staff"
             inlineChips
@@ -265,9 +308,16 @@ export const ContractExpiryCentre: React.FC<ContractExpiryCentreProps> = ({
                 ] satisfies FilteredEmptyStateBadge[]
               }
               onReset={() => {
+                prevHasSearchRef.current = false;
                 setKindFilter('all');
                 setSearch('');
                 setExpanded(false);
+                captureEvent('contract_expiry_filtered', {
+                  control: 'reset',
+                  kind_filter: 'all',
+                  has_search: false,
+                  result_count: summary.rows.length,
+                });
               }}
             />
           ) : (
@@ -286,7 +336,13 @@ export const ContractExpiryCentre: React.FC<ContractExpiryCentreProps> = ({
                           {row.kind === 'player' && onSelectPlayer ? (
                             <button
                               type="button"
-                              onClick={() => onSelectPlayer(row.id)}
+                              onClick={() => {
+                                captureEvent('contract_expiry_action_clicked', {
+                                  action: 'open_player',
+                                  urgency: row.urgency,
+                                });
+                                onSelectPlayer(row.id);
+                              }}
                               className="inline-flex items-center text-left min-h-11 desktop-shell:min-h-7 min-w-[44px] desktop-shell:min-w-0 -my-2 desktop-shell:my-0 cursor-pointer"
                             >
                               <span className="text-sm font-bold text-white hover:text-emerald-300">
@@ -387,7 +443,13 @@ export const ContractExpiryCentre: React.FC<ContractExpiryCentreProps> = ({
                         (activeDecision === 'sell' || activeDecision === 'release') && (
                           <button
                             type="button"
-                            onClick={() => onFindSimilar(row.id)}
+                            onClick={() => {
+                              captureEvent('contract_expiry_action_clicked', {
+                                action: 'find_similar',
+                                urgency: row.urgency,
+                              });
+                              onFindSimilar(row.id);
+                            }}
                             aria-label={`Find similar replacements for ${row.name}`}
                             className="min-h-11 desktop-shell:min-h-8 shrink-0 rounded-lg border border-emerald-500/45 bg-emerald-500/15 hover:bg-emerald-500/25 px-3 desktop-shell:px-2 text-xs font-semibold text-emerald-300 transition-colors cursor-pointer whitespace-nowrap"
                           >
@@ -403,7 +465,15 @@ export const ContractExpiryCentre: React.FC<ContractExpiryCentreProps> = ({
 
           {(hiddenCount > 0 || expanded) && filteredRows.length > COLLAPSED_ROW_COUNT && (
             <DisclosureButton
-              onClick={() => setExpanded((open) => !open)}
+              onClick={() => {
+                const nextExpanded = !expanded;
+                setExpanded(nextExpanded);
+                captureEvent('contract_expiry_filtered', {
+                  control: 'expand',
+                  expanded: nextExpanded,
+                  result_count: filteredRows.length,
+                });
+              }}
               expanded={expanded}
               controlsId={contractListId}
               alwaysMounted
