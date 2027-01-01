@@ -620,6 +620,7 @@ function AppOverlaysInner(props: AppOverlaysProps) {
               return staff;
             })()}
             onSelectStaff={onSetSelectedStaff}
+            isManagedClub={staff.some((m) => m.id === selectedStaff.id)}
             onClose={handleCloseSelectedStaff}
           />
         </OverlayBoundary>

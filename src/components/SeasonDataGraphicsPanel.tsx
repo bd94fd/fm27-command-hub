@@ -22,6 +22,7 @@ import { ChartPointInspector } from './charts/ChartPointInspector';
 import { ResponsiveChartFrame } from './charts/ResponsiveChartFrame';
 import { SectionHeading } from './ui/SectionHeading';
 import { StatusBadge } from './ui/StatusBadge';
+import { captureEvent, type SeasonRecapChartKindValue } from '../utils/telemetry';
 
 export interface SeasonDataGraphicsPanelProps {
   graphics?: SeasonDataGraphics | null;
@@ -55,6 +56,17 @@ export const SeasonDataGraphicsPanel: React.FC<SeasonDataGraphicsPanelProps> = (
     const managedIndex = graphics?.attackDefenceScatter.findIndex((row) => row.isManagedClub) ?? -1;
     return managedIndex >= 0 ? managedIndex : 0;
   });
+
+  const emitSeasonChartSelect = (
+    chartKind: Exclude<SeasonRecapChartKindValue, 'manager_fingerprint'>,
+    inputMethod: 'chart_click' | 'stepper',
+  ) => {
+    captureEvent('season_recap_chart_interacted', {
+      chart_kind: chartKind,
+      action: inputMethod === 'stepper' ? 'step' : 'select',
+      input_method: inputMethod,
+    });
+  };
 
   if (!graphics) return null;
 
@@ -194,7 +206,10 @@ export const SeasonDataGraphicsPanel: React.FC<SeasonDataGraphicsPanelProps> = (
                           stroke={isActive ? CHART_COLORS.white : 'none'}
                           strokeWidth={isActive ? 1.5 : 0}
                           onMouseEnter={() => setGoalMarginIdx(idx)}
-                          onClick={() => setGoalMarginIdx(idx)}
+                          onClick={() => {
+                            setGoalMarginIdx(idx);
+                            emitSeasonChartSelect('goal_margins', 'chart_click');
+                          }}
                           className="cursor-pointer"
                         />
                       );
@@ -244,7 +259,10 @@ export const SeasonDataGraphicsPanel: React.FC<SeasonDataGraphicsPanelProps> = (
               mode="stepper"
               count={graphics.goalMargins.length}
               activeIndex={safeGoalMarginIdx}
-              onSelectIndex={setGoalMarginIdx}
+              onSelectIndex={(nextIndex) => {
+                setGoalMarginIdx(nextIndex);
+                emitSeasonChartSelect('goal_margins', 'stepper');
+              }}
               previousLabel="Previous match"
               nextLabel="Next match"
               groupLabel="Step through match goal margins"
@@ -359,7 +377,10 @@ export const SeasonDataGraphicsPanel: React.FC<SeasonDataGraphicsPanelProps> = (
                         <g
                           key={bar.monthKey}
                           onMouseEnter={() => setMonthIdx(idx)}
-                          onClick={() => setMonthIdx(idx)}
+                          onClick={() => {
+                            setMonthIdx(idx);
+                            emitSeasonChartSelect('monthly_points', 'chart_click');
+                          }}
                           className="cursor-pointer"
                         >
                           <rect
@@ -422,7 +443,10 @@ export const SeasonDataGraphicsPanel: React.FC<SeasonDataGraphicsPanelProps> = (
               mode="stepper"
               count={graphics.monthlyPoints.length}
               activeIndex={safeMonthIdx}
-              onSelectIndex={setMonthIdx}
+              onSelectIndex={(nextIndex) => {
+                setMonthIdx(nextIndex);
+                emitSeasonChartSelect('monthly_points', 'stepper');
+              }}
               previousLabel="Previous month"
               nextLabel="Next month"
               groupLabel="Step through monthly points totals"
@@ -561,7 +585,10 @@ export const SeasonDataGraphicsPanel: React.FC<SeasonDataGraphicsPanelProps> = (
                           stroke={isActive ? CHART_COLORS.white : CHART_COLORS.slate[900]}
                           strokeWidth={1.5}
                           onMouseEnter={() => setRollingIdx(idx)}
-                          onClick={() => setRollingIdx(idx)}
+                          onClick={() => {
+                            setRollingIdx(idx);
+                            emitSeasonChartSelect('rolling_ppg', 'chart_click');
+                          }}
                           className="cursor-pointer"
                         />
                       );
@@ -642,7 +669,10 @@ export const SeasonDataGraphicsPanel: React.FC<SeasonDataGraphicsPanelProps> = (
               mode="stepper"
               count={graphics.rollingPpg.length}
               activeIndex={safeRollingIdx}
-              onSelectIndex={setRollingIdx}
+              onSelectIndex={(nextIndex) => {
+                setRollingIdx(nextIndex);
+                emitSeasonChartSelect('rolling_ppg', 'stepper');
+              }}
               previousLabel="Previous rolling window"
               nextLabel="Next rolling window"
               groupLabel="Step through 6-match rolling PPG windows"
@@ -781,7 +811,10 @@ export const SeasonDataGraphicsPanel: React.FC<SeasonDataGraphicsPanelProps> = (
                           }
                           strokeWidth={club.isManagedClub || isActive ? 1.5 : 1}
                           onMouseEnter={() => setScatterIdx(idx)}
-                          onClick={() => setScatterIdx(idx)}
+                          onClick={() => {
+                            setScatterIdx(idx);
+                            emitSeasonChartSelect('attack_defence_scatter', 'chart_click');
+                          }}
                           className="cursor-pointer"
                         />
                       );
@@ -897,7 +930,10 @@ export const SeasonDataGraphicsPanel: React.FC<SeasonDataGraphicsPanelProps> = (
               mode="stepper"
               count={graphics.attackDefenceScatter.length}
               activeIndex={safeScatterIdx}
-              onSelectIndex={setScatterIdx}
+              onSelectIndex={(nextIndex) => {
+                setScatterIdx(nextIndex);
+                emitSeasonChartSelect('attack_defence_scatter', 'stepper');
+              }}
               previousLabel="Previous club"
               nextLabel="Next club"
               groupLabel="Step through league attack and defence clubs"

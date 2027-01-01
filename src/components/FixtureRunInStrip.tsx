@@ -15,6 +15,7 @@ export interface FixtureRunInStripProps {
   compact?: boolean;
   collapsible?: boolean;
   headingLevel?: 2 | 3;
+  onToggleExpanded?: (expanded: boolean) => void;
 }
 
 function getTierBadgeTone(
@@ -39,6 +40,7 @@ export const FixtureRunInStrip: React.FC<FixtureRunInStripProps> = ({
   compact = false,
   collapsible = false,
   headingLevel = 3,
+  onToggleExpanded,
 }) => {
   const bodyId = useId();
   const [expanded, setExpanded] = useState(false);
@@ -151,7 +153,11 @@ export const FixtureRunInStrip: React.FC<FixtureRunInStripProps> = ({
             <DisclosureButton
               expanded={expanded}
               controlsId={bodyId}
-              onClick={() => setExpanded((prev) => !prev)}
+              onClick={() => {
+                const nextExpanded = !expanded;
+                setExpanded(nextExpanded);
+                onToggleExpanded?.(nextExpanded);
+              }}
               className="min-h-[44px] desktop-shell:min-h-[32px] max-w-full inline-flex items-center gap-1.5 px-3 py-1 rounded-lg border border-slate-700 bg-slate-900 text-xs font-semibold text-slate-200 hover:bg-slate-800 hover:text-white transition cursor-pointer shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
             >
               <span>{expanded ? 'Hide Run-In' : 'Expand Run-In'}</span>

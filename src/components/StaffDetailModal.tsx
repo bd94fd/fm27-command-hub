@@ -1,4 +1,4 @@
-import React, { useMemo } from 'react';
+import React, { useEffect, useMemo, useRef } from 'react';
 import { Clock, Star, UserCheck } from 'lucide-react';
 import { StaffAttributes, StaffJobRatings, StaffRecord } from '../types/fm27';
 import type { StaffMarketCandidate } from '../types/fmSave';
@@ -19,10 +19,13 @@ import { useCurrency } from '../context/CurrencyContext';
 import { SectionHeading } from './ui/SectionHeading';
 import { StatusBadge } from './ui/StatusBadge';
 import { getStaffStarSuitabilityTone } from '../design/statusTokens';
+import { useIsMobileViewport } from '../hooks/useIsMobileViewport';
+import { captureEvent } from '../utils/telemetry';
 
 interface StaffDetailModalProps {
   staff: StaffRecord | null;
   staffList?: readonly StaffRecord[];
+  isManagedClub?: boolean;
   onSelectStaff?: (staff: StaffRecord) => void;
   onClose: () => void;
 }
@@ -143,10 +146,12 @@ function buildStaffSwitcherSubtitle(
 export const StaffDetailModal: React.FC<StaffDetailModalProps> = ({
   staff,
   staffList = [],
+  isManagedClub,
   onSelectStaff,
   onClose,
 }) => {
   const { currencySymbol } = useCurrency();
+  const isCompactViewport = useIsMobileViewport('compact');
   const switcherOptions = useMemo(
     () =>
       staffList.map((member) => ({
@@ -156,6 +161,23 @@ export const StaffDetailModal: React.FC<StaffDetailModalProps> = ({
       })),
     [staffList, currencySymbol],
   );
+  const wasOpenRef = useRef(false);
+  const isOpen = Boolean(staff);
+  const hasSwitcher = Boolean(onSelectStaff && switcherOptions.length > 1);
+  const resolvedManagedClub =
+    isManagedClub ?? (staff ? !readMarketCandidateMeta(staff).availability : false);
+
+  useEffect(() => {
+    if (isOpen && !wasOpenRef.current) {
+      captureEvent('entity_detail_modal_opened', {
+        entity_kind: 'staff',
+        viewport_class: isCompactViewport ? 'mobile' : 'desktop',
+        has_switcher: hasSwitcher,
+        is_managed_club: resolvedManagedClub,
+      });
+    }
+    wasOpenRef.current = isOpen;
+  }, [hasSwitcher, isCompactViewport, isOpen, resolvedManagedClub]);
 
   if (!staff) return null;
 

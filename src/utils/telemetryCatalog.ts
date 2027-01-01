@@ -215,9 +215,43 @@ export type SquadMedicalCardValue =
   | 'low_condition'
   | 'low_sharpness';
 export type PlayerChartKindValue =
-  'attribute_radar' | 'role_pizza' | 'progression_sparkline' | 'percentile_pizza';
-export type PlayerChartInspectActionValue = 'pin' | 'unpin' | 'step';
+  | 'attribute_radar'
+  | 'role_pizza'
+  | 'progression_sparkline'
+  | 'percentile_pizza'
+  | 'output_percentile_pizza';
+export type PlayerChartInspectActionValue = 'pin' | 'unpin' | 'step' | 'baseline_switched';
 export type PlayerChartSliceCategoryValue = 'physical' | 'technical' | 'mental' | 'goalkeeping';
+export type OutputPizzaBaselineTelemetryValue = 'squad' | 'position_group';
+export type OutputPizzaDomainTelemetryValue =
+  'attacking' | 'possession' | 'pressing_defending' | 'goalkeeping';
+export type LeagueTrajectoryChartModeValue = 'points' | 'position' | 'elo';
+export type LeagueTrajectoryChartActionValue = 'mode_switched' | 'pin' | 'unpin' | 'step';
+export type LeagueTrajectoryChartInputMethodValue = 'chart_click' | 'stepper' | 'button';
+export type SeasonRecapChartKindValue =
+  | 'goal_margins'
+  | 'monthly_points'
+  | 'rolling_ppg'
+  | 'attack_defence_scatter'
+  | 'manager_fingerprint';
+export type SeasonRecapChartActionValue = 'select' | 'step' | 'pin' | 'unpin';
+export type SeasonRecapChartInputMethodValue =
+  'chart_click' | 'stepper' | 'axis_button' | 'keyboard';
+export type ManagerFingerprintAxisTelemetryValue =
+  | 'youth_recruitment'
+  | 'signing_hit_rate'
+  | 'squad_growth'
+  | 'u21_minutes_share'
+  | 'core_retention'
+  | 'veteran_minutes_share';
+export type EntityDetailModalKindValue = 'player' | 'staff' | 'scout_target';
+export type DetailEntitySwitchKindValue = 'player' | 'staff';
+export type DetailEntitySwitchMethodValue = 'previous' | 'next' | 'picker';
+export type PlayerDetailRoleFitPhaseValue = 'in_possession' | 'out_of_possession';
+export type PlayerDetailAttrFilterGroupValue = 'all' | 'primary' | 'mental' | 'physical';
+export type PlayerDetailCompareModeValue = 'auto' | 'none' | 'teammate';
+export type PlayerDetailQuickActionValue = 'find_similar' | 'track_toggle' | 'shortlist_add';
+export type PlayerDetailQuickActionSurfaceValue = 'desktop_header' | 'mobile_strip';
 export type JourneyDiffCtaSourceValue = 'toast' | 'hub_tab' | 'mobile_home_tile';
 export type FullSyncCtaSourceValue =
   | 'finances_panel'
@@ -603,7 +637,12 @@ export type FormationPresetShapeValue =
   | '4-4-2 Diamond Narrow';
 export type MatchLogFilterControlValue = 'season' | 'competition' | 'venue' | 'formation' | 'reset';
 export type MatchLogFilterSurfaceValue =
-  'toolbar' | 'splits_panel' | 'empty_state_badge' | 'empty_state_reset';
+  'toolbar' | 'splits_panel' | 'empty_state_badge' | 'empty_state_reset' | 'xg_chart';
+export type MatchLogDrawerValue = 'analytics' | 'run_in' | 'saved_tables' | 'conquest_dex';
+export type MatchLogDrawerSurfaceValue = 'desktop_bar' | 'mobile_panel';
+export type MatchXgMomentumControlValue =
+  'view_mode' | 'point_selected' | 'stepper' | 'pagination' | 'season' | 'scope';
+export type MatchXgMomentumPaginationActionValue = 'show_more' | 'show_all';
 export type MatchLogSeasonScopeValue = 'all' | 'current' | 'historical';
 export type MatchLogCompetitionFilterValue = 'all' | 'competitive' | 'league' | 'cup' | 'friendly';
 export type MatchLogVenueFilterValue = 'all' | 'H' | 'A';
@@ -856,11 +895,32 @@ SSBM:squad|starters
 SSTK:squad|target
 SPNC:scope|season
 SPNS:xi|all
-PCK:attribute_radar|role_pizza|progression_sparkline|percentile_pizza
-PCIA:pin|unpin|step
+PCK:attribute_radar|role_pizza|progression_sparkline|percentile_pizza|output_percentile_pizza
+PCIA:pin|unpin|step|baseline_switched
 PCSC:physical|technical|mental|goalkeeping
+OPB:squad|position_group
+OPD:attacking|possession|pressing_defending|goalkeeping
+LTCM:points|position|elo
+LTCA:mode_switched|pin|unpin|step
+LTCI:chart_click|stepper|button
+SRCK:goal_margins|monthly_points|rolling_ppg|attack_defence_scatter|manager_fingerprint
+SRCA:select|step|pin|unpin
+SRCI:chart_click|stepper|axis_button|keyboard
+MFA:youth_recruitment|signing_hit_rate|squad_growth|u21_minutes_share|core_retention|veteran_minutes_share
+EDMK:player|staff|scout_target
+DESK:player|staff
+DESM:previous|next|picker
+PDRP:in_possession|out_of_possession
+PDAF:all|primary|mental|physical
+PDCM:auto|none|teammate
+PDQA:find_similar|track_toggle|shortlist_add
+PDQS:desktop_header|mobile_strip
 MLFC:season|competition|venue|formation|reset
-MLFS:toolbar|splits_panel|empty_state_badge|empty_state_reset
+MLFS:toolbar|splits_panel|empty_state_badge|empty_state_reset|xg_chart
+MLDR:analytics|run_in|saved_tables|conquest_dex
+MLDS:desktop_bar|mobile_panel
+MXGC:view_mode|point_selected|stepper|pagination|season|scope
+MXGP:show_more|show_all
 MLSS:all|current|historical
 MLCF:all|competitive|league|cup|friendly
 MLVF:all|H|A
@@ -1078,6 +1138,8 @@ match_log_match_deleted:remaining_count=i
 match_log_match_restored:match_count=i
 match_log_debrief_toggled:expanded=b,has_ai_debrief=b
 match_log_filtered:control=MLFC,surface=MLFS,season_scope=MLSS,competition=MLCF,venue=MLVF,has_formation_filter=b,result_count=i
+match_log_drawer_toggled:drawer=MLDR,surface=MLDS,expanded=b,item_count=i
+match_xg_momentum_interacted:control=MXGC,view_mode=MV,season_scope=MLSS,competition=MLCF,pagination_action=MXGP,match_count=i
 conquest_dex_controls_changed:control=CDC,status_filter=CDF,sort_key=CDK,direction=SD,expanded=b,visible_count=i
 conquest_dex_opponent_filter_changed:action=CDA,source=CDS,is_nemesis=b,opponent_status=CDT,visible_count=i
 action_radar_alert_clicked:surface=ARS,tier=ART,domain=ARD,target_tab=ARB
@@ -1129,7 +1191,16 @@ squad_list_filtered:control=SLFC,position_group=YIP,status_filter=SLSF,availabil
 squad_list_columns_changed:action=SLCA,preset=SLP,column_count=i,is_custom=b
 squad_scatter_interacted:control=SSC,view_mode=MV,preset=SSP,position_group=YIP,x_group=SSMG,y_group=SSMG,benchmark_mode=SSBM,overlay_enabled=b,target_kind=SSTK,result_count=i
 squad_planner_interacted:control=SPNC,scope=SPNS,season_offset=i,slot_count=i
-player_chart_inspected:chart_kind=PCK,action=PCIA,slice_category=PCSC,has_compare=b
+player_chart_inspected:chart_kind=PCK,action=PCIA,slice_category=PCSC,has_compare=b,baseline=OPB,output_domain=OPD
+league_trajectory_chart_interacted:mode=LTCM,action=LTCA,input_method=LTCI
+season_recap_chart_interacted:chart_kind=SRCK,action=SRCA,input_method=SRCI,axis_id=MFA
+entity_detail_modal_opened:entity_kind=EDMK,viewport_class=V,has_switcher=b,is_managed_club=b,has_shortlist_upgrades=b,has_verified_quote=b,is_tracked=b
+detail_entity_switched:entity_kind=DESK,method=DESM,has_search=b,compact=b
+player_detail_role_fit_changed:phase=PDRP,is_assigned_default=b,has_custom_weight=b
+player_detail_attr_filter_changed:group=PDAF,is_goalkeeper=b
+player_detail_compare_changed:mode=PDCM,candidate_count=i
+player_detail_shortlist_upgrade_opened:upgrade_count=i,has_multiple_upgrades=b
+player_detail_quick_action_clicked:action=PDQA,surface=PDQS,is_managed_club=b
 calibration_tab_viewed:tab=CLT,has_decoded_save=b
 calibration_rule_bound:kind=CRK,provenance=CRP
 calibration_comparison_save_loaded:tactic_count=i,has_forensics=b
@@ -1680,6 +1751,20 @@ export type AnalyticsEventProperties = {
     has_formation_filter: boolean;
     result_count: number;
   };
+  match_log_drawer_toggled: {
+    drawer: MatchLogDrawerValue;
+    surface: MatchLogDrawerSurfaceValue;
+    expanded: boolean;
+    item_count: number;
+  };
+  match_xg_momentum_interacted: {
+    control: MatchXgMomentumControlValue;
+    view_mode: SquadScatterViewModeValue;
+    season_scope: MatchLogSeasonScopeValue;
+    competition: MatchLogCompetitionFilterValue;
+    pagination_action?: MatchXgMomentumPaginationActionValue;
+    match_count: number;
+  };
   conquest_dex_controls_changed: {
     control: ConquestDexControlValue;
     status_filter: ConquestDexStatusFilterValue;
@@ -1977,6 +2062,56 @@ export type AnalyticsEventProperties = {
     action: PlayerChartInspectActionValue;
     slice_category?: PlayerChartSliceCategoryValue;
     has_compare: boolean;
+    baseline?: OutputPizzaBaselineTelemetryValue;
+    output_domain?: OutputPizzaDomainTelemetryValue;
+  };
+  league_trajectory_chart_interacted: {
+    mode: LeagueTrajectoryChartModeValue;
+    action: LeagueTrajectoryChartActionValue;
+    input_method: LeagueTrajectoryChartInputMethodValue;
+  };
+  season_recap_chart_interacted: {
+    chart_kind: SeasonRecapChartKindValue;
+    action: SeasonRecapChartActionValue;
+    input_method: SeasonRecapChartInputMethodValue;
+    axis_id?: ManagerFingerprintAxisTelemetryValue;
+  };
+  entity_detail_modal_opened: {
+    entity_kind: EntityDetailModalKindValue;
+    viewport_class: ViewportClassValue;
+    has_switcher?: boolean;
+    is_managed_club?: boolean;
+    has_shortlist_upgrades?: boolean;
+    has_verified_quote?: boolean;
+    is_tracked?: boolean;
+  };
+  detail_entity_switched: {
+    entity_kind: DetailEntitySwitchKindValue;
+    method: DetailEntitySwitchMethodValue;
+    has_search: boolean;
+    compact: boolean;
+  };
+  player_detail_role_fit_changed: {
+    phase: PlayerDetailRoleFitPhaseValue;
+    is_assigned_default: boolean;
+    has_custom_weight: boolean;
+  };
+  player_detail_attr_filter_changed: {
+    group: PlayerDetailAttrFilterGroupValue;
+    is_goalkeeper: boolean;
+  };
+  player_detail_compare_changed: {
+    mode: PlayerDetailCompareModeValue;
+    candidate_count: number;
+  };
+  player_detail_shortlist_upgrade_opened: {
+    upgrade_count: number;
+    has_multiple_upgrades: boolean;
+  };
+  player_detail_quick_action_clicked: {
+    action: PlayerDetailQuickActionValue;
+    surface: PlayerDetailQuickActionSurfaceValue;
+    is_managed_club: boolean;
   };
   play_vs_instructions_handoff: {
     target: PlayVsInstructionsHandoffTargetValue;

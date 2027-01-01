@@ -31,6 +31,7 @@ import { ChartPointInspector } from './ChartPointInspector';
 import { doesDateRangeSpanYears, formatShortChartDate } from './chartScaleHelpers';
 import { formatDisplayDate } from '../../utils/dateFormat';
 import { ResponsiveChartFrame } from './ResponsiveChartFrame';
+import { captureEvent, type MatchLogSeasonScopeValue } from '../../utils/telemetry';
 
 export interface MatchXgMomentumChartProps {
   matches: MatchLogEntry[];
@@ -68,11 +69,10 @@ export const MatchXgMomentumChart: React.FC<MatchXgMomentumChartProps> = ({
   );
 
   const [internalSeason, setInternalSeason] = useState<string>('');
+  const resolveSeasonScope = (season: string): MatchLogSeasonScopeValue =>
+    season === 'ALL' ? 'all' : season === currentSeason ? 'current' : 'historical';
+
   const selectedSeason = controlledSeason ?? internalSeason;
-  const setSelectedSeason = (s: string) => {
-    setInternalSeason(s);
-    onSeasonChange?.(s);
-  };
   const activeSeason =
     selectedSeason && (selectedSeason === 'ALL' || seasons.includes(selectedSeason))
       ? selectedSeason
@@ -105,10 +105,6 @@ export const MatchXgMomentumChart: React.FC<MatchXgMomentumChartProps> = ({
 
   const [internalScope, setInternalScope] = useState<MatchCompetitionFilter | null>(null);
   const scope = controlledScope ?? internalScope;
-  const setScope = (nextScope: MatchCompetitionFilter) => {
-    setInternalScope(nextScope);
-    onScopeChange?.(nextScope);
-  };
   const activeScope: MatchCompetitionFilter =
     scope ?? (scopeCounts.competitive > 0 ? 'competitive' : 'all');
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -128,6 +124,50 @@ export const MatchXgMomentumChart: React.FC<MatchXgMomentumChartProps> = ({
     () => filtered.filter((m) => typeof m.xGFor === 'number' && typeof m.xGAgainst === 'number'),
     [filtered],
   );
+
+  const setSelectedSeason = (s: string) => {
+    const changed = s !== activeSeason;
+    setInternalSeason(s);
+    if (onSeasonChange) {
+      onSeasonChange(s);
+    } else if (changed) {
+      captureEvent('match_xg_momentum_interacted', {
+        control: 'season',
+        view_mode: effectiveViewMode,
+        season_scope: resolveSeasonScope(s),
+        competition: activeScope,
+        match_count: xgMatches.length,
+      });
+    }
+  };
+
+  const setScope = (nextScope: MatchCompetitionFilter) => {
+    const changed = nextScope !== activeScope;
+    setInternalScope(nextScope);
+    if (onScopeChange) {
+      onScopeChange(nextScope);
+    } else if (changed) {
+      captureEvent('match_xg_momentum_interacted', {
+        control: 'scope',
+        view_mode: effectiveViewMode,
+        season_scope: resolveSeasonScope(activeSeason),
+        competition: nextScope,
+        match_count: xgMatches.length,
+      });
+    }
+  };
+
+  const handleViewModeChange = (nextMode: ChartViewMode) => {
+    if (nextMode === effectiveViewMode) return;
+    setViewMode(nextMode);
+    captureEvent('match_xg_momentum_interacted', {
+      control: 'view_mode',
+      view_mode: nextMode,
+      season_scope: resolveSeasonScope(activeSeason),
+      competition: activeScope,
+      match_count: xgMatches.length,
+    });
+  };
 
   // Hundreds of plotted markers in a 350 px wide SVG overlap into noise and cost
   // thousands of nodes, so the chart draws a recent window. The list view and the
@@ -280,7 +320,7 @@ export const MatchXgMomentumChart: React.FC<MatchXgMomentumChartProps> = ({
               <ChartRankedListToggle
                 idPrefix={viewTogglePrefix}
                 mode={effectiveViewMode}
-                onChange={setViewMode}
+                onChange={handleViewModeChange}
                 ariaLabel="Switch match xG momentum between chart and match list"
                 listLabel="Match List"
                 count={xgMatches.length}
@@ -514,10 +554,28 @@ export const MatchXgMomentumChart: React.FC<MatchXgMomentumChartProps> = ({
             pageSize={30}
             itemLabel="matches in this chart list"
             className="pt-2"
-            onShowMore={() =>
-              setVisibleRowLimit((prev) => nextWindowLimit(prev, 30, rankedRows.length))
-            }
-            onShowAll={() => setVisibleRowLimit(rankedRows.length)}
+            onShowMore={() => {
+              setVisibleRowLimit((prev) => nextWindowLimit(prev, 30, rankedRows.length));
+              captureEvent('match_xg_momentum_interacted', {
+                control: 'pagination',
+                view_mode: effectiveViewMode,
+                season_scope: resolveSeasonScope(activeSeason),
+                competition: activeScope,
+                pagination_action: 'show_more',
+                match_count: xgMatches.length,
+              });
+            }}
+            onShowAll={() => {
+              setVisibleRowLimit(rankedRows.length);
+              captureEvent('match_xg_momentum_interacted', {
+                control: 'pagination',
+                view_mode: effectiveViewMode,
+                season_scope: resolveSeasonScope(activeSeason),
+                competition: activeScope,
+                pagination_action: 'show_all',
+                match_count: xgMatches.length,
+              });
+            }}
           />
         </div>
       ) : (
@@ -640,7 +698,20 @@ export const MatchXgMomentumChart: React.FC<MatchXgMomentumChartProps> = ({
                             : 'middle';
 
                     return (
-                      <g key={m.id} onClick={() => setSelectedId(m.id)} className="cursor-pointer">
+                      <g
+                        key={m.id}
+                        onClick={() => {
+                          setSelectedId(m.id);
+                          captureEvent('match_xg_momentum_interacted', {
+                            control: 'point_selected',
+                            view_mode: effectiveViewMode,
+                            season_scope: resolveSeasonScope(activeSeason),
+                            competition: activeScope,
+                            match_count: xgMatches.length,
+                          });
+                        }}
+                        className="cursor-pointer"
+                      >
                         <title>
                           {`${formatDisplayDate(m.date)} vs ${m.opponent} (${m.venue}): ${resultWord} ${m.score}, xG ${(m.xGFor ?? 0).toFixed(2)} to ${(m.xGAgainst ?? 0).toFixed(2)}`}
                         </title>
@@ -885,7 +956,16 @@ export const MatchXgMomentumChart: React.FC<MatchXgMomentumChartProps> = ({
                     activeIndex={selectedIndex}
                     onSelectIndex={(nextIndex) => {
                       const target = plotMatches[nextIndex];
-                      if (target) setSelectedId(target.id);
+                      if (target) {
+                        setSelectedId(target.id);
+                        captureEvent('match_xg_momentum_interacted', {
+                          control: 'stepper',
+                          view_mode: effectiveViewMode,
+                          season_scope: resolveSeasonScope(activeSeason),
+                          competition: activeScope,
+                          match_count: xgMatches.length,
+                        });
+                      }
                     }}
                     previousLabel="Previous match"
                     nextLabel="Next match"

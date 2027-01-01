@@ -3665,4 +3665,220 @@ describe('MatchLogArchive lazy chart chunk fault boundaries', () => {
       harness.cleanup();
     }
   });
+
+  test('R981: emits match_log_drawer_toggled across desktop drawers and mobile disclosures, splits_panel comp cards, xg_chart scope, and MatchXgMomentumChart controls', async () => {
+    const harness = createComponentTestHarness({ width: 1280, height: 900 });
+    resetUsageSignalStateForTests();
+    resetTelemetryStateForTests();
+    const captured: Array<{ event: string; properties?: Record<string, unknown> }> = [];
+
+    try {
+      await initTelemetry(
+        { posthogKey: 'phc_match_log_r981' },
+        {
+          loadPostHog: async () => ({
+            init: () => {},
+            capture: (event, properties) => {
+              captured.push({ event, properties });
+            },
+          }),
+        },
+      );
+
+      const hydrated = makeComponentHydratedSave();
+      const baseMatch = hydrated.updatedMatches[0]!;
+      const matches: MatchLogEntry[] = [
+        {
+          ...baseMatch,
+          id: 'r981-m1',
+          eventNumber: 1,
+          date: '10/08/2026',
+          competition: 'Belgian First Division B',
+          opponent: 'KVK Tienen',
+          venue: 'H',
+          result: 'W',
+          score: '2 - 0',
+          xGFor: 2.1,
+          xGAgainst: 0.7,
+        },
+        {
+          ...baseMatch,
+          id: 'r981-m2',
+          eventNumber: 2,
+          date: '17/08/2026',
+          competition: 'Belgian Cup',
+          opponent: 'RWDM',
+          venue: 'A',
+          result: 'D',
+          score: '1 - 1',
+          xGFor: 1.3,
+          xGAgainst: 1.1,
+        },
+        {
+          ...baseMatch,
+          id: 'r981-m3',
+          eventNumber: 3,
+          date: '24/08/2026',
+          competition: 'Friendly',
+          opponent: 'Club Brugge',
+          venue: 'H',
+          result: 'L',
+          score: '0 - 2',
+          xGFor: 0.6,
+          xGAgainst: 1.9,
+        },
+      ];
+      const upcomingFixtures = [
+        {
+          dateIso: '2026-09-01',
+          dateDmy: '01/09/2026',
+          opponent: 'Deinze',
+          venue: 'H' as const,
+          competition: 'Belgian First Division B',
+        },
+      ];
+
+      // Preload lazy chart chunks so React Suspense resolves cleanly inside act()
+      await Promise.all([
+        import('./charts/MatchXgMomentumChart'),
+        import('./charts/WageValueAndPulseCharts'),
+        import('./charts/RollingXgTrendChart'),
+      ]);
+
+      // 1. Desktop utility drawers emit match_log_drawer_toggled once per toggle
+      const desktopView = render(
+        <CurrencyProvider currencySymbol="€">
+          <MatchLogArchive
+            matches={matches}
+            upcomingFixtures={upcomingFixtures}
+            clubName="KSC Lokeren-Temse"
+            saveDate="25/08/2026"
+            importCoverage="full_save"
+          />
+        </CurrencyProvider>,
+      );
+      await act(async () => {
+        await harness.flushMicrotasks(10);
+      });
+
+      fireEvent.click(screen.getByRole('button', { name: /Run-In/i }));
+      fireEvent.click(screen.getByRole('button', { name: /Saved Tables/i }));
+      fireEvent.click(screen.getByRole('button', { name: /Conquest Dex/i }));
+      // Closing Conquest Dex via its own inner disclosure button must emit once (not double-count)
+      const innerDexToggle = harness.document.querySelector(
+        '#match-conquest-dex-desktop-panel [aria-expanded="true"]',
+      ) as HTMLButtonElement | null;
+      assert.ok(innerDexToggle, 'Expected inner Conquest Dex disclosure toggle');
+      fireEvent.click(innerDexToggle);
+
+      fireEvent.click(screen.getByRole('button', { name: /Analytics/i }));
+      await act(async () => {
+        await harness.flushMicrotasks(15);
+      });
+
+      const drawerEvents = captured.filter((e) => e.event === 'match_log_drawer_toggled');
+      assert.equal(drawerEvents.length, 5);
+      assert.deepEqual(
+        drawerEvents.map((e) => [
+          e.properties?.drawer,
+          e.properties?.surface,
+          e.properties?.expanded,
+        ]),
+        [
+          ['run_in', 'desktop_bar', true],
+          ['saved_tables', 'desktop_bar', true],
+          ['conquest_dex', 'desktop_bar', true],
+          ['conquest_dex', 'desktop_bar', false],
+          ['analytics', 'desktop_bar', true],
+        ],
+      );
+
+      // 2. Splits panel competition card emits match_log_filtered with surface: 'splits_panel'
+      const cupCard = screen.getByRole('button', { name: /Cup\s+1\s+0W-1D-0L/i });
+      fireEvent.click(cupCard);
+      const splitsCompEvents = captured.filter(
+        (e) =>
+          e.event === 'match_log_filtered' &&
+          e.properties?.control === 'competition' &&
+          e.properties?.surface === 'splits_panel',
+      );
+      assert.equal(splitsCompEvents.length, 1);
+      assert.equal(splitsCompEvents[0].properties?.competition, 'cup');
+
+      desktopView.unmount();
+
+      // 3. Mobile stacked disclosures emit match_log_drawer_toggled with surface: 'mobile_panel'
+      captured.length = 0;
+      harness.matchMedia.setMatches(() => true);
+      const mobileView = render(
+        <CurrencyProvider currencySymbol="€">
+          <MatchLogArchive
+            matches={matches}
+            upcomingFixtures={upcomingFixtures}
+            clubName="KSC Lokeren-Temse"
+            saveDate="25/08/2026"
+            importCoverage="full_save"
+          />
+        </CurrencyProvider>,
+      );
+
+      fireEvent.click(screen.getByRole('button', { name: /Expand Run-In/i }));
+      fireEvent.click(screen.getByRole('button', { name: /Saved Record Tables/i }));
+      fireEvent.click(screen.getByRole('button', { name: /Conquest Dex/i }));
+      await act(async () => {
+        await harness.flushMicrotasks(15);
+      });
+
+      const mobileDrawerEvents = captured.filter((e) => e.event === 'match_log_drawer_toggled');
+      assert.equal(mobileDrawerEvents.length, 3);
+      assert.deepEqual(
+        mobileDrawerEvents.map((e) => [e.properties?.drawer, e.properties?.surface]),
+        [
+          ['run_in', 'mobile_panel'],
+          ['saved_tables', 'mobile_panel'],
+          ['conquest_dex', 'mobile_panel'],
+        ],
+      );
+      mobileView.unmount();
+
+      // 4. Standalone MatchXgMomentumChart emits match_xg_momentum_interacted across controls
+      captured.length = 0;
+      harness.matchMedia.setMatches(() => false);
+      const { MatchXgMomentumChart } = await import('./charts/MatchXgMomentumChart');
+      const chartView = render(<MatchXgMomentumChart matches={matches} saveDate="25/08/2026" />);
+
+      // Point click
+      const pointGroup = chartView.container.querySelector('svg g.cursor-pointer');
+      assert.ok(pointGroup, 'Expected clickable xG chart point');
+      fireEvent.click(pointGroup);
+
+      // Stepper
+      fireEvent.click(screen.getByRole('button', { name: /Next match/i }));
+
+      // Uncontrolled scope switch
+      fireEvent.click(screen.getByRole('button', { name: /^All \(3\)$/i }));
+
+      // View mode toggle to Match List
+      fireEvent.click(screen.getByRole('tab', { name: /Match List/i }));
+
+      const xgEvents = captured.filter((e) => e.event === 'match_xg_momentum_interacted');
+      assert.deepEqual(
+        xgEvents.map((e) => e.properties?.control),
+        ['point_selected', 'stepper', 'scope', 'view_mode'],
+      );
+
+      // Zero PII in any emitted event
+      for (const entry of captured) {
+        const json = JSON.stringify(entry.properties ?? {});
+        assert.equal(json.includes('Tienen'), false);
+        assert.equal(json.includes('RWDM'), false);
+        assert.equal(json.includes('Brugge'), false);
+      }
+
+      chartView.unmount();
+    } finally {
+      resetTelemetryStateForTests();
+      resetUsageSignalStateForTests();
+    }
+  });
 });

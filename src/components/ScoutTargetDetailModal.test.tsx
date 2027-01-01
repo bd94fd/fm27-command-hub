@@ -674,6 +674,18 @@ describe('ScoutTargetDetailModal interactive DOM tests (R415)', () => {
         captured.map((entry) => ({ event: entry.event, props: entry.properties })),
         [
           {
+            event: 'entity_detail_modal_opened',
+            props: {
+              entity_kind: 'scout_target',
+              viewport_class: 'desktop',
+              has_switcher: false,
+              is_managed_club: false,
+              has_verified_quote: false,
+              is_tracked: false,
+              app_version: '1.0.0',
+            },
+          },
+          {
             event: 'scout_dossier_tab_changed',
             props: { tab: 'attributes', app_version: '1.0.0' },
           },

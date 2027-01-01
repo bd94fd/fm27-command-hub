@@ -2084,8 +2084,8 @@
         },
         {
           "slug": "fm27-workflow-season-recap",
-          "name": "Core workflow: Season Recap tabs, Best XI Lab, Squad Grades, Player Spotlight & Turning Points",
-          "description": "Tracks season_recap_tab_changed, best_xi_lab_interacted, season_recap_grades_filtered, season_recap_spotlight_interacted, and season_recap_turning_points_interacted totals.",
+          "name": "Core workflow: Season Recap tabs, Best XI Lab, Squad Grades, Player Spotlight, Turning Points & Charts",
+          "description": "Tracks season_recap_tab_changed, best_xi_lab_interacted, season_recap_grades_filtered, season_recap_spotlight_interacted, season_recap_turning_points_interacted, and season_recap_chart_interacted totals.",
           "tags": [
             "fm27-managed",
             "fm27-tile:fm27-workflow-season-recap"
@@ -2137,6 +2137,12 @@
                   "event": "season_recap_turning_points_interacted",
                   "name": "Turning Points interacted",
                   "math": "total"
+                },
+                {
+                  "kind": "EventsNode",
+                  "event": "season_recap_chart_interacted",
+                  "name": "Season Recap chart interacted",
+                  "math": "total"
                 }
               ],
               "trendsFilter": {
@@ -2148,8 +2154,8 @@
         },
         {
           "slug": "fm27-workflow-league-report",
-          "name": "Core workflow: League Report scope & Analyst handoffs",
-          "description": "Tracks league_report_scope_changed and league_report_analyst_handoff totals.",
+          "name": "Core workflow: League Report scope, Trajectory Chart & Analyst handoffs",
+          "description": "Tracks league_report_scope_changed, league_report_analyst_handoff, and league_trajectory_chart_interacted totals.",
           "tags": [
             "fm27-managed",
             "fm27-tile:fm27-workflow-league-report"
@@ -2182,6 +2188,12 @@
                   "kind": "EventsNode",
                   "event": "league_report_analyst_handoff",
                   "name": "League report Analyst handoff",
+                  "math": "total"
+                },
+                {
+                  "kind": "EventsNode",
+                  "event": "league_trajectory_chart_interacted",
+                  "name": "League trajectory chart interacted",
                   "math": "total"
                 }
               ],
@@ -4572,6 +4584,82 @@
           }
         },
         {
+          "slug": "fm27-detail-modal-workflow-adoption",
+          "name": "Detail Modals: Opens, entity switching & Player Detail interactions",
+          "description": "Tracks entity_detail_modal_opened, detail_entity_switched, player_detail_role_fit_changed, player_detail_attr_filter_changed, player_detail_compare_changed, player_detail_shortlist_upgrade_opened, and player_detail_quick_action_clicked totals.",
+          "tags": [
+            "fm27-managed",
+            "fm27-tile:fm27-detail-modal-workflow-adoption"
+          ],
+          "query": {
+            "kind": "InsightVizNode",
+            "source": {
+              "kind": "TrendsQuery",
+              "dateRange": {
+                "date_from": "-30d"
+              },
+              "interval": "day",
+              "filterTestAccounts": false,
+              "properties": [
+                {
+                  "key": "distinct_id",
+                  "value": "fm27-command-hub-server",
+                  "operator": "is_not",
+                  "type": "event"
+                }
+              ],
+              "series": [
+                {
+                  "kind": "EventsNode",
+                  "event": "entity_detail_modal_opened",
+                  "name": "Entity detail modal opened",
+                  "math": "total"
+                },
+                {
+                  "kind": "EventsNode",
+                  "event": "detail_entity_switched",
+                  "name": "Detail entity switched",
+                  "math": "total"
+                },
+                {
+                  "kind": "EventsNode",
+                  "event": "player_detail_role_fit_changed",
+                  "name": "Player detail role fit changed",
+                  "math": "total"
+                },
+                {
+                  "kind": "EventsNode",
+                  "event": "player_detail_attr_filter_changed",
+                  "name": "Player detail attr filter changed",
+                  "math": "total"
+                },
+                {
+                  "kind": "EventsNode",
+                  "event": "player_detail_compare_changed",
+                  "name": "Player detail compare changed",
+                  "math": "total"
+                },
+                {
+                  "kind": "EventsNode",
+                  "event": "player_detail_shortlist_upgrade_opened",
+                  "name": "Player detail shortlist upgrade opened",
+                  "math": "total"
+                },
+                {
+                  "kind": "EventsNode",
+                  "event": "player_detail_quick_action_clicked",
+                  "name": "Player detail quick action clicked",
+                  "math": "total"
+                }
+              ],
+              "trendsFilter": {
+                "display": "ActionsBar",
+                "showLegend": true
+              }
+            }
+          }
+        },
+        {
           "slug": "fm27-shortlist-membership-activity",
           "name": "Recruitment: Shortlist membership additions & removals",
           "description": "Tracks recruitment_shortlist_players_added and recruitment_shortlist_players_removed totals.",
@@ -5025,8 +5113,8 @@
         },
         {
           "slug": "fm27-match-log-workflow-adoption",
-          "name": "Matches workflow: Edits, deletions, restores, debriefs & ad-hoc filters",
-          "description": "Tracks match_log_match_edited, match_log_match_deleted, match_log_match_restored, match_log_debrief_toggled, and match_log_filtered totals across Match Log Archive and Match Log cards.",
+          "name": "Matches workflow: Edits, deletions, restores, debriefs, drawers, filters & xG chart",
+          "description": "Tracks match_log_match_edited, match_log_match_deleted, match_log_match_restored, match_log_debrief_toggled, match_log_filtered, match_log_drawer_toggled, and match_xg_momentum_interacted totals across Match Log Archive, cards, and xG charts.",
           "tags": [
             "fm27-managed",
             "fm27-tile:fm27-match-log-workflow-adoption"
@@ -5077,6 +5165,18 @@
                   "kind": "EventsNode",
                   "event": "match_log_filtered",
                   "name": "Match Log filtered",
+                  "math": "total"
+                },
+                {
+                  "kind": "EventsNode",
+                  "event": "match_log_drawer_toggled",
+                  "name": "Match Log drawer toggled",
+                  "math": "total"
+                },
+                {
+                  "kind": "EventsNode",
+                  "event": "match_xg_momentum_interacted",
+                  "name": "Match xG momentum interacted",
                   "math": "total"
                 }
               ],

@@ -1,5 +1,6 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useRovingTablist } from '../hooks/useRovingTablist';
+import { useIsMobileViewport } from '../hooks/useIsMobileViewport';
 import { ToggleButton } from './ToggleButton';
 import { PrimaryButton } from './ui/PrimaryButton';
 import { useCurrency } from '../context/CurrencyContext';
@@ -179,7 +180,27 @@ export const ScoutTargetDetailModal: React.FC<ScoutTargetDetailModalProps> = ({
   zIndexClass,
 }) => {
   const { currencySymbol } = useCurrency();
+  const isCompactViewport = useIsMobileViewport('compact');
   const [activeTab, setActiveTab] = useState<DossierTab>('fit');
+  const wasOpenRef = useRef(false);
+  const isOpen = Boolean(target);
+  const hasVerifiedQuote = Boolean(
+    agentQuote ? formatAgentQuoteBadge(agentQuote, currencySymbol) : null,
+  );
+
+  useEffect(() => {
+    if (isOpen && !wasOpenRef.current) {
+      captureEvent('entity_detail_modal_opened', {
+        entity_kind: 'scout_target',
+        viewport_class: isCompactViewport ? 'mobile' : 'desktop',
+        has_switcher: false,
+        is_managed_club: false,
+        has_verified_quote: hasVerifiedQuote,
+        is_tracked: isTracked,
+      });
+    }
+    wasOpenRef.current = isOpen;
+  }, [hasVerifiedQuote, isCompactViewport, isOpen, isTracked]);
   const handleTabChange = (nextTab: DossierTab) => {
     if (nextTab === activeTab) return;
     setActiveTab(nextTab);

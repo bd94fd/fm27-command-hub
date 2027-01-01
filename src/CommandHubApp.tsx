@@ -549,21 +549,25 @@ export function CommandHubApp({
     }
   }, [calibrationLabOpen, developerDiagnosticsEnabled, setCalibrationLabOpen]);
 
+  const isPlayerDetailOpen = Boolean(selectedPlayer);
   useEffect(() => {
-    if (selectedPlayer) trackFeatureOpen('player_detail_open');
-  }, [selectedPlayer?.id]);
+    if (isPlayerDetailOpen) trackFeatureOpen('player_detail_open');
+  }, [isPlayerDetailOpen]);
 
+  const isStaffDetailOpen = Boolean(selectedStaff);
   useEffect(() => {
-    if (selectedStaff) trackFeatureOpen('staff_detail_open');
-  }, [selectedStaff?.id]);
+    if (isStaffDetailOpen) trackFeatureOpen('staff_detail_open');
+  }, [isStaffDetailOpen]);
 
+  const isScoutTargetDetailOpen = Boolean(selectedShortlistTarget);
   useEffect(() => {
-    if (selectedShortlistTarget) trackFeatureOpen('scout_target_detail_open');
-  }, [selectedShortlistTarget?.uid]);
+    if (isScoutTargetDetailOpen) trackFeatureOpen('scout_target_detail_open');
+  }, [isScoutTargetDetailOpen]);
 
+  const isFindSimilarOpen = Boolean(findSimilarPlayer);
   useEffect(() => {
-    if (findSimilarPlayer) trackFeatureOpen('find_similar_replacements_open');
-  }, [findSimilarPlayer?.id]);
+    if (isFindSimilarOpen) trackFeatureOpen('find_similar_replacements_open');
+  }, [isFindSimilarOpen]);
 
   // Handle Android home-screen shortcut URLs (?tab=tactics, ?tab=squad, ?action=sync).
   // The active tab is seeded from the launch URL above, so this only handles the toast.

@@ -1951,7 +1951,11 @@ describe('R382: session-scoped storage boundary and unified transition reset', (
       );
       assert.equal(await demoAdapter.putSaveHistoryPoint(demoSnap1), true);
       assert.equal(await demoAdapter.putSaveHistoryPoint(demoSnap2), true);
+      assert.equal(await demoAdapter.putSaveHistoryPoint(demoSnap2), true);
       assert.equal((await demoAdapter.listSaveHistoryPoints()).length, 2);
+      assert.equal((await demoAdapter.listLatestSaveHistoryPoints(0)).length, 0);
+      assert.equal((await demoAdapter.listLatestSaveHistoryPoints(1, 'FC Northbridge')).length, 1);
+      assert.equal((await demoAdapter.listLatestSaveHistoryPoints(2)).length, 2);
       assert.equal(await demoAdapter.deleteSaveHistoryPoint('demo-snap-1'), true);
       assert.equal((await demoAdapter.listSaveHistoryPoints()).length, 1);
 

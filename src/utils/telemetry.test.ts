@@ -7800,4 +7800,295 @@ describe('telemetry', () => {
     captureEvent('tactics_sandbox_toggled', { enabled: true, draft_edit_count: 0 });
     assert.equal(captured.length, 2, 'Opt-out must suppress R942 telemetry events');
   });
+
+  test('R981: visual charts, detail modals, and Match Log drawer/xG events enforce strict allowlists, strip PII, and honor opt-out', async () => {
+    setUsageSignalsEnabled(true, storage);
+
+    // Solution 1: Visual charts
+    assert.deepEqual(
+      sanitizeAnalyticsProperties('player_chart_inspected', {
+        chart_kind: 'output_percentile_pizza',
+        action: 'baseline_switched',
+        baseline: 'position_group',
+        output_domain: 'attacking',
+        playerName: 'Bukayo Saka',
+        sliceLabel: 'Goals/90',
+      }),
+      {
+        chart_kind: 'output_percentile_pizza',
+        action: 'baseline_switched',
+        baseline: 'position_group',
+        output_domain: 'attacking',
+      },
+    );
+
+    assert.deepEqual(
+      sanitizeAnalyticsProperties('league_trajectory_chart_interacted', {
+        mode: 'position',
+        action: 'pin',
+        input_method: 'chart_click',
+        opponent: 'Ajax',
+        matchday: 14,
+      }),
+      {
+        mode: 'position',
+        action: 'pin',
+        input_method: 'chart_click',
+      },
+    );
+
+    assert.deepEqual(
+      sanitizeAnalyticsProperties('league_trajectory_chart_interacted', {
+        mode: 'elo',
+        action: 'mode_switched',
+        input_method: 'button',
+      }),
+      {
+        mode: 'elo',
+        action: 'mode_switched',
+        input_method: 'button',
+      },
+    );
+
+    assert.deepEqual(
+      sanitizeAnalyticsProperties('season_recap_chart_interacted', {
+        chart_kind: 'manager_fingerprint',
+        action: 'pin',
+        input_method: 'axis_button',
+        axis_id: 'youth_recruitment',
+        opponent: 'Club Brugge',
+        score: '2-0',
+      }),
+      {
+        chart_kind: 'manager_fingerprint',
+        action: 'pin',
+        input_method: 'axis_button',
+        axis_id: 'youth_recruitment',
+      },
+    );
+
+    // Solution 2: Detail modals
+    assert.deepEqual(
+      sanitizeAnalyticsProperties('entity_detail_modal_opened', {
+        entity_kind: 'scout_target',
+        has_switcher: true,
+        is_managed_club: false,
+        has_verified_quote: true,
+        is_tracked: true,
+        player_name: 'Sam Peeters',
+        staff_name: 'Janssen',
+        entity_id: 'p-123',
+        club_name: 'KVV Zelzate',
+      }),
+      {
+        entity_kind: 'scout_target',
+        has_switcher: true,
+        is_managed_club: false,
+        has_verified_quote: true,
+        is_tracked: true,
+      },
+    );
+
+    assert.deepEqual(
+      sanitizeAnalyticsProperties('detail_entity_switched', {
+        entity_kind: 'player',
+        method: 'picker',
+        has_search: true,
+        compact: false,
+        query: 'Saka',
+        entity_id: 'p-99',
+      }),
+      {
+        entity_kind: 'player',
+        method: 'picker',
+        has_search: true,
+        compact: false,
+      },
+    );
+
+    assert.deepEqual(
+      sanitizeAnalyticsProperties('player_detail_role_fit_changed', {
+        phase: 'in_possession',
+        has_custom_weight: true,
+        role_name: 'Advanced Playmaker',
+      }),
+      {
+        phase: 'in_possession',
+        has_custom_weight: true,
+      },
+    );
+
+    assert.deepEqual(
+      sanitizeAnalyticsProperties('player_detail_attr_filter_changed', {
+        group: 'mental',
+        playerName: 'Hidden',
+      }),
+      { group: 'mental' },
+    );
+
+    assert.deepEqual(
+      sanitizeAnalyticsProperties('player_detail_compare_changed', {
+        mode: 'teammate',
+        candidate_count: 6,
+        comparison_player_id: 'p-42',
+      }),
+      { mode: 'teammate', candidate_count: 6 },
+    );
+
+    assert.deepEqual(
+      sanitizeAnalyticsProperties('player_detail_shortlist_upgrade_opened', {
+        upgrade_count: 3,
+        has_multiple_upgrades: true,
+        player_name: 'Hidden',
+      }),
+      { upgrade_count: 3, has_multiple_upgrades: true },
+    );
+
+    assert.deepEqual(
+      sanitizeAnalyticsProperties('player_detail_quick_action_clicked', {
+        action: 'find_similar',
+        surface: 'mobile_strip',
+        player_id: 'p-1',
+      }),
+      { action: 'find_similar', surface: 'mobile_strip' },
+    );
+
+    // Solution 3: Match Log drawers, xg_chart surface, and xG momentum chart
+    assert.deepEqual(
+      sanitizeAnalyticsProperties('match_log_filtered', {
+        control: 'competition',
+        surface: 'xg_chart',
+        season_scope: 'current',
+        competition: 'league',
+        venue: 'all',
+        has_formation_filter: false,
+        opponent: 'Gent',
+      }),
+      {
+        control: 'competition',
+        surface: 'xg_chart',
+        season_scope: 'current',
+        competition: 'league',
+        venue: 'all',
+        has_formation_filter: false,
+      },
+    );
+
+    assert.deepEqual(
+      sanitizeAnalyticsProperties('match_log_drawer_toggled', {
+        drawer: 'run_in',
+        surface: 'desktop_bar',
+        expanded: true,
+        item_count: 5,
+        club_name: 'KVV Zelzate',
+        opponent: 'Anderlecht',
+      }),
+      {
+        drawer: 'run_in',
+        surface: 'desktop_bar',
+        expanded: true,
+        item_count: 5,
+      },
+    );
+
+    assert.deepEqual(
+      sanitizeAnalyticsProperties('match_xg_momentum_interacted', {
+        control: 'pagination',
+        view_mode: 'list',
+        season_scope: 'all',
+        competition: 'competitive',
+        pagination_action: 'show_more',
+        match_count: 42,
+        opponent: 'Genk',
+        score: '3-1',
+        date: '2027-02-14',
+      }),
+      {
+        control: 'pagination',
+        view_mode: 'list',
+        season_scope: 'all',
+        competition: 'competitive',
+        pagination_action: 'show_more',
+        match_count: 42,
+      },
+    );
+
+    // Reject invalid enums & negative integers
+    assert.equal(
+      sanitizeAnalyticsProperties('league_trajectory_chart_interacted', {
+        mode: 'invalid',
+        action: 'hover',
+        input_method: 'mouse',
+      }),
+      undefined,
+    );
+    assert.equal(
+      sanitizeAnalyticsProperties('entity_detail_modal_opened', {
+        entity_kind: 'club',
+      }),
+      undefined,
+    );
+    assert.equal(
+      sanitizeAnalyticsProperties('match_log_drawer_toggled', {
+        drawer: 'unknown',
+        surface: 'sidebar',
+        item_count: -1,
+      }),
+      undefined,
+    );
+    assert.equal(
+      sanitizeAnalyticsProperties('match_xg_momentum_interacted', {
+        control: 'hover',
+        pagination_action: 'reset',
+        match_count: -5,
+      }),
+      undefined,
+    );
+
+    const captured: Array<{ event: string; properties?: Record<string, unknown> }> = [];
+    await initTelemetry(
+      { posthogKey: 'phc_r981_catalog_test' },
+      {
+        loadPostHog: async () => ({
+          init: () => {},
+          capture: (event, properties) => {
+            captured.push({ event, properties });
+          },
+        }),
+      },
+    );
+
+    captureEvent('league_trajectory_chart_interacted', {
+      mode: 'points',
+      action: 'pin',
+      input_method: 'chart_click',
+    });
+    captureEvent('entity_detail_modal_opened', {
+      entity_kind: 'player',
+      viewport_class: 'desktop',
+      has_switcher: true,
+    });
+    captureEvent('match_log_drawer_toggled', {
+      drawer: 'analytics',
+      surface: 'desktop_bar',
+      expanded: true,
+      item_count: 10,
+    });
+    assert.equal(captured.length, 3);
+
+    setUsageSignalsEnabled(false, storage);
+    captureEvent('season_recap_chart_interacted', {
+      chart_kind: 'goal_margins',
+      action: 'select',
+      input_method: 'chart_click',
+    });
+    captureEvent('match_xg_momentum_interacted', {
+      control: 'point_selected',
+      view_mode: 'chart',
+      season_scope: 'current',
+      competition: 'competitive',
+      match_count: 12,
+    });
+    assert.equal(captured.length, 3, 'Opt-out must suppress R981 telemetry events');
+  });
 });
