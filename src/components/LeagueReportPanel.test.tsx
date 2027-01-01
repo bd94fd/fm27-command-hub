@@ -4634,4 +4634,183 @@ describe('R374 LeagueReportPanel & ClubBaselineStrip integration', () => {
 
     view.unmount();
   });
+
+  test('R959: injectLazyModuleFault covers LeaguePlayerLeadersView, PlayerLeadersSummaryCard, LeagueMatchEvidenceTray, and StandingsRaceReplay with Reload View recovery', async () => {
+    const origError = console.error;
+    console.error = () => {};
+
+    const rows = make16ClubRows();
+    const fixtures = [
+      {
+        homeClubUid: 101,
+        awayClubUid: 102,
+        homeGoals: 2,
+        awayGoals: 1,
+        dateIso: '2026-12-10',
+        played: true,
+      },
+      {
+        homeClubUid: 102,
+        awayClubUid: 103,
+        homeGoals: 2,
+        awayGoals: 1,
+        dateIso: '2026-12-14',
+        played: true,
+      },
+      {
+        homeClubUid: 103,
+        awayClubUid: 101,
+        homeGoals: 1,
+        awayGoals: 2,
+        dateIso: '2026-12-18',
+        played: true,
+      },
+      {
+        homeClubUid: 101,
+        awayClubUid: 104,
+        homeGoals: 3,
+        awayGoals: 0,
+        dateIso: '2026-12-22',
+        played: true,
+      },
+      {
+        homeClubUid: 104,
+        awayClubUid: 102,
+        homeGoals: 0,
+        awayGoals: 1,
+        dateIso: '2026-12-26',
+        played: true,
+      },
+    ];
+    const leagueStanding: DecodedFmSavePayload['leagueStanding'] = {
+      competitionName: 'Premier Division',
+      position: 3,
+      totalTeams: 16,
+      played: 12,
+      won: 8,
+      drawn: 1,
+      lost: 3,
+      goalsFor: 23,
+      goalsAgainst: 12,
+      goalDiff: 11,
+      points: 25,
+      homeSplit: {
+        played: 6,
+        won: 5,
+        drawn: 1,
+        lost: 0,
+        goalsFor: 14,
+        goalsAgainst: 4,
+        points: 16,
+      },
+      awaySplit: {
+        played: 6,
+        won: 3,
+        drawn: 0,
+        lost: 3,
+        goalsFor: 9,
+        goalsAgainst: 8,
+        points: 9,
+      },
+      top5: [],
+      nextOpponentStanding: null,
+      rows,
+      fixtures,
+    };
+    const players: PlayerRecord[] = [
+      makePlayer({ id: 'gk1', name: 'First GK', position: 'GK' }),
+      makePlayer({ id: 'fwd1', name: 'Lead ST', position: 'ST' }),
+    ];
+
+    const cases: Array<{
+      key: string;
+      scopeLabel: string;
+      trigger: () => Promise<void> | void;
+    }> = [
+      {
+        key: 'LeagueReportPanel:LeaguePlayerLeadersView',
+        scopeLabel: 'Player Leaders',
+        trigger: () => {
+          fireEvent.click(screen.getByRole('button', { name: 'Player Leaders' }));
+        },
+      },
+      {
+        key: 'LeagueReportPanel:PlayerLeadersSummaryCard',
+        scopeLabel: 'Player Leaders Summary',
+        trigger: () => {
+          fireEvent.click(screen.getByRole('button', { name: 'Player Leaders' }));
+        },
+      },
+      {
+        key: 'LeagueReportPanel:LeagueMatchEvidenceTray',
+        scopeLabel: 'Match Evidence',
+        trigger: () => {
+          fireEvent.click(screen.getByRole('button', { name: /wins for Albion Rovers/i }));
+        },
+      },
+      {
+        key: 'LeagueReportPanel:StandingsRaceReplay',
+        scopeLabel: 'Standings Race',
+        trigger: async () => {
+          fireEvent.click(screen.getByRole('button', { name: 'Season Charts' }));
+          const raceBtn = await screen.findByRole(
+            'button',
+            { name: /Standings Race/i },
+            { timeout: 5000 },
+          );
+          fireEvent.click(raceBtn);
+        },
+      },
+    ];
+
+    try {
+      for (const spec of cases) {
+        const clearFault = injectLazyModuleFault({
+          kind: 'component',
+          key: spec.key,
+          error: new Error(`Simulated ${spec.key} chunk failure`),
+          times: Number.POSITIVE_INFINITY,
+        });
+
+        const view = render(
+          <CurrencyProvider currencySymbol="£">
+            <LeagueReportPanel
+              clubName="FC Northbridge"
+              players={players}
+              leagueStanding={leagueStanding}
+              divisionBenchmarks={SAMPLE_BENCHMARKS}
+              competitionRules={SAMPLE_RULES}
+            />
+          </CurrencyProvider>,
+        );
+
+        await spec.trigger();
+
+        const fallbackPattern = new RegExp(
+          `${spec.scopeLabel} encountered an unexpected data issue`,
+          'i',
+        );
+        await screen.findByText(fallbackPattern, undefined, { timeout: 5000 });
+
+        clearFault();
+        fireEvent.click(screen.getByRole('button', { name: 'Reload View' }));
+
+        await waitFor(
+          () => {
+            assert.equal(
+              screen.queryByText(fallbackPattern),
+              null,
+              `Expected ${spec.key} to recover cleanly after Reload View`,
+            );
+          },
+          { timeout: 5000 },
+        );
+
+        view.unmount();
+      }
+    } finally {
+      console.error = origError;
+      resetLazyModuleFaults();
+    }
+  });
 });

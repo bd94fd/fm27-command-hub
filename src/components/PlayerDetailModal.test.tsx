@@ -22,6 +22,7 @@ import { CurrencyProvider } from '../context/CurrencyContext';
 import { WorkspaceSessionProvider } from '../context/WorkspaceSessionContext';
 import { analyzePlayerCard } from '../utils/playerCardAnalysis';
 import { ROLE_WEIGHT_PROFILES_STORAGE_KEY } from '../utils/roleWeightProfilesSchema';
+import { injectLazyModuleFault, resetLazyModuleFaults } from '../utils/lazyModuleCache';
 import { PlayerDetailModal } from './PlayerDetailModal';
 
 function renderWithProviders(ui: React.ReactElement) {
@@ -1182,5 +1183,85 @@ describe('PlayerDetailModal interactive component tests', () => {
         !roleBadge.className.includes('shrink-0'),
       `Expected RolesTab StatusBadge to allow wrapping without shrink-0, got: ${roleBadge.className}`,
     );
+  });
+
+  test('R959: injectLazyModuleFault covers AttributesTab, RolesTab, EngineTab, and ContractTab with Reload View recovery', async () => {
+    const origError = console.error;
+    console.error = () => {};
+    const squad = makeComponentSquad();
+    const striker = squad.find((p) => p.id === 'st-1') ?? makeComponentPlayer();
+
+    const cases: Array<{ key: string; tabName: RegExp; scopeLabel: string }> = [
+      {
+        key: 'PlayerDetailModal:AttributesTab',
+        tabName: /Attributes|Attrs/i,
+        scopeLabel: 'Player Attributes',
+      },
+      {
+        key: 'PlayerDetailModal:RolesTab',
+        tabName: /Roles/i,
+        scopeLabel: 'Player Roles',
+      },
+      {
+        key: 'PlayerDetailModal:EngineTab',
+        tabName: /Engine/i,
+        scopeLabel: 'Player Engine & Charts',
+      },
+      {
+        key: 'PlayerDetailModal:ContractTab',
+        tabName: /Contract/i,
+        scopeLabel: 'Player Contract & Stats',
+      },
+    ];
+
+    try {
+      for (const spec of cases) {
+        const clearFault = injectLazyModuleFault({
+          kind: 'component',
+          key: spec.key,
+          error: new Error(`Simulated ${spec.key} chunk failure`),
+          times: Number.POSITIVE_INFINITY,
+        });
+
+        const view = renderWithProviders(
+          <PlayerDetailModal
+            player={striker}
+            squadPlayers={squad}
+            shortlists={[]}
+            isManagedClubPlayer
+            onClose={() => {}}
+            onAddRecruitment={() => {}}
+            onAddToShortlist={() => {}}
+          />,
+        );
+
+        fireEvent.click(screen.getByRole('tab', { name: spec.tabName }));
+
+        const fallbackPattern = new RegExp(
+          `${spec.scopeLabel.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')} encountered an unexpected data issue`,
+          'i',
+        );
+        await screen.findByText(fallbackPattern, undefined, { timeout: 5000 });
+
+        clearFault();
+        fireEvent.click(screen.getByRole('button', { name: 'Reload View' }));
+
+        await waitFor(
+          () => {
+            assert.equal(
+              screen.queryByText(fallbackPattern),
+              null,
+              `Expected ${spec.key} to recover cleanly after Reload View`,
+            );
+          },
+          { timeout: 5000 },
+        );
+
+        view.unmount();
+      }
+    } finally {
+      console.error = origError;
+      resetLazyModuleFaults();
+    }
   });
 });

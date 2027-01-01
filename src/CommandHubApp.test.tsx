@@ -2808,4 +2808,97 @@ describe('R590 CommandHubApp recovery, conflict, and persistence tests', () => {
       restoreIndexedDb();
     }
   });
+
+  test('R959: injectLazyModuleFault catches CommandHubApp:AppOverlays and CommandHubApp:PwaStatusBanners and recovers via Reload View', async () => {
+    const originalConsoleError = console.error;
+    console.error = () => {};
+    const restoreIndexedDb = installInMemoryIndexedDb(harness.window);
+    let unmount: (() => void) | null = null;
+
+    try {
+      // 1. CommandHubApp:AppOverlays fault + Reload View recovery
+      const disposeOverlaysFault = injectLazyModuleFault({
+        kind: 'component',
+        key: 'CommandHubApp:AppOverlays',
+        error: new Error('Simulated AppOverlays chunk failure'),
+        times: Infinity,
+      });
+
+      const { CommandHubApp } = await import('./CommandHubApp');
+      const view = render(<CommandHubApp />);
+      unmount = view.unmount;
+
+      await act(async () => {
+        await harness.flushMicrotasks(10);
+      });
+
+      // Open Save Library drawer from header to mount AppOverlays
+      fireEvent.click(screen.getByRole('button', { name: /open Save Library/i }));
+
+      await screen.findByText('Overlay could not load', undefined, { timeout: 5000 });
+
+      disposeOverlaysFault();
+
+      const overlayReload = await screen.findByRole('button', { name: /Reload View/i });
+      await act(async () => {
+        fireEvent.click(overlayReload);
+      });
+
+      await waitFor(
+        () => {
+          assert.equal(screen.queryByText('Overlay could not load'), null);
+        },
+        { timeout: 5000 },
+      );
+
+      // Close Save Library drawer
+      fireEvent.keyDown(harness.window, { key: 'Escape' });
+
+      // 2. CommandHubApp:PwaStatusBanners fault + Reload View recovery
+      const disposeBannersFault = injectLazyModuleFault({
+        kind: 'component',
+        key: 'CommandHubApp:PwaStatusBanners',
+        error: new Error('Simulated PwaStatusBanners chunk failure'),
+        times: Infinity,
+      });
+
+      Object.defineProperty(harness.window.navigator, 'onLine', {
+        value: false,
+        configurable: true,
+      });
+      harness.window.dispatchEvent(new harness.window.Event('offline'));
+
+      const bannerAlert = await screen.findByRole('alert', undefined, { timeout: 5000 });
+      assert.match(
+        bannerAlert.textContent ?? '',
+        /Status banners encountered an unexpected data issue/,
+      );
+
+      disposeBannersFault();
+
+      const bannerReload = await screen.findByRole('button', { name: /Reload View/i });
+      await act(async () => {
+        fireEvent.click(bannerReload);
+      });
+
+      await waitFor(
+        () => {
+          assert.equal(
+            screen.queryByText(/Status banners encountered an unexpected data issue/),
+            null,
+          );
+        },
+        { timeout: 5000 },
+      );
+    } finally {
+      if (unmount) {
+        await act(async () => {
+          unmount?.();
+        });
+      }
+      resetLazyModuleFaults();
+      console.error = originalConsoleError;
+      restoreIndexedDb();
+    }
+  });
 });

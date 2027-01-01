@@ -9,6 +9,7 @@ import type { DecodedFmSavePayload, HydratedSaveState } from '../utils/fmSaveHyd
 import type { MatchLogEntry, PlayerRecord, StaffRecord } from '../types/fm27.ts';
 import type { DeepJourneyReport } from '../services/saveCache.ts';
 import type { BackgroundSyncStatus } from '../components/shell/backgroundSync.ts';
+import { injectLazyModuleFault, resetLazyModuleFaults } from '../utils/lazyModuleCache.ts';
 
 function makeDecodedPayload(
   clubName: string,
@@ -2903,4 +2904,85 @@ test('R958: useFmSaveImport hook delegates before and after lazy controller load
   assert.equal(rollbackCalls, 1);
   assert.equal(confirmCalls, 1);
   assert.equal(resetCalls, 1);
+});
+
+test('R959: injectLazyModuleFault intercepts useFmSaveImport:fmSaveImportRuntime and recovers cleanly on retry', async () => {
+  const React = await import('react');
+  const { renderToStaticMarkup } = await import('react-dom/server');
+  const { useFmSaveImport } = await import('./useFmSaveImport.ts');
+
+  const deps: FmSaveImportDeps = {
+    players: [],
+    staff: [],
+    matches: [],
+    saveDate: '10/03/2027',
+    nextFixture: '--',
+    leagueStandingSub: '--',
+    wageSpend: '--',
+    balance: '--',
+    hydratedFmSave: null,
+    setPlayers: () => {},
+    setStaff: () => {},
+    setMatches: () => {},
+    setSaveDate: () => {},
+    setNextFixture: () => {},
+    setLeagueStandingSub: () => {},
+    setWageSpend: () => {},
+    setBalance: () => {},
+    setHydratedFmSave: () => {},
+    setSnapshotHistoryRevision: () => {},
+    setLatestJourneyReport: () => {},
+    setBackgroundSyncStatus: () => {},
+    showGlobalToast: () => {},
+    onRecoveryPreviewChange: () => {},
+  };
+  let applyCalls = 0;
+  const stubController = {
+    applyDecodedSave: async () => {
+      applyCalls += 1;
+      return {} as HydratedSaveState;
+    },
+    rollbackInterimSave: () => false,
+    confirmPartialRecovery: () => false,
+    resetImportBaseline: () => {},
+    getImportEpoch: () => 0,
+    preSyncBaselineRef: { current: null },
+    latestJourneyPromiseRef: { current: null },
+  };
+
+  let api: ReturnType<typeof useFmSaveImport> | null = null;
+  function Probe() {
+    api = useFmSaveImport(deps, {
+      loadRuntime: async () =>
+        ({
+          createFmSaveImportController: () => stubController,
+        }) as unknown as typeof import('./fmSaveImportRuntime.ts'),
+    });
+    return null;
+  }
+  renderToStaticMarkup(React.createElement(Probe));
+  assert.ok(api);
+  const hookApi = api as ReturnType<typeof useFmSaveImport>;
+  const payload = makeDecodedPayload('Wrexham', 'Paul Mullin', '12/03/2027');
+
+  try {
+    injectLazyModuleFault({
+      kind: 'module',
+      key: 'useFmSaveImport:fmSaveImportRuntime',
+      error: new Error('Simulated fmSaveImportRuntime chunk failure'),
+      times: 1,
+    });
+
+    await assert.rejects(
+      () => hookApi.applyDecodedSave(payload),
+      /Simulated fmSaveImportRuntime chunk failure/,
+    );
+    assert.equal(applyCalls, 0);
+
+    // Retry after 1-shot fault clears succeeds cleanly
+    await hookApi.applyDecodedSave(payload);
+    assert.equal(applyCalls, 1);
+  } finally {
+    resetLazyModuleFaults();
+  }
 });

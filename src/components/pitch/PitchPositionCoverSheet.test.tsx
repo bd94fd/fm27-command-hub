@@ -21,6 +21,7 @@ import type { PositionCoverCandidate } from '../../utils/pitchLensHelpers';
 import { findShortlistCoverTargets } from '../../utils/pitchShortlistCover';
 import { initTelemetry, resetTelemetryStateForTests } from '../../utils/telemetry';
 import { resetUsageSignalStateForTests } from '../../utils/usageSignals';
+import { injectLazyModuleFault, resetLazyModuleFaults } from '../../utils/lazyModuleCache';
 import { PitchPositionCoverSheet } from './PitchPositionCoverSheet';
 
 function makeSlot(withPlayer = true): SolvedSlot {
@@ -507,6 +508,63 @@ describe('R723 PitchPositionCoverSheet interactions', () => {
     } finally {
       resetTelemetryStateForTests();
       resetUsageSignalStateForTests();
+    }
+  });
+
+  test('R959: injectLazyModuleFault catches PitchPositionCoverSheet:QuickCompareSheet in OverlayBoundary and recovers via Reload View', async () => {
+    const origError = console.error;
+    console.error = () => {};
+    try {
+      const clearFault = injectLazyModuleFault({
+        kind: 'component',
+        key: 'PitchPositionCoverSheet:QuickCompareSheet',
+        error: new Error('Simulated QuickCompareSheet chunk failure'),
+        times: Number.POSITIVE_INFINITY,
+      });
+
+      const slot = makeSlot(true);
+      const naturalCover = makeComponentPlayer({
+        id: 'st-2',
+        uid: 3002,
+        name: 'Bram Verhoeven',
+        position: 'ST (C)',
+      });
+      const candidates: PositionCoverCandidate[] = [
+        {
+          player: naturalCover,
+          isNaturalPosition: true,
+          combinedFitPct: 79,
+        } as PositionCoverCandidate,
+      ];
+      render(
+        <PitchPositionCoverSheet
+          isOpen={true}
+          onClose={() => {}}
+          slot={slot}
+          candidates={candidates}
+          recruitmentTargets={[]}
+          onSwapIntoSlot={() => {}}
+          onSelectPlayer={() => {}}
+          onOpenFullShortlistForSlot={() => {}}
+        />,
+      );
+
+      fireEvent.click(screen.getByRole('button', { name: /VS — Compare Bram Verhoeven/i }));
+
+      await screen.findByText('Quick Compare could not load', undefined, { timeout: 5000 });
+
+      clearFault();
+      fireEvent.click(screen.getByRole('button', { name: 'Reload View' }));
+
+      await waitFor(
+        () => {
+          assert.equal(screen.queryByText('Quick Compare could not load'), null);
+        },
+        { timeout: 5000 },
+      );
+    } finally {
+      console.error = origError;
+      resetLazyModuleFaults();
     }
   });
 });

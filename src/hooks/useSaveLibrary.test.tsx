@@ -17,6 +17,7 @@ import type { SaveLibraryEntry } from '../services/saveCache';
 import type { DecodedFmSavePayload } from '../utils/fmSaveHydrator';
 import { initTelemetry, resetTelemetryStateForTests } from '../utils/telemetry';
 import { resetUsageSignalStateForTests, setUsageSignalsEnabled } from '../utils/usageSignals';
+import { injectLazyModuleFault, resetLazyModuleFaults } from '../utils/lazyModuleCache';
 import { resetCrossTabSyncForTests } from '../services/crossTabSync';
 
 const ARSENAL_ENTRY: SaveLibraryEntry = {
@@ -1897,6 +1898,85 @@ test('useSaveLibrary reacts to remote saveLibrary cross-tab updates, clears on c
     } else {
       (window as unknown as { BroadcastChannel?: unknown }).BroadcastChannel = prevBroadcastChannel;
     }
+    harness.cleanup();
+  }
+});
+
+test('R959: injectLazyModuleFault intercepts useSaveLibrary:saveLibraryRuntime and useSaveLibrary:crossTabSync and recovers on retry', async () => {
+  const harness = createComponentTestHarness();
+  const originalWarn = console.warn;
+  console.warn = () => {};
+  const unhandled: unknown[] = [];
+  const onUnhandled = (reason: unknown) => {
+    unhandled.push(reason);
+  };
+  process.on('unhandledRejection', onUnhandled);
+
+  try {
+    const deps: SaveLibraryRuntimeDeps = {
+      listSaveLibraryEntries: async () => [ARSENAL_ENTRY],
+      loadCachedSaveByKey: async () => null,
+      deleteSaveLibraryEntry: async () => true,
+      assertValidDecodedFmSavePayload: (raw) => raw as DecodedFmSavePayload,
+      clearPersistedFmState: async () => {},
+    };
+
+    const opts: UseSaveLibraryOptions = {
+      clubName: 'Arsenal FC',
+      saveDate: '14 Mar 2027',
+      isDemoMode: false,
+      setShowSaveLibrary: () => {},
+      applyDecodedSave: async () => {},
+      pauseAutosave: () => {},
+      cancelPendingRestore: () => {},
+      resumeAutosave: () => {},
+      syncKnownRevision: () => {},
+      resetWorkspaceForClear: () => {},
+      resetTransientWorkspaceState: () => {},
+      showGlobalToast: () => {},
+      loadDeps: async () => deps,
+    };
+
+    // 1. Cross-tab sync fault on mount is caught silently without unhandled rejections
+    injectLazyModuleFault({
+      kind: 'module',
+      key: 'useSaveLibrary:crossTabSync',
+      error: new Error('Simulated crossTabSync chunk failure'),
+      times: 1,
+    });
+
+    const hook = mountUseSaveLibrary(opts);
+    await act(async () => {
+      await harness.flushMicrotasks(6);
+    });
+    assert.deepEqual(unhandled, []);
+
+    // 2. saveLibraryRuntime fault surfaces loadError and recovers cleanly on retry
+    injectLazyModuleFault({
+      kind: 'module',
+      key: 'useSaveLibrary:saveLibraryRuntime',
+      error: new Error('Simulated saveLibraryRuntime chunk failure'),
+      times: 1,
+    });
+
+    await act(async () => {
+      await hook.current.refreshLibrary();
+    });
+    assert.match(hook.current.loadError ?? '', /Could not load your Save Library right now/i);
+    assert.equal(hook.current.entries.length, 0);
+
+    // Retry after 1-shot fault expires succeeds cleanly
+    await act(async () => {
+      await hook.current.refreshLibrary();
+    });
+    assert.equal(hook.current.loadError, null);
+    assert.equal(hook.current.entries.length, 1);
+    assert.equal(hook.current.entries[0]?.clubName, 'Arsenal FC');
+    assert.deepEqual(unhandled, []);
+  } finally {
+    process.off('unhandledRejection', onUnhandled);
+    resetLazyModuleFaults();
+    console.warn = originalWarn;
     harness.cleanup();
   }
 });

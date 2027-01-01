@@ -10,9 +10,11 @@ import {
   fireEvent,
   render,
   screen,
+  waitFor,
   within,
   type ComponentTestHarness,
 } from '../test/domTestHarness';
+import { injectLazyModuleFault, resetLazyModuleFaults } from '../utils/lazyModuleCache';
 import {
   activateAndAssertFocusPreserved,
   assertFocusNotDroppedToBody,
@@ -1431,5 +1433,54 @@ describe('MatchLogCard interactive handlers', () => {
     );
 
     view.unmount();
+  });
+
+  test('R959: injectLazyModuleFault catches MatchLogCard:MatchLogDebriefPanel in LazyBoundary and recovers via Reload View', async () => {
+    const origError = console.error;
+    console.error = () => {};
+    try {
+      const clearFault = injectLazyModuleFault({
+        kind: 'component',
+        key: 'MatchLogCard:MatchLogDebriefPanel',
+        error: new Error('Simulated MatchLogDebriefPanel chunk failure'),
+        times: Number.POSITIVE_INFINITY,
+      });
+
+      const match = makeComponentMatch({ opponent: 'RWDM', score: '2-1' });
+      render(
+        <MatchLogCard
+          match={match}
+          seasonLabel="2026/27"
+          compBucket="league"
+          isDebriefOpen={true}
+          onToggleDebrief={() => {}}
+          debrief={makeDebrief()}
+          hasAiDebrief={false}
+          isLoadingAi={false}
+          onRequestAiDebrief={() => {}}
+        />,
+      );
+
+      await screen.findByText(/Match Debrief encountered an unexpected data issue/i, undefined, {
+        timeout: 5000,
+      });
+
+      clearFault();
+      fireEvent.click(screen.getByRole('button', { name: 'Reload View' }));
+
+      await waitFor(
+        () => {
+          assert.equal(
+            screen.queryByText(/Match Debrief encountered an unexpected data issue/i),
+            null,
+          );
+          assert.ok(screen.getByText('Clinical home control'));
+        },
+        { timeout: 5000 },
+      );
+    } finally {
+      console.error = origError;
+      resetLazyModuleFaults();
+    }
   });
 });
