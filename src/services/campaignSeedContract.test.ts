@@ -233,7 +233,7 @@ test('R315: verify-gate and CI/release workflows wire the deterministic browser-
   assert.match(releaseWorkflow, /npm run e2e:seeded/);
 });
 
-test('R432 / R505: ci.yml runs 4-way parallel browser-suite matrix with browser-audits aggregator and merge_group readiness', () => {
+test('R432 / R505 / R963: ci.yml runs 5-way parallel browser-suite matrix with browser-audits aggregator and merge_group readiness', () => {
   const repoRoot = resolve(process.cwd());
   const verifyGate = readFileSync(resolve(repoRoot, 'scripts/verify-gate.mjs'), 'utf8');
   const ciWorkflow = readFileSync(resolve(repoRoot, '.github/workflows/ci.yml'), 'utf8');
@@ -271,7 +271,7 @@ test('R432 / R505: ci.yml runs 4-way parallel browser-suite matrix with browser-
   );
   assert.match(roadmapJob, /github\.event_name == 'merge_group'/);
 
-  // Parallel build-browser-bundle + 4-way browser-suite matrix
+  // Parallel build-browser-bundle + 5-way browser-suite matrix
   const [, afterBuildBundle = ''] = ciWorkflow.split(/^  build-browser-bundle:\s*$/m);
   assert.ok(afterBuildBundle.length > 0, 'ci.yml must define the build-browser-bundle job');
   const buildBundleJob = afterBuildBundle.split(/^  [a-z0-9-]+:\s*$/m)[0];
@@ -290,6 +290,10 @@ test('R432 / R505: ci.yml runs 4-way parallel browser-suite matrix with browser-
   assert.match(browserSuiteJob, /^\s+runs-on:\s*ubuntu-latest\s*$/m);
   assert.match(browserSuiteJob, /^\s+timeout-minutes:\s*15\s*$/m);
   assert.match(browserSuiteJob, /^\s+fail-fast:\s*false\s*$/m);
+  assert.match(
+    browserSuiteJob,
+    /suite:\s*\[e2e-seeded-desktop,\s*e2e-seeded-mobile,\s*a11y-audit,\s*ui-audit,\s*device-matrix\]/,
+  );
   assert.match(
     browserSuiteJob,
     /^\s+needs:\s*\[build-browser-bundle\]\s*$/m,
@@ -312,12 +316,14 @@ test('R432 / R505: ci.yml runs 4-way parallel browser-suite matrix with browser-
   assert.match(setupNodeDepsAction, /actions\/cache@[0-9a-f]{40}\s+#\s+v6\b/);
   assert.match(setupNodeDepsAction, /npm ci/);
   assert.match(browserSuiteJob, /actions\/download-artifact@[0-9a-f]{40}\s+#\s+v8\b/);
+  assert.match(browserSuiteJob, /RATE_LIMIT_MAX_REQUESTS:\s*'1000'/);
   assert.match(browserSuiteJob, /node scripts\/with-prod-server\.mjs/);
   assert.match(browserSuiteJob, /--ready-path \/api\/health/);
-  assert.match(browserSuiteJob, /npm run e2e:seeded/);
+  assert.match(browserSuiteJob, /npm run e2e:seeded -- --profile=desktop/);
+  assert.match(browserSuiteJob, /npm run e2e:seeded -- --profile=mobile/);
   assert.match(browserSuiteJob, /npm run a11y:audit -- --seed=builtin/);
   assert.match(browserSuiteJob, /npm run ui:audit -- --seed=builtin/);
-  assert.match(browserSuiteJob, /npm run device:matrix/);
+  assert.match(browserSuiteJob, /npm run device:matrix -- --seed=builtin/);
 
   // Aggregator browser-audits job
   const [, afterBrowserAudits = ''] = ciWorkflow.split(/^  browser-audits:\s*$/m);
@@ -350,7 +356,14 @@ test('R432 / R505: ci.yml runs 4-way parallel browser-suite matrix with browser-
   assert.match(releaseWorkflow, /dry_run_tag:/);
   assert.match(releaseWorkflow, /git merge-base --is-ancestor HEAD origin\/main/);
   assert.match(releaseWorkflow, /run:\s*npm run verify:gate\s*$/m);
-  assert.match(releaseWorkflow, /npm run e2e:seeded/);
+  assert.match(
+    releaseWorkflow,
+    /suite:\s*\[e2e-seeded-desktop,\s*e2e-seeded-mobile,\s*a11y-audit,\s*ui-audit,\s*device-matrix\]/,
+  );
+  assert.match(releaseWorkflow, /RATE_LIMIT_MAX_REQUESTS:\s*'1000'/);
+  assert.match(releaseWorkflow, /npm run e2e:seeded -- --profile=desktop/);
+  assert.match(releaseWorkflow, /npm run e2e:seeded -- --profile=mobile/);
+  assert.match(releaseWorkflow, /npm run device:matrix -- --seed=builtin/);
   assert.match(verifyGate, /'licenses:check'/);
   assert.match(verifyGate, /'smoke:analyst-eval'/);
   assert.match(releaseWorkflow, /^  browser-audits:\s*$/m);

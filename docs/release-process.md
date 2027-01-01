@@ -31,7 +31,7 @@ Troubleshooting and local bypass:
 
 ### Full pre-push gate
 
-Run `npm run verify:gate` on the Node version pinned in `.nvmrc` (Node 26, matching `package.json` `engines.node`) before pushing. All five Node.js dependency-installing workflows (`ci.yml`, `release.yml`, `weekly-upstream-check.yml`, `analyst-eval.yml`, and `smoke-e2e.yml`) provision Node 26 and `node_modules` through the shared local composite action `.github/actions/setup-node-deps/action.yml`, which pins `actions/setup-node` (without `cache: 'npm'`) and `actions/cache` keyed on `node-modules-${{ runner.os }}-${{ hashFiles('.nvmrc', 'package-lock.json') }}`, running `npm ci` only on cache misses. In CI (`.github/workflows/ci.yml`), `verify` runs `npm run verify:gate` (which includes `build:server`, `licenses:check`, and `smoke:analyst-eval`) alongside `npm run audit:security` and `npm run check:fmsave`, while a parallel `build-browser-bundle` job + 4-way `browser-suite` matrix (`fail-fast: false`, without Python/`fmsave`) builds `dist/` and `dist-server/server.mjs` (`npm run build && npm run build:server`) and runs `npm run e2e:seeded`, `npm run a11y:audit -- --seed=builtin`, `npm run ui:audit -- --seed=builtin`, and `npm run device:matrix` concurrently against the bundled production server (`node dist-server/server.mjs`) on port `12000`, aggregated by the `browser-audits` job (`needs: [browser-suite]`, `if: always()`). In releases (`.github/workflows/release.yml`), `build-and-verify` invokes `npm run audit:security` and offline `npm run verify:gate` (which already includes `build:server`, `licenses:check`, and `smoke:analyst-eval`) in parallel with `build-browser-bundle` and a 4-way `browser-audits` matrix (`e2e-seeded`, `a11y-audit`, `ui-audit`, `device-matrix`, booting `node dist-server/server.mjs` via `scripts/with-prod-server.mjs`). Workflows install `fmsave==0.26.3` from `requirements-fmsave.txt` with `actions/setup-python@v7` pip caching keyed on `requirements-fmsave.txt`, `.github/workflows/auto-merge.yml` cleans `refs/pull/<number>/merge` Actions caches inline after automated merges, and `.github/workflows/cache-cleanup.yml` handles manual PR closes (`pull_request` `closed`) and daily stale-PR sweeps (`17 3 * * *`).
+Run `npm run verify:gate` on the Node version pinned in `.nvmrc` (Node 26, matching `package.json` `engines.node`) before pushing. All five Node.js dependency-installing workflows (`ci.yml`, `release.yml`, `weekly-upstream-check.yml`, `analyst-eval.yml`, and `smoke-e2e.yml`) provision Node 26 and `node_modules` through the shared local composite action `.github/actions/setup-node-deps/action.yml`, which pins `actions/setup-node` (without `cache: 'npm'`) and `actions/cache` keyed on `node-modules-${{ runner.os }}-${{ hashFiles('.nvmrc', 'package-lock.json') }}`, running `npm ci` only on cache misses. In CI (`.github/workflows/ci.yml`), `verify` runs `npm run verify:gate` (which includes `build:server`, `licenses:check`, and `smoke:analyst-eval`) alongside `npm run audit:security` and `npm run check:fmsave`, while a parallel `build-browser-bundle` job + 5-way `browser-suite` matrix (`fail-fast: false`, without Python/`fmsave`) builds `dist/` and `dist-server/server.mjs` (`npm run build && npm run build:server`) and runs `npm run e2e:seeded -- --profile=desktop` (`e2e-seeded-desktop`), `npm run e2e:seeded -- --profile=mobile` (`e2e-seeded-mobile`), `npm run a11y:audit -- --seed=builtin`, `npm run ui:audit -- --seed=builtin`, and `npm run device:matrix -- --seed=builtin` concurrently against the bundled production server (`node dist-server/server.mjs`) on port `12000`, aggregated by the `browser-audits` job (`needs: [browser-suite]`, `if: always()`). In releases (`.github/workflows/release.yml`), `build-and-verify` invokes `npm run audit:security` and offline `npm run verify:gate` (which already includes `build:server`, `licenses:check`, and `smoke:analyst-eval`) in parallel with `build-browser-bundle` and a 5-way `browser-audits` matrix (`e2e-seeded-desktop`, `e2e-seeded-mobile`, `a11y-audit`, `ui-audit`, `device-matrix` running `device:matrix -- --seed=builtin`, booting `node dist-server/server.mjs` via `scripts/with-prod-server.mjs`). Workflows install `fmsave==0.26.3` from `requirements-fmsave.txt` with `actions/setup-python@v7` pip caching keyed on `requirements-fmsave.txt`, `.github/workflows/auto-merge.yml` cleans `refs/pull/<number>/merge` Actions caches inline after automated merges, and `.github/workflows/cache-cleanup.yml` handles manual PR closes (`pull_request` `closed`) and daily stale-PR sweeps (`17 3 * * *`).
 
 `npm run verify:gate` runs all 18 non-browser checks in order:
 
@@ -56,7 +56,7 @@ npm run licenses:check                          # 17. Production licence allow l
 npm run smoke:analyst-eval                      # 18. Offline AI Analyst eval smoke check
 ```
 
-For full local PR CI parity (all 18 offline checks plus the 4 deterministic PR browser checks — `e2e:seeded`, `a11y:audit -- --seed=builtin`, `ui:audit -- --seed=builtin`, and `device:matrix` against `node dist-server/server.mjs`, ignoring any local `.fm` save — alongside wheel-dependent Python tests), run:
+For full local PR CI parity (all 18 offline checks plus the 4 deterministic local PR browser checks — `e2e:seeded`, `a11y:audit -- --seed=builtin`, `ui:audit -- --seed=builtin`, and `device:matrix -- --seed=builtin` against `node dist-server/server.mjs`, ignoring any local `.fm` save — alongside wheel-dependent Python tests), run:
 
 ```sh
 npm run verify:gate -- --browser=ci
@@ -154,7 +154,7 @@ Pyodide `.fm` decoding works cleanly in production too):
   (`gh-readonly-queue/main/*`) do not trigger Vercel preview builds or exhaust
   the daily build quota; pull requests and merge groups are verified by GitHub
   Actions (`roadmap` in `.github/workflows/roadmap-check.yml`, plus `verify` and
-  `browser-audits` — which aggregates the 4-way `browser-suite` matrix — in
+  `browser-audits` — which aggregates the 5-way `browser-suite` matrix — in
   `.github/workflows/ci.yml`). Both `.github/workflows/roadmap-check.yml` (with
   a pass-through `roadmap` step on `merge_group`) and `.github/workflows/ci.yml`
   listen on `merge_group` with `cancel-in-progress` scoped to `pull_request`
@@ -215,8 +215,9 @@ Main-branch protection is enforced by live GitHub Ruleset `27718811` on
    (reported by `.github/workflows/roadmap-check.yml`) and `verify` (reported by
    `.github/workflows/ci.yml`), with `strict_required_status_checks_policy: false`.
 4. **CI & merge-readiness scope (outside Ruleset `27718811`):**
-   `browser-audits` (aggregating `e2e-seeded`, `a11y-audit`, `ui-audit`, and
-   `device-matrix`) continues to run alongside `verify` in
+   `browser-audits` (aggregating `e2e-seeded-desktop`, `e2e-seeded-mobile`,
+   `a11y-audit`, `ui-audit`, and `device-matrix`) continues to run alongside
+   `verify` in
    `.github/workflows/ci.yml` on every pull request, and
    `.github/workflows/auto-merge.yml` still verifies that `CI` completed with
    `success` on `HEAD_SHA` before merging. Ruleset `27718811` does not enforce
@@ -262,8 +263,8 @@ To rehearse the full build, verification, browser audits, release notes, and arc
    - uploads `RELEASE_NOTES.md`, the tarball, and `SHA256SUMS.txt` as a short-lived workflow artifact.
 2. **`build-browser-bundle` (read-only, parallel with `build-and-verify`):**
    - restores Node 26 and cached `node_modules` via `./.github/actions/setup-node-deps`, builds `dist/` and `dist-server/server.mjs` (`npm run build && npm run build:server`), and uploads the short-lived `release-browser-bundle` artifact.
-3. **`browser-audits` (`needs: [build-browser-bundle]`, read-only 4-way matrix with `fail-fast: false`, parallel with `build-and-verify`):**
-   - restores Node 26 and cached `node_modules` via `./.github/actions/setup-node-deps`, downloads `release-browser-bundle`, and runs `e2e-seeded` (`npm run e2e:seeded`), `a11y-audit` (`npm run a11y:audit -- --seed=builtin`), `ui-audit` (`npm run ui:audit -- --seed=builtin`), and `device-matrix` (`npm run device:matrix`) in parallel against `node dist-server/server.mjs` on port `12000` via `scripts/with-prod-server.mjs`.
+3. **`browser-audits` (`needs: [build-browser-bundle]`, read-only 5-way matrix with `fail-fast: false`, parallel with `build-and-verify`):**
+   - restores Node 26 and cached `node_modules` via `./.github/actions/setup-node-deps`, downloads `release-browser-bundle`, and runs `e2e-seeded-desktop` (`npm run e2e:seeded -- --profile=desktop`), `e2e-seeded-mobile` (`npm run e2e:seeded -- --profile=mobile`), `a11y-audit` (`npm run a11y:audit -- --seed=builtin`), `ui-audit` (`npm run ui:audit -- --seed=builtin`), and `device-matrix` (`npm run device:matrix -- --seed=builtin`) in parallel against `node dist-server/server.mjs` on port `12000` via `scripts/with-prod-server.mjs`.
 4. **`publish-release` (`needs: [build-and-verify, browser-audits]`, gated on `github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')`, `contents: write`, `id-token: write`, `attestations: write`, no checkout):**
    - downloads the build artifacts,
    - generates GitHub SLSA build provenance attestations for `fm27-command-hub-<tag>-dist.tar.gz` and `SHA256SUMS.txt` via `actions/attest-build-provenance`,

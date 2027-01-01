@@ -3651,13 +3651,14 @@ test('R637: run-tests.mjs batches component tests across 2-4 bounded shared work
   );
 });
 
-test('R637 / R720: shared setup-node-deps composite action caches node_modules across all Node workflows and release.yml runs 4-way browser-audits matrix', () => {
+test('R637 / R720 / R963: shared setup-node-deps composite action caches node_modules across all Node workflows and ci.yml / release.yml run 5-way seeded browser matrices', () => {
   type WorkflowStep = {
     name?: string;
     id?: string;
     if?: string;
     uses?: string;
     shell?: string;
+    env?: Record<string, string>;
     with?: Record<string, unknown>;
     run?: string;
   };
@@ -3790,6 +3791,47 @@ test('R637 / R720: shared setup-node-deps composite action caches node_modules a
   );
   assert.ok(ciSuiteDownload, 'ci.yml browser-suite must download browser-bundle artifact');
   assert.equal(ciSuiteDownload.with?.name, 'browser-bundle');
+  assert.equal(ciSuite.strategy?.['fail-fast'], false);
+  const expectedBrowserMatrix = [
+    'e2e-seeded-desktop',
+    'e2e-seeded-mobile',
+    'a11y-audit',
+    'ui-audit',
+    'device-matrix',
+  ];
+  assert.deepEqual(ciSuite.strategy?.matrix?.suite, expectedBrowserMatrix);
+  const ciSuiteRunStep = ciSuite.steps?.find((s) => s.run?.includes('with-prod-server.mjs'));
+  assert.equal(
+    ciSuiteRunStep?.env?.RATE_LIMIT_MAX_REQUESTS,
+    '1000',
+    'ci.yml browser-suite must preserve RATE_LIMIT_MAX_REQUESTS=1000 across all 5 seeded legs',
+  );
+  const ciSuiteRun = String(ciSuiteRunStep?.run ?? '');
+  assert.match(
+    ciSuiteRun,
+    /e2e-seeded-desktop\)[\s\S]*npm run e2e:seeded -- --profile=desktop/,
+    'ci.yml browser-suite must run desktop seeded E2E via scripts/with-prod-server.mjs',
+  );
+  assert.match(
+    ciSuiteRun,
+    /e2e-seeded-mobile\)[\s\S]*npm run e2e:seeded -- --profile=mobile/,
+    'ci.yml browser-suite must run mobile seeded E2E via scripts/with-prod-server.mjs',
+  );
+  assert.match(
+    ciSuiteRun,
+    /a11y-audit\)[\s\S]*npm run a11y:audit -- --seed=builtin/,
+    'ci.yml browser-suite must run seeded a11y:audit via scripts/with-prod-server.mjs',
+  );
+  assert.match(
+    ciSuiteRun,
+    /ui-audit\)[\s\S]*npm run ui:audit -- --seed=builtin/,
+    'ci.yml browser-suite must run seeded ui:audit via scripts/with-prod-server.mjs',
+  );
+  assert.match(
+    ciSuiteRun,
+    /device-matrix\)[\s\S]*npm run device:matrix -- --seed=builtin/,
+    'ci.yml browser-suite must run seeded device:matrix via scripts/with-prod-server.mjs',
+  );
 
   const release = parsedWorkflows['release.yml'];
   const relVerify = release.jobs?.['build-and-verify'];
@@ -3807,17 +3849,38 @@ test('R637 / R720: shared setup-node-deps composite action caches node_modules a
   );
   assert.deepEqual(relAudits.needs, ['build-browser-bundle']);
   assert.equal(relAudits.strategy?.['fail-fast'], false);
-  assert.deepEqual(relAudits.strategy?.matrix?.suite, [
-    'e2e-seeded',
-    'a11y-audit',
-    'ui-audit',
-    'device-matrix',
-  ]);
+  assert.deepEqual(relAudits.strategy?.matrix?.suite, expectedBrowserMatrix);
   const relAuditsRunStep = relAudits.steps?.find((s) => s.run?.includes('with-prod-server.mjs'));
+  assert.equal(
+    relAuditsRunStep?.env?.RATE_LIMIT_MAX_REQUESTS,
+    '1000',
+    'release.yml browser-audits must preserve RATE_LIMIT_MAX_REQUESTS=1000 across all 5 seeded legs',
+  );
+  const relAuditsRun = String(relAuditsRunStep?.run ?? '');
   assert.match(
-    String(relAuditsRunStep?.run ?? ''),
-    /e2e-seeded\)[\s\S]*npm run e2e:seeded/,
-    'release.yml browser-audits must run npm run e2e:seeded via scripts/with-prod-server.mjs',
+    relAuditsRun,
+    /e2e-seeded-desktop\)[\s\S]*npm run e2e:seeded -- --profile=desktop/,
+    'release.yml browser-audits must run desktop seeded E2E via scripts/with-prod-server.mjs',
+  );
+  assert.match(
+    relAuditsRun,
+    /e2e-seeded-mobile\)[\s\S]*npm run e2e:seeded -- --profile=mobile/,
+    'release.yml browser-audits must run mobile seeded E2E via scripts/with-prod-server.mjs',
+  );
+  assert.match(
+    relAuditsRun,
+    /a11y-audit\)[\s\S]*npm run a11y:audit -- --seed=builtin/,
+    'release.yml browser-audits must run seeded a11y:audit via scripts/with-prod-server.mjs',
+  );
+  assert.match(
+    relAuditsRun,
+    /ui-audit\)[\s\S]*npm run ui:audit -- --seed=builtin/,
+    'release.yml browser-audits must run seeded ui:audit via scripts/with-prod-server.mjs',
+  );
+  assert.match(
+    relAuditsRun,
+    /device-matrix\)[\s\S]*npm run device:matrix -- --seed=builtin/,
+    'release.yml browser-audits must run seeded device:matrix via scripts/with-prod-server.mjs',
   );
   assert.deepEqual(relPublish.needs, ['build-and-verify', 'browser-audits']);
 
