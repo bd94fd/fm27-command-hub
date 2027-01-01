@@ -266,10 +266,10 @@ export const LeagueTrajectoryChart: React.FC<LeagueTrajectoryChartProps> = ({
               type="button"
               aria-pressed={mode === 'points'}
               onClick={() => handleModeChange('points')}
-              className={`min-h-[44px] desktop-shell:min-h-[36px] px-3 py-1 rounded-md text-xs font-medium transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${
+              className={`min-h-[44px] desktop-shell:min-h-[36px] px-3 py-1 rounded-md border text-xs font-medium transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${
                 mode === 'points'
-                  ? 'bg-slate-800/70 text-white shadow-xs font-semibold'
-                  : 'text-slate-400 hover:text-white'
+                  ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-300 font-semibold'
+                  : 'border-transparent text-slate-400 hover:text-white'
               }`}
             >
               Points Race
@@ -278,10 +278,10 @@ export const LeagueTrajectoryChart: React.FC<LeagueTrajectoryChartProps> = ({
               type="button"
               aria-pressed={mode === 'position'}
               onClick={() => handleModeChange('position')}
-              className={`min-h-[44px] desktop-shell:min-h-[36px] px-3 py-1 rounded-md text-xs font-medium transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${
+              className={`min-h-[44px] desktop-shell:min-h-[36px] px-3 py-1 rounded-md border text-xs font-medium transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${
                 mode === 'position'
-                  ? 'bg-slate-800/70 text-white shadow-xs font-semibold'
-                  : 'text-slate-400 hover:text-white'
+                  ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-300 font-semibold'
+                  : 'border-transparent text-slate-400 hover:text-white'
               }`}
             >
               Matchday Position
@@ -290,10 +290,10 @@ export const LeagueTrajectoryChart: React.FC<LeagueTrajectoryChartProps> = ({
               type="button"
               aria-pressed={mode === 'elo'}
               onClick={() => handleModeChange('elo')}
-              className={`min-h-[44px] desktop-shell:min-h-[36px] px-3 py-1 rounded-md text-xs font-medium transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${
+              className={`min-h-[44px] desktop-shell:min-h-[36px] px-3 py-1 rounded-md border text-xs font-medium transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${
                 mode === 'elo'
-                  ? 'bg-slate-800/70 text-white shadow-xs font-semibold'
-                  : 'text-slate-400 hover:text-white'
+                  ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-300 font-semibold'
+                  : 'border-transparent text-slate-400 hover:text-white'
               }`}
             >
               Elo Power Rating
@@ -303,7 +303,7 @@ export const LeagueTrajectoryChart: React.FC<LeagueTrajectoryChartProps> = ({
                 type="button"
                 aria-pressed={false}
                 onClick={onSelectStandingsRace}
-                className="min-h-[44px] desktop-shell:min-h-[36px] px-3 py-1 rounded-md text-xs font-medium text-slate-400 hover:text-white transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+                className="min-h-[44px] desktop-shell:min-h-[36px] px-3 py-1 rounded-md border border-transparent text-xs font-medium text-slate-400 hover:text-white transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
               >
                 Standings Race
               </button>

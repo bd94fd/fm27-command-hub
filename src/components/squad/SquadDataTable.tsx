@@ -11,7 +11,13 @@ import { renderColumnValue } from './squadBadges';
 import { useCurrency } from '../../context/CurrencyContext';
 import { CompareTrayToggle } from '../CompareTrayToggle';
 import { DataTable, type DataTableColumn } from '../DataTable';
-import { getAvailabilityTone, getStatusBadgeClass } from '../../design/statusTokens';
+import { StatusPillOverflow } from '../StatusPillOverflow';
+import {
+  getAvailabilityTone,
+  STATUS_PILL_CAPS,
+  STATUS_PRIORITY,
+  type PrioritizedStatusPill,
+} from '../../design/statusTokens';
 import { shouldActivateRowFromKey } from '../../utils/keyboardRowActivation';
 
 interface SquadDataTableProps {
@@ -143,6 +149,58 @@ const SquadDataTableInner: React.FC<SquadDataTableProps> = ({
       render: (row) => {
         const p = row.player;
         const roleSubline = [p.ipRole, p.oopRole].filter(Boolean).join(' / ');
+        const availabilityPills: PrioritizedStatusPill[] = [];
+        if (row.isBanned) {
+          availabilityPills.push({
+            id: `${p.id}-ban`,
+            label: `BAN ${row.activeBanMatches}m`,
+            ariaLabel: `Suspended for ${row.activeBanMatches} matches`,
+            title: row.activeBanTooltip || 'Suspended',
+            tone: getAvailabilityTone('banned'),
+            priority: STATUS_PRIORITY.availabilityCritical,
+          });
+        } else if (row.hasOtherCompBan) {
+          const cupBanLabel =
+            row.activeBanTooltip || 'Other-competition ban only — eligible next match';
+          availabilityPills.push({
+            id: `${p.id}-cup-ban`,
+            label: `CUP BAN ${row.activeBanMatches}m`,
+            ariaLabel: cupBanLabel,
+            title: cupBanLabel,
+            tone: getAvailabilityTone('cup-ban'),
+            priority: STATUS_PRIORITY.availabilityWarning,
+          });
+        }
+        if (row.isInjured) {
+          availabilityPills.push({
+            id: `${p.id}-inj`,
+            label: 'INJ',
+            ariaLabel: 'Currently injured',
+            title: 'Currently injured',
+            tone: getAvailabilityTone('injured'),
+            priority: STATUS_PRIORITY.availabilityCritical + 1,
+          });
+        }
+        if (p.onLoan) {
+          availabilityPills.push({
+            id: `${p.id}-loan`,
+            label: 'LOAN',
+            ariaLabel: 'On loan',
+            title: 'On loan',
+            tone: getAvailabilityTone('loan'),
+            priority: STATUS_PRIORITY.availabilityInfo,
+          });
+        }
+        if (p.onTrial) {
+          availabilityPills.push({
+            id: `${p.id}-trial`,
+            label: 'TRIAL',
+            ariaLabel: 'On trial',
+            title: 'On trial',
+            tone: getAvailabilityTone('trial'),
+            priority: STATUS_PRIORITY.availabilityInfo + 1,
+          });
+        }
         return (
           <>
             <div className="flex items-center gap-1.5 flex-wrap">
@@ -152,59 +210,13 @@ const SquadDataTableInner: React.FC<SquadDataTableProps> = ({
               <span title={p.name} className="font-semibold text-slate-100 truncate">
                 {p.name}
               </span>
-              {row.isBanned && (
-                <span
-                  title={row.activeBanTooltip || 'Suspended'}
-                  className={`rounded-md border px-1 py-0.2 type-meta font-bold uppercase ${getStatusBadgeClass(
-                    getAvailabilityTone('banned'),
-                  )}`}
-                >
-                  <span aria-hidden="true">BAN {row.activeBanMatches}m</span>
-                  <span className="sr-only">Suspended for {row.activeBanMatches} matches</span>
-                </span>
-              )}
-              {!row.isBanned && row.hasOtherCompBan && (
-                <span
-                  title={row.activeBanTooltip || 'Other-competition ban only — eligible next match'}
-                  className={`rounded-md border px-1 py-0.2 type-meta font-bold uppercase ${getStatusBadgeClass(
-                    getAvailabilityTone('cup-ban'),
-                  )}`}
-                >
-                  <span aria-hidden="true">CUP BAN {row.activeBanMatches}m</span>
-                  <span className="sr-only">
-                    {row.activeBanTooltip || 'Other-competition ban only — eligible next match'}
-                  </span>
-                </span>
-              )}
-              {row.isInjured && (
-                <span
-                  className={`rounded-md border px-1 py-0.2 type-meta font-bold uppercase ${getStatusBadgeClass(
-                    getAvailabilityTone('injured'),
-                  )}`}
-                >
-                  <span aria-hidden="true">INJ</span>
-                  <span className="sr-only">Currently injured</span>
-                </span>
-              )}
-              {p.onLoan && (
-                <span
-                  className={`rounded-md border px-1 py-0.2 type-meta font-bold uppercase ${getStatusBadgeClass(
-                    getAvailabilityTone('loan'),
-                  )}`}
-                >
-                  <span aria-hidden="true">LOAN</span>
-                  <span className="sr-only">On loan</span>
-                </span>
-              )}
-              {p.onTrial && (
-                <span
-                  className={`rounded-md border px-1 py-0.2 type-meta font-bold uppercase ${getStatusBadgeClass(
-                    getAvailabilityTone('trial'),
-                  )}`}
-                >
-                  <span aria-hidden="true">TRIAL</span>
-                  <span className="sr-only">On trial</span>
-                </span>
+              {availabilityPills.length > 0 && (
+                <StatusPillOverflow
+                  pills={availabilityPills}
+                  maxVisible={STATUS_PILL_CAPS.card}
+                  size="xs"
+                  popoverAriaLabel={`${p.name} availability status`}
+                />
               )}
               <CompareTrayToggle player={p} iconOnly className="ml-auto" />
             </div>

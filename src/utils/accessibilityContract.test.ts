@@ -1019,7 +1019,7 @@ test('R237 permanent dark-mode contrast: six migrated views avoid KpiTile text-w
   );
   assert.match(
     read('src/components/squad/SquadProgressionView.tsx'),
-    /STATUS_TONE_CLASSES\.warning\.badge/,
+    /<StatusBadge[\s\S]{0,120}?tone="warning"/,
   );
 });
 

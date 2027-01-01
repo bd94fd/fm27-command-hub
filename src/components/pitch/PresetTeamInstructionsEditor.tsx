@@ -122,7 +122,7 @@ export const PresetTeamInstructionsEditor: React.FC<PresetTeamInstructionsEditor
           </div>
 
           {readOnly ? (
-            <StatusBadge data-testid="save-mode-mentality-pill" tone="positive" size="sm">
+            <StatusBadge data-testid="save-mode-mentality-pill" tone="info" size="sm">
               Mentality: {activeMentality}
             </StatusBadge>
           ) : (

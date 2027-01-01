@@ -957,9 +957,13 @@ export const MatchPrepCard: React.FC<MatchPrepCardProps> = ({
                   Import a full .fm save to verify starter availability.
                 </p>
                 {onRequestImport && (
-                  <PrimaryButton size="sm" onClick={onRequestImport}>
+                  <button
+                    type="button"
+                    onClick={onRequestImport}
+                    className="min-h-[44px] desktop-shell:min-h-[36px] px-3 py-1.5 rounded-lg border border-slate-700 bg-slate-800/70 hover:bg-slate-800 text-slate-100 text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400"
+                  >
                     Import Full Save
-                  </PrimaryButton>
+                  </button>
                 )}
               </div>
             ) : isFastSync ? (
@@ -972,9 +976,13 @@ export const MatchPrepCard: React.FC<MatchPrepCardProps> = ({
                   global injuries. Run Full Sync to verify all starters are fit.
                 </p>
                 {handleFullSyncClick && (
-                  <PrimaryButton size="sm" onClick={handleFullSyncClick}>
+                  <button
+                    type="button"
+                    onClick={handleFullSyncClick}
+                    className="min-h-[44px] desktop-shell:min-h-[36px] px-3 py-1.5 rounded-lg border border-slate-700 bg-slate-800/70 hover:bg-slate-800 text-slate-100 text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400"
+                  >
                     Run Full Sync
-                  </PrimaryButton>
+                  </button>
                 )}
               </div>
             ) : activeXiPlayers.length < 11 ? (

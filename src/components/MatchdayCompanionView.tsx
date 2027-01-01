@@ -279,7 +279,7 @@ export const MatchdayCompanionView: React.FC<MatchdayCompanionViewProps> = ({
               <SectionHeading level={2} scale="section" className="text-white">
                 Matchday Touchline Companion
               </SectionHeading>
-              <StatusBadge tone="positive" size="sm" wrap className="font-mono font-bold">
+              <StatusBadge tone="info" size="sm" wrap className="font-mono font-bold">
                 {activeShape}
               </StatusBadge>
             </div>

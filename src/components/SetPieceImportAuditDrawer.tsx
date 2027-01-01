@@ -10,9 +10,15 @@ import { AlertTriangle, CheckCircle2, FileWarning, Pencil, Shield, Upload } from
 import { useInlineConfirm } from '../hooks/useInlineConfirm';
 import { captureEvent } from '../utils/telemetry';
 import { InlineMetricStrip } from './shell/InlineMetricStrip';
+import { StatusPillOverflow } from './StatusPillOverflow';
 import { SlideOverDrawerShell } from './ui/SlideOverDrawerShell';
 import { StatusBadge } from './ui/StatusBadge';
 import { ActionButton, PrimaryButton } from './ui/PrimaryButton';
+import {
+  STATUS_PILL_CAPS,
+  STATUS_PRIORITY,
+  type PrioritizedStatusPill,
+} from '../design/statusTokens';
 import type { SetPieceCategoryKey } from '../types/fm27';
 import type {
   ImportedRoutineAuditResult,
@@ -143,23 +149,51 @@ export const SetPieceImportAuditDrawer: React.FC<SetPieceImportAuditDrawerProps>
         <div className="space-y-1.5 mt-1.5">
           <div className="font-mono text-xs text-slate-300 truncate">{displayFilename}</div>
           {audit && activeRoutine && (
-            <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
-              <StatusBadge tone="neutral" size="xs">
-                {audit.archive.isPack ? 'FM27 Routine Pack' : 'FM27 Routine'}
-              </StatusBadge>
-              {isPackOrMulti && (
-                <StatusBadge tone="neutral" size="xs">
-                  {entryErrors.length > 0
-                    ? `${routines.length} of ${totalPackEntries} Routines`
-                    : `${routines.length} ${routines.length === 1 ? 'Routine' : 'Routines'}`}
-                </StatusBadge>
-              )}
-              <StatusBadge tone="info" size="xs">
-                {activeRoutine.categoryLabel}
-              </StatusBadge>
-              <StatusBadge tone="neutral" size="xs">
-                Freq: {activeRoutine.frequencyLabel}
-              </StatusBadge>
+            <div className="pt-0.5">
+              <StatusPillOverflow
+                pills={(() => {
+                  const headerPills: PrioritizedStatusPill[] = [
+                    {
+                      id: 'category',
+                      label: activeRoutine.categoryLabel,
+                      ariaLabel: `Category: ${activeRoutine.categoryLabel}`,
+                      tone: 'info',
+                      priority: STATUS_PRIORITY.verdictOrFit,
+                    },
+                    {
+                      id: 'archive-kind',
+                      label: audit.archive.isPack ? 'FM27 Routine Pack' : 'FM27 Routine',
+                      ariaLabel: audit.archive.isPack ? 'FM27 Routine Pack' : 'FM27 Routine',
+                      tone: 'neutral',
+                      priority: STATUS_PRIORITY.secondaryMeta,
+                    },
+                  ];
+                  if (isPackOrMulti) {
+                    const countLabel =
+                      entryErrors.length > 0
+                        ? `${routines.length} of ${totalPackEntries} Routines`
+                        : `${routines.length} ${routines.length === 1 ? 'Routine' : 'Routines'}`;
+                    headerPills.push({
+                      id: 'routine-count',
+                      label: countLabel,
+                      ariaLabel: countLabel,
+                      tone: 'neutral',
+                      priority: STATUS_PRIORITY.secondaryMeta + 1,
+                    });
+                  }
+                  headerPills.push({
+                    id: 'frequency',
+                    label: `Freq: ${activeRoutine.frequencyLabel}`,
+                    ariaLabel: `Frequency: ${activeRoutine.frequencyLabel}`,
+                    tone: 'neutral',
+                    priority: STATUS_PRIORITY.secondaryMeta + 2,
+                  });
+                  return headerPills;
+                })()}
+                maxVisible={STATUS_PILL_CAPS.modalHeader}
+                size="xs"
+                popoverAriaLabel="Imported routine metadata"
+              />
             </div>
           )}
         </div>

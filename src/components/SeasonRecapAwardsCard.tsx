@@ -23,7 +23,7 @@ import { FilterResultsStatus } from './ui/FilterResultsStatus';
 import { PartialSaveNotice } from './ui/PartialSaveNotice';
 import { SectionHeading } from './ui/SectionHeading';
 import { StatusBadge } from './ui/StatusBadge';
-import { getStatusBadgeClass } from '../design/statusTokens';
+import { getPpgTone, getStatusBadgeClass, getStatusTextClass } from '../design/statusTokens';
 import { ScrollableTableRegion } from './ScrollableTableRegion';
 import { ToggleButton } from './ToggleButton';
 import type { MatchLogEntry, PlayerRecord } from '../types/fm27';
@@ -643,7 +643,9 @@ const SeasonRecapAwardsCardInner: React.FC<SeasonRecapAwardsCardProps> = ({
                 <span aria-hidden="true" className="text-slate-600">
                   ·
                 </span>
-                <span className="text-emerald-300 font-semibold">
+                <span
+                  className={`${getStatusTextClass(getPpgTone(report.record.ppg))} font-semibold`}
+                >
                   {report.record.ppg !== null ? report.record.ppg.toFixed(2) : '--'} PPG
                 </span>
                 <span aria-hidden="true" className="text-slate-600">
@@ -743,7 +745,11 @@ const SeasonRecapAwardsCardInner: React.FC<SeasonRecapAwardsCardProps> = ({
               </div>
               <div className="min-w-0 rounded-lg border border-slate-800 bg-slate-900/50 p-2">
                 <div className="type-label uppercase text-slate-400">PPG</div>
-                <div className="mt-0.5 type-kpi-value text-emerald-300 tabular-nums">
+                <div
+                  className={`mt-0.5 type-kpi-value ${getStatusTextClass(
+                    getPpgTone(report.record.ppg),
+                  )} tabular-nums`}
+                >
                   {report.record.ppg !== null ? report.record.ppg.toFixed(2) : '--'}
                 </div>
               </div>
@@ -1144,7 +1150,7 @@ const SeasonRecapAwardsCardInner: React.FC<SeasonRecapAwardsCardProps> = ({
                       onClick={() => handleGradeFilterChange(opt.id)}
                       className={`min-h-[44px] min-w-[44px] desktop-shell:min-h-[32px] desktop-shell:min-w-0 inline-flex items-center justify-center px-2 py-1 rounded-lg border font-mono type-meta transition cursor-pointer ${
                         isActive
-                          ? 'bg-sky-500/15 border-sky-500/50 text-sky-300 font-semibold'
+                          ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-300 font-semibold'
                           : 'bg-slate-900 border-slate-800 text-slate-400 hover:text-slate-100'
                       }`}
                     >
@@ -1166,10 +1172,10 @@ const SeasonRecapAwardsCardInner: React.FC<SeasonRecapAwardsCardProps> = ({
                       key={opt.id}
                       pressed={isActive}
                       onClick={() => handlePositionFilterChange(opt.id)}
-                      className={`min-h-[44px] min-w-[44px] desktop-shell:min-h-[32px] desktop-shell:min-w-0 inline-flex items-center justify-center px-2 py-1 rounded-md font-mono type-meta transition cursor-pointer ${
+                      className={`min-h-[44px] min-w-[44px] desktop-shell:min-h-[32px] desktop-shell:min-w-0 inline-flex items-center justify-center px-2 py-1 rounded-md border font-mono type-meta transition cursor-pointer ${
                         isActive
-                          ? 'bg-sky-500/15 text-sky-300 font-semibold'
-                          : 'text-slate-400 hover:text-slate-100'
+                          ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-300 font-semibold'
+                          : 'border-transparent text-slate-400 hover:text-slate-100'
                       }`}
                     >
                       {opt.label}

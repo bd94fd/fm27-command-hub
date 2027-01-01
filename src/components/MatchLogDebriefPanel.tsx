@@ -6,7 +6,7 @@
 import React from 'react';
 import { BookOpen, ShieldCheck } from 'lucide-react';
 import type { PostMatchDebriefData } from './MatchLogArchive';
-import { PrimaryButton } from './ui/PrimaryButton';
+import { ActionButton } from './ui/PrimaryButton';
 import { InlineAiErrorBanner } from './InlineAiErrorBanner';
 import { normalizeAnalystCitations } from '../utils/analystCitations';
 import { PRIVACY_COPY } from '../utils/privacyCopy';
@@ -53,14 +53,15 @@ export const MatchLogDebriefPanel: React.FC<MatchLogDebriefPanelProps> = React.m
               {debrief.source}
             </span>
             {!hasAiDebrief && (
-              <PrimaryButton
+              <ActionButton
+                variant="info"
                 size="sm"
                 disabled={isLoadingAi}
                 onClick={onRequestAiDebriefClick}
                 className="whitespace-normal text-center max-w-full"
               >
                 {isLoadingAi ? 'Analysing…' : 'Deep AI Debrief'}
-              </PrimaryButton>
+              </ActionButton>
             )}
           </div>
         </div>

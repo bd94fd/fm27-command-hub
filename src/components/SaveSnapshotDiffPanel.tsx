@@ -15,7 +15,8 @@ import { LazyBoundary } from './LazyBoundary';
 import { ScrollableTableRegion } from './ScrollableTableRegion';
 import { SectionHeading } from './ui/SectionHeading';
 import { EmptyStateActionButtons } from './ui/EmptyStateActionButtons';
-import { PrimaryButton } from './ui/PrimaryButton';
+import { ActionButton } from './ui/PrimaryButton';
+import { getSignedMetricTone } from '../design/statusTokens';
 import { ToggleButton } from './ToggleButton';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { VList, type VListHandle } from 'virtua';
@@ -421,7 +422,7 @@ const DecisionImpactCard: React.FC<DecisionImpactCardProps> = React.memo(
                     onClick={() => setPickerMode('auto')}
                     className={`min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center gap-1.5 rounded-md border px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
                       effectiveMode === 'auto'
-                        ? 'border-sky-500/50 bg-sky-500/15 text-sky-300'
+                        ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-300'
                         : 'border-transparent text-slate-300 hover:text-white hover:bg-slate-800'
                     }`}
                   >
@@ -433,7 +434,7 @@ const DecisionImpactCard: React.FC<DecisionImpactCardProps> = React.memo(
                     onClick={() => setPickerMode('manual')}
                     className={`min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center gap-1.5 rounded-md border px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
                       effectiveMode === 'manual'
-                        ? 'border-sky-500/50 bg-sky-500/15 text-sky-300'
+                        ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-300'
                         : 'border-transparent text-slate-300 hover:text-white hover:bg-slate-800'
                     }`}
                   >
@@ -459,7 +460,7 @@ const DecisionImpactCard: React.FC<DecisionImpactCardProps> = React.memo(
                     onClick={() => setWindowSize(size)}
                     className={`min-h-[44px] min-w-[40px] desktop-shell:min-h-[32px] desktop-shell:min-w-[32px] px-3 py-1 rounded-md border text-xs font-mono tabular-nums font-semibold transition-colors cursor-pointer ${
                       windowSize === size
-                        ? 'border-sky-500/40 bg-sky-500/15 text-sky-300'
+                        ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-300'
                         : 'border-transparent text-slate-400 hover:text-slate-100'
                     }`}
                   >
@@ -1922,7 +1923,12 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = React
                           <span className="font-semibold text-slate-100">
                             {journey.toSeason} Competition Breakdown
                           </span>
-                          <StatusBadge tone="positive" className="font-mono">
+                          <StatusBadge
+                            tone={getSignedMetricTone(
+                              journey.competitionComparison.to.competitive.xgDiff,
+                            )}
+                            className="font-mono"
+                          >
                             Competitive: {journey.competitionComparison.to.competitive.played} GP
                             {journey.competitionComparison.to.competitive.xgDiff !== null
                               ? ` · xGD ${journey.competitionComparison.to.competitive.xgDiff > 0 ? '+' : ''}${journey.competitionComparison.to.competitive.xgDiff.toFixed(2)}`
@@ -2173,7 +2179,8 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = React
                         </p>
                       </div>
                       <div className="flex flex-wrap items-center gap-2">
-                        <PrimaryButton
+                        <ActionButton
+                          variant="info"
                           size="sm"
                           disabled={aiLoading}
                           onClick={() => void handleGenerateAiBriefing(Boolean(aiBriefing))}
@@ -2193,7 +2200,7 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = React
                               <Sparkles className="h-3.5 w-3.5" /> Generate AI Briefing
                             </>
                           )}
-                        </PrimaryButton>
+                        </ActionButton>
                         {onAskAnalyst && (
                           <button
                             type="button"

@@ -31,6 +31,7 @@ import { PrimaryButton } from '../ui/PrimaryButton';
 import { PartialSaveNotice } from '../ui/PartialSaveNotice';
 import { SectionHeading } from '../ui/SectionHeading';
 import { StatusBadge } from '../ui/StatusBadge';
+import { getSignedWageRoomTone, getStatusTextClass } from '../../design/statusTokens';
 import { captureEvent } from '../../utils/telemetry';
 
 const NEUTRAL_VALUE_CLASS = 'text-slate-400';
@@ -976,7 +977,9 @@ export const HubFinancesPanel: React.FC<HubFinancesPanelProps> = ({
                     projectedWageRoom.projectedWageRoomWeekly !== null
                       ? `Exact: ${formatSignedWeeklyWageDelta(projectedWageRoom.projectedWageRoomWeekly, payrollCurrency)}`
                       : undefined,
-                  valueClassName: 'text-emerald-300',
+                  valueClassName: getStatusTextClass(
+                    getSignedWageRoomTone(projectedWageRoom.projectedWageRoomWeekly),
+                  ),
                 },
                 {
                   id: 'unbanked-relief',

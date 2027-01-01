@@ -100,7 +100,7 @@ export function EngineTab({
             <Sparkles aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
             <span>Role Profile · {roleProfile.roleLabel}</span>
           </SectionHeading>
-          <StatusBadge tone="positive" wrap={false} className="font-mono font-semibold">
+          <StatusBadge tone="info" wrap={false} className="font-mono font-semibold">
             {roleProfile.positionGroup}
           </StatusBadge>
         </div>

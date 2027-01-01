@@ -1018,10 +1018,14 @@ export const MentoringOptimizerCard: React.FC<MentoringOptimizerCardProps> = ({
           message="You have unsaved mentoring edits. Save your plan or discard changes before leaving edit mode."
           actions={
             <>
-              <PrimaryButton size="sm" onClick={handleSaveAndExit}>
+              <button
+                type="button"
+                onClick={handleSaveAndExit}
+                className="min-h-[44px] desktop-shell:min-h-[36px] px-3 py-1.5 rounded-lg border border-emerald-500/40 bg-emerald-500/15 text-emerald-200 hover:bg-emerald-500/25 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400"
+              >
                 <Save className="w-3.5 h-3.5" aria-hidden="true" />
                 <span>Save &amp; exit</span>
-              </PrimaryButton>
+              </button>
               <button
                 type="button"
                 onClick={handleDiscardAndExit}
@@ -1194,10 +1198,14 @@ export const MentoringOptimizerCard: React.FC<MentoringOptimizerCardProps> = ({
                   Create a custom mentoring group to pair senior role models and prospects manually.
                 </p>
               </div>
-              <PrimaryButton size="sm" onClick={handleCreateFirstCustomGroup} className="shrink-0">
+              <button
+                type="button"
+                onClick={handleCreateFirstCustomGroup}
+                className="min-h-[44px] desktop-shell:min-h-[36px] px-3 py-1.5 rounded-lg border border-emerald-500/40 bg-emerald-500/15 text-emerald-200 hover:bg-emerald-500/25 text-xs font-semibold inline-flex items-center gap-1.5 shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400"
+              >
                 <Plus className="w-3.5 h-3.5" aria-hidden="true" />
                 <span>Create custom group</span>
-              </PrimaryButton>
+              </button>
             </div>
           )}
 

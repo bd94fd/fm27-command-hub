@@ -271,6 +271,62 @@ export function getPositionalDepthTone(status: PositionalDepthStatusKind): Seman
   }
 }
 
+export function getCountAwareTone(
+  count: number | null | undefined,
+  nonZeroTone: SemanticTone,
+): SemanticTone {
+  if (typeof count !== 'number' || !Number.isFinite(count) || count <= 0) {
+    return 'neutral';
+  }
+  return nonZeroTone;
+}
+
+export function getPositionalDepthCountTone(
+  status: PositionalDepthStatusKind,
+  count: number | null | undefined,
+): SemanticTone {
+  return getCountAwareTone(count, getPositionalDepthTone(status));
+}
+
+export function getSignedWageRoomTone(weeklyWageRoom: number | null | undefined): SemanticTone {
+  if (
+    typeof weeklyWageRoom !== 'number' ||
+    !Number.isFinite(weeklyWageRoom) ||
+    weeklyWageRoom === 0
+  ) {
+    return 'neutral';
+  }
+  return weeklyWageRoom > 0 ? 'positive' : 'critical';
+}
+
+export function getPpgTone(ppg: number | null | undefined): SemanticTone {
+  if (typeof ppg !== 'number' || !Number.isFinite(ppg)) {
+    return 'neutral';
+  }
+  if (ppg >= 1.8) return 'positive';
+  if (ppg >= 1.3) return 'info';
+  if (ppg >= 1.0) return 'warning';
+  return 'critical';
+}
+
+export function getSignedMetricTone(value: number | null | undefined): SemanticTone {
+  if (typeof value !== 'number' || !Number.isFinite(value) || value === 0) {
+    return 'neutral';
+  }
+  return value > 0 ? 'positive' : 'critical';
+}
+
+export function getAssignedSlotTone(assignedName: string | null | undefined): SemanticTone {
+  if (typeof assignedName !== 'string') {
+    return 'warning';
+  }
+  const trimmed = assignedName.trim();
+  if (!trimmed || trimmed.toLowerCase() === 'unassigned') {
+    return 'warning';
+  }
+  return 'positive';
+}
+
 export function getShortlistTierTone(badgeTone: ShortlistTierBadgeKind): SemanticTone {
   switch (badgeTone) {
     case 'emerald':

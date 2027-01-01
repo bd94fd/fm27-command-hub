@@ -1931,7 +1931,7 @@ export const SquadDepthAndPlannerChart: React.FC<SquadDepthAndPlannerChartProps>
                   >
                     <div className="flex items-center justify-between gap-2">
                       <div className="flex items-center gap-1.5 min-w-0">
-                        <StatusBadge tone="positive" className="font-mono shrink-0">
+                        <StatusBadge tone="info" className="font-mono shrink-0">
                           {meta.code}
                         </StatusBadge>
                         <span className="type-meta font-semibold text-slate-200 truncate">

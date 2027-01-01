@@ -6,8 +6,10 @@ import { parseSync } from 'oxc-parser';
 import { walkAst } from '../../scripts/lib/ast-audit-helpers.mjs';
 import {
   runAskAnalystCtaAudit,
+  runCompetingPrimaryButtonAudit,
   runPrimaryButtonAudit,
   scanAskAnalystCtas,
+  scanCompetingPrimaryButtons,
   scanPrimaryButtons,
 } from '../../scripts/lib/primary-button-audit.mjs';
 import { scanSourceTypography } from '../../scripts/lib/typography-audit.mjs';
@@ -1190,241 +1192,23 @@ test('R236/R365/R704 status palette gate: zero non-canonical hue classes or SVG/
   );
 });
 
-test('R236/R364/R538/R646/R704/R770/R846/R878/R913/R930 surface, spacing & status-pill ratchet: zero legacy surface, spacing, or inline status-pill violations across all 187 unified full-guard hotspots and zero-slack capped repo-wide', () => {
-  const R646_HOTSPOTS = new Set([
-    'src/components/recruitment/SquadAdviceView.tsx',
-    'src/components/squad/IndividualTrainingAuditPanel.tsx',
-    'src/components/InteractivePitchBuilder.tsx',
-    'src/components/squad/SquadProgressionView.tsx',
-    'src/components/analyst/AnalystChatFeed.tsx',
-    'src/components/squad/SquadTrainingView.tsx',
+test('R236–R978 surface, spacing & status-pill ratchet: zero legacy surface, spacing, or inline status-pill violations across all auto-discovered desktop/shared components and zero-slack capped repo-wide', () => {
+  // R978: Automatically discover every non-test desktop/shared component under src/components/**
+  // instead of maintaining manual hotspot lists. Only mobile-only shells stay under the repo-wide cap.
+  const MOBILE_ONLY_PREFIX = 'src/components/mobile/';
+  const MOBILE_ONLY_FILES = new Set([
+    'src/components/shell/MobileClubHome.tsx',
+    'src/components/MobileMoreSheet.tsx',
+    'src/components/MobileSheetFrame.tsx',
   ]);
-  const R704_HOTSPOTS = new Set([
-    'src/components/Fm27BinaryCalibrationLab.tsx',
-    'src/components/playbook/PersonalPlaybookManager.tsx',
-    'src/components/charts/MatchXgMomentumChart.tsx',
-    'src/components/HeadToHeadPanel.tsx',
-    'src/components/TransferPlanSandbox.tsx',
-    'src/components/analyst/HubOnboardingCard.tsx',
-    'src/components/MatchdayCompanionView.tsx',
-    'src/components/TacticalWarRoom.tsx',
-    'src/components/StaffDetailModal.tsx',
-    'src/components/charts/PitchZoneHeatmap.tsx',
-  ]);
-  const R770_HOTSPOTS = new Set([
-    'src/components/DataQualityPanel.tsx',
-    'src/components/FinanceScenarioPanel.tsx',
-    'src/components/PitchInspectStrip.tsx',
-    'src/components/DestructiveConfirmModalShell.tsx',
-    'src/components/analyst/HubFinancesPanel.tsx',
-    'src/components/player-detail/AttributesTab.tsx',
-    'src/components/player-detail/ContractTab.tsx',
-    'src/components/recruitment/PositionalDepthView.tsx',
-    'src/components/recruitment/RecruitmentHeader.tsx',
-    'src/components/recruitment/SelectionCompareDock.tsx',
-    'src/components/squad/SquadCardsList.tsx',
-    'src/components/squad/SquadCompareView.tsx',
-    'src/components/squad/SquadDepthVerdictCard.tsx',
-    'src/components/staff/StaffActionPlanPanel.tsx',
-  ]);
-  const R846_HOTSPOTS = new Set([
-    // 6 shared desktop primitives
-    'src/components/KpiTile.tsx',
-    'src/components/DataTable.tsx',
-    'src/components/CompactListToolbar.tsx',
-    'src/components/DetailEntitySwitcherBar.tsx',
-    'src/components/shell/AppHeader.tsx',
-    'src/components/shell/AppMainContent.tsx',
-    // 6 top desktop charts
-    'src/components/charts/OutputPercentilePizzaChart.tsx',
-    'src/components/charts/WageValueAndPulseCharts.tsx',
-    'src/components/charts/MultiPlayerComparisonChart.tsx',
-    'src/components/charts/PressingLeadersCard.tsx',
-    'src/components/charts/AgeMinutesCurveChart.tsx',
-    'src/components/charts/FinishingDumbbellChart.tsx',
-    // 4 remaining top desktop debt files
-    'src/components/StaffDirectory.tsx',
-    'src/components/LeagueReportPanel.tsx',
-    'src/components/recruitment/ShortlistFilterDrawer.tsx',
-    'src/components/recruitment/LoanWatchSection.tsx',
-    // 10 already-clean R766–R789 desktop components
-    'src/components/recruitment/WindowTransferPlannerPanel.tsx',
-    'src/components/SeasonRecapAwardsCard.tsx',
-    'src/components/BestXiPitchCard.tsx',
-    'src/components/ui/SlideOverDrawerShell.tsx',
-    'src/components/knowledge-base/KnowledgeBaseRolesTab.tsx',
-    'src/components/knowledge-base/KnowledgeBasePlaybookTab.tsx',
-    'src/components/SaveChroniclePanel.tsx',
-    'src/components/shell/SaveLibraryDrawer.tsx',
-    'src/components/CaptaincyAuditPanel.tsx',
-    'src/components/pitch/RoleWeightEditorDrawer.tsx',
-  ]);
-  const R878_CLEAN_DESKTOP_HOTSPOTS = new Set([
-    'src/components/CompareTrayToggle.tsx',
-    'src/components/DisclosureButton.tsx',
-    'src/components/EmptyStatePanel.tsx',
-    'src/components/GatedSpeedInsights.tsx',
-    'src/components/IconButton.tsx',
-    'src/components/LazyBoundary.tsx',
-    'src/components/LeagueTrajectoryChart.tsx',
-    'src/components/ManagerReportCardPanel.tsx',
-    'src/components/MatchSplitsBreakdown.tsx',
-    'src/components/MentoringMarketFinder.tsx',
-    'src/components/OpponentConquestDexPanel.tsx',
-    'src/components/PoissonMatchOddsBlock.tsx',
-    'src/components/RecruitmentWorkspace.tsx',
-    'src/components/SaveSnapshotAiBriefingBody.tsx',
-    'src/components/ScrollableTableRegion.tsx',
-    'src/components/SeasonDataGraphicsPanel.tsx',
-    'src/components/ShareReportModal.tsx',
-    'src/components/StatusBanner.tsx',
-    'src/components/ToggleButton.tsx',
-    'src/components/analyst/AnalystInlineMarkdown.tsx',
-    'src/components/analyst/HubJourneySubTab.tsx',
-    'src/components/analyst/ManagerActionRadarCard.tsx',
-    'src/components/charts/ResponsiveChartFrame.tsx',
-    'src/components/form/FormField.tsx',
-    'src/components/recruitment/ReplacementCompareOverlay.tsx',
-    'src/components/share/SharedShortlistView.tsx',
-    'src/components/shell/AppOverlays.tsx',
-    'src/components/shell/DemoModeBanner.tsx',
-    'src/components/shell/InlineMetricStrip.tsx',
-    'src/components/squad/SquadAnalyticsView.tsx',
-    'src/components/squad/SquadStatsNotice.tsx',
-    'src/components/squad/squadBadges.tsx',
-    'src/components/staff/HireTargetsPanel.tsx',
-    'src/components/staff/JobMarketPanel.tsx',
-    'src/components/ui/ArmedConfirmButton.tsx',
-    'src/components/ui/EmptyStateActionButtons.tsx',
-    'src/components/ui/FilterResultsStatus.tsx',
-    'src/components/ui/FilteredEmptyState.tsx',
-    'src/components/ui/ListWindowFooter.tsx',
-    'src/components/ui/PartialSaveNotice.tsx',
-    'src/components/ui/PrimaryButton.tsx',
-    'src/components/ui/SectionHeading.tsx',
-    'src/components/ui/StatusBadge.tsx',
-  ]);
-  const R878_MIGRATED_HOTSPOTS = new Set([
-    'src/components/FmUploadProgressCard.tsx',
-    'src/components/LiveFmSaveProofCard.tsx',
-    'src/components/meta/MetaRatingBadge.tsx',
-    'src/components/player-detail/EngineTab.tsx',
-    'src/components/calibration/CalibrationGovernanceTab.tsx',
-    'src/components/player-detail/RolesTab.tsx',
-    'src/components/squad/SquadListToolbar.tsx',
-    'src/components/staff/StaffOrgChartView.tsx',
-    'src/components/pitch/PitchPositionCoverSheet.tsx',
-    'src/components/PlayVsInstructionsCard.tsx',
-    'src/components/CommandPaletteModal.tsx',
-    'src/components/shell/WorkspaceViewShell.tsx',
-  ]);
-  const R913_CLEAN_DESKTOP_HOTSPOTS = new Set([
-    'src/components/LeaguePlayerLeadersView.tsx',
-    'src/components/MatchLogDebriefPanel.tsx',
-    'src/components/SavedMatchTablesBar.tsx',
-    'src/components/SeasonPlayerSpotlightPanel.tsx',
-    'src/components/recruitment/LazySelectionCompareDock.tsx',
-  ]);
-  const R913_MIGRATED_HOTSPOTS = new Set([
-    'src/components/PwaStatusBanners.tsx',
-    'src/components/pitch/FormationFitRetrainingDrawer.tsx',
-    'src/components/pitch/PreMatchDiagnosticsPanel.tsx',
-    'src/components/analyst/AnalystComposer.tsx',
-    'src/components/BackupRestoreConfirmModal.tsx',
-    'src/components/charts/RollingXgTrendChart.tsx',
-    'src/components/HubAccessModal.tsx',
-    'src/components/InlineAiErrorBanner.tsx',
-    'src/components/PitchBenchRail.tsx',
-    'src/components/share/SharedTacticsPitchView.tsx',
-    'src/components/squad/SquadDataTable.tsx',
-  ]);
-  const R930_CLEAN_DESKTOP_HOTSPOTS = new Set([
-    'src/components/LeagueMatchEvidenceTray.tsx',
-    'src/components/SeasonTurningPointsPanel.tsx',
-    'src/components/squad/SquadMedicalFitnessView.tsx',
-  ]);
-  const R930_MIGRATED_HOTSPOTS = new Set([
-    'src/components/AnchoredListboxPicker.tsx',
-    'src/components/AppErrorBoundary.tsx',
-    'src/components/BulkSelectionBar.tsx',
-    'src/components/ChartRankedListToggle.tsx',
-    'src/components/ClearSavedDataModal.tsx',
-    'src/components/FeedbackToast.tsx',
-    'src/components/MentoringInfluenceMap.tsx',
-    'src/components/MetricInfoPopover.tsx',
-    'src/components/PlayerDetailModal.tsx',
-    'src/components/PlayerModalMobileStrip.tsx',
-    'src/components/RelegatedClubRaidsTab.tsx',
-    'src/components/RivalSquadDrawer.tsx',
-    'src/components/SetPiecesAndTraining.tsx',
-    'src/components/SharedReportView.tsx',
-    'src/components/SquadAnalyticsTable.tsx',
-    'src/components/StatusPillOverflow.tsx',
-    'src/components/analyst/AnalystLevelPicker.tsx',
-    'src/components/analyst/NextMatchBriefingCard.tsx',
-    'src/components/charts/ChartPointInspector.tsx',
-    'src/components/charts/PlayerRadarAndPizzaCharts.tsx',
-    'src/components/filters/PlayerFilterControls.tsx',
-    'src/components/pitch/PresetTeamInstructionsEditor.tsx',
-    'src/components/recruitment/AgentQuoteEditorModal.tsx',
-    'src/components/recruitment/FindSimilarReplacementsDrawer.tsx',
-    'src/components/share/SharedModeChrome.tsx',
-    'src/components/shell/BackgroundSyncPill.tsx',
-    'src/components/shell/ClubBaselineStrip.tsx',
-    'src/components/shell/DesktopPrivacyDiagnostics.tsx',
-    'src/components/squad/SquadActiveFilterChips.tsx',
-    'src/components/squad/SquadColumnsPicker.tsx',
-    'src/components/squad/SquadFilterDrawer.tsx',
-    'src/components/squad/SquadListView.tsx',
-    'src/components/squad/SquadSummaryStrip.tsx',
-  ]);
-  const FLATTENED_HOTSPOTS = new Set([
-    'src/components/recruitment/TransferDecisionsView.tsx',
-    'src/components/recruitment/ContractHorizonView.tsx',
-    'src/components/recruitment/ContractExpiryCentre.tsx',
-    'src/components/recruitment/LoanStrategyView.tsx',
-    'src/components/recruitment/ShortlistView.tsx',
-    'src/components/player-detail/OverviewTab.tsx',
-    'src/components/SaveSnapshotDiffPanel.tsx',
-    'src/components/MatchLogCard.tsx',
-    'src/components/ScoutTargetDetailModal.tsx',
-    'src/components/ClubGovernanceBanner.tsx',
-    'src/components/MatchLogArchive.tsx',
-    'src/components/KnowledgeBasePanel.tsx',
-    'src/components/charts/SquadScatterAndPlannerCharts.tsx',
-    'src/components/WorkspaceSkeletons.tsx',
-    'src/components/AppErrorBoundaryFallback.tsx',
-    'src/components/LastMatchTacticBlueprintCard.tsx',
-    'src/components/AutoSyncWorkspace.tsx',
-    // R538: 7 newly migrated hotspot components
-    'src/components/SaveCompatibilityPanel.tsx',
-    'src/components/FixtureRunInStrip.tsx',
-    'src/components/MatchPrepCard.tsx',
-    'src/components/MentoringOptimizerCard.tsx',
-    'src/components/recruitment/ShortlistSwitcherStrip.tsx',
-    'src/components/recruitment/FilteredEmptyState.tsx',
-    'src/components/SetPieceImportAuditDrawer.tsx',
-    // R646: 6 newly flattened desktop views
-    ...R646_HOTSPOTS,
-    // R704: 10 newly flattened desktop hotspots
-    ...R704_HOTSPOTS,
-    // R770: 14 newly flattened desktop views & shared modal shell
-    ...R770_HOTSPOTS,
-    // R846: 16 newly migrated desktop primitives/charts/panels + 10 already-clean R766–R789 desktop components
-    ...R846_HOTSPOTS,
-    // R878: 43 clean desktop components locked + 12 high-traffic desktop components migrated
-    ...R878_CLEAN_DESKTOP_HOTSPOTS,
-    ...R878_MIGRATED_HOTSPOTS,
-    // R913: 5 clean unguarded desktop components locked + top 11 desktop debt components migrated
-    ...R913_CLEAN_DESKTOP_HOTSPOTS,
-    ...R913_MIGRATED_HOTSPOTS,
-    // R930: 3 clean new desktop views locked + all 33 remaining desktop/shared components migrated
-    ...R930_CLEAN_DESKTOP_HOTSPOTS,
-    ...R930_MIGRATED_HOTSPOTS,
-  ]);
-  // R770/R846/R878/R913/R930: Unify FULL_GUARD_HOTSPOTS with FLATTENED_HOTSPOTS so all 187 files enforce all 6 guards.
-  const FULL_GUARD_HOTSPOTS = new Set(FLATTENED_HOTSPOTS);
+  const isDesktopOrSharedHotspot = (rel: string): boolean =>
+    rel.startsWith('src/components/') &&
+    rel.endsWith('.tsx') &&
+    !rel.startsWith(MOBILE_ONLY_PREFIX) &&
+    !MOBILE_ONLY_FILES.has(rel);
   const halfStepPaddingRe = /\b(?:sm:|md:|lg:|xl:)?(?:p|px|py)-(?:2\.5|3\.5)\b/g;
+  // R978: ban invalid Tailwind padding typo py-0.2 across all components.
+  const invalidPy02Re = /\bpy-0\.2\b/g;
   // R646 expanded spacing guards: directional half-step paddings and half-step gap/space utilities.
   const directionalHalfStepPaddingRe =
     /\b(?:sm:|md:|lg:|xl:|desktop-shell:)?(?:pt|pb|pl|pr)-(?:2\.5|3\.5)\b/g;
@@ -1620,6 +1404,7 @@ test('R236/R364/R538/R646/R704/R770/R846/R878/R913/R930 surface, spacing & statu
   };
 
   const hotspotViolations: string[] = [];
+  let autoDiscoveredDesktopCount = 0;
   let totalHalfStepPaddings = 0;
   let totalDirectionalHalfStepPaddings = 0;
   let totalHalfStepGapSpace = 0;
@@ -1631,12 +1416,15 @@ test('R236/R364/R538/R646/R704/R770/R846/R878/R913/R930 surface, spacing & statu
     const rel = file.replace(/\\/g, '/');
     if (!rel.startsWith('src/components/') || !rel.endsWith('.tsx')) continue;
     const halfSteps = (text.match(halfStepPaddingRe) ?? []).length;
+    const invalidPy02 = (text.match(invalidPy02Re) ?? []).length;
     const dirHalfSteps = (text.match(directionalHalfStepPaddingRe) ?? []).length;
     const gapSpaceHalfSteps = (text.match(halfStepGapSpaceRe) ?? []).length;
     const darkBoxes = (text.match(darkBoxRe) ?? []).length;
     const bareSlate950 = (text.match(bareSlate950Re) ?? []).length;
     const inlinePills =
-      rel === 'src/components/ui/StatusBadge.tsx' ? 0 : countInlineStatusPills(text, rel);
+      rel === 'src/components/ui/StatusBadge.tsx' || rel === 'src/components/StatusPillOverflow.tsx'
+        ? 0
+        : countInlineStatusPills(text, rel);
     totalHalfStepPaddings += halfSteps;
     totalDirectionalHalfStepPaddings += dirHalfSteps;
     totalHalfStepGapSpace += gapSpaceHalfSteps;
@@ -1644,7 +1432,12 @@ test('R236/R364/R538/R646/R704/R770/R846/R878/R913/R930 surface, spacing & statu
     totalBareSlate950 += bareSlate950;
     totalInlineStatusPills += inlinePills;
 
-    if (FLATTENED_HOTSPOTS.has(rel)) {
+    if (invalidPy02 > 0) {
+      hotspotViolations.push(`${rel}: ${invalidPy02} invalid py-0.2 padding token(s)`);
+    }
+
+    if (isDesktopOrSharedHotspot(rel)) {
+      autoDiscoveredDesktopCount += 1;
       if (halfSteps > 0) {
         hotspotViolations.push(`${rel}: ${halfSteps} legacy half-step padding token(s)`);
       }
@@ -1658,8 +1451,6 @@ test('R236/R364/R538/R646/R704/R770/R846/R878/R913/R930 surface, spacing & statu
           `${rel}: ${inlinePills} ad-hoc inline status pill <span>/<div>(s) outside <StatusBadge>`,
         );
       }
-    }
-    if (FULL_GUARD_HOTSPOTS.has(rel)) {
       if (bareSlate950 > 0) {
         hotspotViolations.push(`${rel}: ${bareSlate950} bare bg-slate-950 container token(s)`);
       }
@@ -1676,12 +1467,14 @@ test('R236/R364/R538/R646/R704/R770/R846/R878/R913/R930 surface, spacing & statu
     }
   }
 
-  assert.equal(FLATTENED_HOTSPOTS.size, 187, 'Expected 187 flattened hotspot files');
-  assert.equal(FULL_GUARD_HOTSPOTS.size, 187, 'Expected 187 unified full-guard hotspot files');
+  assert.ok(
+    autoDiscoveredDesktopCount >= 187,
+    `Expected auto-discovered desktop/shared hotspots to cover at least 187 files, got ${autoDiscoveredDesktopCount}`,
+  );
   assert.deepEqual(
     hotspotViolations,
     [],
-    'Flattened R236/R364/R538/R646/R704/R770/R846/R878/R913/R930 hotspot files must stay at 0 half-step paddings, 0 directional half-steps, 0 half-step gap/space tokens, 0 non-scrim dark boxes, 0 bare bg-slate-950 containers, and 0 ad-hoc inline status pills',
+    'Auto-discovered R978 desktop/shared hotspot files must stay at 0 half-step paddings, 0 directional half-steps, 0 half-step gap/space tokens, 0 non-scrim dark boxes, 0 bare bg-slate-950 containers, 0 invalid py-0.2 tokens, and 0 ad-hoc inline status pills',
   );
 
   const HALF_STEP_CAP = 23;
@@ -2642,6 +2435,18 @@ test('R912 semantic badge & score tone guard: staff star badges use suitability 
     `Found non-info desktop Ask Analyst CTAs:\n${askAnalystAudit.violations.join('\n')}`,
   );
 
+  // R978: Repo-wide AST guard preventing simultaneous competing solid-emerald <PrimaryButton> controls
+  const competingPrimaryAudit = runCompetingPrimaryButtonAudit({ repoRoot: process.cwd() });
+  assert.ok(
+    competingPrimaryAudit.scannedFiles >= 180,
+    `Expected competing primary button AST guard to scan all src/components/**/*.tsx files, scanned ${competingPrimaryAudit.scannedFiles}`,
+  );
+  assert.deepEqual(
+    competingPrimaryAudit.violations,
+    [],
+    `Found competing simultaneous <PrimaryButton> controls:\n${competingPrimaryAudit.violations.join('\n')}`,
+  );
+
   // 7. R937 semantic badge tone guards across 6 desktop/shared sites + getRoleFitTone helper
   assert.equal(getRoleFitTone(85), 'positive');
   assert.equal(getRoleFitTone(80), 'positive');
@@ -2783,6 +2588,60 @@ test('R912 semantic badge & score tone guard: staff star badges use suitability 
     ).violations,
     [],
   );
+  // R978 synthetic checks for expanded AI CTA labels/handlers and competing <PrimaryButton> AST guard
+  assert.equal(
+    scanAskAnalystCtas(
+      'src/components/FakeBriefing.tsx',
+      'export const C = ({ handleGenerateAiBriefing }: any) => <button type="button" onClick={handleGenerateAiBriefing} className="border-emerald-500/40 bg-emerald-500/15 text-emerald-200">Generate AI Briefing</button>;',
+    ).violations.length,
+    1,
+  );
+  assert.equal(
+    scanAskAnalystCtas(
+      'src/components/FakeDebrief.tsx',
+      'export const C = ({ onRequestAiDebriefClick }: any) => <button type="button" onClick={onRequestAiDebriefClick} className="border-emerald-500/40 bg-emerald-500/15 text-emerald-300">Deep AI Debrief</button>;',
+    ).violations.length,
+    1,
+  );
+  assert.deepEqual(
+    scanAskAnalystCtas(
+      'src/components/FakeAiOk.tsx',
+      `export const C = ({ handleGenerateAiBriefing, onRequestAiDebriefClick }: any) => (
+        <div>
+          <ActionButton variant="info" size="sm" onClick={handleGenerateAiBriefing}>Generate AI Briefing</ActionButton>
+          <ActionButton variant="info" size="sm" onClick={onRequestAiDebriefClick}>Deep AI Debrief</ActionButton>
+        </div>
+      );`,
+    ).violations,
+    [],
+  );
+  assert.equal(
+    scanCompetingPrimaryButtons(
+      'src/components/FakeCompeting.tsx',
+      `export const C = () => (
+        <div>
+          <PrimaryButton onClick={() => {}}>Save &amp; exit</PrimaryButton>
+          <PrimaryButton onClick={() => {}}>Save my plan</PrimaryButton>
+        </div>
+      );`,
+    ).violations.length,
+    1,
+  );
+  assert.deepEqual(
+    scanCompetingPrimaryButtons(
+      'src/components/FakeExclusive.tsx',
+      `export const C = ({ isEditing }: { isEditing: boolean }) => (
+        <div>
+          {isEditing ? (
+            <PrimaryButton onClick={() => {}}>Save</PrimaryButton>
+          ) : (
+            <PrimaryButton onClick={() => {}}>Create</PrimaryButton>
+          )}
+        </div>
+      );`,
+    ).violations,
+    [],
+  );
 });
 
 test('R937 recruitment card pill-cap guard: ShortlistView and FindSimilarReplacementsDrawer route card status rows through StatusPillOverflow and render neutral attribute chips', () => {
@@ -2821,5 +2680,214 @@ test('R937 recruitment card pill-cap guard: ShortlistView and FindSimilarReplace
     attrsSlice,
     /border-slate-700 bg-slate-800\/70[\s\S]*?text-slate-300/,
     'FindSimilarReplacementsDrawer topMatchingAttributes must match the neutral Gap chip styling',
+  );
+});
+
+test('R978 status pill cap & StatusBadge guard: all desktop StatusPillOverflow usages enforce STATUS_PILL_CAPS and all six panels eliminate uncapped/raw status pills', () => {
+  const MOBILE_ONLY_PREFIX = 'src/components/mobile/';
+  const MOBILE_ONLY_FILES = new Set(['src/components/shell/MobileClubHome.tsx']);
+  const overflowCapViolations: string[] = [];
+  const rawHelperSpanViolations: string[] = [];
+
+  for (const { file, text } of sources()) {
+    const rel = file.replace(/\\/g, '/');
+    if (
+      !rel.startsWith('src/components/') ||
+      !rel.endsWith('.tsx') ||
+      rel.startsWith(MOBILE_ONLY_PREFIX) ||
+      MOBILE_ONLY_FILES.has(rel)
+    ) {
+      continue;
+    }
+
+    const parsed = parseSync(rel, text, { lang: 'tsx', sourceType: 'module' });
+    walkAst(
+      parsed.program as unknown as Record<string, unknown>,
+      (node: Record<string, unknown>) => {
+        if (node.type !== 'JSXOpeningElement') return;
+        const nameNode = node.name as { type?: string; name?: string } | undefined;
+        if (nameNode?.type !== 'JSXIdentifier') return;
+
+        // 1. Every desktop <StatusPillOverflow> must pass maxVisible={STATUS_PILL_CAPS.card|modalHeader}
+        if (nameNode.name === 'StatusPillOverflow') {
+          const attrs = (node.attributes ?? []) as Record<string, unknown>[];
+          const maxVisAttr = attrs.find(
+            (a) =>
+              a.type === 'JSXAttribute' &&
+              (a.name as { type?: string; name?: string } | undefined)?.name === 'maxVisible',
+          );
+          if (!maxVisAttr) return; // defaults to STATUS_PILL_CAPS.card (2)
+          const val = maxVisAttr.value as Record<string, unknown> | undefined;
+          const expr =
+            val?.type === 'JSXExpressionContainer'
+              ? (val.expression as Record<string, unknown> | undefined)
+              : undefined;
+          const isStatusPillCapsRef =
+            expr?.type === 'MemberExpression' &&
+            (expr.object as { type?: string; name?: string } | undefined)?.name ===
+              'STATUS_PILL_CAPS' &&
+            ((expr.property as { name?: string } | undefined)?.name === 'card' ||
+              (expr.property as { name?: string } | undefined)?.name === 'modalHeader');
+          if (!isStatusPillCapsRef) {
+            overflowCapViolations.push(
+              `${rel}: <StatusPillOverflow> maxVisible must reference STATUS_PILL_CAPS.card or STATUS_PILL_CAPS.modalHeader`,
+            );
+          }
+        }
+
+        // 2. Direct raw <span> pills styled with getStatusBadgeClass or STATUS_TONE_CLASSES.*.badge
+        if (
+          nameNode.name === 'span' &&
+          rel !== 'src/components/ui/StatusBadge.tsx' &&
+          rel !== 'src/components/StatusPillOverflow.tsx'
+        ) {
+          const attrs = (node.attributes ?? []) as Record<string, unknown>[];
+          const classAttr = attrs.find(
+            (a) =>
+              a.type === 'JSXAttribute' &&
+              (a.name as { type?: string; name?: string } | undefined)?.name === 'className',
+          );
+          if (!classAttr?.value) return;
+          const start = (classAttr.value as { start?: number }).start ?? 0;
+          const end = (classAttr.value as { end?: number }).end ?? start;
+          const classSnippet = text.slice(start, end);
+          if (
+            /\bgetStatusBadgeClass\b/.test(classSnippet) ||
+            (/\bSTATUS_TONE_CLASSES\b/.test(classSnippet) && /\brounded-/.test(classSnippet))
+          ) {
+            rawHelperSpanViolations.push(
+              `${rel}: raw <span> status pill uses getStatusBadgeClass/STATUS_TONE_CLASSES directly; use <StatusBadge> or <StatusPillOverflow>`,
+            );
+          }
+        }
+      },
+    );
+  }
+
+  assert.deepEqual(
+    overflowCapViolations,
+    [],
+    `Desktop <StatusPillOverflow> maxVisible violations:\n${overflowCapViolations.join('\n')}`,
+  );
+  assert.deepEqual(
+    rawHelperSpanViolations,
+    [],
+    `Desktop raw helper-styled <span> status pill violations:\n${rawHelperSpanViolations.join('\n')}`,
+  );
+
+  // Verify all 6 R978 panels route through StatusPillOverflow / StatusBadge with STATUS_PILL_CAPS
+  const captaincySrc = read('src/components/CaptaincyAuditPanel.tsx');
+  assert.match(captaincySrc, /<StatusPillOverflow[\s\S]*?maxVisible=\{STATUS_PILL_CAPS\.card\}/);
+
+  const squadAdviceSrc = read('src/components/recruitment/SquadAdviceView.tsx');
+  assert.match(squadAdviceSrc, /<StatusPillOverflow[\s\S]*?maxVisible=\{STATUS_PILL_CAPS\.card\}/);
+  assert.doesNotMatch(squadAdviceSrc, /maxVisible=\{3\}/);
+
+  const setPieceDrawerSrc = read('src/components/SetPieceImportAuditDrawer.tsx');
+  assert.match(
+    setPieceDrawerSrc,
+    /<StatusPillOverflow[\s\S]*?maxVisible=\{STATUS_PILL_CAPS\.modalHeader\}/,
+  );
+
+  const posDepthSrc = read('src/components/recruitment/PositionalDepthView.tsx');
+  assert.match(posDepthSrc, /<StatusPillOverflow[\s\S]*?maxVisible=\{STATUS_PILL_CAPS\.card\}/);
+
+  const squadTableSrc = read('src/components/squad/SquadDataTable.tsx');
+  assert.match(squadTableSrc, /<StatusPillOverflow[\s\S]*?maxVisible=\{STATUS_PILL_CAPS\.card\}/);
+  assert.doesNotMatch(squadTableSrc, /\bpy-0\.2\b/);
+
+  const squadProgressionSrc = read('src/components/squad/SquadProgressionView.tsx');
+  assert.doesNotMatch(squadProgressionSrc, /\bSTATUS_TONE_CLASSES\b/);
+  assert.match(
+    squadProgressionSrc,
+    /<StatusBadge[\s\S]*?key=\{`\$\{j\.uid\}-\$\{j\.attributeName\}`\}/,
+  );
+  assert.match(
+    squadProgressionSrc,
+    /<StatusBadge[\s\S]*?Net \{formatSignedDelta\(summary\.netDelta\)\}/,
+  );
+});
+
+test('R978 semantic tone & toggle/CTA normalization guard: all 15 semantic tone sites and desktop toggle/CTA controls stay canonical', () => {
+  // Semantic tone helpers across all 15 audited desktop sites (13 files)
+  assert.match(
+    read('src/components/LeagueReportPanel.tsx'),
+    /getStatusTextClass\(\s*getSignedWageRoomTone\(projectedWageRoom\.projectedWageRoomWeekly\)/,
+  );
+  assert.match(
+    read('src/components/analyst/HubFinancesPanel.tsx'),
+    /getStatusTextClass\(\s*getSignedWageRoomTone\(projectedWageRoom\.projectedWageRoomWeekly\)/,
+  );
+
+  const recapSrc = read('src/components/SeasonRecapAwardsCard.tsx');
+  assert.match(recapSrc, /getStatusTextClass\(getPpgTone\(report\.record\.ppg\)\)/);
+  assert.match(recapSrc, /getPpgTone\(report\.record\.ppg\)/);
+
+  assert.match(
+    read('src/components/SeasonDataGraphicsPanel.tsx'),
+    /<StatusBadge tone=\{getPpgTone\(rollingPeakPpg\)\}/,
+  );
+  assert.match(read('src/components/SaveSnapshotDiffPanel.tsx'), /tone=\{getSignedMetricTone\(/);
+  assert.match(
+    read('src/components/SetPiecesAndTraining.tsx'),
+    /tone=\{getAssignedSlotTone\(setPieceSummary\.penaltyTakers\[0\]\?\.name\)\}/,
+  );
+
+  const posDepthSrc = read('src/components/recruitment/PositionalDepthView.tsx');
+  assert.match(posDepthSrc, /getPositionalDepthCountTone\('Need Signing',/);
+  assert.match(posDepthSrc, /getPositionalDepthCountTone\('Promote Internal',/);
+  assert.match(posDepthSrc, /getPositionalDepthCountTone\('Succession Gap',/);
+  assert.match(posDepthSrc, /getPositionalDepthCountTone\('Overstocked',/);
+
+  const depthVerdictSrc = read('src/components/squad/SquadDepthVerdictCard.tsx');
+  assert.match(depthVerdictSrc, /getCountAwareTone\(depth\.strongCount, 'positive'\)/);
+  assert.match(depthVerdictSrc, /getCountAwareTone\(depth\.thinCount, 'warning'\)/);
+  assert.match(depthVerdictSrc, /getCountAwareTone\(depth\.gapCount, 'critical'\)/);
+
+  // Neutral metadata pills must use tone="info" (not tone="positive")
+  assert.match(
+    read('src/components/ScoutTargetDetailModal.tsx'),
+    /<StatusBadge tone="info" size="sm" className="uppercase tracking-wide font-bold">/,
+  );
+  assert.match(
+    read('src/components/KnowledgeBasePanel.tsx'),
+    /tone="info"[\s\S]{0,200}?\{entry\.category\}/,
+  );
+  assert.match(
+    read('src/components/pitch/PresetTeamInstructionsEditor.tsx'),
+    /<StatusBadge data-testid="save-mode-mentality-pill" tone="info" size="sm">/,
+  );
+  assert.match(
+    read('src/components/player-detail/EngineTab.tsx'),
+    /<StatusBadge tone="info" wrap=\{false\} className="font-mono font-semibold">/,
+  );
+  assert.match(
+    read('src/components/MatchdayCompanionView.tsx'),
+    /<StatusBadge tone="info" size="sm" wrap className="font-mono font-bold">/,
+  );
+  assert.match(
+    read('src/components/charts/SquadScatterAndPlannerCharts.tsx'),
+    /<StatusBadge tone="info" className="font-mono shrink-0">/,
+  );
+
+  // Toggle & CTA normalizations
+  const raceSrc = read('src/components/StandingsRaceReplay.tsx');
+  assert.doesNotMatch(raceSrc, /bg-emerald-500\/20 text-emerald-300 border border-emerald-500\/40/);
+  assert.doesNotMatch(raceSrc, /bg-emerald-500 text-slate-950 font-semibold/);
+
+  const trajSrc = read('src/components/LeagueTrajectoryChart.tsx');
+  assert.doesNotMatch(trajSrc, /bg-emerald-500 text-slate-950/);
+
+  const diffSrc = read('src/components/SaveSnapshotDiffPanel.tsx');
+  assert.doesNotMatch(diffSrc, /bg-emerald-500\/20 text-emerald-200 border border-emerald-500\/40/);
+  assert.match(
+    diffSrc,
+    /<ActionButton[\s\S]{0,200}?variant="info"[\s\S]{0,300}?handleGenerateAiBriefing/,
+  );
+
+  const debriefSrc = read('src/components/MatchLogDebriefPanel.tsx');
+  assert.match(
+    debriefSrc,
+    /<ActionButton[\s\S]{0,200}?variant="info"[\s\S]{0,800}?Deep AI Debrief/,
   );
 });

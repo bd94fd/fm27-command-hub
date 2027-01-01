@@ -841,7 +841,7 @@ export const KnowledgeBasePanel: React.FC<KnowledgeBasePanelProps> = ({
                         <div className="flex flex-wrap items-center justify-between gap-2">
                           <div className="flex flex-wrap items-center gap-1.5 min-w-0">
                             <StatusBadge
-                              tone="positive"
+                              tone="info"
                               wrap
                               className="max-w-full uppercase tracking-wider"
                             >

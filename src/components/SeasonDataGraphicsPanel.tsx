@@ -11,6 +11,7 @@
 import React, { useMemo, useState } from 'react';
 import { BarChart3, Crosshair, Flame, TrendingUp } from 'lucide-react';
 import { CHART_COLORS } from '../design/chartTokens';
+import { getPpgTone } from '../design/statusTokens';
 import { formatDisplayDate } from '../utils/formatting';
 import {
   buildSeasonDataGraphics,
@@ -445,7 +446,7 @@ export const SeasonDataGraphicsPanel: React.FC<SeasonDataGraphicsPanelProps> = (
             </SectionHeading>
           </div>
           {rollingPeakPpg !== null && (
-            <StatusBadge tone="positive" size="xs">
+            <StatusBadge tone={getPpgTone(rollingPeakPpg)} size="xs">
               Peak {rollingPeakPpg.toFixed(2)} PPG
             </StatusBadge>
           )}

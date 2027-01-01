@@ -74,7 +74,11 @@ import {
 import type { PositionGroupFilter } from '../utils/positionGroup';
 import { SectionHeading } from './ui/SectionHeading';
 import { StatusBadge } from './ui/StatusBadge';
-import { getStatusBadgeClass } from '../design/statusTokens';
+import {
+  getSignedWageRoomTone,
+  getStatusBadgeClass,
+  getStatusTextClass,
+} from '../design/statusTokens';
 import type { MatchEvidenceFilter, MatchEvidenceStatFilter } from '../utils/leagueMatchEvidence';
 
 const RivalSquadDrawer = createRetryableLazy(
@@ -1893,7 +1897,11 @@ export const LeagueReportPanel: React.FC<LeagueReportPanelProps> = React.memo(
                       {projectedWageRoom.available && (
                         <span>
                           · Projected Wage Room:{' '}
-                          <strong className="font-mono tabular-nums text-emerald-400">
+                          <strong
+                            className={`font-mono tabular-nums ${getStatusTextClass(
+                              getSignedWageRoomTone(projectedWageRoom.projectedWageRoomWeekly),
+                            )}`}
+                          >
                             {projectedWageRoom.projectedWageRoomLabel}
                           </strong>
                         </span>
