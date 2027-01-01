@@ -30,11 +30,12 @@ import {
 } from './fmPositionParser';
 import {
   canRenewPlayerContract,
-  isActiveClubPlayer,
   isIncomingLoanPlayer,
+  isLoanedOutSquadPlayer,
   resolveClubWeeklyWageShare,
   resolveIncomingLoanMonthsLeft,
 } from './loanSemantics';
+import { isMatchdayEligibleSquadPlayer } from './analystContextGuards';
 import { partitionContractClausesAndBonuses } from './recruitmentHelpers';
 
 export type TransferActionVerdict =
@@ -46,7 +47,7 @@ export type TransferActionVerdict =
   | 'Let Expire'
   | 'Hold';
 
-export type SquadTier = 'senior' | 'youth_reserve' | 'on_loan' | 'on_trial';
+export type SquadTier = 'senior' | 'youth_reserve' | 'on_loan' | 'loaned_out' | 'on_trial';
 
 export type PositionBucketCode = 'GK' | 'RB' | 'CB' | 'LB' | 'DM' | 'CM' | 'AM' | 'W' | 'ST';
 
@@ -266,6 +267,7 @@ export interface SquadTransferAuditSummary {
     senior: number;
     youthReserve: number;
     onLoan: number;
+    loanedOut?: number;
     onTrial?: number;
   };
   countsByVerdict: Record<TransferActionVerdict, number>;
@@ -307,10 +309,12 @@ function isWeakPersonality(p: PlayerRecord): boolean {
 
 /**
  * Splits active club roster cleanly into Senior First-Team, U21/Youth/Reserve,
- * Loaned In (borrowed incoming players), and On Trial.
+ * Loaned In (borrowed incoming players), Loaned Out (club-owned players away on loan),
+ * and On Trial.
  */
 export function classifySquadTier(p: PlayerRecord): SquadTier {
   if (p.onTrial === true) return 'on_trial';
+  if (isLoanedOutSquadPlayer(p)) return 'loaned_out';
   if (isIncomingLoanPlayer(p)) return 'on_loan';
   if (typeof p.teamSlot === 'number' && p.teamSlot > 0) return 'youth_reserve';
   if (p.status === 'Youth') return 'youth_reserve';
@@ -461,7 +465,7 @@ export function computeDynamicSquadTierBenchmarks(
   players: PlayerRecord[],
   divisionBenchmarks?: DivisionBenchmarks | null,
 ): DynamicSquadTierBenchmarks {
-  const activePlayers = players.filter((p) => isActiveClubPlayer(p));
+  const activePlayers = players.filter((p) => isMatchdayEligibleSquadPlayer(p));
   const paidWages = activePlayers
     .map((p) => resolveClubWeeklyWageShare(p) ?? 0)
     .filter((w) => w > 0)
@@ -697,7 +701,7 @@ function computeSquadTransferAudit(
     }
   }
   const top11Players = [...players]
-    .filter((p) => isActiveClubPlayer(p))
+    .filter((p) => isMatchdayEligibleSquadPlayer(p))
     .sort((a, b) => (b.ability || 0) - (a.ability || 0))
     .slice(0, Math.min(11, players.length));
   const squadCoreAttrSamples: number[] = [];
@@ -743,13 +747,14 @@ function computeSquadTransferAudit(
 
   const attrTarget = (offset = 0) => Math.max(8, Math.min(17, starterAttrBaseline + offset));
 
-  // Classify every active player into Senior First-Team vs U21/Youth/Reserve vs Loaned In vs On Trial,
+  // Classify every active player into Senior First-Team vs U21/Youth/Reserve vs Loaned In vs Loaned Out vs On Trial,
   // and assign EXACTLY ONE primary position bucket per player.
   const tierById = new Map<string, SquadTier>();
   const primaryBucketById = new Map<string, PositionBucketCode>();
   let seniorCount = 0;
   let youthReserveCount = 0;
   let onLoanCount = 0;
+  let loanedOutCount = 0;
   let onTrialCount = 0;
 
   for (const p of players) {
@@ -759,6 +764,7 @@ function computeSquadTransferAudit(
     if (tier === 'senior') seniorCount += 1;
     else if (tier === 'youth_reserve') youthReserveCount += 1;
     else if (tier === 'on_trial') onTrialCount += 1;
+    else if (tier === 'loaned_out') loanedOutCount += 1;
     else onLoanCount += 1;
   }
 
@@ -1042,6 +1048,8 @@ function computeSquadTransferAudit(
         (cand) =>
           cand.id !== p.id &&
           tierById.get(cand.id) !== 'on_loan' &&
+          tierById.get(cand.id) !== 'loaned_out' &&
+          tierById.get(cand.id) !== 'on_trial' &&
           !isSurplusToRequirements(cand) &&
           isAgeAtMost(cand.age, 22) &&
           cand.potential >= 3.5 &&
@@ -1137,6 +1145,8 @@ function computeSquadTransferAudit(
     const isEliteYoungStarter =
       !isSurplus &&
       squadTier !== 'on_loan' &&
+      squadTier !== 'loaned_out' &&
+      squadTier !== 'on_trial' &&
       isAgeAtMost(p.age, 21) &&
       (abilityReadinessTier === 'squad_star' ||
         (abilityReadinessTier === 'starter_level' && clubWidePositionRank <= starterSlots));
@@ -1151,6 +1161,8 @@ function computeSquadTransferAudit(
     const isTrueStarter =
       !isSurplus &&
       squadTier !== 'on_loan' &&
+      squadTier !== 'loaned_out' &&
+      squadTier !== 'on_trial' &&
       ((squadTier === 'senior' && bestRank <= starterSlots) || isEliteYoungStarter);
 
     const isPrimaryBackup =
@@ -1201,6 +1213,7 @@ function computeSquadTransferAudit(
 
     const tags: string[] = [];
     if (squadTier === 'on_loan') tags.push('Loaned In');
+    else if (squadTier === 'loaned_out') tags.push('Loaned Out');
     else if (squadTier === 'on_trial') tags.push('On Trial');
     else if (squadTier === 'youth_reserve') {
       tags.push(isFirstTeamReadyU21 ? 'U21 · First-Team Ready' : 'U21 / Academy');
@@ -1304,6 +1317,18 @@ function computeSquadTransferAudit(
       headline = `Currently On Trial — evaluate before trial ends`;
       rationale = `Age ${formatAge(p.age)} (${formatStarRating(p.ability)}/${formatStarRating(p.potential)}, trial ends ${p.expires}) is on a temporary trial, not a permanent club contract.`;
       recommendedMove = `Assess in training and friendlies; offer a ${formatExactMoney(0, resolvedCurrency)} free transfer if he upgrades the squad, or end trial.`;
+    }
+    // 0a2. Club-owned players currently Loaned Out -> Monitor loan minutes & reintegration (not matchday-available)
+    else if (squadTier === 'loaned_out') {
+      verdict = 'Hold';
+      priority = 'Low';
+      const retainedWageNote =
+        resolvedPlayerWage !== null
+          ? `, retained club wage ${formatWeeklyWage(resolvedPlayerWage, resolvedCurrency)}`
+          : '';
+      headline = `Currently Loaned Out — monitor development & loan minutes`;
+      rationale = `Club-owned player away on loan (Age ${formatAge(p.age)}, ${formatStarRating(p.ability)}/${formatStarRating(p.potential)}${retainedWageNote}${p.expires && p.expires !== '--' ? `, contract ends ${p.expires}` : ''}) — unavailable for current matchday cover until recalled or loan ends.`;
+      recommendedMove = `Monitor loan minutes, match ratings, and recall/reintegration timing before next season rather than counting him as active senior cover now.`;
     }
     // 0b. Elite Young First-Team Starter (e.g. an 18-year-old who is ALREADY our #1 / best player at his position!)
     else if (isEliteYoungStarter) {
@@ -1939,6 +1964,7 @@ function computeSquadTransferAudit(
       senior: seniorCount,
       youthReserve: youthReserveCount,
       onLoan: onLoanCount,
+      loanedOut: loanedOutCount,
       onTrial: onTrialCount,
     },
     countsByVerdict,

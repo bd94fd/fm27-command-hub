@@ -3154,6 +3154,130 @@ async function main() {
       'Expected compiled USD Zelzate context to contain zero £ currency leaks',
     );
 
+    // R972 regression checks: EUR Loan Watch + clubMatchesPlayed, decodedPayload.loansOut,
+    // hydratedFmSave.recruitmentTargets fallback, and condition: 0 -> C?% across War Room XI / Squad Profiles.
+    const r972Fixture = buildZelzateEvalSaveState({ currencySymbol: '€' });
+    const r972BaseGk = r972Fixture.players[0];
+    const r972BaseMid = r972Fixture.players[1] ?? r972Fixture.players[0];
+    const r972IncomingLoan = {
+      ...r972BaseMid,
+      id: 'r972-eval-in-loan',
+      uid: 91701,
+      name: 'Marco Borrowed',
+      position: 'M (C)',
+      onLoan: true,
+      minutes: 90,
+      apps: '2',
+      wagePw: 30_000,
+      condition: 0,
+      loanDetails: {
+        parentClub: 'FC Porto',
+        parentClubUid: 550,
+        loanEnd: '30/06/2027',
+        loanMonthsLeft: 4,
+        parentWagePw: 30_000,
+        borrowerWagePw: 15_000,
+        wageSharePct: 50,
+      },
+    };
+    const r972ZeroCondGk = {
+      ...r972BaseGk,
+      id: 'r972-eval-zero-gk',
+      uid: 91702,
+      name: 'Jan Keeper',
+      position: 'GK',
+      condition: 0,
+    };
+    const r972Matches = Array.from({ length: 15 }, (_, idx) => ({
+      id: `r972-eval-m-${idx + 1}`,
+      date: `${String((idx % 20) + 1).padStart(2, '0')}/${idx < 8 ? '08' : '09'}/2027`,
+      competition: 'League',
+      opponent: `Rival ${idx + 1}`,
+      venue: idx % 2 === 0 ? 'H' : 'A',
+      score: '2-1',
+      result: 'W',
+      xGFor: 1.5,
+      xGAgainst: 0.9,
+      possession: 53,
+      shots: 11,
+      shotsOnTarget: 4,
+      formation: '4-3-3 DM Wide',
+    }));
+    const r972HydratedOnlyTarget = {
+      uid: 91799,
+      name: 'Target Striker',
+      position: 'ST (C)',
+      primaryPosition: 'ST (C)',
+      age: 22,
+      club: 'Standard Liege',
+      nation: 'BEL',
+      ability: 3.5,
+      potential: 4.5,
+      wagePw: 9_000,
+      marketValue: 2_500_000,
+      askingPrice: 3_000_000,
+      expires: '30/06/2028',
+      attributes: { ...r972BaseMid.attributes, finishing: 16, pace: 15, composure: 15 },
+    };
+    const r972DecodedOnlyLoanOut = {
+      uid: 91750,
+      name: 'Tomas LoanedOut',
+      position: 'ST (C)',
+      age: 20,
+      loanClub: 'KV Kortrijk',
+      apps: 12,
+      minutes: 950,
+      goals: 6,
+      assists: 2,
+      avgRating: 7.21,
+      loanEnd: '30/06/2027',
+      contractEnd: '30/06/2030',
+      wagePw: 8_000,
+      borrowerWagePw: 5_000,
+    };
+    const r972EvalState = {
+      ...r972Fixture,
+      players: [r972ZeroCondGk, ...r972Fixture.players.slice(1), r972IncomingLoan],
+      matches: r972Matches,
+      hydratedFmSave: {
+        ...r972Fixture.hydratedFmSave,
+        loansOut: null,
+        recruitmentTargets: [r972HydratedOnlyTarget],
+        decodedPayload: {
+          ...r972Fixture.hydratedFmSave.decodedPayload,
+          loansOut: [r972DecodedOnlyLoanOut],
+          recruitmentTargets: undefined,
+        },
+      },
+      userQuery: 'Review our shortlist Target Striker and loan watch summary',
+    };
+    const r972Ctx = buildLiveTacticalAnalystContext(r972EvalState);
+    assert.equal(
+      r972Ctx.includes('£'),
+      false,
+      'Expected R972 EUR context to contain zero £ currency leaks in Loan Watch',
+    );
+    assert.match(
+      r972Ctx,
+      /Loan Watch: 1 out/,
+      'Expected R972 context to include outgoing loan stored only in decodedPayload.loansOut',
+    );
+    assert.match(
+      r972Ctx,
+      /Underused/,
+      'Expected R972 EUR 15-match Loan Watch to classify low-minutes incoming loan as Underused',
+    );
+    assert.match(
+      r972Ctx,
+      /Target Striker/,
+      'Expected R972 context to include shortlist target stored only in hydratedFmSave.recruitmentTargets',
+    );
+    assert.equal(
+      r972Ctx.includes('C0%'),
+      false,
+      'Expected R972 context to replace undecoded condition: 0 sentinels with C?%',
+    );
+
     const elapsedSec = ((Date.now() - startedAt) / 1000).toFixed(2);
     console.log(
       `ok: analyst eval offline smoke passed in ${elapsedSec}s (createApp() + topic-aware offline GeminiService stub, ${tests.length} cases -> ${expectedMatrixEvalCount} scoped matrix evals across tactical-chat, match-debrief, and journey-report with forwarded payload & negative failure gates)`,

@@ -3,12 +3,14 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import type { PlayerRecord } from '../types/fm27';
+import type { MatchLogEntry, PlayerRecord } from '../types/fm27';
 import type { LeagueTableRow, NextOpponentScout, UpcomingFixtureRecord } from '../types/fmSave';
 import { DOUBLE_GW_CONGESTION_DAYS } from '../data/fm27GuidanceRegistry';
+import { scrubRawCaPaTokens } from './caPaPrivacy';
 import { doesDateRangeSpanYears, formatDisplayDate, formatShortChartDate } from './dateFormat';
 import { parseFmDate } from './fmDate';
 import { MISSING_VALUE } from './formatting';
+import { findRematchMemoryMatches, normalizeManagerNote } from './matchScopeHelpers';
 
 export const FIXTURE_CONGESTION_DAYS = DOUBLE_GW_CONGESTION_DAYS;
 export const MAX_FIXTURE_RUN_IN_ITEMS = 8;
@@ -417,6 +419,7 @@ export interface MatchPrepAnalystInput {
   leagueStanding?: FixtureRunInStandingInput | null;
   nextOpponentScout?: NextOpponentScout | null;
   managedXiPlayers?: ReadonlyArray<PlayerRecord> | null;
+  matches?: ReadonlyArray<MatchLogEntry> | null;
   isFastSync?: boolean;
 }
 
@@ -464,6 +467,17 @@ const OUTFIELD_GROUPS = [
   ['Mental', 'Men', 'mental'],
 ] as const;
 
+const REMATCH_NOTE_FULL_MAX_CHARS = 100;
+const REMATCH_NOTE_COMPACT_MAX_CHARS = 72;
+
+function sanitizeRematchManagerNote(note: string | null | undefined, maxChars: number): string {
+  const normalized = normalizeManagerNote(note);
+  if (!normalized) return '';
+  const scrubbed = scrubRawCaPaTokens(normalized).replace(/\|/g, '/').replace(/\s+/g, ' ').trim();
+  if (!scrubbed) return '';
+  return scrubbed.length > maxChars ? `${scrubbed.slice(0, maxChars - 1).trimEnd()}…` : scrubbed;
+}
+
 /**
  * Shared formatter for live AI Analyst (`match_prep_context`) and save-import
  * hydrator (`buildAnalystSaveContext`). Formats decoded `nextOpponentScout`,
@@ -479,7 +493,12 @@ export function formatMatchPrepContextForAnalyst(
   const hasOpponentScout = Boolean(scout);
   if (!hasRunIn && !hasOpponentScout) return null;
 
-  const nextOppName = scout?.clubName?.trim() || runIn.items[0]?.opponent || 'Next Opponent';
+  const resolvedOppName =
+    scout?.clubName?.trim() ||
+    runIn.items[0]?.opponent ||
+    input.leagueStanding?.nextOpponentStanding?.clubName?.trim() ||
+    '';
+  const nextOppName = resolvedOppName || 'Next Opponent';
   const managedProfile =
     input.managedXiPlayers && input.managedXiPlayers.length > 0
       ? computeManagedXiOutfieldProfile(input.managedXiPlayers)
@@ -595,6 +614,39 @@ export function formatMatchPrepContextForAnalyst(
     compactLines.push(
       `Run-In (${runIn.items.length}m): ${runIn.congestedCount} congested (<=${FIXTURE_CONGESTION_DAYS}d), ${runIn.top4Count} Top-4${runIn.averageOpponentPpg !== null ? `, Avg Opp PPG ${runIn.averageOpponentPpg.toFixed(2)}` : ''}`,
     );
+  }
+
+  if (resolvedOppName && input.matches && input.matches.length > 0) {
+    const rematchMatches = findRematchMemoryMatches(
+      input.matches,
+      resolvedOppName,
+      runIn.items[0]?.dateIso || runIn.items[0]?.dateDmy || null,
+    );
+    const fullRematchEntries: string[] = [];
+    let compactRematchEntry = '';
+    for (const match of rematchMatches) {
+      const fullNote = sanitizeRematchManagerNote(match.managerNote, REMATCH_NOTE_FULL_MAX_CHARS);
+      if (!fullNote) continue;
+      fullRematchEntries.push(`${match.date} (${match.venue}, ${match.score}): ${fullNote}`);
+      if (!compactRematchEntry) {
+        const compactNote = sanitizeRematchManagerNote(
+          match.managerNote,
+          REMATCH_NOTE_COMPACT_MAX_CHARS,
+        );
+        if (compactNote) {
+          compactRematchEntry = `${match.date} (${match.venue}, ${match.score}): ${compactNote}`;
+        }
+      }
+      if (fullRematchEntries.length >= 3) break;
+    }
+    if (fullRematchEntries.length > 0) {
+      fullLines.push(
+        `Rematch Memory (${fullRematchEntries.length} vs ${nextOppName}): ${fullRematchEntries.join(' | ')}`,
+      );
+    }
+    if (compactRematchEntry) {
+      compactLines.push(`Rematch Memory (${nextOppName}): ${compactRematchEntry}`);
+    }
   }
 
   return {

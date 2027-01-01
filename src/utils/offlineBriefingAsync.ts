@@ -25,7 +25,9 @@ import type { HydratedSaveState } from './fmSaveHydrator';
 import {
   deriveFootballSeasonLabel,
   extractMatchSeasons,
+  findRematchMemoryMatches,
   formatBucketCompactSummary,
+  normalizeManagerNote,
   summarizeMatchesByScope,
 } from './matchScopeHelpers';
 import { foldLatinText } from './playerSurname';
@@ -99,13 +101,19 @@ import {
   formatFinancialRunwayMonthsLabel,
   isVerifiedIncomingLoanPlayer,
   partitionAnalystSquad,
+  resolveAnalystInGameShortlist,
+  resolveAnalystLoansOut,
   selectActiveFirstTeamSolverPool,
   SHORTLIST_INTENT_PATTERN,
 } from './analystContextGuards';
 import { scrubRawCaPaTokens } from './caPaPrivacy';
 import { loadPersistedClubDnaWeights } from './clubDnaEngine';
 import { resolvePlayerContractMonthsLeft } from './contractExpiryHelper';
-import { canRenewPlayerContract, resolveClubWeeklyWageShare } from './loanSemantics';
+import {
+  canRenewPlayerContract,
+  isLoanedOutSquadPlayer,
+  resolveClubWeeklyWageShare,
+} from './loanSemantics';
 import type {
   buildLoanWatchSummary as BuildLoanWatchSummaryFn,
   formatLoanWatchForAnalyst as FormatLoanWatchForAnalystFn,
@@ -837,7 +845,7 @@ function prepareOfflineShortlistEvaluation(
     resolvedAgentQuotes: agentQuotes,
   } = deps.resolveAnalystShortlistPool
     ? deps.resolveAnalystShortlistPool({
-        inGameShortlist: decoded?.recruitmentTargets ?? hydrated?.recruitmentTargets ?? [],
+        inGameShortlist: resolveAnalystInGameShortlist(decoded, hydrated),
         trackedTargets: input.trackedTargets ?? [],
         importedScoutingTargets: input.importedScoutingTargets ?? [],
         storedAgentQuotes,
@@ -1865,7 +1873,7 @@ export function buildOfflineTacticalBriefingCore(
     deps.buildLoanWatchSummary
       ? deps.buildLoanWatchSummary({
           players: input.players,
-          loansOut: hydrated?.loansOut ?? decoded?.loansOut ?? null,
+          loansOut: resolveAnalystLoansOut(hydrated, decoded),
           saveDate: hydrated?.saveDateLabel || saveDate,
           clubMatchesPlayed: getComp().played || null,
           fastSync: isFastSync,
@@ -2102,22 +2110,31 @@ export function buildOfflineTacticalBriefingCore(
             );
           }
           const clubWageShare = resolveClubWeeklyWageShare(player);
+          const isLoanedOut = isLoanedOutSquadPlayer(player);
           const expiryLabel = (date: string) =>
             resolvedMonthsLeft !== null ? `${date} (${resolvedMonthsLeft}m left)` : date;
           const contractStatusLine =
             player.onTrial === true
               ? '- **Contract Status:** On Trial (no permanent club contract or wage)'
-              : isVerifiedIncomingLoanPlayer(player)
-                ? `- **Contract Status:** Incoming Loan · Club Wage Share ${
+              : isLoanedOut
+                ? `- **Contract Status:** Loaned Out · Retained Club Wage ${
                     clubWageShare !== null
                       ? clubWageShare === 0
                         ? `${currencySymbol}0/wk`
                         : formatCompactWeeklyWage(clubWageShare, currencySymbol)
                       : 'Unlisted'
-                  } · Loan Ends ${expiryLabel(player.loanDetails?.loanEnd?.trim() || player.expires || MISSING_VALUE)}`
-                : `- **Contract Status:** Wage ${clubWageShare !== null && clubWageShare > 0 ? formatCompactWeeklyWage(clubWageShare, currencySymbol) : 'Unlisted'} · Expires ${expiryLabel(player.expires || MISSING_VALUE)}`;
+                  } · Club Contract Expires ${expiryLabel(player.expires || MISSING_VALUE)}`
+                : isVerifiedIncomingLoanPlayer(player)
+                  ? `- **Contract Status:** Incoming Loan · Club Wage Share ${
+                      clubWageShare !== null
+                        ? clubWageShare === 0
+                          ? `${currencySymbol}0/wk`
+                          : formatCompactWeeklyWage(clubWageShare, currencySymbol)
+                        : 'Unlisted'
+                    } · Loan Ends ${expiryLabel(player.loanDetails?.loanEnd?.trim() || player.expires || MISSING_VALUE)}`
+                  : `- **Contract Status:** Wage ${clubWageShare !== null && clubWageShare > 0 ? formatCompactWeeklyWage(clubWageShare, currencySymbol) : 'Unlisted'} · Expires ${expiryLabel(player.expires || MISSING_VALUE)}`;
           lines.push(
-            `- **Star Ratings & Role Profile:** Current ${formatStarRating(player.ability)} / Potential ${formatStarRating(player.potential)} · Status: ${player.status}${player.isCaptain ? ' · Club Captain' : player.isViceCaptain ? ' · Vice-Captain' : ''} · Active Roles: ${player.ipRole} (IP) / ${player.oopRole} (OOP)`,
+            `- **Star Ratings & Role Profile:** Current ${formatStarRating(player.ability)} / Potential ${formatStarRating(player.potential)} · Status: ${isLoanedOut ? 'Loaned Out' : player.status}${player.isCaptain ? ' · Club Captain' : player.isViceCaptain ? ' · Vice-Captain' : ''} · Active Roles: ${player.ipRole} (IP) / ${player.oopRole} (OOP)`,
             `- **Positional Familiarity:** ${
               sortedRatings.length > 0
                 ? sortedRatings.map(([pos, score]) => `${pos} (${Math.round(score)}/20)`).join(', ')
@@ -2134,9 +2151,14 @@ export function buildOfflineTacticalBriefingCore(
           lines.push('');
         }
 
-        const immediateClicks: string[] = [
-          `Player Profile -> Tactics -> Review ${primary.name}'s IP/OOP suitability (${primary.ipRole} / ${primary.oopRole})`,
-        ];
+        const primaryIsLoanedOut = isLoanedOutSquadPlayer(primary);
+        const immediateClicks: string[] = primaryIsLoanedOut
+          ? [
+              `Development Centre -> Loans -> Monitor ${primary.name}'s loan minutes, match ratings, and recall/reintegration timing`,
+            ]
+          : [
+              `Player Profile -> Tactics -> Review ${primary.name}'s IP/OOP suitability (${primary.ipRole} / ${primary.oopRole})`,
+            ];
         const verdict = primaryAdvice?.verdict;
         const primaryMonthsLeft = resolvePlayerContractMonthsLeft(primary, saveDate);
         if (
@@ -2146,6 +2168,10 @@ export function buildOfflineTacticalBriefingCore(
         ) {
           immediateClicks.push(
             `Player Profile -> Contract -> Offer New Contract (${primary.name})`,
+          );
+        } else if (primaryIsLoanedOut) {
+          immediateClicks.push(
+            `Player Profile -> Reports -> Review Loan Report & Parent-Club Reintegration Plan (${primary.name})`,
           );
         } else if (verdict === 'Sell / Transfer List' || verdict === 'Let Expire') {
           immediateClicks.push(
@@ -2693,6 +2719,33 @@ export function buildOfflineTacticalBriefingCore(
         lines.push(
           `- **Opponent Scout Note:** Detailed opponent scouting (last-5 form, absences, and outfield attribute comparison) for ${oppName} is not decoded in this save payload.`,
         );
+      }
+
+      if (oppName !== 'Next Opponent' && input.matches && input.matches.length > 0) {
+        const rematchMatches = findRematchMemoryMatches(
+          input.matches,
+          oppName,
+          items[0]?.dateIso || items[0]?.dateDmy || null,
+        );
+        const rematchBullets: string[] = [];
+        for (const match of rematchMatches) {
+          const normalized = normalizeManagerNote(match.managerNote);
+          if (!normalized) continue;
+          const scrubbed = scrubRawCaPaTokens(normalized)
+            .replace(/\|/g, '/')
+            .replace(/\s+/g, ' ')
+            .trim();
+          if (!scrubbed) continue;
+          const bounded = scrubbed.length > 100 ? `${scrubbed.slice(0, 99).trimEnd()}…` : scrubbed;
+          rematchBullets.push(`  - ${match.date} (${match.venue}, ${match.score}): ${bounded}`);
+          if (rematchBullets.length >= 3) break;
+        }
+        if (rematchBullets.length > 0) {
+          lines.push(
+            `- **Rematch Memory (${rematchBullets.length} prior note${rematchBullets.length === 1 ? '' : 's'} vs ${oppName}):**`,
+            ...rematchBullets,
+          );
+        }
       }
 
       if (items.length > 0) {

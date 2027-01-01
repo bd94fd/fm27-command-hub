@@ -2766,4 +2766,64 @@ describe('SaveSnapshotDiffPanel interactive component tests', () => {
       resetLazyModuleFaults();
     }
   });
+
+  test('R972: Journey Briefing registers a 70,000ms deep timeout, stays active past 55,000ms, and maps expiry to retryable timeout error', async (t) => {
+    const snapshots = makeComponentSaveHistoryPoints();
+    restoreIdb = installInMemoryIndexedDb(snapshots);
+
+    let capturedSignal: AbortSignal | undefined;
+    harness.fetchStub.reset();
+    harness.fetchStub.setHandler((url, init) => {
+      if (!url.includes('/api/fm27/journey-report')) return undefined;
+      capturedSignal = init?.signal ?? undefined;
+      return new Promise<Response>((_resolve, reject) => {
+        init?.signal?.addEventListener('abort', () => {
+          const abortErr = new Error('The operation was aborted.');
+          abortErr.name = 'AbortError';
+          reject(abortErr);
+        });
+      });
+    });
+
+    const { unmount } = render(
+      <CurrencyProvider currencySymbol="£">
+        <SaveSnapshotDiffPanel refreshToken="r972-deep-timeout" initialSnapshots={snapshots} />
+      </CurrencyProvider>,
+    );
+
+    const generateBtn = await screen.findByRole(
+      'button',
+      { name: /Generate AI Briefing/i },
+      { timeout: 5000 },
+    );
+
+    t.mock.timers.enable({ apis: ['setTimeout'] });
+    fireEvent.click(generateBtn);
+    await act(async () => {
+      await harness.flushMicrotasks(10);
+    });
+    assert.ok(capturedSignal, 'Expected /api/fm27/journey-report fetch to start');
+    assert.equal(capturedSignal.aborted, false);
+
+    // Must remain active past the 55,000ms default timeout (server deep deadline is 60,000ms)
+    await act(async () => {
+      t.mock.timers.tick(55_000 + 5_000);
+      await harness.flushMicrotasks(10);
+    });
+    assert.equal(
+      capturedSignal.aborted,
+      false,
+      'Journey Briefing must not abort at 55s or 60s before the 70s deep client timeout',
+    );
+
+    // At 70,000ms total elapsed, client timeout aborts and surfaces retryable timeout error
+    await act(async () => {
+      t.mock.timers.tick(10_000);
+      await harness.flushMicrotasks(15);
+    });
+    assert.equal(capturedSignal.aborted, true);
+    assert.match(document.body.textContent ?? '', /timed out|timeout|try again/i);
+
+    unmount();
+  });
 });

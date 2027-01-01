@@ -20,6 +20,7 @@ import type { SaveHistoryPoint } from '../services/saveCache';
 import type { ClubDnaPillarWeights } from './clubDnaEngine';
 import type { HydratedSaveState } from './fmSaveHydrator';
 import type { CurrencySymbol } from './formatting';
+import { resolveAnalystInGameShortlist } from './analystContextGuards';
 import {
   buildPostDealBudgetLedger,
   formatPostDealBudgetLedgerForAnalyst,
@@ -79,7 +80,7 @@ export function resolveAnalystBudgetLedger(
     players,
     agreedDeals,
     activeTransferOffers: decoded?.activeTransferOffers ?? null,
-    shortlistTargets: decoded?.recruitmentTargets ?? hydratedFmSave?.recruitmentTargets ?? null,
+    shortlistTargets: resolveAnalystInGameShortlist(decoded, hydratedFmSave),
     priorSnapshots: priorSnapshots ?? null,
     clubName: resolvedClubName,
     saveDate,

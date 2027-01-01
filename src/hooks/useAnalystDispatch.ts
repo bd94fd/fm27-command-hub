@@ -14,6 +14,10 @@
  */
 
 import React from 'react';
+import {
+  DEEP_AI_REQUEST_TIMEOUT_MS,
+  DEFAULT_AI_REQUEST_TIMEOUT_MS,
+} from './useCancellableAiRequest';
 import type { ChatTurnPayload } from '../services/chatStorage';
 import { loadClubChatHistory, resolveChatClubKey } from '../services/chatStorage';
 import type { DeepJourneyReport, SaveHistoryPoint } from '../services/saveCache';
@@ -860,7 +864,10 @@ export function useAnalystDispatch(options: AnalystDispatchOptions): AnalystDisp
       }
 
       const postTacticalChat = async (mode: AnalystReasoningMode) => {
-        const timeoutMs = mode === 'deep_high' || mode === 'max_xhigh' ? 70_000 : 55_000;
+        const timeoutMs =
+          mode === 'deep_high' || mode === 'max_xhigh'
+            ? DEEP_AI_REQUEST_TIMEOUT_MS
+            : DEFAULT_AI_REQUEST_TIMEOUT_MS;
         const attemptAbort = new AbortController();
         let timedOut = false;
         const onParentAbort = () => {

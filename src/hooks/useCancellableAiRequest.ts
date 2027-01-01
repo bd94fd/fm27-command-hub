@@ -15,6 +15,7 @@ export interface UseCancellableAiRequestOptions {
 }
 
 export const DEFAULT_AI_REQUEST_TIMEOUT_MS = 55_000;
+export const DEEP_AI_REQUEST_TIMEOUT_MS = 70_000;
 
 export interface CancellableAiRequestHandle {
   signal: AbortSignal;

@@ -8,7 +8,7 @@ import {
 } from './offlineBriefingEngine.ts';
 import { ANALYST_CITATION_SECTIONS } from './analystCitations.ts';
 import { checkFm27ResponseWarnings } from './fm27AccuracyCheck.ts';
-import { PlayerRecord } from '../types/fm27.ts';
+import { MatchLogEntry, PlayerRecord } from '../types/fm27.ts';
 import { PERSONAL_PLAYBOOK_STORAGE_KEY } from './personalPlaybookSchema.ts';
 import { SHORTLIST_AGENT_QUOTES_KEY } from './shortlistAgentQuotesSchema.ts';
 
@@ -6431,6 +6431,178 @@ describe('offlineBriefingEngine', () => {
         { signal: aborted.signal },
       ),
       null,
+    );
+  });
+
+  it('R972: offline match prep includes scrubbed Rematch Memory bullets before run-in, and player_evaluation flags loaned-out players with retained wage and loan-monitoring clicks', async () => {
+    const { buildOfflineTacticalBriefingAsync } = await import('./offlineBriefingAsync.ts');
+    const loanedOutStriker: PlayerRecord = makePlayer({
+      id: 'r972-off-lo',
+      uid: 88201,
+      name: 'Tomas LoanedOut',
+      position: 'ST (C)',
+      age: 20,
+      ability: 3.5,
+      potential: 4.5,
+      status: 'Youth',
+      teamSlot: 1,
+      squadUnit: 'U21',
+      onLoan: true,
+      ownerTeamType: 1,
+      teamType: 0,
+      wagePw: 8_000,
+      loanDetails: {
+        parentClub: null,
+        parentClubUid: null,
+        loanStart: null,
+        loanEnd: '30/06/2027',
+        loanMonthsLeft: 6,
+        parentWagePw: 8_000,
+        borrowerWagePw: 5_000,
+        wageSharePct: 63,
+      },
+      expires: '30/06/2030',
+      positionRatings: { STC: 20 },
+    });
+    const activeSquad = [
+      makePlayer({ id: 'r972-gk', name: 'Jan Keeper', position: 'GK' }),
+      makePlayer({ id: 'r972-dc', name: 'Bram Defender', position: 'D (C)' }),
+      makePlayer({ id: 'r972-st', name: 'Hugo Striker', position: 'ST (C)' }),
+    ];
+
+    const makeMatchEntry = (overrides: Partial<MatchLogEntry>): MatchLogEntry => ({
+      id: 'm-default',
+      eventNumber: 1,
+      date: '01/12/2026',
+      competition: 'League',
+      opponent: 'Club 0',
+      venue: 'H',
+      score: '1-0',
+      result: 'W',
+      xGFor: 1.2,
+      xGAgainst: 0.6,
+      possession: 52,
+      shotsFor: '10 (4)',
+      shotsAgainst: '6 (2)',
+      cccFor: 1,
+      cccAgainst: 0,
+      passCompletion: 84,
+      goalTimeline: '',
+      potm: '',
+      defensiveWatchpoints: '',
+      tacticalAudit: '',
+      formation: '4-3-3 DM Wide',
+      ...overrides,
+    });
+
+    const matches: MatchLogEntry[] = [
+      makeMatchEntry({
+        id: 'm-arsenal-old',
+        date: '15/08/2026',
+        opponent: 'Atlético Madrid',
+        venue: 'A',
+        score: '1-2',
+        result: 'L',
+        xGFor: 1.0,
+        xGAgainst: 1.8,
+        possession: 45,
+        managerNote: 'Press their full-backs | avoid CA: 165 counter',
+      }),
+      makeMatchEntry({
+        id: 'm-arsenal-future',
+        date: '20/01/2027',
+        opponent: 'Atletico Madrid',
+        venue: 'H',
+        score: '2-0',
+        result: 'W',
+        xGFor: 2.0,
+        xGAgainst: 0.5,
+        possession: 55,
+        managerNote: 'Future match note must be excluded',
+      }),
+      ...Array.from({ length: 6 }, (_, idx) =>
+        makeMatchEntry({
+          id: `m-other-${idx}`,
+          eventNumber: idx + 3,
+          date: `0${idx + 1}/12/2026`,
+          opponent: `Club ${idx}`,
+        }),
+      ),
+    ];
+
+    const prepInput = {
+      clubName: 'KVV Zelzate',
+      managerName: 'Bobby Dean',
+      saveDate: '15/01/2027',
+      nextFixture: 'Atletico Madrid (H)',
+      leagueStandingSub: '2nd',
+      wageSpend: '€48K/wk',
+      balance: '€6.2M',
+      currencySymbol: '€' as const,
+      players: [...activeSquad, loanedOutStriker],
+      matches,
+      hydratedFmSave: {
+        currencySymbol: '€',
+        saveDateLabel: '15/01/2027',
+        fastSync: true,
+        decodedPayload: {
+          meta: {
+            clubName: 'KVV Zelzate',
+            managerName: 'Bobby Dean',
+            gameDateDmy: '15/01/2027',
+            currency: 'EUR',
+            currencySymbol: '€',
+          },
+          upcomingFixtures: [
+            {
+              dateIso: '2027-01-20',
+              dateDmy: '20/01/2027',
+              opponent: 'Atletico Madrid',
+              competition: 'Champions League',
+              venue: 'H',
+            },
+          ],
+        },
+      } as never,
+      storage: null,
+    };
+
+    const prepBriefing = await buildOfflineTacticalBriefingAsync({
+      ...prepInput,
+      userQuery: 'How should we prepare for our next fixture and opponent run-in?',
+    });
+    assert.ok(prepBriefing);
+    const rematchIdx = prepBriefing.analysisMarkdown.indexOf('Rematch Memory');
+    const runInIdx = prepBriefing.analysisMarkdown.indexOf('Fixture Run-In (1 upcoming)');
+    assert.ok(rematchIdx > -1, 'Expected Rematch Memory section in offline match prep');
+    assert.ok(runInIdx > rematchIdx, 'Expected Rematch Memory before Fixture Run-In list');
+    assert.match(prepBriefing.analysisMarkdown, /Press their full-backs \/ avoid/);
+    assert.equal(prepBriefing.analysisMarkdown.includes('CA: 165'), false);
+    assert.equal(
+      prepBriefing.analysisMarkdown.includes('Future match note must be excluded'),
+      false,
+    );
+
+    const evalBriefing = await buildOfflineTacticalBriefingAsync({
+      ...prepInput,
+      userQuery: 'Evaluate Tomas LoanedOut',
+    });
+    assert.ok(evalBriefing);
+    assert.match(
+      evalBriefing.analysisMarkdown,
+      /Contract Status:\*\* Loaned Out · Retained Club Wage €3\.00K\/wk/,
+    );
+    assert.match(evalBriefing.analysisMarkdown, /Status: Loaned Out/);
+    assert.match(evalBriefing.analysisMarkdown, /Transfer Audit Verdict:\*\* \*\*Hold\*\*/);
+    assert.ok(
+      evalBriefing.immediateClicks.some((c) =>
+        c.includes('Development Centre -> Loans -> Monitor'),
+      ),
+      `Expected loan-monitoring click target, got: ${evalBriefing.immediateClicks.join(' | ')}`,
+    );
+    assert.equal(
+      evalBriefing.immediateClicks.some((c) => c.includes('Individual Training Focus')),
+      false,
     );
   });
 });
