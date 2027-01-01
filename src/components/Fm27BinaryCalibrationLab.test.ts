@@ -178,3 +178,14 @@ test('Fm27BinaryCalibrationLab keyboard contract: Tab cycles strictly within mod
   assert.equal(trapTabKey(escapeEvent, surface as never, activeElement as never), false);
   assert.equal(escapeEvent.prevented, 0);
 });
+
+test('R975: handleLoadComparisonFmSave forces local browser worker decode with deep forensics', () => {
+  const labSrc = readSrc('src/components/Fm27BinaryCalibrationLab.tsx');
+  const fnMatch = labSrc.match(
+    /const handleLoadComparisonFmSave[\s\S]*?decodeFmSaveFile\([\s\S]*?\);/,
+  );
+  assert.ok(fnMatch, 'Expected handleLoadComparisonFmSave to call decodeFmSaveFile');
+  assert.match(fnMatch[0], /forceBrowserWorker:\s*true/);
+  assert.match(fnMatch[0], /includeDeepForensics:\s*true/);
+  assert.match(fnMatch[0], /fastSync:\s*true/);
+});

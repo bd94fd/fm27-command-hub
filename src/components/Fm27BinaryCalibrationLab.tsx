@@ -532,6 +532,7 @@ export const Fm27BinaryCalibrationLab: React.FC<Fm27BinaryCalibrationLabProps> =
         clubHint: decodedPayload?.meta?.clubName || '',
         fastSync: true,
         includeDeepForensics: true,
+        forceBrowserWorker: true,
       });
       const snap: CompactBinaryDiffSnapshot = {
         label: `${parsed.meta.gameDateDmy || 'Compare'} · ${file.name}`,

@@ -9,7 +9,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useWorkspaceSession } from '../context/WorkspaceSessionContext';
 import type { StorageLike } from '../utils/browserStorage';
-import { emitStorageQuotaWarning } from '../utils/feedbackBus';
+import { emitStorageQuotaWarning, feedback } from '../utils/feedbackBus';
 import {
   captureEvent,
   reportStorageWriteFailure,
@@ -291,10 +291,23 @@ export function useRoleWeightProfiles(
     (phase: RoleWeightPhaseKey, roleName: string) => {
       const roleKey = buildRoleWeightKey(phase, roleName);
       const now = new Date().toISOString();
+      const snapshot: {
+        profileId: string | null;
+        weights: RoleAttributeWeightMap | null;
+      } = {
+        profileId: null,
+        weights: null,
+      };
       const changed = commitStore(
         (prev) => {
           const cur = getClubRoleWeightState(prev, clubKey);
           if (cur.activeProfileId === DEFAULT_ROLE_WEIGHT_PROFILE_ID) return prev;
+          const activeProfile = cur.profiles.find((p) => p.id === cur.activeProfileId);
+          if (!activeProfile || !Object.hasOwn(activeProfile.roles, roleKey)) {
+            return prev;
+          }
+          snapshot.profileId = activeProfile.id;
+          snapshot.weights = { ...activeProfile.roles[roleKey] };
           const profiles = cur.profiles.map((p) => {
             if (p.id !== cur.activeProfileId) return p;
             const nextRoles = { ...p.roles };
@@ -308,6 +321,34 @@ export function useRoleWeightProfiles(
       );
       if (changed) {
         captureEvent('role_weight_profile_reset', { scope: 'role', phase });
+        if (snapshot.profileId && snapshot.weights) {
+          const targetProfileId = snapshot.profileId;
+          const restoredWeights = snapshot.weights;
+          feedback.undo(`Reset ${roleName} weights to default 3:1`, () => {
+            const restoredAt = new Date().toISOString();
+            commitStore(
+              (prev) => {
+                const cur = getClubRoleWeightState(prev, clubKey);
+                if (!cur.profiles.some((p) => p.id === targetProfileId)) return prev;
+                const profiles = cur.profiles.map((p) =>
+                  p.id === targetProfileId
+                    ? {
+                        ...p,
+                        updatedAt: restoredAt,
+                        roles: {
+                          ...p.roles,
+                          [roleKey]: { ...restoredWeights },
+                        },
+                      }
+                    : p,
+                );
+                return withClubState(prev, clubKey, { ...cur, profiles });
+              },
+              'put',
+              'undo_reset_role_weights',
+            );
+          });
+        }
       }
     },
     [clubKey, commitStore],

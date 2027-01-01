@@ -24,6 +24,7 @@ import { emitFeedback, feedback, formatStorageWriteWarning } from '../utils/feed
 import { captureEvent } from '../utils/telemetry';
 import { subscribeCrossTabStore } from '../services/crossTabSync';
 import {
+  PLAN_MAX_MOVES,
   clearPlanMoves,
   loadPlanMoves,
   makePlanMoveId,
@@ -39,10 +40,16 @@ interface TransferPlanSandboxProps {
 const KIND_ORDER: PlanMoveKind[] = ['sign', 'sell', 'release', 'wage'];
 const GROUP_ORDER: PlanPositionGroup[] = ['GK', 'DEF', 'MID', 'FWD'];
 
-const parseAmount = (raw: string): number | null => {
+export const parseAmount = (raw: string): number | null => {
   const cleaned = raw.replace(/[,\s£$€]/g, '');
-  if (cleaned === '' || cleaned === '-') return null;
-  const value = Number(cleaned);
+  if (cleaned === '') return null;
+  const match = /^(\d+(?:\.\d+)?|\.\d+)([km])?$/i.exec(cleaned);
+  if (!match) return null;
+  const base = Number(match[1]);
+  if (!Number.isFinite(base) || base < 0) return null;
+  const suffix = match[2]?.toLowerCase();
+  const multiplier = suffix === 'm' ? 1_000_000 : suffix === 'k' ? 1_000 : 1;
+  const value = base * multiplier;
   return Number.isFinite(value) && value >= 0 ? value : null;
 };
 
@@ -66,8 +73,9 @@ const Field: React.FC<{
   id: string;
   label: string;
   hint?: string;
+  error?: string | null;
   children: React.ReactNode;
-}> = ({ id, label, hint, children }) => (
+}> = ({ id, label, hint, error, children }) => (
   <div className="min-w-0">
     <label htmlFor={id} className="block type-label text-slate-400">
       {label}
@@ -76,6 +84,11 @@ const Field: React.FC<{
     {hint && (
       <p id={`${id}-hint`} className="mt-1 type-body text-slate-400">
         {hint}
+      </p>
+    )}
+    {error && (
+      <p id={`${id}-error`} role="alert" className="mt-1 type-body text-rose-300">
+        {error}
       </p>
     )}
   </div>
@@ -171,12 +184,27 @@ export const TransferPlanSandbox: React.FC<TransferPlanSandboxProps> = ({ squad,
     setFee('');
   }, []);
 
+  const atMoveLimit = moves.length >= PLAN_MAX_MOVES;
+  const wageActive = kind === 'sign' || kind === 'wage';
+  const feeActive = kind === 'sign' || kind === 'sell';
+  const parsedWage = parseAmount(wage);
+  const wageError =
+    wageActive && wage.trim().length > 0 && parsedWage === null
+      ? 'Enter a valid non-negative amount (e.g. 12k, 4500, or 1.5m).'
+      : null;
+  const parsedFee = fee.trim().length === 0 ? 0 : parseAmount(fee);
+  const feeError =
+    feeActive && fee.trim().length > 0 && parsedFee === null
+      ? 'Enter a valid non-negative amount (e.g. 500k, 2.5m, or leave blank for 0).'
+      : null;
+
   const addMove = useCallback(() => {
+    if (movesRef.current.length >= PLAN_MAX_MOVES) return;
+    if (wageError || feeError) return;
     let newMove: PlanMove;
     if (kind === 'sign') {
       const trimmed = name.trim();
-      const offered = parseAmount(wage);
-      if (!trimmed || offered === null) return;
+      if (!trimmed || parsedWage === null || parsedFee === null) return;
       newMove = {
         id: makePlanMoveId(),
         kind,
@@ -184,14 +212,14 @@ export const TransferPlanSandbox: React.FC<TransferPlanSandboxProps> = ({ squad,
         playerName: trimmed,
         position: group,
         age: null,
-        wagePw: offered,
-        fee: parseAmount(fee) ?? 0,
+        wagePw: parsedWage,
+        fee: parsedFee,
         note: null,
       };
     } else {
       if (!selectedPlayer) return;
-      const newWage = kind === 'wage' ? parseAmount(wage) : null;
-      if (kind === 'wage' && newWage === null) return;
+      if (kind === 'wage' && parsedWage === null) return;
+      if (kind === 'sell' && parsedFee === null) return;
       newMove = {
         id: makePlanMoveId(),
         kind,
@@ -199,8 +227,8 @@ export const TransferPlanSandbox: React.FC<TransferPlanSandboxProps> = ({ squad,
         playerName: selectedPlayer.name,
         position: classifyPositionGroup(selectedPlayer.position),
         age: selectedPlayer.age,
-        wagePw: kind === 'wage' ? newWage : (selectedPlayer.wagePw ?? null),
-        fee: kind === 'sell' ? (parseAmount(fee) ?? 0) : 0,
+        wagePw: kind === 'wage' ? parsedWage : (selectedPlayer.wagePw ?? null),
+        fee: kind === 'sell' ? (parsedFee ?? 0) : 0,
         note: null,
       };
     }
@@ -213,12 +241,26 @@ export const TransferPlanSandbox: React.FC<TransferPlanSandboxProps> = ({ squad,
       total_move_count: next.length,
     });
     resetForm();
-  }, [fee, group, kind, name, persistMoves, resetForm, selectedPlayer, wage]);
+  }, [
+    feeError,
+    group,
+    kind,
+    name,
+    parsedFee,
+    parsedWage,
+    persistMoves,
+    resetForm,
+    selectedPlayer,
+    wageError,
+  ]);
 
   const canAdd =
-    kind === 'sign'
-      ? name.trim().length > 0 && parseAmount(wage) !== null
-      : selectedPlayer !== null && (kind !== 'wage' || parseAmount(wage) !== null);
+    !atMoveLimit &&
+    !wageError &&
+    !feeError &&
+    (kind === 'sign'
+      ? name.trim().length > 0 && parsedWage !== null
+      : selectedPlayer !== null && (kind !== 'wage' || parsedWage !== null));
 
   const removeMove = (id: string) => {
     const current = movesRef.current;
@@ -239,7 +281,7 @@ export const TransferPlanSandbox: React.FC<TransferPlanSandboxProps> = ({ squad,
       if (undone) return;
       undone = true;
       const restoreInto = (list: PlanMove[]) => {
-        if (list.some((m) => m.id === removed.id)) return list;
+        if (list.some((m) => m.id === removed.id) || list.length >= PLAN_MAX_MOVES) return list;
         const copy = [...list];
         copy.splice(Math.min(idx, copy.length), 0, removed);
         return copy;
@@ -403,18 +445,20 @@ export const TransferPlanSandbox: React.FC<TransferPlanSandboxProps> = ({ squad,
             label={kind === 'wage' ? 'New weekly wage' : 'Weekly wage offered'}
             hint={
               kind === 'wage' && selectedPlayer
-                ? `Was ${formatWeeklyWage(selectedPlayer.wagePw, currencySymbol)}`
-                : 'Per week, the way the squad screens show it.'
+                ? `Was ${formatWeeklyWage(selectedPlayer.wagePw, currencySymbol)}. Shorthand like 12k or 1.5m works.`
+                : 'Per week, the way the squad screens show it. Shorthand like 12k or 1.5m works.'
             }
+            error={wageError}
           >
             <input
               id="plan-wage"
               type="text"
-              inputMode="numeric"
+              inputMode="text"
               autoComplete="off"
               value={wage}
               onChange={(e) => setWage(e.target.value)}
-              aria-describedby="plan-wage-hint"
+              aria-invalid={Boolean(wageError)}
+              aria-describedby={wageError ? 'plan-wage-hint plan-wage-error' : 'plan-wage-hint'}
               placeholder="0"
               className={`${inputClass} font-mono tabular-nums`}
             />
@@ -425,16 +469,18 @@ export const TransferPlanSandbox: React.FC<TransferPlanSandboxProps> = ({ squad,
           <Field
             id="plan-fee"
             label={kind === 'sign' ? 'Transfer fee paid' : 'Transfer fee received'}
-            hint="Cash moving now, in the club's currency."
+            hint="Cash moving now, in the club's currency. Shorthand like 500k or 2.5m works; leave blank for 0."
+            error={feeError}
           >
             <input
               id="plan-fee"
               type="text"
-              inputMode="numeric"
+              inputMode="text"
               autoComplete="off"
               value={fee}
               onChange={(e) => setFee(e.target.value)}
-              aria-describedby="plan-fee-hint"
+              aria-invalid={Boolean(feeError)}
+              aria-describedby={feeError ? 'plan-fee-hint plan-fee-error' : 'plan-fee-hint'}
               placeholder="0"
               className={`${inputClass} font-mono tabular-nums`}
             />
@@ -452,6 +498,15 @@ export const TransferPlanSandbox: React.FC<TransferPlanSandboxProps> = ({ squad,
         Add to plan
       </button>
 
+      {atMoveLimit && (
+        <StatusBanner
+          severity="warning"
+          as="p"
+          message={`Transfer plan is full (${PLAN_MAX_MOVES}/${PLAN_MAX_MOVES} moves). Remove a move before adding another.`}
+          className="type-body text-amber-300"
+        />
+      )}
+
       <StatusBanner
         severity="warning"
         as="p"
@@ -466,7 +521,7 @@ export const TransferPlanSandbox: React.FC<TransferPlanSandboxProps> = ({ squad,
       ) : (
         <div className="rounded-xl border border-slate-800 overflow-hidden">
           <div className="px-3 py-1.5 surface-recessed type-label font-bold uppercase tracking-wider text-slate-400">
-            Planned moves ({moves.length})
+            Planned moves ({moves.length}/{PLAN_MAX_MOVES})
           </div>
           <ul className="divide-y divide-slate-800">
             {impact.moves.map((row) => (

@@ -2,6 +2,7 @@ import { emitStorageQuotaWarning, feedback } from '../utils/feedbackBus';
 import { trackOnboardingViewed, type ImportEntryPoint } from '../utils/activationFunnel';
 import { useAnalystDispatch } from '../hooks/useAnalystDispatch';
 import {
+  buildDecodedSaveAuditPrompt,
   useFmFileIngest,
   type ExternalFmFileOptions,
   type StructuredExportDestination,
@@ -47,7 +48,7 @@ import type {
   SectionFocusRequest,
 } from '../utils/managerActionRadar';
 import { CANONICAL_LABELS, FM_IMPORT_ACCEPT } from '../utils/sectionLabels';
-import { PRIVACY_COPY } from '../utils/privacyCopy';
+import { getAnalystCloudNotice, PRIVACY_COPY } from '../utils/privacyCopy';
 import { resolveCurrencySymbol, type CurrencySymbol } from '../utils/formatting';
 import { resolveImportCoverage } from '../utils/emptyStateCopy';
 import {
@@ -802,6 +803,7 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
     activeRunId: number | null;
     isCommitting?: boolean;
     preserveNoticesEpoch?: number | null;
+    preserveStagedSave?: boolean;
   }>({
     latestRunId: 0,
     activeRunId: null,
@@ -863,15 +865,19 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
     const resetTransientImportState = () => {
       clearChatDispatchNotices();
       setUploadedImages([]);
-      setAttachedFmFiles([]);
       setPreFlightDispatchValidation(null);
       setDismissedPreFlightSignature(null);
       const state = fmImportStateRef.current;
       const isFreshCommit =
         state.isCommitting ||
+        state.preserveStagedSave === true ||
         (state.preserveNoticesEpoch != null &&
           getImportEpochRef.current?.() === state.preserveNoticesEpoch);
       state.preserveNoticesEpoch = null;
+      state.preserveStagedSave = false;
+      if (!isFreshCommit) {
+        setAttachedFmFiles([]);
+      }
       if (!isFreshCommit && state.activeRunId === null) {
         setExtractionWarnings([]);
         clearCacheHitNotice();
@@ -1678,6 +1684,44 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
       ...payloadToRetry,
       isRetry: true,
       ...(replaceTurnIds ? { replaceTurnIds } : {}),
+    });
+  };
+
+  const stagedDecodedSave = useMemo(
+    () => attachedFmFiles.find((fmFile) => fmFile.kind === 'FM_SAVE_DECODED') ?? null,
+    [attachedFmFiles],
+  );
+  const stagedAuditJourneyReport = stagedDecodedSave?.journeyReport ?? latestJourneyReport ?? null;
+
+  const handleRunStagedSaveAudit = async (stagedSave: AttachedFmFile) => {
+    if (isSending) return;
+    const journeyReport = stagedSave.journeyReport ?? latestJourneyReport ?? null;
+    const auditPrompt =
+      stagedSave.auditPrompt ??
+      buildDecodedSaveAuditPrompt({
+        fileName: stagedSave.name,
+        clubName: clubName || stagedSave.hydratedSave?.decodedPayload?.meta?.clubName || 'our club',
+        gameDateDmy:
+          stagedSave.hydratedSave?.decodedPayload?.meta?.gameDateDmy ??
+          stagedSave.hydratedSave?.saveDateLabel ??
+          currentSaveDate ??
+          null,
+        journeyReport,
+      });
+
+    clearChatDispatchNotices();
+    fmImportStateRef.current.preserveStagedSave = false;
+    const currentImages = [...uploadedImages];
+    const currentFmFiles = [...attachedFmFiles];
+    setUploadedImages([]);
+    setAttachedFmFiles([]);
+
+    await runAnalystDispatch({
+      promptText: auditPrompt,
+      imagesToSend: currentImages,
+      fmFilesToSend: currentFmFiles,
+      journeyReportOverride: journeyReport,
+      promptSource: 'follow_up_chip',
     });
   };
 
@@ -2921,6 +2965,35 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
                     </>
                   }
                 />
+              )}
+
+              {stagedDecodedSave && (
+                <div
+                  data-testid="staged-save-audit-bar"
+                  className="rounded-xl border border-emerald-500/35 bg-emerald-950/25 px-3 py-2 flex flex-wrap items-center justify-between gap-2"
+                >
+                  <div className="min-w-0 flex-1 space-y-0.5">
+                    <p className="text-xs font-semibold text-emerald-200 leading-snug">
+                      Save decoded on this device — ready for analysis
+                    </p>
+                    <p className="type-meta text-slate-300 leading-snug">
+                      {getAnalystCloudNotice(decodeTarget)}
+                    </p>
+                  </div>
+                  <ActionButton
+                    type="button"
+                    variant="primary"
+                    size="sm"
+                    disabled={isSending}
+                    onClick={() => void handleRunStagedSaveAudit(stagedDecodedSave)}
+                    className="min-h-[44px] desktop-shell:min-h-[36px] shrink-0 whitespace-nowrap"
+                  >
+                    <Sparkles className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                    <span>
+                      {stagedAuditJourneyReport ? 'Run Journey Audit' : 'Run Tactical Audit'}
+                    </span>
+                  </ActionButton>
+                </div>
               )}
 
               {(attachedFmFiles.length > 0 || uploadedImages.length > 0) && (

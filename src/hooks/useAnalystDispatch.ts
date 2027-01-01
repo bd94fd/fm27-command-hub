@@ -83,6 +83,8 @@ export interface AttachedFmFile {
   parsedExport?: ParsedFmExportResult;
   initialMergeResult?: SquadMergeResult;
   hydratedSave?: HydratedSaveState;
+  auditPrompt?: string;
+  journeyReport?: DeepJourneyReport | null;
   isWarning?: boolean;
 }
 

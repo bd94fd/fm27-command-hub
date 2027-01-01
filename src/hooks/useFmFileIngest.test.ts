@@ -1492,6 +1492,7 @@ test('R310: local .fm ingest warms browser decoder, handles cache lookup/write e
     const appliedInterimFlags: boolean[] = [];
     const bgLabels: string[] = [];
     const dispatchedPrompts: string[] = [];
+    let stagedFiles: AttachedFmFile[] = [];
     const warningsRecorded: string[][] = [];
     const { createUploadController } = await import('../services/fmSaveReader.ts');
 
@@ -1500,6 +1501,9 @@ test('R310: local .fm ingest warms browser decoder, handles cache lookup/write e
       makeOptions(captured, {
         decodeTarget: 'local',
         getMessageInput: () => '',
+        setAttachedFmFiles: (updater) => {
+          stagedFiles = typeof updater === 'function' ? updater(stagedFiles) : updater;
+        },
         getLatestJourneyReportAsync: async () =>
           ({
             fromDate: '01/11/2027',
@@ -1590,15 +1594,28 @@ test('R310: local .fm ingest warms browser decoder, handles cache lookup/write e
     assert.ok(bgLabels.includes('Squad ready — loading staff, finances & fixtures…'));
     assert.ok(bgLabels.includes('Squad, staff, finances & tactics ready'));
     assert.deepEqual(warningsRecorded.at(-1), ['Minor warning', 'Secondary note']);
-    assert.equal(dispatchedPrompts.length, 1);
-    assert.match(dispatchedPrompts[0], /Compare this save against my previous checkpoint/);
+    assert.equal(
+      dispatchedPrompts.length,
+      0,
+      'R975: .fm import must never auto-dispatch to cloud AI',
+    );
+    assert.equal(stagedFiles.length, 1);
+    assert.equal(stagedFiles[0].kind, 'FM_SAVE_DECODED');
+    assert.match(
+      stagedFiles[0].auditPrompt ?? '',
+      /Compare this save against my previous checkpoint/,
+    );
+    assert.ok(stagedFiles[0].journeyReport);
 
-    // Second run with forceRefresh=true and NO journey report -> exercises putCached rejection catch and non-journey prompt
+    // Second run with forceRefresh=true and NO journey report -> exercises putCached rejection catch, replaces stale decoded chip, and builds non-journey auditPrompt
     const noJourneyPrompts: string[] = [];
     const ingestNoJourney = useFmFileIngest(
       makeOptions(captured, {
         decodeTarget: 'local',
         getMessageInput: () => '',
+        setAttachedFmFiles: (updater) => {
+          stagedFiles = typeof updater === 'function' ? updater(stagedFiles) : updater;
+        },
         dispatchToAnalyst: async (args) => {
           noJourneyPrompts.push(args.promptText);
           return { status: 'completed' };
@@ -1626,11 +1643,14 @@ test('R310: local .fm ingest warms browser decoder, handles cache lookup/write e
     );
 
     await ingestNoJourney([makeFile('local_club.fm')], { forceRefresh: true });
-    await waitForCondition(() => noJourneyPrompts.length === 1, {
-      message: 'Expected noJourneyPrompts to receive tactical audit prompt',
-    });
-    assert.equal(noJourneyPrompts.length, 1);
-    assert.match(noJourneyPrompts[0], /concise tactical audit/);
+    assert.equal(noJourneyPrompts.length, 0);
+    assert.equal(
+      stagedFiles.filter((f) => f.kind === 'FM_SAVE_DECODED').length,
+      1,
+      'R975: new .fm import must replace stale decoded save chip',
+    );
+    assert.match(stagedFiles[0].auditPrompt ?? '', /concise tactical audit/);
+    assert.equal(stagedFiles[0].journeyReport, null);
   } finally {
     console.warn = originalWarn;
   }
@@ -2895,7 +2915,7 @@ test('R577: useFmFileIngest keeps stage_1_squad and stage_4_fixtures_league chec
           dispatchToAnalyst: async () => {
             analystDispatches += 1;
             return { ok: true } as unknown as Awaited<
-              ReturnType<FmFileIngestOptions['dispatchToAnalyst']>
+              ReturnType<NonNullable<FmFileIngestOptions['dispatchToAnalyst']>>
             >;
           },
           setAttachedFmFiles: (updater) => {
@@ -3950,10 +3970,26 @@ test('R656: superseded FM save drop cancels prior decode and ignores stale progr
   assert.equal(fmImportStateRef.current.activeRunId, null);
 });
 
-test('R663: automatic .fm save briefing routes through runAnalystDispatch instead of dispatchToAnalyst and catches unexpected errors', async () => {
+test('R663/R975: .fm save import stages decoded save in attachedFmFiles without auto-dispatching to runAnalystDispatch or dispatchToAnalyst', async () => {
   const captured = { errors: [] as Array<string | null>, offline: [] as Array<File | null> };
   let directDispatchCalls = 0;
   let runDispatchCalls = 0;
+  let attached: AttachedFmFile[] = [
+    {
+      id: 'stale-fm-1',
+      name: 'older.fm',
+      kind: 'FM_SAVE_DECODED',
+      badgeLabel: 'older.fm (Old Club · 01/01/2027)',
+      promptContext: 'stale-ctx',
+    },
+    {
+      id: 'export-1',
+      name: 'shortlist.csv',
+      kind: 'FM_EXPORT',
+      badgeLabel: 'shortlist.csv',
+      promptContext: 'export-ctx',
+    },
+  ];
 
   const decodedPayload = {
     meta: {
@@ -3984,13 +4020,16 @@ test('R663: automatic .fm save briefing routes through runAnalystDispatch instea
   const ingest = useFmFileIngest(
     makeOptions(captured, {
       decodeTarget: 'local',
+      setAttachedFmFiles: (updater) => {
+        attached = typeof updater === 'function' ? updater(attached) : updater;
+      },
       dispatchToAnalyst: async () => {
         directDispatchCalls += 1;
         return { status: 'completed' };
       },
       runAnalystDispatch: async () => {
         runDispatchCalls += 1;
-        throw new Error('Unexpected dispatch crash');
+        throw new Error('Unexpected auto-dispatch');
       },
       onApplyDecodedFmSave: async (decoded) =>
         ({
@@ -4029,8 +4068,13 @@ test('R663: automatic .fm save briefing routes through runAnalystDispatch instea
 
   await ingest([makeFile('briefing.fm')]);
 
-  assert.equal(runDispatchCalls, 1, 'Expected automatic briefing to call runAnalystDispatch');
-  assert.equal(directDispatchCalls, 0, 'Expected direct dispatchToAnalyst to be bypassed');
+  assert.equal(runDispatchCalls, 0, 'Expected .fm import never to call runAnalystDispatch');
+  assert.equal(directDispatchCalls, 0, 'Expected .fm import never to call dispatchToAnalyst');
+  assert.equal(attached.length, 2, 'Expected stale decoded save replaced while keeping FM_EXPORT');
+  assert.equal(attached[0].id, 'export-1');
+  assert.equal(attached[1].kind, 'FM_SAVE_DECODED');
+  assert.equal(attached[1].name, 'briefing.fm');
+  assert.match(attached[1].auditPrompt ?? '', /concise tactical audit/);
 });
 
 test('R667: .fm save and managed squad view imports from Demo Mode persist fm27_return_signals_v1 to real localStorage while demo storage scope is active', async () => {
@@ -4922,6 +4966,7 @@ test('R827: valid Demo Mode .fm import commits, clears activeRunId, and dispatch
   let activeRunIdDuringJourney: number | null = -1;
   let buildRunCalls = 0;
   let dispatchCalls = 0;
+  let stagedDemoToReal: AttachedFmFile[] = [];
   const fmImportStateRef = {
     current: {
       latestRunId: 0,
@@ -4983,6 +5028,9 @@ test('R827: valid Demo Mode .fm import commits, clears activeRunId, and dispatch
         activeRunIdDuringJourney = fmImportStateRef.current.activeRunId;
         return null;
       },
+      setAttachedFmFiles: (updater) => {
+        stagedDemoToReal = typeof updater === 'function' ? updater(stagedDemoToReal) : updater;
+      },
       runAnalystDispatch: async () => {
         dispatchCalls += 1;
         return { status: 'completed' };
@@ -5032,15 +5080,24 @@ test('R827: valid Demo Mode .fm import commits, clears activeRunId, and dispatch
     'preserveNoticesEpoch must capture postCommitEpoch=6',
   );
   assert.equal(buildRunCalls, 1, 'Valid Demo-to-real import must record build memory');
-  assert.equal(dispatchCalls, 1, 'Valid Demo-to-real import must dispatch to Analyst');
+  assert.equal(dispatchCalls, 0, 'Valid Demo-to-real import must not auto-dispatch to cloud AI');
+  assert.equal(
+    stagedDemoToReal.length,
+    1,
+    'Valid Demo-to-real import must stage decoded save chip',
+  );
 
-  // Part B: another workspace switch during getLatestJourneyReportAsync aborts Analyst dispatch
+  // Part B: another workspace switch during getLatestJourneyReportAsync aborts staging
   let postCommitDispatchCalls = 0;
+  let postCommitStaged: AttachedFmFile[] = [];
   let postCommitEpoch = 20;
   const ingestPostCommitSwitch = useFmFileIngest(
     makeOptions(captured, {
       decodeTarget: 'local',
       getImportEpoch: () => postCommitEpoch,
+      setAttachedFmFiles: (updater) => {
+        postCommitStaged = typeof updater === 'function' ? updater(postCommitStaged) : updater;
+      },
       onApplyDecodedFmSave: async (decoded) => {
         postCommitEpoch += 1; // 21 (postCommitEpoch)
         return {
@@ -5089,7 +5146,12 @@ test('R827: valid Demo Mode .fm import commits, clears activeRunId, and dispatch
   assert.equal(
     postCommitDispatchCalls,
     0,
-    'Workspace switch after commit must abort triggerAnalystDispatch via postCommitEpoch',
+    'Workspace switch after commit must never dispatch to Analyst',
+  );
+  assert.equal(
+    postCommitStaged.length,
+    0,
+    'Workspace switch after commit must abort staging decoded save via postCommitEpoch',
   );
 });
 
