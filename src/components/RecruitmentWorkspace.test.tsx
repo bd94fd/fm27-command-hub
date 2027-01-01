@@ -82,7 +82,11 @@ interface WrapperOptions {
     view: 'decisions' | 'shortlist' | 'audit' | 'raids';
     requestId: number;
   } | null;
-  externalShortlistDrilldown?: { tier: string; position: string; requestId: number } | null;
+  externalShortlistDrilldown?: React.ComponentProps<
+    typeof RecruitmentWorkspace
+  >['externalShortlistDrilldown'];
+  onConsumeShortlistDrilldown?: (requestId: number) => void;
+  onViewChange?: (view: 'decisions' | 'shortlist' | 'audit' | 'raids') => void;
   onRequestImport?: () => void;
   onTrySampleClub?: () => void;
   onViewSaveDiff?: () => void;
@@ -115,11 +119,9 @@ function renderWorkspace(opts: WrapperOptions = {}) {
             trackedTargets={opts.trackedTargets}
             fastSync={opts.fastSync}
             externalViewRequest={opts.externalViewRequest ?? null}
-            externalShortlistDrilldown={
-              opts.externalShortlistDrilldown as
-                | React.ComponentProps<typeof RecruitmentWorkspace>['externalShortlistDrilldown']
-                | null
-            }
+            onViewChange={opts.onViewChange}
+            externalShortlistDrilldown={opts.externalShortlistDrilldown ?? null}
+            onConsumeShortlistDrilldown={opts.onConsumeShortlistDrilldown}
             onRequestImport={opts.onRequestImport}
             onTrySampleClub={opts.onTrySampleClub}
             onAddCase={opts.onAddCase ?? (() => {})}
@@ -514,6 +516,128 @@ describe('R591 RecruitmentWorkspace behavioral DOM suite', () => {
       resetTelemetryStateForTests();
       resetUsageSignalStateForTests();
     }
+  });
+
+  test('R976: consumes externalShortlistDrilldown once, preserves applied slot filter when prop clears to null, and honors later externalViewRequest', () => {
+    const consumedIds: number[] = [];
+    const viewChanges: string[] = [];
+    const target = makeScoutedTarget();
+    const squad = makeComponentSquad();
+    const storage = createMemoryStorage();
+
+    const first = renderWorkspace({
+      players: squad,
+      storage,
+      scoutedTargets: [target],
+      externalShortlistDrilldown: {
+        tier: 'ALL',
+        position: 'ST',
+        slotLabel: 'ST',
+        ipRole: 'Advanced Forward',
+        requestId: 7,
+      },
+      onConsumeShortlistDrilldown: (id) => consumedIds.push(id),
+      onViewChange: (v) => viewChanges.push(v),
+    });
+
+    assert.deepEqual(consumedIds, [7]);
+    assert.ok(viewChanges.includes('shortlist'));
+    assert.equal(
+      screen.getByRole('tab', { name: /Shortlist/i }).getAttribute('aria-selected'),
+      'true',
+    );
+
+    // Clearing externalShortlistDrilldown to null after consumption must preserve the active shortlist view & filter
+    first.rerender(
+      <CurrencyProvider currencySymbol="£">
+        <WorkspaceSessionProvider
+          isDemoMode={false}
+          clubKey="club:kvv-zelzate"
+          sessionResetNonce={0}
+          storage={storage}
+        >
+          <CompareTrayProvider>
+            <RecruitmentWorkspace
+              cases={[]}
+              shortlists={[]}
+              players={squad}
+              saveDate="14/03/2027"
+              clubName="KVV Zelzate"
+              scoutedTargets={[target]}
+              externalShortlistDrilldown={null}
+              onConsumeShortlistDrilldown={(id) => consumedIds.push(id)}
+              onViewChange={(v) => viewChanges.push(v)}
+              onAddCase={() => {}}
+              onUpdateCase={() => {}}
+              onDeleteCase={() => {}}
+              onCreateShortlist={() => {}}
+              onDeleteShortlist={() => {}}
+              onAddToShortlist={() => {}}
+              onRemoveFromShortlist={() => {}}
+              onSelectPlayer={() => {}}
+            />
+          </CompareTrayProvider>
+        </WorkspaceSessionProvider>
+      </CurrencyProvider>,
+    );
+    assert.deepEqual(consumedIds, [7]);
+    assert.equal(
+      screen.getByRole('tab', { name: /Shortlist/i }).getAttribute('aria-selected'),
+      'true',
+    );
+
+    // Rapid second drill-down with incremented requestId applies and consumes again
+    first.rerender(
+      <CurrencyProvider currencySymbol="£">
+        <WorkspaceSessionProvider
+          isDemoMode={false}
+          clubKey="club:kvv-zelzate"
+          sessionResetNonce={0}
+          storage={storage}
+        >
+          <CompareTrayProvider>
+            <RecruitmentWorkspace
+              cases={[]}
+              shortlists={[]}
+              players={squad}
+              saveDate="14/03/2027"
+              clubName="KVV Zelzate"
+              scoutedTargets={[target]}
+              externalShortlistDrilldown={{
+                tier: 'ALL',
+                position: 'CM',
+                slotLabel: 'CM',
+                requestId: 8,
+              }}
+              onConsumeShortlistDrilldown={(id) => consumedIds.push(id)}
+              onViewChange={(v) => viewChanges.push(v)}
+              onAddCase={() => {}}
+              onUpdateCase={() => {}}
+              onDeleteCase={() => {}}
+              onCreateShortlist={() => {}}
+              onDeleteShortlist={() => {}}
+              onAddToShortlist={() => {}}
+              onRemoveFromShortlist={() => {}}
+              onSelectPlayer={() => {}}
+            />
+          </CompareTrayProvider>
+        </WorkspaceSessionProvider>
+      </CurrencyProvider>,
+    );
+    assert.deepEqual(consumedIds, [7, 8]);
+    first.unmount();
+
+    // Subsequent remount with consumed drill-down cleared to null honors externalViewRequest ('audit')
+    renderWorkspace({
+      players: squad,
+      scoutedTargets: [target],
+      externalShortlistDrilldown: null,
+      externalViewRequest: { view: 'audit', requestId: 9 },
+    });
+    assert.equal(
+      screen.getByRole('tab', { name: /Squad Audit/i }).getAttribute('aria-selected'),
+      'true',
+    );
   });
 
   test('R698: RecruitmentWorkspace defers progression archive load past paint and zero migrated views call loadProgressionArchive synchronously', async () => {

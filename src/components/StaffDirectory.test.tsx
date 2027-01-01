@@ -940,4 +940,38 @@ describe('StaffDirectory hook stability and state transition tests', () => {
     });
     assert.equal(screen.queryByRole('button', { name: /Show all/i }), null);
   });
+
+  test('R976: forwards isDemoMode to HireTargetsPanel and JobMarketPanel with Import .fm Save CTAs', async () => {
+    let importClicks = 0;
+    let fullSyncClicks = 0;
+    render(
+      <StaffDirectory
+        staff={SAMPLE_STAFF}
+        clubName="FC Northbridge"
+        saveDate="14/03/2027"
+        isDemoMode={true}
+        jobVacancies={[]}
+        staffMarket={[]}
+        onSelectStaff={() => {}}
+        onRequestImport={() => {
+          importClicks += 1;
+        }}
+        onRequestFullSync={() => {
+          fullSyncClicks += 1;
+        }}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole('tab', { name: /Hire Targets/i }));
+    await screen.findByTestId('hire-targets-demo-notice', undefined, { timeout: 5000 });
+    fireEvent.click(screen.getByRole('button', { name: 'Import .fm Save' }));
+    assert.equal(importClicks, 1);
+    assert.equal(fullSyncClicks, 0);
+
+    fireEvent.click(screen.getByRole('tab', { name: /Job Market/i }));
+    await screen.findByTestId('job-market-demo-notice', undefined, { timeout: 5000 });
+    fireEvent.click(screen.getByRole('button', { name: 'Import .fm Save' }));
+    assert.equal(importClicks, 2);
+    assert.equal(fullSyncClicks, 0);
+  });
 });

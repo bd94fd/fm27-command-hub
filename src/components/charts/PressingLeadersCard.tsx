@@ -10,15 +10,18 @@ import type { PlayerRecord } from '../../types/fm27';
 import { buildSquadPressingLeaderboard } from '../../utils/pressingAndPositionInsights';
 import { MetricInfoPopover } from '../MetricInfoPopover';
 import { MISSING_VALUE } from '../../utils/formatting';
+import type { ImportCoverage } from '../../utils/sectionLabels';
 
 export interface PressingLeadersCardProps {
   players: PlayerRecord[];
   onSelectPlayer?: (player: PlayerRecord) => void;
   isFastSync?: boolean;
+  importCoverage?: ImportCoverage;
 }
 
 export const PressingLeadersCard: React.FC<PressingLeadersCardProps> = React.memo(
-  ({ players, onSelectPlayer, isFastSync = false }) => {
+  ({ players, onSelectPlayer, isFastSync = false, importCoverage }) => {
+    const isSquadView = importCoverage === 'squad_view';
     const leaderboard = useMemo(() => buildSquadPressingLeaderboard(players, 10), [players]);
     const playerById = useMemo(() => new Map(players.map((p) => [p.id, p])), [players]);
     const maxPer90 = leaderboard.rows[0]?.pressuresPer90 ?? 1;
@@ -37,9 +40,11 @@ export const PressingLeadersCard: React.FC<PressingLeadersCardProps> = React.mem
               <MetricInfoPopover metricId="xg_xa_pressures" />
             </div>
             <p className="type-body text-slate-400">
-              {isFastSync && leaderboard.rows.length === 0
-                ? 'Fast Sync skipped season match stats. Run Full Sync to populate pressing intensity and win rates.'
-                : leaderboard.headline}
+              {leaderboard.rows.length === 0 && isSquadView
+                ? 'Squad View exports omit season match stats. Import a full .fm save to populate pressing intensity and win rates.'
+                : isFastSync && leaderboard.rows.length === 0
+                  ? 'Fast Sync skipped season match stats. Run Full Sync to populate pressing intensity and win rates.'
+                  : leaderboard.headline}
             </p>
           </div>
           {leaderboard.teamAvgPressuresPer90 !== null && (
@@ -58,9 +63,11 @@ export const PressingLeadersCard: React.FC<PressingLeadersCardProps> = React.mem
 
         {leaderboard.rows.length === 0 ? (
           <div className="rounded-lg border border-dashed border-slate-700 surface-recessed p-4 text-xs text-slate-400">
-            {isFastSync
-              ? 'Pressing stats were skipped during Fast Sync to keep decoding fast. Run Full Sync to rank outfielders by per-90 pressures and win percentage.'
-              : 'No competitive pressing stats decoded yet. Once outfielders log pressures in your FM27 save, their per-90 rate and win percentage will rank here.'}
+            {isSquadView
+              ? 'Squad View exports omit match pressing stats. Import a full .fm save in the Hub tab to rank outfielders by per-90 pressures and win percentage.'
+              : isFastSync
+                ? 'Pressing stats were skipped during Fast Sync to keep decoding fast. Run Full Sync to rank outfielders by per-90 pressures and win percentage.'
+                : 'No competitive pressing stats decoded yet. Once outfielders log pressures in your FM27 save, their per-90 rate and win percentage will rank here.'}
           </div>
         ) : (
           <div className="space-y-1.5">

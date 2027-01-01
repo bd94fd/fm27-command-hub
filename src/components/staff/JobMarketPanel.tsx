@@ -45,6 +45,7 @@ export interface JobMarketPanelProps {
   };
   players?: readonly PlayerRecord[];
   isFastSync?: boolean;
+  isDemoMode?: boolean;
   onRequestImport?: () => void;
   onRequestFullSync?: () => void;
   onAskAnalyst?: (prompt: string) => void;
@@ -64,6 +65,7 @@ export const JobMarketPanel: React.FC<JobMarketPanelProps> = ({
   currentClub: rawCurrentClub,
   players,
   isFastSync = false,
+  isDemoMode = false,
   onRequestImport,
   onRequestFullSync,
   onAskAnalyst,
@@ -295,6 +297,34 @@ export const JobMarketPanel: React.FC<JobMarketPanelProps> = ({
         rawFullSyncAction();
       }
     : undefined;
+
+  if (isDemoMode && verifiedJobs.length === 0) {
+    return (
+      <section
+        aria-label="Career Job Market Advisor"
+        data-testid="job-market-demo-notice"
+        className="rounded-xl border border-slate-800 bg-slate-900/70 p-6 text-center space-y-3"
+      >
+        <div className="inline-flex h-10 w-10 items-center justify-center rounded-xl bg-slate-800 border border-slate-700 text-slate-300">
+          <Briefcase className="h-5 w-5" aria-hidden="true" />
+        </div>
+        <SectionHeading level={2} scale="section" className="text-white">
+          Sample Club Excludes Manager Job Vacancies
+        </SectionHeading>
+        <p className="text-xs text-slate-400 max-w-md mx-auto leading-relaxed">
+          The sample club does not include cross-club manager vacancies or rival board comparisons.
+          Import your own .fm save to compare verified open first-team manager roles.
+        </p>
+        {onRequestImport && (
+          <div className="pt-1">
+            <PrimaryButton onClick={onRequestImport} className="gap-2">
+              <span>Import .fm Save</span>
+            </PrimaryButton>
+          </div>
+        )}
+      </section>
+    );
+  }
 
   if (isFastSync && verifiedJobs.length === 0) {
     return (

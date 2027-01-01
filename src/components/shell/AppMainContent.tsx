@@ -415,8 +415,25 @@ function AppMainContentInner(props: AppMainContentProps) {
     recruitmentPanelRequest.requestId !== consumedRecruitmentReqIdRef.current
       ? recruitmentPanelRequest
       : null;
+  const lastSeenRecruitmentReqIdRef = useRef<number>(
+    effectiveRecruitmentPanelRequest?.requestId ?? 0,
+  );
+  let clearedDrilldownForPanelRequest = false;
+  if (
+    effectiveRecruitmentPanelRequest &&
+    effectiveRecruitmentPanelRequest.requestId > 0 &&
+    effectiveRecruitmentPanelRequest.requestId !== lastSeenRecruitmentReqIdRef.current
+  ) {
+    lastSeenRecruitmentReqIdRef.current = effectiveRecruitmentPanelRequest.requestId;
+    if (effectiveRecruitmentPanelRequest.view !== 'shortlist' && pendingShortlistDrilldown) {
+      clearedDrilldownForPanelRequest = true;
+      setPendingShortlistDrilldown(null);
+    }
+  }
   const effectiveShortlistDrilldown =
-    pendingShortlistDrilldown && pendingShortlistDrilldown.resetNonce === snapshotResetNonce
+    !clearedDrilldownForPanelRequest &&
+    pendingShortlistDrilldown &&
+    pendingShortlistDrilldown.resetNonce === snapshotResetNonce
       ? pendingShortlistDrilldown.drilldown
       : null;
   const effectiveFocus =
@@ -441,6 +458,9 @@ function AppMainContentInner(props: AppMainContentProps) {
   );
   const handleConsumeSectionFocus = useCallback((requestId: number) => {
     setPendingSectionFocus((prev) => (prev?.focus.requestId === requestId ? null : prev));
+  }, []);
+  const handleConsumeShortlistDrilldown = useCallback((requestId: number) => {
+    setPendingShortlistDrilldown((prev) => (prev?.drilldown.requestId === requestId ? null : prev));
   }, []);
   const handleActionRadarNavigate = useCallback<SectionFocusNavigateHandler>(
     (target, focusSection) => {
@@ -1119,6 +1139,7 @@ function AppMainContentInner(props: AppMainContentProps) {
                 externalViewRequest={effectiveRecruitmentPanelRequest}
                 onViewChange={handleRecruitmentViewChange}
                 externalShortlistDrilldown={effectiveShortlistDrilldown}
+                onConsumeShortlistDrilldown={handleConsumeShortlistDrilldown}
                 externalDecisionsFocus={effectiveDecisionsFocus}
                 onConsumeDecisionsFocus={handleConsumeSectionFocus}
                 snapshotResetNonce={snapshotResetNonce}
@@ -1150,6 +1171,7 @@ function AppMainContentInner(props: AppMainContentProps) {
                 staffMarket={decoded?.staffMarket ?? EMPTY_ARRAY}
                 players={players}
                 isFastSync={isFastSync}
+                isDemoMode={isDemoMode}
                 clubContext={staffClubContext}
                 onSelectStaff={onSelectStaff}
                 onAskAnalyst={onAskAnalystPrompt}

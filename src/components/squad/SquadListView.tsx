@@ -101,7 +101,8 @@ interface SquadListViewProps {
   handleToggleColumn: (colId: SquadColumnId) => void;
   summary: SquadSummaryStats;
   showStatsNotice: boolean;
-  statsNoticeMode: 'fast_sync' | 'preseason' | 'unavailable';
+  statsNoticeMode: 'fast_sync' | 'preseason' | 'unavailable' | 'squad_view';
+  onRequestImport?: () => void;
   onRequestFullSync?: () => void;
   filteredRows: EnrichedSquadRow[];
   visibleRows: EnrichedSquadRow[];
@@ -178,6 +179,7 @@ const SquadListViewInner: React.FC<SquadListViewProps> = ({
   summary,
   showStatsNotice,
   statsNoticeMode,
+  onRequestImport,
   onRequestFullSync,
   filteredRows,
   visibleRows,
@@ -411,6 +413,7 @@ const SquadListViewInner: React.FC<SquadListViewProps> = ({
       <SquadStatsNotice
         showStatsNotice={showStatsNotice}
         statsNoticeMode={statsNoticeMode}
+        onRequestImport={onRequestImport}
         onRequestFullSync={onRequestFullSync}
       />
 

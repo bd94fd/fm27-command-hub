@@ -1995,3 +1995,126 @@ test('R870: AppMainContent manages one-shot section focus handoff, consumption, 
   assert.equal(syncProps6?.financesFocusRequest, null);
   assert.equal(navCalls.length, 0);
 });
+
+test('R976: AppMainContent consumes pendingShortlistDrilldown by matching requestId, ignores stale IDs, clears on new non-shortlist navigation, and forwards isDemoMode to StaffDirectory', () => {
+  const shellHarness = createComponentHarness(AppMainContent);
+  const navCalls: unknown[][] = [];
+  const onSelectTab = ((...args: unknown[]) => {
+    navCalls.push(args);
+  }) as AppMainContentProps['onSelectTab'];
+  const baseProps = makeAppMainProps({
+    activeTab: 'tactics',
+    hydratedFmSave: makeMinimalHydratedSave(),
+    snapshotResetNonce: 1,
+    isDemoMode: true,
+    onSelectTab,
+  });
+
+  // 1. Trigger Tactics -> Open Full Shortlist for slot
+  const tacticsTree = shellHarness.render(baseProps);
+  const tacticsProps = findElementProps(
+    tacticsTree,
+    (el) => typeof el.props.onOpenFullShortlistForSlot === 'function',
+  );
+  assert.ok(tacticsProps, 'Expected TacticalWarRoom with onOpenFullShortlistForSlot');
+  (tacticsProps.onOpenFullShortlistForSlot as (slot: Record<string, unknown>) => void)({
+    slotId: 'st-1',
+    label: 'ST',
+    positionGroup: 'ST',
+    position: 'ST (C)',
+    ipRole: 'Advanced Forward',
+    oopRole: 'Pressing Forward',
+  });
+  assert.deepEqual(navCalls, [['recruitment']]);
+
+  // 2. RecruitmentWorkspace receives requestId 1 and onConsumeShortlistDrilldown
+  const recTree1 = shellHarness.render({ ...baseProps, activeTab: 'recruitment' });
+  const recProps1 = findElementProps(
+    recTree1,
+    (el) =>
+      'externalShortlistDrilldown' in el.props &&
+      typeof el.props.onConsumeShortlistDrilldown === 'function',
+  );
+  assert.ok(recProps1, 'Expected RecruitmentWorkspace with onConsumeShortlistDrilldown');
+  assert.equal((recProps1.externalShortlistDrilldown as { requestId: number }).requestId, 1);
+
+  // 3. Stale requestId consume call does NOT clear active drill-down
+  (recProps1.onConsumeShortlistDrilldown as (id: number) => void)(999);
+  const recTreeStale = shellHarness.render({ ...baseProps, activeTab: 'recruitment' });
+  const recPropsStale = findElementProps(
+    recTreeStale,
+    (el) => 'externalShortlistDrilldown' in el.props,
+  );
+  assert.equal(
+    (recPropsStale?.externalShortlistDrilldown as { requestId: number } | null | undefined)
+      ?.requestId,
+    1,
+  );
+
+  // 4. Matching requestId consume call clears pendingShortlistDrilldown
+  (recProps1.onConsumeShortlistDrilldown as (id: number) => void)(1);
+  const recTreeCleared = shellHarness.render({ ...baseProps, activeTab: 'recruitment' });
+  const recPropsCleared = findElementProps(
+    recTreeCleared,
+    (el) => 'externalShortlistDrilldown' in el.props,
+  );
+  assert.equal(recPropsCleared?.externalShortlistDrilldown, null);
+
+  // 5. Trigger a second drill-down (requestId 2), then navigate via a new non-shortlist recruitmentPanelRequest
+  (tacticsProps.onOpenFullShortlistForSlot as (slot: Record<string, unknown>) => void)({
+    slotId: 'st-2',
+    label: 'ST',
+    positionGroup: 'ST',
+    position: 'ST (C)',
+    ipRole: 'Advanced Forward',
+    oopRole: 'Pressing Forward',
+  });
+  const recTree2 = shellHarness.render({ ...baseProps, activeTab: 'recruitment' });
+  const recProps2 = findElementProps(recTree2, (el) => 'externalShortlistDrilldown' in el.props);
+  assert.equal(
+    (recProps2?.externalShortlistDrilldown as { requestId: number } | null | undefined)?.requestId,
+    2,
+  );
+
+  // New non-shortlist request clears pending drill-down immediately on that render
+  const recTreeNonShortlist = shellHarness.render({
+    ...baseProps,
+    activeTab: 'recruitment',
+    recruitmentPanelRequest: { view: 'audit', requestId: 5 },
+  });
+  const recPropsNonShortlist = findElementProps(
+    recTreeNonShortlist,
+    (el) => 'externalShortlistDrilldown' in el.props && 'externalViewRequest' in el.props,
+  );
+  assert.equal(recPropsNonShortlist?.externalShortlistDrilldown, null);
+  assert.deepEqual(recPropsNonShortlist?.externalViewRequest, { view: 'audit', requestId: 5 });
+
+  // 6. A subsequent Tactics drill-down (requestId 3) is NOT clobbered by the already-seen audit requestId 5
+  (tacticsProps.onOpenFullShortlistForSlot as (slot: Record<string, unknown>) => void)({
+    slotId: 'st-3',
+    label: 'ST',
+    positionGroup: 'ST',
+    position: 'ST (C)',
+    ipRole: 'Advanced Forward',
+    oopRole: 'Pressing Forward',
+  });
+  const recTree3 = shellHarness.render({
+    ...baseProps,
+    activeTab: 'recruitment',
+    recruitmentPanelRequest: { view: 'audit', requestId: 5 },
+  });
+  const recProps3 = findElementProps(recTree3, (el) => 'externalShortlistDrilldown' in el.props);
+  assert.equal(
+    (recProps3?.externalShortlistDrilldown as { requestId: number } | null | undefined)?.requestId,
+    3,
+  );
+
+  // 7. Staff tab receives isDemoMode={true}
+  const staffTree = shellHarness.render({ ...baseProps, activeTab: 'staff', isDemoMode: true });
+  const staffProps = findElementProps(
+    staffTree,
+    (el) => 'jobVacancies' in el.props && 'staffMarket' in el.props,
+  );
+  assert.ok(staffProps, 'Expected StaffDirectory element');
+  assert.equal(staffProps.isDemoMode, true);
+});

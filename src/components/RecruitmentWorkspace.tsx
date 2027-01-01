@@ -261,6 +261,7 @@ interface RecruitmentWorkspaceProps {
   externalViewRequest?: { view: AuditView; requestId: number } | null;
   onViewChange?: (view: AuditView) => void;
   externalShortlistDrilldown?: ShortlistDrilldownState | null;
+  onConsumeShortlistDrilldown?: (requestId: number) => void;
   externalDecisionsFocus?: SectionFocusRequest<DecisionsFocusSection> | null;
   onConsumeDecisionsFocus?: (requestId: number) => void;
   snapshotResetNonce?: number;
@@ -322,6 +323,7 @@ const RecruitmentWorkspaceInner: React.FC<RecruitmentWorkspaceProps> = ({
   externalViewRequest = null,
   onViewChange,
   externalShortlistDrilldown = null,
+  onConsumeShortlistDrilldown,
   externalDecisionsFocus = null,
   onConsumeDecisionsFocus,
   snapshotResetNonce = 0,
@@ -377,11 +379,15 @@ const RecruitmentWorkspaceInner: React.FC<RecruitmentWorkspaceProps> = ({
           requestId: 0,
         },
   );
+  const lastHandledDrilldownReqIdRef = useRef<number>(0);
   useEffect(() => {
     if (!externalShortlistDrilldown || externalShortlistDrilldown.requestId === 0) return;
+    if (externalShortlistDrilldown.requestId === lastHandledDrilldownReqIdRef.current) return;
+    lastHandledDrilldownReqIdRef.current = externalShortlistDrilldown.requestId;
     handleSelectView('shortlist');
     setShortlistDrilldown(externalShortlistDrilldown);
-  }, [externalShortlistDrilldown, handleSelectView]);
+    onConsumeShortlistDrilldown?.(externalShortlistDrilldown.requestId);
+  }, [externalShortlistDrilldown, handleSelectView, onConsumeShortlistDrilldown]);
   const [includeYouthInAudit, setIncludeYouthInAudit] = useState<boolean>(false);
   const [verdictFilter, setVerdictFilter] = useState<'ALL' | TransferActionVerdict>('ALL');
   const [search, setSearch] = useState('');

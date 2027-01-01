@@ -427,4 +427,69 @@ describe('R723 SquadAnalyticsView interactions', () => {
       assert.ok(clickedPlayerName !== null);
     }
   });
+
+  test('R976: renders squad_view SquadStatsNotice with single Import Full Save CTA and propagates importCoverage to all three season charts', () => {
+    harness.matchMedia.setMatches(() => false);
+    const players = makeComponentSquad().map((player) => ({
+      ...player,
+      minutes: 0,
+      goals: 0,
+      xG: 0,
+      assists: 0,
+      xA: 0,
+      pressuresAttempted: 0,
+      pressuresPer90: 0,
+    }));
+    const audit = buildSquadTransferAudit(players, '15/08/2026', undefined, undefined);
+    let importClicks = 0;
+    let fullSyncClicks = 0;
+
+    // Omit statsNoticeMode to verify resolvedStatsNoticeMode fallback derives 'squad_view' from importCoverage
+    render(
+      <SquadAnalyticsView
+        players={players}
+        lastMatchTactic={null}
+        squadPlanner={null}
+        activeRadarPlayer={players[0] ?? null}
+        setRadarPlayerId={() => {}}
+        squadTransferAudit={audit}
+        missingMatchStats={true}
+        importCoverage="squad_view"
+        isFastSync={false}
+        onRequestImport={() => {
+          importClicks += 1;
+        }}
+        onRequestFullSync={() => {
+          fullSyncClicks += 1;
+        }}
+      />,
+    );
+
+    assert.ok(screen.getByText(/Squad View import active:/i));
+    assert.equal(screen.queryByText(/Pre-season snapshot/i) === null, true);
+    const importButtons = screen.getAllByRole('button', { name: 'Import Full Save' });
+    assert.equal(importButtons.length, 1);
+    fireEvent.click(importButtons[0]!);
+    assert.equal(importClicks, 1);
+    assert.equal(fullSyncClicks, 0);
+
+    // All three season-stat charts display Squad View copy rather than play-matches copy
+    assert.ok(screen.getByText(/Goals & xG unavailable in Squad View/i));
+    assert.ok(screen.getByText(/Squad View exports omit match pressing stats/i));
+    assert.ok(
+      screen.getByText(
+        /Squad age distribution — Squad View exports omit season minutes; import a full \.fm save to populate minutes share/i,
+      ),
+    );
+    assert.equal(screen.queryByText(/Once competitive matches are played/i) === null, true);
+    assert.equal(screen.queryByText(/No competitive pressing stats decoded yet/i) === null, true);
+    assert.equal(
+      screen.queryByText(/minutes share updates once matches are played/i) === null,
+      true,
+    );
+
+    // Switching dumbbell mode to Assists vs xA preserves Squad View copy
+    fireEvent.click(screen.getByRole('tab', { name: 'Assists vs xA' }));
+    assert.ok(screen.getByText(/Assists & xA unavailable in Squad View/i));
+  });
 });

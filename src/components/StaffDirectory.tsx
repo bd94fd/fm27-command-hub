@@ -92,6 +92,7 @@ interface StaffDirectoryProps {
   players?: readonly PlayerRecord[];
   clubContext?: StaffDirectoryClubContext;
   isFastSync?: boolean;
+  isDemoMode?: boolean;
   onSelectStaff: (member: StaffRecord, staffList?: readonly StaffRecord[]) => void;
   onRequestImport?: () => void;
   onRequestFullSync?: () => void;
@@ -215,6 +216,7 @@ const StaffDirectoryInner: React.FC<StaffDirectoryProps> = ({
   players,
   clubContext,
   isFastSync = false,
+  isDemoMode = false,
   onSelectStaff,
   onAskAnalyst,
   externalViewRequest = null,
@@ -723,6 +725,7 @@ const StaffDirectoryInner: React.FC<StaffDirectoryProps> = ({
               jobVacancies={jobVacancies}
               players={players}
               isFastSync={isFastSync}
+              isDemoMode={isDemoMode}
               onRequestImport={onRequestImport}
               onRequestFullSync={onRequestFullSync}
               onAskAnalyst={handleAskAnalystWithTelemetry}
@@ -745,6 +748,7 @@ const StaffDirectoryInner: React.FC<StaffDirectoryProps> = ({
             <HireTargetsPanel
               candidates={staffMarket}
               isFastSync={isFastSync}
+              isDemoMode={isDemoMode}
               deepLink={hireTargetDeepLink}
               onClearDeepLink={() => setHireTargetDeepLink(null)}
               onSelectStaff={onSelectStaff}

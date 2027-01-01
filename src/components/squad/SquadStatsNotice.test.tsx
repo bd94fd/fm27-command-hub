@@ -84,4 +84,81 @@ describe('R591 SquadStatsNotice behavioral DOM suite', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Run Full Sync' }));
     assert.equal(fullSyncClicks, 2);
   });
+
+  test('R976: renders squad_view mode with amber styling, Import Full Save CTA preferring onRequestImport, fallback to onRequestFullSync, and telemetry', async () => {
+    const { initTelemetry, resetTelemetryStateForTests } = await import('../../utils/telemetry');
+    const captured: Array<{ event: string; properties?: Record<string, unknown> }> = [];
+    resetTelemetryStateForTests();
+
+    await initTelemetry(
+      { posthogKey: 'phc_r976_squad_stats_notice_test' },
+      {
+        loadPostHog: async () => ({
+          init: () => {},
+          capture: (event, properties) => {
+            captured.push({ event, properties });
+          },
+        }),
+      },
+    );
+
+    try {
+      let importClicks = 0;
+      let fullSyncClicks = 0;
+      const { rerender } = render(
+        <SquadStatsNotice
+          showStatsNotice={true}
+          statsNoticeMode="squad_view"
+          onRequestImport={() => {
+            importClicks += 1;
+          }}
+          onRequestFullSync={() => {
+            fullSyncClicks += 1;
+          }}
+        />,
+      );
+
+      const squadViewBanner = screen
+        .getByText(/Squad View import active:/i)
+        .closest('div')?.parentElement;
+      assert.ok(squadViewBanner);
+      assert.match(squadViewBanner.className, /border-amber-500/);
+      assert.doesNotMatch(squadViewBanner.textContent || '', /Pre-season|Full Sync/i);
+      assert.equal(screen.queryByRole('button', { name: 'Run Full Sync' }) === null, true);
+
+      fireEvent.click(screen.getByRole('button', { name: 'Import Full Save' }));
+      assert.equal(importClicks, 1);
+      assert.equal(fullSyncClicks, 0);
+
+      // Falls back to onRequestFullSync when onRequestImport is omitted
+      rerender(
+        <SquadStatsNotice
+          showStatsNotice={true}
+          statsNoticeMode="squad_view"
+          onRequestFullSync={() => {
+            fullSyncClicks += 1;
+          }}
+        />,
+      );
+      fireEvent.click(screen.getByRole('button', { name: 'Import Full Save' }));
+      assert.equal(fullSyncClicks, 1);
+
+      // Hides CTA when neither callback is supplied
+      rerender(<SquadStatsNotice showStatsNotice={true} statsNoticeMode="squad_view" />);
+      assert.equal(screen.queryByRole('button', { name: 'Import Full Save' }) === null, true);
+
+      assert.deepEqual(captured, [
+        {
+          event: 'full_sync_cta_clicked',
+          properties: { app_version: '1.0.0', source: 'squad_stats_notice' },
+        },
+        {
+          event: 'full_sync_cta_clicked',
+          properties: { app_version: '1.0.0', source: 'squad_stats_notice' },
+        },
+      ]);
+    } finally {
+      resetTelemetryStateForTests();
+    }
+  });
 });
