@@ -12,8 +12,14 @@ import { buildCaptaincyAuditPrompt } from '../utils/captaincyAudit';
 import { MISSING_VALUE } from '../utils/formatting';
 import { captureEvent } from '../utils/telemetry';
 import { DisclosureButton } from './DisclosureButton';
+import { StatusPillOverflow } from './StatusPillOverflow';
 import { SectionHeading } from './ui/SectionHeading';
 import { StatusBadge } from './ui/StatusBadge';
+import {
+  STATUS_PILL_CAPS,
+  STATUS_PRIORITY,
+  type PrioritizedStatusPill,
+} from '../design/statusTokens';
 
 export interface CaptaincyAuditPanelProps {
   report: CaptaincyAuditReport;
@@ -104,21 +110,41 @@ export const CaptaincyAuditPanel: React.FC<CaptaincyAuditPanelProps> = ({
                       Lead {holder.leadership ?? MISSING_VALUE}
                     </span>
                   </div>
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    <StatusBadge tone="neutral" wrap className="max-w-full break-words">
-                      {holder.personality}
-                    </StatusBadge>
-                    {holder.onLoan && (
-                      <StatusBadge tone="critical" wrap>
-                        On Loan
-                      </StatusBadge>
-                    )}
-                    {holder.isExpiringSoon && holder.contractMonthsRemaining !== null && (
-                      <StatusBadge tone="warning" wrap>
-                        {holder.contractMonthsRemaining}m left
-                      </StatusBadge>
-                    )}
-                  </div>
+                  <StatusPillOverflow
+                    pills={(() => {
+                      const holderPills: PrioritizedStatusPill[] = [];
+                      if (holder.onLoan) {
+                        holderPills.push({
+                          id: `${holder.playerId}-on-loan`,
+                          label: 'On Loan',
+                          ariaLabel: 'On Loan',
+                          tone: 'critical',
+                          priority: STATUS_PRIORITY.availabilityCritical,
+                        });
+                      }
+                      if (holder.isExpiringSoon && holder.contractMonthsRemaining !== null) {
+                        const expiryLabel = `${holder.contractMonthsRemaining}m left`;
+                        holderPills.push({
+                          id: `${holder.playerId}-expiring`,
+                          label: expiryLabel,
+                          ariaLabel: expiryLabel,
+                          tone: 'warning',
+                          priority: STATUS_PRIORITY.contractWarning,
+                        });
+                      }
+                      holderPills.push({
+                        id: `${holder.playerId}-personality`,
+                        label: holder.personality,
+                        ariaLabel: holder.personality,
+                        tone: 'neutral',
+                        priority: STATUS_PRIORITY.secondaryMeta,
+                      });
+                      return holderPills;
+                    })()}
+                    maxVisible={STATUS_PILL_CAPS.card}
+                    size="xs"
+                    popoverAriaLabel={`${holder.name} captaincy status`}
+                  />
                 </>
               ) : (
                 <div className="type-body text-slate-400">Not assigned in save</div>
@@ -171,16 +197,6 @@ export const CaptaincyAuditPanel: React.FC<CaptaincyAuditPanelProps> = ({
                       <span className="font-mono tabular-nums type-meta text-slate-400">
                         {c.position} · {c.age}y
                       </span>
-                      {c.isCurrentCaptain && (
-                        <StatusBadge tone="positive" wrap>
-                          Captain
-                        </StatusBadge>
-                      )}
-                      {c.isCurrentViceCaptain && (
-                        <StatusBadge tone="info" wrap>
-                          Vice-Captain
-                        </StatusBadge>
-                      )}
                     </div>
                     <span className="font-mono text-xs font-bold text-emerald-300 tabular-nums">
                       {c.score}/100
@@ -194,18 +210,42 @@ export const CaptaincyAuditPanel: React.FC<CaptaincyAuditPanelProps> = ({
                     <span>Inf {c.influence}</span>
                   </div>
 
-                  <div className="flex flex-wrap gap-1.5">
-                    {c.strengthReasons.map((reason) => (
-                      <StatusBadge
-                        key={reason}
-                        tone="neutral"
-                        wrap
-                        className="max-w-full break-words"
-                      >
-                        {reason}
-                      </StatusBadge>
-                    ))}
-                  </div>
+                  <StatusPillOverflow
+                    pills={(() => {
+                      const candidatePills: PrioritizedStatusPill[] = [];
+                      if (c.isCurrentCaptain) {
+                        candidatePills.push({
+                          id: `${c.playerId}-role-captain`,
+                          label: 'Captain',
+                          ariaLabel: 'Current Club Captain',
+                          tone: 'positive',
+                          priority: STATUS_PRIORITY.verdictOrFit,
+                        });
+                      }
+                      if (c.isCurrentViceCaptain) {
+                        candidatePills.push({
+                          id: `${c.playerId}-role-vice`,
+                          label: 'Vice-Captain',
+                          ariaLabel: 'Current Vice-Captain',
+                          tone: 'info',
+                          priority: STATUS_PRIORITY.verdictOrFit,
+                        });
+                      }
+                      c.strengthReasons.forEach((reason, idx) => {
+                        candidatePills.push({
+                          id: `${c.playerId}-reason-${idx}`,
+                          label: reason,
+                          ariaLabel: reason,
+                          tone: 'neutral',
+                          priority: STATUS_PRIORITY.secondaryMeta + idx,
+                        });
+                      });
+                      return candidatePills;
+                    })()}
+                    maxVisible={STATUS_PILL_CAPS.card}
+                    size="xs"
+                    popoverAriaLabel={`${c.name} captaincy factors`}
+                  />
                 </div>
               ))}
             </div>

@@ -8,7 +8,14 @@ import { formatAge } from '../../utils/displayValue';
 import { formatWeeklyWage } from '../../utils/formatting';
 import type { PositionalNeed, SquadAudit } from './recruitmentTypes';
 import { useCurrency } from '../../context/CurrencyContext';
-import { getPositionalDepthTone } from '../../design/statusTokens';
+import {
+  getPositionalDepthCountTone,
+  getPositionalDepthTone,
+  STATUS_PILL_CAPS,
+  STATUS_PRIORITY,
+  type PrioritizedStatusPill,
+} from '../../design/statusTokens';
+import { StatusPillOverflow } from '../StatusPillOverflow';
 import { SectionHeading } from '../ui/SectionHeading';
 import { StatusBadge } from '../ui/StatusBadge';
 import { captureEvent, type PositionalDepthNeedStatusValue } from '../../utils/telemetry';
@@ -56,16 +63,22 @@ export const PositionalDepthView: React.FC<PositionalDepthViewProps> = ({
           </span>
         </div>
         <div className="flex flex-wrap items-center gap-1.5 font-mono tabular-nums">
-          <StatusBadge tone={getPositionalDepthTone('Need Signing')}>
+          <StatusBadge tone={getPositionalDepthCountTone('Need Signing', thinPositions.length)}>
             Need Signing: {thinPositions.length}
           </StatusBadge>
-          <StatusBadge tone={getPositionalDepthTone('Promote Internal')}>
+          <StatusBadge
+            tone={getPositionalDepthCountTone('Promote Internal', promoteInternalPositions.length)}
+          >
             Promote Internal: {promoteInternalPositions.length}
           </StatusBadge>
-          <StatusBadge tone={getPositionalDepthTone('Succession Gap')}>
+          <StatusBadge
+            tone={getPositionalDepthCountTone('Succession Gap', successionGapPositions.length)}
+          >
             Succession: {successionGapPositions.length}
           </StatusBadge>
-          <StatusBadge tone={getPositionalDepthTone('Overstocked')}>
+          <StatusBadge
+            tone={getPositionalDepthCountTone('Overstocked', overstockedPositions.length)}
+          >
             Overstocked: {overstockedPositions.length}
           </StatusBadge>
         </div>
@@ -103,43 +116,58 @@ export const PositionalDepthView: React.FC<PositionalDepthViewProps> = ({
               }`}
             >
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex flex-wrap items-center gap-1.5 min-w-0">
-                  <SectionHeading level={3} scale="card" className="text-white">
-                    {b.label}
-                  </SectionHeading>
-                  {isPromoteInternal && (
-                    <StatusBadge
-                      tone={getPositionalDepthTone('Promote Internal')}
-                      className="uppercase tracking-wide"
-                    >
-                      Promote Internal
-                    </StatusBadge>
-                  )}
-                  {isSuccessionGap && (
-                    <StatusBadge
-                      tone={getPositionalDepthTone('Succession Gap')}
-                      className="uppercase tracking-wide"
-                    >
-                      Succession Gap
-                    </StatusBadge>
-                  )}
-                </div>
-                <StatusBadge
-                  tone={
-                    isThin
-                      ? getPositionalDepthTone('Need Signing')
-                      : isPromoteInternal
-                        ? getPositionalDepthTone('Promote Internal')
-                        : isOver
-                          ? getPositionalDepthTone('Overstocked')
-                          : getPositionalDepthTone('Covered')
-                  }
+                <SectionHeading level={3} scale="card" className="text-white">
+                  {b.label}
+                </SectionHeading>
+                <StatusPillOverflow
+                  pills={(() => {
+                    const countLabel = `${b.currentCount} Senior${
+                      readyYouthCount > 0 ? ` + ${readyYouthCount} Ready` : ''
+                    } (Ideal ${b.idealMin}–${b.idealMax})`;
+                    const headerPills: PrioritizedStatusPill[] = [
+                      {
+                        id: `${b.code}-depth-count`,
+                        label: countLabel,
+                        ariaLabel: countLabel,
+                        tone: isThin
+                          ? getPositionalDepthTone('Need Signing')
+                          : isPromoteInternal
+                            ? getPositionalDepthTone('Promote Internal')
+                            : isOver
+                              ? getPositionalDepthTone('Overstocked')
+                              : getPositionalDepthTone('Covered'),
+                        priority: isThin
+                          ? STATUS_PRIORITY.availabilityCritical
+                          : isOver
+                            ? STATUS_PRIORITY.availabilityWarning
+                            : STATUS_PRIORITY.verdictOrFit,
+                      },
+                    ];
+                    if (isPromoteInternal) {
+                      headerPills.push({
+                        id: `${b.code}-promote-internal`,
+                        label: 'Promote Internal',
+                        ariaLabel: 'Promote Internal',
+                        tone: getPositionalDepthTone('Promote Internal'),
+                        priority: STATUS_PRIORITY.verdictOrFit + 1,
+                      });
+                    }
+                    if (isSuccessionGap) {
+                      headerPills.push({
+                        id: `${b.code}-succession-gap`,
+                        label: 'Succession Gap',
+                        ariaLabel: 'Succession Gap',
+                        tone: getPositionalDepthTone('Succession Gap'),
+                        priority: STATUS_PRIORITY.availabilityInfo,
+                      });
+                    }
+                    return headerPills;
+                  })()}
+                  maxVisible={STATUS_PILL_CAPS.card}
+                  size="xs"
                   className="font-mono tabular-nums"
-                >
-                  {b.currentCount} Senior
-                  {readyYouthCount > 0 ? ` + ${readyYouthCount} Ready` : ''} (Ideal {b.idealMin}–
-                  {b.idealMax})
-                </StatusBadge>
+                  popoverAriaLabel={`${b.label} depth status`}
+                />
               </div>
 
               {isSuccessionGap && (

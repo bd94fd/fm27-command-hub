@@ -344,9 +344,10 @@ export function runPrimaryButtonAudit({ repoRoot = process.cwd() } = {}) {
 const ASK_ANALYST_EXEMPT_PREFIXES = ['src/components/mobile/'];
 const ASK_ANALYST_EXEMPT_FILES = new Set(['src/components/shell/MobileClubHome.tsx']);
 const ASK_ANALYST_BUTTON_TAGS = new Set(['button', 'PrimaryButton', 'ActionButton']);
-const ASK_ANALYST_HANDLER_RX = /^(?:onAskAnalyst|handleAskAnalyst|handleAuditTactic)/i;
+const ASK_ANALYST_HANDLER_RX =
+  /^(?:onAskAnalyst|handleAskAnalyst|handleAuditTactic|handleGenerateAiBriefing|onRequestAiDebriefClick)/i;
 const ASK_ANALYST_LABEL_RX =
-  /\b(?:Ask Analyst|Audit\s+.+\s+in\s+Analyst|AI Season Story|Scout Raid Targets)\b/i;
+  /\b(?:Ask Analyst|Audit\s+.+\s+in\s+Analyst|AI Season Story|Scout Raid Targets|Generate AI Briefing|Refresh Briefing|Deep AI Debrief)\b/i;
 const ASK_ANALYST_SKY_BG_RX = /\bbg-sky-(?:400|500)\/\d+\b/;
 const ASK_ANALYST_SKY_BORDER_RX = /\bborder-sky-\d+(?:\/\d+)?\b/;
 const ASK_ANALYST_SKY_TEXT_RX = /\btext-sky-\d+\b/;
@@ -497,6 +498,338 @@ export function runAskAnalystCtaAudit({ repoRoot = process.cwd() } = {}) {
     const relPath = relative(repoRoot, absPath).replace(/\\/g, '/');
     const sourceText = readFileSync(absPath, 'utf8');
     const result = scanAskAnalystCtas(relPath, sourceText);
+    violations.push(...result.violations);
+  }
+
+  return {
+    scannedFiles: files.length,
+    violations,
+  };
+}
+
+function isPrimaryVariantActionButton(openingElement) {
+  if (!openingElement || openingElement.name?.type !== 'JSXIdentifier') return false;
+  const tagName = openingElement.name.name;
+  if (!CANONICAL_ACTION_BUTTON_TAGS.has(tagName)) return false;
+  const variantAttr = (openingElement.attributes ?? []).find(
+    (attr) =>
+      attr.type === 'JSXAttribute' &&
+      attr.name?.type === 'JSXIdentifier' &&
+      attr.name.name === 'variant',
+  );
+  if (!variantAttr) return true;
+  return variantAttr.value?.type === 'Literal' && variantAttr.value.value === 'primary';
+}
+
+function getButtonVisibilityScope(openingElement) {
+  const classAttr = (openingElement.attributes ?? []).find(
+    (attr) =>
+      attr.type === 'JSXAttribute' &&
+      attr.name?.type === 'JSXIdentifier' &&
+      attr.name.name === 'className',
+  );
+  if (!classAttr?.value) return 'shared';
+  const raw =
+    classAttr.value.type === 'Literal' && typeof classAttr.value.value === 'string'
+      ? classAttr.value.value
+      : '';
+  if (/\b(?:sm|md|lg|xl|desktop-shell):hidden\b/.test(raw)) return 'mobile-only';
+  if (
+    /\bhidden\b/.test(raw) &&
+    /\b(?:sm|md|lg|xl|desktop-shell):(?:inline-flex|flex|block)\b/.test(raw)
+  ) {
+    return 'desktop-only';
+  }
+  return 'shared';
+}
+
+const COMPETING_PRIMARY_EXEMPT_FILES = new Set([
+  // Independent global PWA/storage status banners rendered at the app root.
+  'src/components/PwaStatusBanners.tsx',
+]);
+
+function getConditionAtomKey(node) {
+  if (!node || typeof node !== 'object') return null;
+  if (node.type === 'Identifier') return node.name;
+  if (node.type === 'MemberExpression' && !node.computed) {
+    const obj = getConditionAtomKey(node.object);
+    const prop = node.property?.type === 'Identifier' ? node.property.name : null;
+    if (obj && prop) return `${obj}.${prop}`;
+  }
+  return null;
+}
+
+function extractGuardAtoms(testNode, negated = false) {
+  const atoms = [];
+  if (!testNode || typeof testNode !== 'object') return atoms;
+  if (testNode.type === 'ParenthesizedExpression') {
+    return extractGuardAtoms(testNode.expression, negated);
+  }
+  if (testNode.type === 'UnaryExpression' && testNode.operator === '!') {
+    return extractGuardAtoms(testNode.argument, !negated);
+  }
+  if (testNode.type === 'LogicalExpression' && testNode.operator === '&&' && !negated) {
+    return [
+      ...extractGuardAtoms(testNode.left, false),
+      ...extractGuardAtoms(testNode.right, false),
+    ];
+  }
+  if (
+    testNode.type === 'BinaryExpression' &&
+    (testNode.operator === '===' || testNode.operator === '!==')
+  ) {
+    const isEq = testNode.operator === '===' ? !negated : negated;
+    const leftKey = getConditionAtomKey(testNode.left);
+    const rightKey = getConditionAtomKey(testNode.right);
+    if (leftKey && testNode.right?.type === 'Literal') {
+      atoms.push({ kind: 'eq', key: leftKey, value: String(testNode.right.value), eq: isEq });
+      return atoms;
+    }
+    if (rightKey && testNode.left?.type === 'Literal') {
+      atoms.push({ kind: 'eq', key: rightKey, value: String(testNode.left.value), eq: isEq });
+      return atoms;
+    }
+  }
+  const key = getConditionAtomKey(testNode);
+  if (key) {
+    atoms.push({ kind: 'bool', key, value: !negated });
+  }
+  return atoms;
+}
+
+function areGuardsCompatible(atomsA, atomsB) {
+  for (const a of atomsA) {
+    for (const b of atomsB) {
+      if (a.key !== b.key) continue;
+      if (a.kind === 'bool' && b.kind === 'bool' && a.value !== b.value) {
+        return false;
+      }
+      if (a.kind === 'eq' && b.kind === 'eq') {
+        if (a.eq && b.eq && a.value !== b.value) return false;
+        if (a.eq !== b.eq && a.value === b.value) return false;
+      }
+      if (a.kind === 'scope' && b.kind === 'scope' && a.value !== b.value) {
+        return false;
+      }
+    }
+  }
+  return true;
+}
+
+const ISOLATED_SURFACE_TAGS = new Set(['MobileSheetFrame', 'ModalFrame', 'details', 'form']);
+
+function isMobileOnlyDesktopHidden(openingElement) {
+  const classAttr = (openingElement?.attributes ?? []).find(
+    (attr) =>
+      attr.type === 'JSXAttribute' &&
+      attr.name?.type === 'JSXIdentifier' &&
+      attr.name.name === 'className',
+  );
+  if (!classAttr?.value) return false;
+  const raw =
+    classAttr.value.type === 'Literal' && typeof classAttr.value.value === 'string'
+      ? classAttr.value.value
+      : '';
+  return /\bdesktop-shell:hidden\b/.test(raw);
+}
+
+function collectPrimaryButtonOccurrences(node, lineStarts, guards, surface, out) {
+  if (!node || typeof node !== 'object') return;
+  if (Array.isArray(node)) {
+    for (const child of node)
+      collectPrimaryButtonOccurrences(child, lineStarts, guards, surface, out);
+    return;
+  }
+
+  switch (node.type) {
+    case 'JSXElement': {
+      const opening = node.openingElement;
+      if (isMobileOnlyDesktopHidden(opening)) return;
+      const scope = getButtonVisibilityScope(opening);
+      const nextGuards =
+        scope === 'shared'
+          ? guards
+          : [...guards, { kind: 'scope', key: '__viewport__', value: scope }];
+      const tagName = opening?.name?.type === 'JSXIdentifier' ? opening.name.name : null;
+      const nextSurface =
+        tagName && ISOLATED_SURFACE_TAGS.has(tagName)
+          ? `${tagName}:${opening.start ?? 0}`
+          : surface;
+      if (isPrimaryVariantActionButton(opening)) {
+        out.push({
+          line: getLineNumber(lineStarts, opening.start ?? 0),
+          guards: nextGuards,
+          surface: nextSurface,
+        });
+        return;
+      }
+      for (const attr of opening?.attributes ?? []) {
+        if (attr.type === 'JSXAttribute' && attr.value?.type === 'JSXExpressionContainer') {
+          collectPrimaryButtonOccurrences(
+            attr.value.expression,
+            lineStarts,
+            nextGuards,
+            nextSurface,
+            out,
+          );
+        }
+      }
+      collectPrimaryButtonOccurrences(
+        node.children ?? [],
+        lineStarts,
+        nextGuards,
+        nextSurface,
+        out,
+      );
+      return;
+    }
+    case 'JSXFragment':
+      collectPrimaryButtonOccurrences(node.children ?? [], lineStarts, guards, surface, out);
+      return;
+    case 'JSXExpressionContainer':
+      collectPrimaryButtonOccurrences(node.expression, lineStarts, guards, surface, out);
+      return;
+    case 'ConditionalExpression': {
+      const branchId = `__ternary_${node.start ?? 0}__`;
+      const trueAtoms = [
+        ...extractGuardAtoms(node.test, false),
+        { kind: 'bool', key: branchId, value: true },
+      ];
+      const falseAtoms = [
+        ...extractGuardAtoms(node.test, true),
+        { kind: 'bool', key: branchId, value: false },
+      ];
+      collectPrimaryButtonOccurrences(
+        node.consequent,
+        lineStarts,
+        [...guards, ...trueAtoms],
+        surface,
+        out,
+      );
+      collectPrimaryButtonOccurrences(
+        node.alternate,
+        lineStarts,
+        [...guards, ...falseAtoms],
+        surface,
+        out,
+      );
+      return;
+    }
+    case 'LogicalExpression': {
+      if (node.operator === '&&') {
+        const trueAtoms = extractGuardAtoms(node.left, false);
+        collectPrimaryButtonOccurrences(
+          node.right,
+          lineStarts,
+          [...guards, ...trueAtoms],
+          surface,
+          out,
+        );
+        return;
+      }
+      const branchId = `__logical_${node.start ?? 0}__`;
+      collectPrimaryButtonOccurrences(
+        node.left,
+        lineStarts,
+        [...guards, { kind: 'bool', key: branchId, value: true }],
+        surface,
+        out,
+      );
+      collectPrimaryButtonOccurrences(
+        node.right,
+        lineStarts,
+        [...guards, { kind: 'bool', key: branchId, value: false }],
+        surface,
+        out,
+      );
+      return;
+    }
+    case 'ParenthesizedExpression':
+    case 'TSAsExpression':
+    case 'TSNonNullExpression':
+    case 'TSSatisfiesExpression':
+      collectPrimaryButtonOccurrences(node.expression, lineStarts, guards, surface, out);
+      return;
+    default:
+      return;
+  }
+}
+
+/**
+ * R978: Scans a single TSX file for simultaneous solid-emerald `<PrimaryButton>` /
+ * `<ActionButton>` controls rendered within the same component return tree.
+ */
+export function scanCompetingPrimaryButtons(relPath, sourceText) {
+  const normalizedRel = relPath.replace(/\\/g, '/');
+  if (
+    EXEMPT_FILES.has(normalizedRel) ||
+    ASK_ANALYST_EXEMPT_FILES.has(normalizedRel) ||
+    COMPETING_PRIMARY_EXEMPT_FILES.has(normalizedRel) ||
+    ASK_ANALYST_EXEMPT_PREFIXES.some((prefix) => normalizedRel.startsWith(prefix))
+  ) {
+    return { violations: [] };
+  }
+
+  const lineStarts = buildLineStarts(sourceText);
+  const parsed = parseSync(normalizedRel, sourceText);
+  const violations = [];
+  if (parsed.errors && parsed.errors.length > 0) {
+    violations.push(`${normalizedRel}: AST parse error (${parsed.errors[0].message})`);
+    return { violations };
+  }
+
+  walkAst(parsed.program, (node) => {
+    let rootExpr = null;
+    if (node.type === 'ReturnStatement' && node.argument) {
+      rootExpr = node.argument;
+    } else if (
+      node.type === 'ArrowFunctionExpression' &&
+      node.expression &&
+      node.body &&
+      (node.body.type === 'JSXElement' ||
+        node.body.type === 'JSXFragment' ||
+        node.body.type === 'ParenthesizedExpression')
+    ) {
+      rootExpr = node.body;
+    }
+    if (!rootExpr) return;
+    const occurrences = [];
+    collectPrimaryButtonOccurrences(rootExpr, lineStarts, [], 'root', occurrences);
+    if (occurrences.length < 2) return;
+
+    const conflictingLines = new Set();
+    for (let i = 0; i < occurrences.length; i += 1) {
+      for (let j = i + 1; j < occurrences.length; j += 1) {
+        if (
+          occurrences[i].surface === occurrences[j].surface &&
+          areGuardsCompatible(occurrences[i].guards, occurrences[j].guards)
+        ) {
+          conflictingLines.add(occurrences[i].line);
+          conflictingLines.add(occurrences[j].line);
+        }
+      }
+    }
+
+    if (conflictingLines.size > 1) {
+      const sortedLines = [...conflictingLines].sort((a, b) => a - b);
+      violations.push(
+        `${normalizedRel}:${sortedLines.join(',')}: renders ${sortedLines.length} simultaneous solid-emerald <PrimaryButton> controls in the same render scope; keep one primary CTA and demote secondary triggers`,
+      );
+    }
+  });
+
+  return { violations };
+}
+
+export function runCompetingPrimaryButtonAudit({ repoRoot = process.cwd() } = {}) {
+  const componentsDir = join(repoRoot, 'src', 'components');
+  const files = collectNonTestSourceFiles(componentsDir, /\.tsx$/);
+  const violations = [];
+
+  for (const absPath of files) {
+    const relPath = relative(repoRoot, absPath).replace(/\\/g, '/');
+    const sourceText = readFileSync(absPath, 'utf8');
+    const result = scanCompetingPrimaryButtons(relPath, sourceText);
     violations.push(...result.violations);
   }
 

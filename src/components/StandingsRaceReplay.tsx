@@ -391,7 +391,7 @@ export const StandingsRaceReplay: React.FC<StandingsRaceReplayProps> = ({
               type="button"
               aria-pressed={false}
               onClick={() => onSelectChartMode('points')}
-              className="min-h-[44px] desktop-shell:min-h-[36px] px-3 py-1 rounded-md text-xs font-medium text-slate-400 hover:text-white transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+              className="min-h-[44px] desktop-shell:min-h-[36px] px-3 py-1 rounded-md border border-transparent text-xs font-medium text-slate-400 hover:text-white transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
             >
               Points Race
             </button>
@@ -399,7 +399,7 @@ export const StandingsRaceReplay: React.FC<StandingsRaceReplayProps> = ({
               type="button"
               aria-pressed={false}
               onClick={() => onSelectChartMode('position')}
-              className="min-h-[44px] desktop-shell:min-h-[36px] px-3 py-1 rounded-md text-xs font-medium text-slate-400 hover:text-white transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+              className="min-h-[44px] desktop-shell:min-h-[36px] px-3 py-1 rounded-md border border-transparent text-xs font-medium text-slate-400 hover:text-white transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
             >
               Matchday Position
             </button>
@@ -407,14 +407,14 @@ export const StandingsRaceReplay: React.FC<StandingsRaceReplayProps> = ({
               type="button"
               aria-pressed={false}
               onClick={() => onSelectChartMode('elo')}
-              className="min-h-[44px] desktop-shell:min-h-[36px] px-3 py-1 rounded-md text-xs font-medium text-slate-400 hover:text-white transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+              className="min-h-[44px] desktop-shell:min-h-[36px] px-3 py-1 rounded-md border border-transparent text-xs font-medium text-slate-400 hover:text-white transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
             >
               Elo Power Rating
             </button>
             <button
               type="button"
               aria-pressed={true}
-              className="min-h-[44px] desktop-shell:min-h-[36px] px-3 py-1 rounded-md text-xs font-semibold bg-slate-800/70 text-white shadow-xs transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+              className="min-h-[44px] desktop-shell:min-h-[36px] px-3 py-1 rounded-md border border-emerald-500/40 bg-emerald-500/15 text-xs font-semibold text-emerald-300 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
             >
               Standings Race
             </button>
@@ -430,7 +430,11 @@ export const StandingsRaceReplay: React.FC<StandingsRaceReplayProps> = ({
             <button
               type="button"
               onClick={handleTogglePlay}
-              className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center gap-2 px-3 py-1 rounded-lg border border-emerald-500/70 text-emerald-300 hover:bg-emerald-500/15 text-xs font-semibold transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+              className={`min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center gap-2 px-3 py-1 rounded-lg border text-xs font-semibold transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${
+                isPlaying
+                  ? 'border-emerald-500/50 bg-emerald-500/15 text-emerald-300 hover:bg-emerald-500/25'
+                  : 'border-slate-700 bg-slate-800/70 text-slate-100 hover:border-emerald-500/50 hover:text-emerald-300'
+              }`}
             >
               {isPlaying ? (
                 <Pause aria-hidden="true" className="w-4 h-4" />
@@ -488,10 +492,10 @@ export const StandingsRaceReplay: React.FC<StandingsRaceReplayProps> = ({
                 type="button"
                 aria-pressed={speed === 1}
                 onClick={() => setSpeed(1)}
-                className={`min-h-[44px] desktop-shell:min-h-[36px] px-2 rounded-md font-mono tabular-nums text-xs transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${
+                className={`min-h-[44px] desktop-shell:min-h-[36px] px-2 rounded-md border font-mono tabular-nums text-xs transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${
                   speed === 1
-                    ? 'bg-slate-800 text-white font-semibold'
-                    : 'text-slate-400 hover:text-white'
+                    ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-300 font-semibold'
+                    : 'border-transparent text-slate-400 hover:text-white'
                 }`}
               >
                 1x
@@ -500,10 +504,10 @@ export const StandingsRaceReplay: React.FC<StandingsRaceReplayProps> = ({
                 type="button"
                 aria-pressed={speed === 2}
                 onClick={() => setSpeed(2)}
-                className={`min-h-[44px] desktop-shell:min-h-[36px] px-2 rounded-md font-mono tabular-nums text-xs transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${
+                className={`min-h-[44px] desktop-shell:min-h-[36px] px-2 rounded-md border font-mono tabular-nums text-xs transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${
                   speed === 2
-                    ? 'bg-slate-800 text-white font-semibold'
-                    : 'text-slate-400 hover:text-white'
+                    ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-300 font-semibold'
+                    : 'border-transparent text-slate-400 hover:text-white'
                 }`}
               >
                 2x

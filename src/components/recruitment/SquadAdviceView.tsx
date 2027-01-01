@@ -23,6 +23,7 @@ import { StatusBadge } from '../ui/StatusBadge';
 import { ListWindowFooter } from '../ui/ListWindowFooter';
 import {
   getTransferVerdictTone,
+  STATUS_PILL_CAPS,
   STATUS_PRIORITY,
   type PrioritizedStatusPill,
   type SemanticTone,
@@ -341,7 +342,7 @@ export const SquadAdviceView: React.FC<SquadAdviceViewProps> = ({
 
                 <StatusPillOverflow
                   pills={cardPills}
-                  maxVisible={3}
+                  maxVisible={STATUS_PILL_CAPS.card}
                   mobileMaxVisible={2}
                   size="sm"
                   popoverAriaLabel={`${p.name} status tags`}

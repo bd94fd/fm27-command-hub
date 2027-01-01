@@ -4,14 +4,21 @@ import {
   STATUS_PILL_CAPS,
   STATUS_PRIORITY,
   STATUS_TONE_CLASSES,
+  getAssignedSlotTone,
   getAvailabilityTone,
   getClubDnaFitTone,
+  getCountAwareTone,
   getDurabilityTone,
   getMetaTierTone,
   getPhysicalScoreTone,
   getPhysicalTierTone,
+  getPositionalDepthCountTone,
+  getPositionalDepthTone,
+  getPpgTone,
   getRenewalRiskTone,
   getRoleFitTone,
+  getSignedMetricTone,
+  getSignedWageRoomTone,
   getStaffStarSuitabilityTone,
   getStatusBadgeClass,
   getStatusInteractiveBadgeClass,
@@ -229,5 +236,66 @@ describe('statusTokens (R192 semantic status registry)', () => {
     assert.equal(getRoleFitTone(null), 'neutral');
     assert.equal(getRoleFitTone(undefined), 'neutral');
     assert.equal(getRoleFitTone(Number.NaN), 'neutral');
+  });
+
+  it('R978: maps signed wage room, PPG bands, signed metrics, assigned slots, and count-aware tones', () => {
+    // Signed wage room
+    assert.equal(getSignedWageRoomTone(5000), 'positive');
+    assert.equal(getSignedWageRoomTone(0), 'neutral');
+    assert.equal(getSignedWageRoomTone(-200), 'critical');
+    assert.equal(getSignedWageRoomTone(null), 'neutral');
+    assert.equal(getSignedWageRoomTone(undefined), 'neutral');
+    assert.equal(getSignedWageRoomTone(Number.NaN), 'neutral');
+
+    // PPG bands
+    assert.equal(getPpgTone(2.35), 'positive');
+    assert.equal(getPpgTone(1.8), 'positive');
+    assert.equal(getPpgTone(1.79), 'info');
+    assert.equal(getPpgTone(1.3), 'info');
+    assert.equal(getPpgTone(1.29), 'warning');
+    assert.equal(getPpgTone(1.0), 'warning');
+    assert.equal(getPpgTone(0.99), 'critical');
+    assert.equal(getPpgTone(0), 'critical');
+    assert.equal(getPpgTone(null), 'neutral');
+    assert.equal(getPpgTone(undefined), 'neutral');
+    assert.equal(getPpgTone(Number.NaN), 'neutral');
+
+    // Signed metrics (e.g. competitive xGD)
+    assert.equal(getSignedMetricTone(0.42), 'positive');
+    assert.equal(getSignedMetricTone(0), 'neutral');
+    assert.equal(getSignedMetricTone(-0.35), 'critical');
+    assert.equal(getSignedMetricTone(null), 'neutral');
+    assert.equal(getSignedMetricTone(undefined), 'neutral');
+    assert.equal(getSignedMetricTone(Number.NaN), 'neutral');
+
+    // Assigned slot (e.g. penalty taker)
+    assert.equal(getAssignedSlotTone('B. Saka'), 'positive');
+    assert.equal(getAssignedSlotTone('Unassigned'), 'warning');
+    assert.equal(getAssignedSlotTone('  unassigned  '), 'warning');
+    assert.equal(getAssignedSlotTone(''), 'warning');
+    assert.equal(getAssignedSlotTone('   '), 'warning');
+    assert.equal(getAssignedSlotTone(null), 'warning');
+    assert.equal(getAssignedSlotTone(undefined), 'warning');
+
+    // Count-aware zero downgrade & positional depth companion
+    assert.equal(getCountAwareTone(3, 'critical'), 'critical');
+    assert.equal(getCountAwareTone(1, 'warning'), 'warning');
+    assert.equal(getCountAwareTone(0, 'critical'), 'neutral');
+    assert.equal(getCountAwareTone(0, 'warning'), 'neutral');
+    assert.equal(getCountAwareTone(0, 'positive'), 'neutral');
+    assert.equal(getCountAwareTone(-1, 'critical'), 'neutral');
+    assert.equal(getCountAwareTone(null, 'critical'), 'neutral');
+    assert.equal(getCountAwareTone(undefined, 'warning'), 'neutral');
+    assert.equal(getCountAwareTone(Number.NaN, 'positive'), 'neutral');
+
+    assert.equal(getPositionalDepthTone('Need Signing'), 'critical');
+    assert.equal(getPositionalDepthCountTone('Need Signing', 2), 'critical');
+    assert.equal(getPositionalDepthCountTone('Need Signing', 0), 'neutral');
+    assert.equal(getPositionalDepthCountTone('Promote Internal', 1), 'positive');
+    assert.equal(getPositionalDepthCountTone('Promote Internal', 0), 'neutral');
+    assert.equal(getPositionalDepthCountTone('Succession Gap', 1), 'info');
+    assert.equal(getPositionalDepthCountTone('Succession Gap', 0), 'neutral');
+    assert.equal(getPositionalDepthCountTone('Overstocked', 1), 'warning');
+    assert.equal(getPositionalDepthCountTone('Overstocked', 0), 'neutral');
   });
 });

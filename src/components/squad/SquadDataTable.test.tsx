@@ -148,10 +148,17 @@ describe('SquadDataTable interactive controls', () => {
     assert.deepEqual(toggledIds, ['p1']);
     assert.deepEqual(selectedPlayers, []);
 
-    // Status badges + roles subline + clean note
+    // Status badges (capped to STATUS_PILL_CAPS.card = 2 via StatusPillOverflow) + roles subline + clean note
     assert.ok(screen.getByText('BAN 2m'));
     assert.ok(screen.getByText('CUP BAN 1m'));
     assert.ok(screen.getByText('INJ'));
+    // Sam Peeters has 4 badges (BAN 2m, INJ, LOAN, TRIAL); LOAN and TRIAL overflow into "+2 more"
+    assert.equal(screen.queryByText('LOAN'), null);
+    assert.equal(screen.queryByText('TRIAL'), null);
+    const overflowBtn = screen.getByRole('button', { name: 'Show 2 more status tags' });
+    assert.equal(overflowBtn.textContent?.trim(), '+2 more');
+    fireEvent.click(overflowBtn);
+    assert.deepEqual(selectedPlayers, []);
     assert.ok(screen.getByText('LOAN'));
     assert.ok(screen.getByText('TRIAL'));
     assert.ok(screen.getByText('Returning from knock'));

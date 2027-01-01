@@ -318,7 +318,7 @@ export const ScoutTargetDetailModal: React.FC<ScoutTargetDetailModalProps> = ({
             </StatusBadge>
           )}
           {target.shortlistOrigin === 'save_market_scan' && (
-            <StatusBadge tone="positive" size="sm" className="uppercase tracking-wide font-bold">
+            <StatusBadge tone="info" size="sm" className="uppercase tracking-wide font-bold">
               {target.marketCohort === 'release_clause'
                 ? 'Release Clauses'
                 : target.marketCohort === 'surplus_pool'

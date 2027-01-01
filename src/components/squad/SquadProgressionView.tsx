@@ -22,11 +22,7 @@ import { SectionHeading } from '../ui/SectionHeading';
 import { StatusBadge } from '../ui/StatusBadge';
 import { useCurrency } from '../../context/CurrencyContext';
 import { useInlineFocusHandoff } from '../../hooks/useInlineFocusHandoff';
-import {
-  getClubDnaFitTone,
-  getPhysicalScoreTone,
-  STATUS_TONE_CLASSES,
-} from '../../design/statusTokens';
+import { getClubDnaFitTone, getPhysicalScoreTone } from '../../design/statusTokens';
 import type { PlayerRecord } from '../../types/fm27';
 import type { RecruitmentTarget } from '../../types/fmSave';
 import { parseFmDate } from '../../utils/fmDate';
@@ -733,15 +729,17 @@ export const SquadProgressionView: React.FC<SquadProgressionViewProps> = ({
                         </div>
                         <div className="flex flex-wrap gap-2">
                           {detJumps.map((j) => (
-                            <span
+                            <StatusBadge
                               key={`${j.uid}-${j.attributeName}`}
-                              className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-medium border ${STATUS_TONE_CLASSES.warning.badge}`}
+                              tone="warning"
+                              size="sm"
+                              className="gap-1.5 font-medium"
                             >
                               <span>{j.playerName}</span>
                               <span className="font-mono tabular-nums font-bold">
                                 {j.fromValue}&rarr;{j.toValue} (+{j.delta})
                               </span>
-                            </span>
+                            </StatusBadge>
                           ))}
                         </div>
                       </div>
@@ -1255,17 +1253,19 @@ export const SquadProgressionView: React.FC<SquadProgressionViewProps> = ({
                           )}
 
                           <div className="flex items-center gap-1.5 shrink-0">
-                            <span
-                              className={`rounded-md border px-2 py-0.5 text-xs font-mono tabular-nums font-bold ${
+                            <StatusBadge
+                              tone={
                                 summary.netDelta > 0
-                                  ? STATUS_TONE_CLASSES.positive.badge
+                                  ? 'positive'
                                   : summary.netDelta < 0
-                                    ? STATUS_TONE_CLASSES.critical.badge
-                                    : STATUS_TONE_CLASSES.neutral.badge
-                              }`}
+                                    ? 'critical'
+                                    : 'neutral'
+                              }
+                              size="sm"
+                              className="font-mono tabular-nums font-bold"
                             >
                               Net {formatSignedDelta(summary.netDelta)}
-                            </span>
+                            </StatusBadge>
                           </div>
                         </div>
 

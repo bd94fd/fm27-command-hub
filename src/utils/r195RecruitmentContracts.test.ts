@@ -807,8 +807,8 @@ test('R646: SquadAdviceView renders surface-elevated, InlineMetricStrip, StatusP
   assert.match(html, /Wage/);
   assert.match(html, /Value/);
   assert.match(html, /Contract/);
-  // StatusPillOverflow caps 5 tags (1 readiness + 4 tags) to 3 visible + "+2 more"
-  assert.match(html, /\+2 more/);
+  // StatusPillOverflow caps 5 tags (1 readiness + 4 tags) to STATUS_PILL_CAPS.card (2) visible + "+3 more"
+  assert.match(html, /\+3 more/);
   // Borderless left-accented Action row
   assert.match(html, /border-l-2 border-emerald-500\/80/);
   assert.match(html, /Action:/);

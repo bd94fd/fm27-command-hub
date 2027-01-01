@@ -6,7 +6,7 @@
 import React, { useMemo } from 'react';
 import { SectionHeading } from '../ui/SectionHeading';
 import { StatusBadge } from '../ui/StatusBadge';
-import type { SemanticTone } from '../../design/statusTokens';
+import { getCountAwareTone, type SemanticTone } from '../../design/statusTokens';
 import type { PlayerRecord } from '../../types/fm27';
 import {
   buildThreeTierSquadDepth,
@@ -83,13 +83,13 @@ export const SquadDepthVerdictCard: React.FC<SquadDepthVerdictCardProps> = React
             <p className="text-xs text-slate-300 mt-0.5">{depth.headline}</p>
           </div>
           <div className="flex flex-wrap items-center gap-1.5">
-            <StatusBadge tone="positive" size="sm">
+            <StatusBadge tone={getCountAwareTone(depth.strongCount, 'positive')} size="sm">
               {depth.strongCount} Strong
             </StatusBadge>
-            <StatusBadge tone="warning" size="sm">
+            <StatusBadge tone={getCountAwareTone(depth.thinCount, 'warning')} size="sm">
               {depth.thinCount} Thin
             </StatusBadge>
-            <StatusBadge tone="critical" size="sm">
+            <StatusBadge tone={getCountAwareTone(depth.gapCount, 'critical')} size="sm">
               {depth.gapCount} Gaps
             </StatusBadge>
           </div>

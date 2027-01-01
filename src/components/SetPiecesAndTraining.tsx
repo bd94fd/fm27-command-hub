@@ -24,6 +24,7 @@ import type {
 import { useInlineConfirm } from '../hooks/useInlineConfirm';
 import { SectionHeading } from './ui/SectionHeading';
 import { StatusBadge } from './ui/StatusBadge';
+import { getAssignedSlotTone } from '../design/statusTokens';
 import { ActionButton, PrimaryButton } from './ui/PrimaryButton';
 import { EMPTY_STATES } from '../utils/emptyStateCopy';
 import {
@@ -1019,7 +1020,10 @@ export const SetPiecesAndTraining: React.FC<SetPiecesAndTrainingProps> = ({
                   Technique) and shared directly with the Matchday Companion checklist.
                 </p>
               </div>
-              <StatusBadge tone="positive" size="sm">
+              <StatusBadge
+                tone={getAssignedSlotTone(setPieceSummary.penaltyTakers[0]?.name)}
+                size="sm"
+              >
                 #1 {setPieceSummary.penaltyTakers[0]?.name ?? 'Unassigned'}
               </StatusBadge>
             </div>
