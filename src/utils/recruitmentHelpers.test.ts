@@ -6,6 +6,7 @@ import {
   buildScoutTargetPlayerRecord,
   buildTargetVsStarterComparison,
   classifyExactPositionSlot,
+  classifyPositionSlot,
   computeTargetBestRoleFit,
   evaluatePlaybookArchetype,
   evaluateTargetSquadDepth,
@@ -16,6 +17,7 @@ import {
   getPositionRelevantAttributes,
   partitionContractClausesAndBonuses,
 } from './recruitmentHelpers';
+import { resolvePositionRatingsWithPrimaryFallback } from './fmPositionParser';
 import { resolveComparisonWagePw } from './comparisonPlayerNormalizer';
 import { resolveTargetExpectedWagePw } from './targetWagePrecedence';
 
@@ -1005,4 +1007,111 @@ test('R906: buildScoutTargetPlayerRecord emits 0 sentinels without cross-attribu
   assert.equal(partialRecord.attributes.corners, 0);
   const partialFit = computeTargetBestRoleFit(partialTarget);
   assert.ok(partialFit.fitPct !== null && partialFit.fitPct > 0);
+});
+
+test('R971: classifyExactPositionSlot and classifyPositionSlot memoize consistently across case, whitespace, and >512-key FIFO eviction', () => {
+  const cases: ReadonlyArray<readonly [string, string, string]> = [
+    ['', 'MC', 'DM_MC'],
+    ['   ', 'MC', 'DM_MC'],
+    ['GK', 'GK', 'GK'],
+    ['  gk  ', 'GK', 'GK'],
+    ['ST', 'STC', 'ST'],
+    ['STC', 'STC', 'ST'],
+    [' st (c) ', 'STC', 'ST'],
+    ['CF', 'STC', 'ST'],
+    ['AM (L)', 'AML', 'AM_W'],
+    ['am(rl)', 'AMR', 'AM_W'],
+    ['am(lr)', 'AML', 'AM_W'],
+    ['M/AM (R)', 'AMR', 'AM_W'],
+    ['M (L)', 'AML', 'AM_W'],
+    ['M (R)', 'AMR', 'AM_W'],
+    ['LM', 'AML', 'DM_MC'],
+    ['RM', 'AMR', 'DM_MC'],
+    ['LWF', 'AML', 'DM_MC'],
+    ['RWF', 'AMR', 'DM_MC'],
+    ['AM (C)', 'AMC', 'AM_W'],
+    ['D/WB (L)', 'DL', 'FB'],
+    ['wb (r)', 'DR', 'FB'],
+    ['LWB', 'DL', 'FB'],
+    ['RWB', 'DR', 'FB'],
+    ['D (C)', 'DC', 'DC'],
+    ['CB', 'DC', 'DC'],
+    ['DM', 'DM', 'DM_MC'],
+    ['M (C)', 'MC', 'DM_MC'],
+    ['D', 'DC', 'DC'],
+    ['F', 'STC', 'ST'],
+    ['A', 'STC', 'ST'],
+    ['UNKNOWN_ROLE', 'MC', 'DM_MC'],
+  ];
+
+  for (const [input, expectedExact, expectedGroup] of cases) {
+    assert.equal(classifyExactPositionSlot(input), expectedExact, `exact slot for "${input}"`);
+    assert.equal(classifyPositionSlot(input), expectedGroup, `position slot for "${input}"`);
+  }
+
+  // Exceed 512 unique keys to trigger FIFO eviction on both caches
+  for (let i = 0; i < 600; i += 1) {
+    assert.equal(classifyExactPositionSlot(`DM_${i}`), 'DM');
+    assert.equal(classifyPositionSlot(`DM_${i}`), 'DM_MC');
+  }
+
+  // Re-verify earlier entries produce identical classifications post-eviction
+  for (const [input, expectedExact, expectedGroup] of cases) {
+    assert.equal(
+      classifyExactPositionSlot(input),
+      expectedExact,
+      `post-eviction exact slot for "${input}"`,
+    );
+    assert.equal(
+      classifyPositionSlot(input),
+      expectedGroup,
+      `post-eviction position slot for "${input}"`,
+    );
+  }
+});
+
+test('R971: buildScoutTargetPlayerRecord and evaluatePlaybookArchetype match defaults when precomputed exactSlot and positionRatings map are threaded', () => {
+  const target: RecruitmentTarget = {
+    uid: 97101,
+    name: 'Versatile Forward',
+    age: 23,
+    nationality: 'Belgium',
+    primaryPosition: '  am (rl), st (c) ',
+    secondaryPositions: ['AM (C)'],
+    positionRatings: { ' aml ': 18, st: 15 },
+    currentClub: 'KRC Genk',
+    currentWagePw: 1200,
+    transferValue: 350_000,
+    transferValueState: 'ok',
+    isFreeAgent: false,
+    contractExpiryMonths: 18,
+    demandedWageEur: 1400,
+    attributes: {
+      keyPace: 16,
+      acceleration: 15,
+      keyStamina: 14,
+      keyDecision: 13,
+      keyVision: 12,
+      finishing: 15,
+      offTheBall: 15,
+      composure: 14,
+    },
+  };
+
+  const exactSlot = classifyExactPositionSlot(target.primaryPosition);
+  const ratingsMap = resolvePositionRatingsWithPrimaryFallback(target.positionRatings, exactSlot);
+  const beforeEntries = [...ratingsMap.entries()];
+
+  const defaultRecord = buildScoutTargetPlayerRecord(target);
+  const threadedRecord = buildScoutTargetPlayerRecord(target, exactSlot, ratingsMap);
+  assert.deepEqual(threadedRecord, defaultRecord);
+  assert.deepEqual([...ratingsMap.entries()], beforeEntries);
+
+  const defaultArch = evaluatePlaybookArchetype(target.primaryPosition, target.attributes);
+  const threadedArch = evaluatePlaybookArchetype(
+    target.primaryPosition,
+    target.attributes,
+    exactSlot,
+  );
+  assert.deepEqual(threadedArch, defaultArch);
 });

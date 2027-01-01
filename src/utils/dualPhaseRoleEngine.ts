@@ -27,6 +27,7 @@ import { resolveRolePositionCodes } from './fm27RoleMatcher';
 import {
   hasPopulatedPositionRatings,
   normalizePlayerPositionStringKey,
+  resolveLegacyStrikerFallbackRating,
   resolvePlayerPositionRatingsReadonly,
 } from './tacticalPositionParity';
 
@@ -218,7 +219,109 @@ function computeEligibleTouchlineRoles(
   return Object.freeze(eligible);
 }
 
-function resolveEligibleTouchlineRoles(player: PlayerRecord): readonly EligibleTouchlineRole[] {
+function hasPopulatedPositionRatingsMap(posRatings: ReadonlyMap<string, number>): boolean {
+  for (const rating of posRatings.values()) {
+    if (typeof rating === 'number' && Number.isFinite(rating) && rating > 1) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function buildPositionRatingsMapEligibilitySignature(
+  posRatings: ReadonlyMap<string, number>,
+  strikerFallback: 0 | 15 | 20,
+): string {
+  const entries: string[] = [];
+  for (const [code, rating] of posRatings) {
+    if (rating >= MIN_POSITION_RATING) {
+      entries.push(`${code}:${rating}`);
+    }
+  }
+  if (strikerFallback >= MIN_POSITION_RATING) {
+    entries.push(`ST:${strikerFallback}`, `STC:${strikerFallback}`);
+  }
+  if (entries.length === 0) return '';
+  if (entries.length > 1) entries.sort();
+  return entries.join(';');
+}
+
+function computeEligibleTouchlineRolesFromMap(
+  posRatings: ReadonlyMap<string, number>,
+  strikerFallback: 0 | 15 | 20,
+): readonly EligibleTouchlineRole[] {
+  const eligible: EligibleTouchlineRole[] = [];
+  for (let i = 0; i < PRECOMPUTED_TOUCHLINE_ROLES.length; i++) {
+    const { role, codes, spec } = PRECOMPUTED_TOUCHLINE_ROLES[i];
+    let firstPos: string | null = null;
+    let firstPosRating = 0;
+    let bestPos: string | null = null;
+    let bestPosRating = 0;
+    for (let j = 0; j < codes.length; j++) {
+      const code = codes[j];
+      const rating =
+        strikerFallback > 0 && (code === 'ST' || code === 'STC')
+          ? strikerFallback
+          : posRatings.get(code);
+      if (rating !== undefined && rating >= MIN_POSITION_RATING) {
+        if (firstPos === null) {
+          firstPos = code;
+          firstPosRating = rating;
+        }
+        if (rating > bestPosRating) {
+          bestPosRating = rating;
+          bestPos = code;
+        }
+      }
+    }
+    if (bestPos !== null && firstPos !== null) {
+      eligible.push({
+        role,
+        spec,
+        firstPos,
+        firstPosRating,
+        bestPos,
+        bestPosRating,
+      });
+    }
+  }
+  return Object.freeze(eligible);
+}
+
+function resolveEligibleTouchlineRoles(
+  player: PlayerRecord,
+  precomputedNormalizedRatings?: ReadonlyMap<string, number> | null,
+): readonly EligibleTouchlineRole[] {
+  if (precomputedNormalizedRatings) {
+    if (!hasPopulatedPositionRatingsMap(precomputedNormalizedRatings)) {
+      const posKey = normalizePlayerPositionStringKey(player.position, player.secondaryPositions);
+      const cached = ELIGIBLE_ROLES_BY_POS_KEY_CACHE.get(posKey);
+      if (cached) return cached;
+      const posRatings = resolvePlayerPositionRatingsReadonly(player, null);
+      return setBoundedEligibleRolesCache(
+        ELIGIBLE_ROLES_BY_POS_KEY_CACHE,
+        posKey,
+        computeEligibleTouchlineRoles(posRatings),
+      );
+    }
+
+    const strikerFallback: 0 | 15 | 20 =
+      !precomputedNormalizedRatings.has('ST') && !precomputedNormalizedRatings.has('STC')
+        ? resolveLegacyStrikerFallbackRating(player.position, player.secondaryPositions)
+        : 0;
+    const sig = buildPositionRatingsMapEligibilitySignature(
+      precomputedNormalizedRatings,
+      strikerFallback,
+    );
+    const cached = ELIGIBLE_ROLES_BY_SIG_CACHE.get(sig);
+    if (cached) return cached;
+    return setBoundedEligibleRolesCache(
+      ELIGIBLE_ROLES_BY_SIG_CACHE,
+      sig,
+      computeEligibleTouchlineRolesFromMap(precomputedNormalizedRatings, strikerFallback),
+    );
+  }
+
   const positionRatings = player.positionRatings;
   if (!hasPopulatedPositionRatings(positionRatings)) {
     const posKey = normalizePlayerPositionStringKey(player.position, player.secondaryPositions);
@@ -306,8 +409,9 @@ export function evaluateDualPhaseRoles(
   player: PlayerRecord,
   topN = 3,
   customRoleWeights?: RoleWeightOverridesMap | null,
+  precomputedNormalizedRatings?: ReadonlyMap<string, number> | null,
 ): DualPhasePlayerProfile {
-  const eligibleRoles = resolveEligibleTouchlineRoles(player);
+  const eligibleRoles = resolveEligibleTouchlineRoles(player, precomputedNormalizedRatings);
   const singleTop = topN === 1;
   let bestIn: DualPhaseRoleScore | null = null;
   let bestOut: DualPhaseRoleScore | null = null;

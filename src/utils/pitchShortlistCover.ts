@@ -113,19 +113,20 @@ export function findShortlistCoverTargets(
     const quote = quotes[String(target.uid)];
     if (isShortlistTargetUnavailableOrDismissed(target, quote)) continue;
 
+    const exactSlot = classifyExactPositionSlot(target.primaryPosition);
     const indexedRatings = resolveNaturalPositionRatingsForSlot(
       {
         primaryPosition: target.primaryPosition,
         secondaryPositions: target.secondaryPositions,
         positionRatings: target.positionRatings,
-        classifiedPrimarySlot: classifyExactPositionSlot(target.primaryPosition),
+        classifiedPrimarySlot: exactSlot,
       },
       resolvedSlot.positionGroup,
       resolvedSlot.flank,
     );
     if (!indexedRatings) continue;
 
-    const adapter = buildScoutTargetPlayerRecord(target);
+    const adapter = buildScoutTargetPlayerRecord(target, exactSlot);
     const score = evaluatePlayerForResolvedSlot(
       adapter,
       resolvedSlot,

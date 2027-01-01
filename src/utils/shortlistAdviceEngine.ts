@@ -32,6 +32,7 @@ import {
   resolveTargetContractExpiryMonths,
 } from './contractExpiryHelper';
 import { evaluateDualPhaseRoles } from './dualPhaseRoleEngine';
+import { resolvePositionRatingsWithPrimaryFallback } from './fmPositionParser';
 import type { RoleWeightOverridesMap } from './roleAttributeFit';
 import { readValidMarketValue, readValidTransferValue } from './valuationGuards';
 import { resolveTargetExpectedWagePw } from './targetWagePrecedence';
@@ -1853,11 +1854,15 @@ function createShortlistTargetEvaluator(
 
     let staticProfile = targetProfiles.get(target);
     if (!staticProfile) {
-      const synthetic = buildScoutTargetPlayerRecord(target);
       const exactSlot = classifyExactPositionSlot(target.primaryPosition);
+      const resolvedPositionRatings = resolvePositionRatingsWithPrimaryFallback(
+        target.positionRatings,
+        exactSlot,
+      );
+      const synthetic = buildScoutTargetPlayerRecord(target, exactSlot, resolvedPositionRatings);
       const bucketCode = mapExactSlotToBucketCode(exactSlot);
 
-      const dual = evaluateDualPhaseRoles(synthetic, 1, customRoleWeights);
+      const dual = evaluateDualPhaseRoles(synthetic, 1, customRoleWeights, resolvedPositionRatings);
       const needsFallbackRole =
         !dual.bestInPossession || !dual.bestInPossession.name || dual.bestInPossession.fit == null;
       const fallbackRole = needsFallbackRole ? computeTargetBestRoleFit(target) : null;
@@ -1873,7 +1878,11 @@ function createShortlistTargetEvaluator(
         clubDnaWeights,
         divisionBenchmarks,
       );
-      const archetype = evaluatePlaybookArchetype(target.primaryPosition, target.attributes);
+      const archetype = evaluatePlaybookArchetype(
+        target.primaryPosition,
+        target.attributes,
+        exactSlot,
+      );
       const character = evaluateTargetCharacter(target, synthetic);
       const precomputedArchScore = hasAllArchetypeAttributes(exactSlot, target.attributes)
         ? archetype.score
