@@ -971,3 +971,113 @@ test('R828: usePwaLifecycle exposes isUpdateDeferred and blocks applyUpdate whil
   assert.deepEqual(postedMessages, [{ type: 'SKIP_WAITING' }]);
   assert.equal(reloadCalls, 0);
 });
+
+test('R958: usePwaLifecycle handles storage errors, promptInstall failures/unavailable, display-mode changes, dismissUpdateBanner, and unreadable launchQueue files', async (t) => {
+  const env = createDomTestEnv({ onLine: true });
+  t.after(env.cleanup);
+
+  // Throwing localStorage getItem/setItem must degrade cleanly
+  const throwingStorage = {
+    getItem: () => {
+      throw new Error('storage read blocked');
+    },
+    setItem: () => {
+      throw new Error('storage quota exceeded');
+    },
+    removeItem: () => {},
+    clear: () => {},
+    key: () => null,
+    length: 0,
+  };
+  Object.defineProperty(env.window, 'localStorage', {
+    configurable: true,
+    value: throwingStorage,
+  });
+
+  // Track display-mode media query listener
+  let displayModeListener: ((e: MediaQueryListEvent) => void) | null = null;
+  const origMatchMedia = env.window.matchMedia;
+  env.window.matchMedia = ((query: string) => {
+    if (query === '(display-mode: standalone)') {
+      return {
+        matches: false,
+        media: query,
+        onchange: null,
+        addEventListener: (_type: string, cb: (e: MediaQueryListEvent) => void) => {
+          displayModeListener = cb;
+        },
+        removeEventListener: () => {
+          displayModeListener = null;
+        },
+        addListener: () => {},
+        removeListener: () => {},
+        dispatchEvent: () => false,
+      } as unknown as MediaQueryList;
+    }
+    return origMatchMedia(query);
+  }) as typeof env.window.matchMedia;
+
+  // Stub launchQueue to test unreadable handle rejection & empty launchParams
+  let launchConsumer:
+    ((params: { files?: Array<{ getFile?: () => Promise<File> }> }) => void) | null = null;
+  Object.defineProperty(env.window, 'launchQueue', {
+    configurable: true,
+    value: {
+      setConsumer: (cb: (params: { files?: Array<{ getFile?: () => Promise<File> }> }) => void) => {
+        launchConsumer = cb;
+      },
+    },
+  });
+
+  const hook = renderHook(() => usePwaLifecycle(), { env });
+  t.after(hook.unmount);
+
+  // promptInstall without deferredPrompt returns 'unavailable'
+  assert.equal(await hook.act(async () => hook.result.current.promptInstall()), 'unavailable');
+
+  // promptInstall throwing returns 'unavailable'
+  const throwingPromptEvent = new env.window.Event('beforeinstallprompt');
+  Object.assign(throwingPromptEvent, {
+    prompt: async () => {
+      throw new Error('prompt failed');
+    },
+    userChoice: Promise.resolve({ outcome: 'dismissed' as const, platform: 'web' }),
+  });
+  hook.act(() => {
+    env.window.dispatchEvent(throwingPromptEvent);
+  });
+  assert.equal(await hook.act(async () => hook.result.current.promptInstall()), 'unavailable');
+
+  // dismissInstallBanner & dismissUpdateBanner do not throw even when storage throws
+  hook.act(() => {
+    hook.result.current.dismissInstallBanner();
+    hook.result.current.dismissUpdateBanner();
+  });
+
+  // launchQueue empty files & rejecting getFile() are ignored safely
+  await hook.act(async () => {
+    launchConsumer?.({});
+    launchConsumer?.({
+      files: [
+        {
+          getFile: async () => {
+            throw new Error('unreadable handle');
+          },
+        },
+      ],
+    });
+    await env.flushMicrotasks(6);
+  });
+  assert.equal(hook.result.current.launchedFmFile, null);
+
+  // display-mode media query change marks installed when matches === true
+  assert.equal(hook.result.current.isInstalled, false);
+  hook.act(() => {
+    displayModeListener?.({ matches: false } as MediaQueryListEvent);
+  });
+  assert.equal(hook.result.current.isInstalled, false);
+  hook.act(() => {
+    displayModeListener?.({ matches: true } as MediaQueryListEvent);
+  });
+  assert.equal(hook.result.current.isInstalled, true);
+});

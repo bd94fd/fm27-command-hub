@@ -21,8 +21,6 @@ import {
 import { HOVER_CLOSE_DELAY_MS, MetaRatingBadge } from './MetaRatingBadge';
 import { COMPACT_SHELL_MEDIA_QUERY } from '../../utils/viewportBreakpoints';
 
-const wait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
-
 describe('MetaRatingBadge hoverable popover (WCAG 2.2 SC 1.4.13)', () => {
   let harness: ComponentTestHarness;
 
@@ -38,7 +36,8 @@ describe('MetaRatingBadge hoverable popover (WCAG 2.2 SC 1.4.13)', () => {
     harness.cleanup();
   });
 
-  test('stays open when pointer crosses the gap onto the dialog panel and closes after leaving panel', async () => {
+  test('stays open when pointer crosses the gap onto the dialog panel and closes after leaving panel', (t) => {
+    t.mock.timers.enable({ apis: ['setTimeout'] });
     const player = makeComponentPlayer();
     render(<MetaRatingBadge player={player} />);
 
@@ -54,10 +53,10 @@ describe('MetaRatingBadge hoverable popover (WCAG 2.2 SC 1.4.13)', () => {
     assert.ok(screen.queryByRole('dialog', { name: 'About the Meta rating' }));
 
     // Moving onto the panel within the grace window cancels pending dismissal
-    await act(async () => {
-      await wait(Math.floor(HOVER_CLOSE_DELAY_MS / 3));
+    act(() => {
+      t.mock.timers.tick(Math.floor(HOVER_CLOSE_DELAY_MS / 3));
       fireEvent.mouseEnter(dialog);
-      await wait(HOVER_CLOSE_DELAY_MS + 60);
+      t.mock.timers.tick(HOVER_CLOSE_DELAY_MS + 60);
     });
     assert.ok(
       screen.queryByRole('dialog', { name: 'About the Meta rating' }),
@@ -66,8 +65,8 @@ describe('MetaRatingBadge hoverable popover (WCAG 2.2 SC 1.4.13)', () => {
 
     // Leaving the panel dismisses the dialog after the grace delay
     fireEvent.mouseLeave(dialog);
-    await act(async () => {
-      await wait(HOVER_CLOSE_DELAY_MS + 60);
+    act(() => {
+      t.mock.timers.tick(HOVER_CLOSE_DELAY_MS + 60);
     });
     assert.equal(
       screen.queryByRole('dialog', { name: 'About the Meta rating' }),
@@ -76,7 +75,8 @@ describe('MetaRatingBadge hoverable popover (WCAG 2.2 SC 1.4.13)', () => {
     );
   });
 
-  test('re-entering trigger within grace delay cancels scheduled close, and leaving without re-entering closes', async () => {
+  test('re-entering trigger within grace delay cancels scheduled close, and leaving without re-entering closes', (t) => {
+    t.mock.timers.enable({ apis: ['setTimeout'] });
     const player = makeComponentPlayer();
     render(<MetaRatingBadge player={player} />);
 
@@ -86,10 +86,10 @@ describe('MetaRatingBadge hoverable popover (WCAG 2.2 SC 1.4.13)', () => {
 
     // Leave trigger, then re-enter before timer fires
     fireEvent.mouseLeave(trigger);
-    await act(async () => {
-      await wait(Math.floor(HOVER_CLOSE_DELAY_MS / 3));
+    act(() => {
+      t.mock.timers.tick(Math.floor(HOVER_CLOSE_DELAY_MS / 3));
       fireEvent.mouseEnter(trigger);
-      await wait(HOVER_CLOSE_DELAY_MS + 60);
+      t.mock.timers.tick(HOVER_CLOSE_DELAY_MS + 60);
     });
     assert.ok(
       screen.queryByRole('dialog', { name: 'About the Meta rating' }),
@@ -98,13 +98,14 @@ describe('MetaRatingBadge hoverable popover (WCAG 2.2 SC 1.4.13)', () => {
 
     // Leave trigger and let timer expire
     fireEvent.mouseLeave(trigger);
-    await act(async () => {
-      await wait(HOVER_CLOSE_DELAY_MS + 60);
+    act(() => {
+      t.mock.timers.tick(HOVER_CLOSE_DELAY_MS + 60);
     });
     assert.equal(screen.queryByRole('dialog', { name: 'About the Meta rating' }), null);
   });
 
-  test('clicking trigger cancels any pending hover-close timer and pins the dialog open', async () => {
+  test('clicking trigger cancels any pending hover-close timer and pins the dialog open', (t) => {
+    t.mock.timers.enable({ apis: ['setTimeout'] });
     const player = makeComponentPlayer();
     render(<MetaRatingBadge player={player} />);
 
@@ -115,8 +116,8 @@ describe('MetaRatingBadge hoverable popover (WCAG 2.2 SC 1.4.13)', () => {
     // Pin via click while grace timer is pending
     fireEvent.click(trigger);
 
-    await act(async () => {
-      await wait(HOVER_CLOSE_DELAY_MS + 60);
+    act(() => {
+      t.mock.timers.tick(HOVER_CLOSE_DELAY_MS + 60);
     });
     assert.ok(
       screen.queryByRole('dialog', { name: 'About the Meta rating' }),
@@ -126,8 +127,8 @@ describe('MetaRatingBadge hoverable popover (WCAG 2.2 SC 1.4.13)', () => {
     // Leaving panel while pinned does not close it
     const dialog = screen.getByRole('dialog', { name: 'About the Meta rating' });
     fireEvent.mouseLeave(dialog);
-    await act(async () => {
-      await wait(HOVER_CLOSE_DELAY_MS + 60);
+    act(() => {
+      t.mock.timers.tick(HOVER_CLOSE_DELAY_MS + 60);
     });
     assert.ok(screen.queryByRole('dialog', { name: 'About the Meta rating' }));
 
@@ -136,7 +137,8 @@ describe('MetaRatingBadge hoverable popover (WCAG 2.2 SC 1.4.13)', () => {
     assert.equal(screen.queryByRole('dialog', { name: 'About the Meta rating' }), null);
   });
 
-  test('keeps dialog persistent when keyboard focus is inside the panel and dismisses on Escape', async () => {
+  test('keeps dialog persistent when keyboard focus is inside the panel and dismisses on Escape', (t) => {
+    t.mock.timers.enable({ apis: ['setTimeout'] });
     const player = makeComponentPlayer();
     render(<MetaRatingBadge player={player} />);
 
@@ -150,8 +152,8 @@ describe('MetaRatingBadge hoverable popover (WCAG 2.2 SC 1.4.13)', () => {
 
     // Pointer leaving the panel must not dismiss while focus stays inside
     fireEvent.mouseLeave(dialog);
-    await act(async () => {
-      await wait(HOVER_CLOSE_DELAY_MS + 60);
+    act(() => {
+      t.mock.timers.tick(HOVER_CLOSE_DELAY_MS + 60);
     });
     assert.ok(
       screen.queryByRole('dialog', { name: 'About the Meta rating' }),
@@ -163,7 +165,8 @@ describe('MetaRatingBadge hoverable popover (WCAG 2.2 SC 1.4.13)', () => {
     assert.equal(screen.queryByRole('dialog', { name: 'About the Meta rating' }), null);
   });
 
-  test('clears pending hover-close timer cleanly on unmount', async () => {
+  test('clears pending hover-close timer cleanly on unmount', (t) => {
+    t.mock.timers.enable({ apis: ['setTimeout'] });
     const player = makeComponentPlayer();
     const { unmount } = render(<MetaRatingBadge player={player} />);
 
@@ -173,8 +176,8 @@ describe('MetaRatingBadge hoverable popover (WCAG 2.2 SC 1.4.13)', () => {
 
     unmount();
 
-    await act(async () => {
-      await wait(HOVER_CLOSE_DELAY_MS + 60);
+    act(() => {
+      t.mock.timers.tick(HOVER_CLOSE_DELAY_MS + 60);
     });
     assert.equal(screen.queryByRole('dialog', { name: 'About the Meta rating' }), null);
   });

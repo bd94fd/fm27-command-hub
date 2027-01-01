@@ -132,7 +132,7 @@ test('R589: readBlobChunkWithTimeout handles caller abort, pause abort, read err
             return new Promise<ArrayBuffer>(() => {
               queueMicrotask(() => {
                 ctrl.pause('manual');
-                setTimeout(() => ctrl.resume(), 15);
+                setImmediate(() => ctrl.resume());
               });
             });
           }
@@ -252,7 +252,7 @@ test('R589: sleepWithAbort handles caller abort and pause abort during chunk ret
           makeHappyServerMock((url) => {
             if (url.endsWith('/chunk')) {
               chunkCalls += 1;
-              setTimeout(() => abortCtrl.abort(), 15);
+              setImmediate(() => abortCtrl.abort());
               return jsonResponse({ error: 'busy' }, 503);
             }
             return null;
@@ -282,10 +282,10 @@ test('R589: sleepWithAbort handles caller abort and pause abort during chunk ret
         if (url.endsWith('/chunk')) {
           chunkCalls += 1;
           if (chunkCalls === 1) {
-            setTimeout(() => {
+            setImmediate(() => {
               ctrl.pause('manual');
-              setTimeout(() => ctrl.resume(), 15);
-            }, 15);
+              setImmediate(() => ctrl.resume());
+            });
             return jsonResponse({ error: 'busy' }, 503);
           }
           return jsonResponse({ ok: true });
@@ -323,7 +323,7 @@ test('R589: onBrowserOffline auto-pauses and onBrowserOnline auto-resumes; fetch
           chunkCalls += 1;
           if (chunkCalls === 1) {
             netEvents.dispatchEvent(new Event('offline'));
-            setTimeout(() => netEvents.dispatchEvent(new Event('online')), 20);
+            setImmediate(() => netEvents.dispatchEvent(new Event('online')));
           }
           return jsonResponse({ ok: true });
         }
@@ -378,7 +378,7 @@ test('R589: onBrowserOffline auto-pauses and onBrowserOnline auto-resumes; fetch
           chunkCalls += 1;
           if (chunkCalls === 1) {
             ctrl.pause('manual');
-            setTimeout(() => ctrl.resume(), 15);
+            setImmediate(() => ctrl.resume());
           }
           return jsonResponse({ ok: true });
         }
@@ -388,7 +388,7 @@ test('R589: onBrowserOffline auto-pauses and onBrowserOnline auto-resumes; fetch
             // Re-pause mid-status fetch to trigger onPauseAbort in fetchOrThrowUnavailable
             queueMicrotask(() => {
               ctrl.pause('manual');
-              setTimeout(() => ctrl.resume(), 15);
+              setImmediate(() => ctrl.resume());
             });
             return makeAbortAwarePendingFetch(init?.signal);
           }
@@ -458,7 +458,7 @@ test('R589: reconcileWithServerStatus covers receivedRanges, bytesReceived, offl
           chunkCalls += 1;
           if (chunkCalls === 1) {
             ctrl.pause('manual');
-            setTimeout(() => ctrl.resume(), 15);
+            setImmediate(() => ctrl.resume());
           }
           return jsonResponse({ ok: true });
         }
@@ -514,21 +514,21 @@ test('R589: reconcileWithServerStatus covers receivedRanges, bytesReceived, offl
           chunkCalls += 1;
           if (chunkCalls === 1) {
             ctrl.pause('manual');
-            setTimeout(() => ctrl.resume(), 15);
+            setImmediate(() => ctrl.resume());
           }
           return jsonResponse({ ok: true });
         }
         if (url.endsWith('/status')) {
           statusCalls += 1;
           if (statusCalls === 1) {
-            setTimeout(() => ctrl.resume(), 15);
+            setImmediate(() => ctrl.resume());
             return Promise.reject(new TypeError('Failed to fetch'));
           }
           if (statusCalls === 2) {
-            setTimeout(() => {
+            setImmediate(() => {
               offline = false;
               ctrl.resume();
-            }, 15);
+            });
             return jsonResponse({ error: 'gateway busy' }, 503);
           }
           return jsonResponse({ receivedOffsets: [0] });

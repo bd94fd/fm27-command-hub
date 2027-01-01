@@ -52,6 +52,41 @@ test('auditTestDeterminismFile detects non-zero setTimeout/delay and Math.random
   );
 });
 
+test('R958: auditTestDeterminismFile detects non-literal setTimeout expressions and local wrapper helpers while permitting zero-delay yields', () => {
+  const sample = [
+    'const okZero = () => new Promise((r) => setTimeout(r, 0));',
+    'const okImmediate = () => new Promise((r) => setImmediate(r));',
+    'const okDefault = () => setTimeout(() => {}, undefined);',
+    'const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));',
+    'function sleepMs(ms: number) { return new Promise((r) => setTimeout(r, ms)); }',
+    'const directDynamic = (n: number) => setTimeout(() => {}, n + 10);',
+    'const run = async () => {',
+    '  await wait(0);',
+    '  await wait(25);',
+    '  await wait(BASE_MS + 20);',
+    '  await sleepMs(45);',
+    '  await sleepMs(dynamicDelay);',
+    '};',
+  ].join('\n');
+
+  const result = auditTestDeterminismFile('src/wrappers.test.ts', sample);
+  assert.deepEqual(
+    result.sleeps.map((entry: { line: number; ms: number; kind: string; dynamic?: boolean }) => [
+      entry.line,
+      entry.ms,
+      entry.kind,
+      Boolean(entry.dynamic),
+    ]),
+    [
+      [6, 0, 'setTimeout', true],
+      [9, 25, 'wait', false],
+      [10, 0, 'wait', true],
+      [11, 45, 'sleepMs', false],
+      [12, 0, 'sleepMs', true],
+    ],
+  );
+});
+
 test('runTestDeterminismAudit enforces baseline ratchet for new sleeps, regressions, stale caps, and Math.random', () => {
   const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'fm27-det-audit-'));
   try {

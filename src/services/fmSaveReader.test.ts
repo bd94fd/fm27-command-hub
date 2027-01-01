@@ -22,6 +22,7 @@ import {
 } from '../utils/decoderVersion.ts';
 import { HUB_TOKEN_STORAGE_KEY, resetHubAuthPromptStateForTests } from '../utils/hubAuth.ts';
 import { USAGE_PREFERENCE_STORAGE_KEY } from '../utils/usageSignals.ts';
+import { createDeferred, flushMicrotasks, yieldToEventLoop } from '../testUtils/asyncSync.ts';
 import { measureAsyncWithGuardrail } from '../testUtils/timingGuardrail.ts';
 
 const VALID_FMF_HEADER = new Uint8Array([0x02, 0x01, 0x66, 0x6d, 0x66, 0x2e, 0x08, 0x00]);
@@ -758,17 +759,13 @@ interface MockScriptResponse {
   body?: string;
   headers?: Record<string, string>;
   throwError?: Error;
-  delayMs?: number;
+  gate?: Promise<void>;
 }
 
 interface MockWheelResponse {
   status?: number;
   throwError?: Error;
-  delayMs?: number;
-}
-
-function sleepMs(ms: number): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, ms));
+  gate?: Promise<void>;
 }
 
 function createWorkerHarness(options: {
@@ -776,10 +773,7 @@ function createWorkerHarness(options: {
   overrideExpectedSha256?: string;
   wheelResponse?: MockWheelResponse;
   scriptResponses?: Record<string, MockScriptResponse>;
-  pyodideImportDelayMs?: number;
-  loadPyodideDelayMs?: number;
   loadPyodideError?: Error;
-  loadPackageDelayMs?: number;
   onFetchStart?: (url: string) => Promise<void> | void;
   onLoadPyodide?: () => Promise<void> | void;
   onLoadPackage?: (pkg: string) => Promise<void> | void;
@@ -867,9 +861,6 @@ function createWorkerHarness(options: {
       const stageKey = `load_package:${pkg}`;
       enterStage(stageKey);
       try {
-        if (options.loadPackageDelayMs) {
-          await sleepMs(options.loadPackageDelayMs);
-        }
         await options.onLoadPackage?.(pkg);
       } finally {
         exitStage(stageKey);
@@ -913,8 +904,8 @@ function createWorkerHarness(options: {
     try {
       await options.onFetchStart?.(url);
       if (url.includes('files.pythonhosted.org')) {
-        if (options.wheelResponse?.delayMs) {
-          await sleepMs(options.wheelResponse.delayMs);
+        if (options.wheelResponse?.gate) {
+          await options.wheelResponse.gate;
         }
         if (options.wheelResponse?.throwError) {
           throw options.wheelResponse.throwError;
@@ -924,8 +915,8 @@ function createWorkerHarness(options: {
       if (options.scriptResponses) {
         for (const [scriptName, config] of Object.entries(options.scriptResponses)) {
           if (url.includes(scriptName)) {
-            if (config.delayMs) {
-              await sleepMs(config.delayMs);
+            if (config.gate) {
+              await config.gate;
             }
             if (config.throwError) {
               throw config.throwError;
@@ -964,16 +955,10 @@ function createWorkerHarness(options: {
     String,
     Math,
     __loadPyodideModule: async () => {
-      if (options.pyodideImportDelayMs) {
-        await sleepMs(options.pyodideImportDelayMs);
-      }
       return {
         loadPyodide: async () => {
           enterStage('load_pyodide');
           try {
-            if (options.loadPyodideDelayMs) {
-              await sleepMs(options.loadPyodideDelayMs);
-            }
             await options.onLoadPyodide?.();
             if (options.loadPyodideError) {
               throw options.loadPyodideError;
@@ -1234,12 +1219,16 @@ test('R356: ensureBooted handles early Pyodide and wheel failures without unhand
   process.on('unhandledRejection', onUnhandled);
   try {
     // Case 1: loadPyodide() rejects early while wheel and script fetches fail asynchronously afterwards
+    const earlyFailRelease = createDeferred<void>();
     const earlyFailHarness = createWorkerHarness({
       wheelBytes: new Uint8Array([0x50, 0x4b, 0x03, 0x04]),
-      wheelResponse: { delayMs: 15, status: 503 },
+      wheelResponse: { gate: earlyFailRelease.promise, status: 503 },
       scriptResponses: {
-        'fm_fmsave_adapter.py': { delayMs: 20, status: 500 },
-        'fm-save-mapper.py': { delayMs: 25, throwError: new Error('network dropped') },
+        'fm_fmsave_adapter.py': { gate: earlyFailRelease.promise, status: 500 },
+        'fm-save-mapper.py': {
+          gate: earlyFailRelease.promise,
+          throwError: new Error('network dropped'),
+        },
       },
       loadPyodideError: new Error('Pyodide wasm load failed'),
     });
@@ -1255,11 +1244,12 @@ test('R356: ensureBooted handles early Pyodide and wheel failures without unhand
     assert.equal(err1.errorCode, 'worker_init_failed');
 
     // Case 2: wheel fails SHA-256 while script fetches fail asynchronously afterwards
+    const tamperedRelease = createDeferred<void>();
     const tamperedHarness = createWorkerHarness({
       wheelBytes: new Uint8Array([0xde, 0xad, 0xbe, 0xef]),
       scriptResponses: {
-        'fm_fmsave_adapter.py': { delayMs: 20, status: 502 },
-        'fm-save-mapper.py': { delayMs: 25, status: 504 },
+        'fm_fmsave_adapter.py': { gate: tamperedRelease.promise, status: 502 },
+        'fm-save-mapper.py': { gate: tamperedRelease.promise, status: 504 },
       },
     });
 
@@ -1274,8 +1264,11 @@ test('R356: ensureBooted handles early Pyodide and wheel failures without unhand
     assert.equal(err2.errorCode, 'worker_init_failed');
     assert.deepEqual(tamperedHarness.installedPackages, []);
 
-    // Wait for delayed rejecting script fetches to settle
-    await sleepMs(45);
+    // Release delayed rejecting asset fetches and flush turns to verify zero unhandledRejection
+    earlyFailRelease.resolve();
+    tamperedRelease.resolve();
+    await flushMicrotasks(8);
+    await yieldToEventLoop();
     assert.deepEqual(
       unhandled,
       [],

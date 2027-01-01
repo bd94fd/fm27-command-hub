@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
+import { waitForCondition } from '../testUtils/asyncSync.ts';
 import {
   BACKUP_IMPORT_ERROR_MESSAGES,
   createLazyBackupControllerBridge,
@@ -1119,7 +1120,9 @@ test('R310: createBackupTransferController orchestrates export, empty input, sta
   controller.importBackup({
     target: { files: [okFile] as unknown as FileList, value: 'backup.json' },
   } as unknown as import('react').ChangeEvent<HTMLInputElement>);
-  await new Promise((resolve) => setTimeout(resolve, 15));
+  await waitForCondition(() => pendingRestore !== null, {
+    message: 'Expected pendingRestore to be staged',
+  });
   assert.ok(pendingRestore !== null);
   assert.equal((pendingRestore as PendingBackupRestore).incomingSummary.clubName, 'Restored FC');
 
@@ -1131,7 +1134,9 @@ test('R310: createBackupTransferController orchestrates export, empty input, sta
   controller.importBackup({
     target: { files: [okFile] as unknown as FileList, value: 'backup.json' },
   } as unknown as import('react').ChangeEvent<HTMLInputElement>);
-  await new Promise((resolve) => setTimeout(resolve, 15));
+  await waitForCondition(() => pendingRestore !== null, {
+    message: 'Expected pendingRestore to be re-staged',
+  });
   assert.ok(pendingRestore);
   await controller.confirmPendingRestore();
   assert.equal(pendingRestore, null);
@@ -1142,7 +1147,9 @@ test('R310: createBackupTransferController orchestrates export, empty input, sta
   controller.importBackup({
     target: { files: [badFile] as unknown as FileList, value: 'bad.json' },
   } as unknown as import('react').ChangeEvent<HTMLInputElement>);
-  await new Promise((resolve) => setTimeout(resolve, 15));
+  await waitForCondition(() => failedReasons.length > 0, {
+    message: 'Expected failedReasons to record file_read_error',
+  });
   assert.deepEqual(failedReasons, ['file_read_error']);
   assert.deepEqual(telemetryEvents, ['campaign_backup_restore_failed']);
 });
@@ -2177,7 +2184,9 @@ test('R573: createBackupTransferController().importBackup catches staging and un
     stagingController.importBackup({
       target: { files: [new Blob(['{"version":1}'])], value: 'backup.json' },
     } as unknown as Parameters<typeof stagingController.importBackup>[0]);
-    await new Promise((resolve) => setTimeout(resolve, 10));
+    await waitForCondition(() => stagingBusy.length >= 2 && stagingFailed.length > 0, {
+      message: 'Expected stagingController runtime_load_failed',
+    });
 
     assert.equal(stagedPending, null);
     assert.deepEqual(stagingBusy, [true, false]);
@@ -2239,7 +2248,9 @@ test('R573: createBackupTransferController().importBackup catches staging and un
     catchController.importBackup({
       target: { files: [new Blob(['{"version":1}'])], value: 'backup.json' },
     } as unknown as Parameters<typeof catchController.importBackup>[0]);
-    await new Promise((resolve) => setTimeout(resolve, 10));
+    await waitForCondition(() => catchBusy.length >= 2 && catchFailed.length > 0, {
+      message: 'Expected catchController runtime_load_failed',
+    });
 
     assert.deepEqual(catchBusy, [true, false]);
     assert.deepEqual(catchFailed, ['runtime_load_failed']);
@@ -2376,7 +2387,9 @@ test('R579: Demo Mode bypasses BackupRestoreConfirmModal and restores a real bac
   controller.importBackup({
     target: { files: [new Blob(['{"version":1}'])], value: 'backup.json' },
   } as unknown as Parameters<typeof controller.importBackup>[0]);
-  await new Promise((resolve) => setTimeout(resolve, 10));
+  await waitForCondition(() => imported.length === 1, {
+    message: 'Expected Demo Mode backup import to complete',
+  });
 
   assert.equal(stagedPending, null, 'Demo Mode must not stage the overwrite confirmation modal');
   assert.deepEqual(failed, []);
@@ -2588,8 +2601,9 @@ test('R622: Demo Mode backup restore stages confirmation from real persisted loc
   controller.importBackup({
     target: { files: [new Blob(['{"version":1}'])], value: 'backup.json' },
   } as unknown as Parameters<typeof controller.importBackup>[0]);
-  await new Promise((resolve) => setTimeout(resolve, 10));
-
+  await waitForCondition(() => staged.length > 0, {
+    message: 'Expected pending restore to be staged',
+  });
   assert.equal(commitCalls, 0, 'must not commit until user confirms');
   assert.deepEqual(failed, []);
   assert.equal(imported.length, 0);
@@ -2703,7 +2717,9 @@ test('R622: Demo Mode backup restore requires confirmation when persistent stora
   companionOnlyController.importBackup({
     target: { files: [new Blob(['{"version":1}'])], value: 'backup.json' },
   } as unknown as Parameters<typeof companionOnlyController.importBackup>[0]);
-  await new Promise((resolve) => setTimeout(resolve, 10));
+  await waitForCondition(() => staged.length > 0, {
+    message: 'Expected companion-only persisted data to stage confirmation',
+  });
 
   assert.equal(commitCalls, 0);
   assert.deepEqual(failed, []);
@@ -2775,7 +2791,9 @@ test('R622: Demo Mode backup restore requires confirmation when persistent stora
   failingController.importBackup({
     target: { files: [new Blob(['{"version":1}'])], value: 'backup.json' },
   } as unknown as Parameters<typeof failingController.importBackup>[0]);
-  await new Promise((resolve) => setTimeout(resolve, 10));
+  await waitForCondition(() => errorReasons.length > 0, {
+    message: 'Expected storage_write_failed error reason',
+  });
 
   assert.equal(errorCommits, 0, 'must fail closed and never commit when storage read throws');
   assert.equal(errorStaged, null);
@@ -2938,7 +2956,9 @@ test('R638: Demo Mode backup restore detects localStorage-only persisted campaig
   );
 
   controller.importBackupFile(new Blob(['{"version":1}']) as unknown as File);
-  await new Promise((resolve) => setTimeout(resolve, 10));
+  await waitForCondition(() => pending !== null, {
+    message: 'Expected localStorage-only saved campaign to stage confirmation modal',
+  });
 
   const stagedPending = pending as PendingBackupRestore | null;
   assert.ok(stagedPending, 'localStorage-only saved campaign must stage confirmation modal');
@@ -3059,7 +3079,9 @@ test('R656: non-demo empty workspace probes persistent storage and stages confir
   );
 
   controller.importBackupFile(new Blob(['{"version":1}']) as unknown as File);
-  await new Promise((resolve) => setTimeout(resolve, 10));
+  await waitForCondition(() => pending !== null, {
+    message: 'Expected pending restore to be staged',
+  });
 
   assert.equal(commitCalls, 0);
   const staged = pending as PendingBackupRestore | null;

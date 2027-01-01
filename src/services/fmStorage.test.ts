@@ -1,5 +1,6 @@
 import test, { after, before } from 'node:test';
 import assert from 'node:assert/strict';
+import { flushMicrotasks, waitForCondition, yieldToEventLoop } from '../testUtils/asyncSync.ts';
 import {
   savePersistedFmState,
   savePersistedFmStateToIndexedDb,
@@ -531,13 +532,13 @@ test('fmStorage writes a single compact shell to localStorage and full targets t
                   setTimeout(() => {
                     idbPutCompleted = true;
                     if (typeof tx.oncomplete === 'function') (tx.oncomplete as () => void)();
-                  }, 10);
+                  }, 0);
                 },
                 delete: () => {
                   setTimeout(() => {
                     idbDeleteCompleted = true;
                     if (typeof tx.oncomplete === 'function') (tx.oncomplete as () => void)();
-                  }, 10);
+                  }, 0);
                 },
               }),
             };
@@ -623,12 +624,12 @@ test('fmStorage handles IndexedDB transaction errors and aborts without unhandle
                 put: () => {
                   setTimeout(() => {
                     if (typeof tx.onerror === 'function') (tx.onerror as () => void)();
-                  }, 5);
+                  }, 0);
                 },
                 delete: () => {
                   setTimeout(() => {
                     if (typeof tx.onabort === 'function') (tx.onabort as () => void)();
-                  }, 5);
+                  }, 0);
                 },
               }),
             };
@@ -2058,7 +2059,9 @@ test('R574: savePersistedFmState invokes onLocalRevisionCommitted synchronously 
     );
 
     // Wait for Edit 1 to finish pre-check, write localStorage, and pause on deferred IDB put
-    await new Promise((r) => setTimeout(r, 15));
+    await waitForCondition(() => localRevs.length === 1 && deferredCommits.length > 0, {
+      message: 'Expected Edit 1 local revision commit and deferred IDB put',
+    });
     assert.deepEqual(
       localRevs,
       [1],
@@ -2085,14 +2088,17 @@ test('R574: savePersistedFmState invokes onLocalRevisionCommitted synchronously 
       },
     );
 
-    await new Promise((r) => setTimeout(r, 15));
+    await waitForCondition(() => localRevs.length === 2, {
+      message: 'Expected Edit 2 local revision commit',
+    });
     assert.deepEqual(localRevs, [1, 2]);
 
     // Drain all deferred IDB commits
     while (deferredCommits.length > 0) {
       const next = deferredCommits.shift();
       next?.();
-      await new Promise((r) => setTimeout(r, 10));
+      await yieldToEventLoop();
+      await flushMicrotasks(6);
     }
 
     assert.equal(await p1, true);
@@ -2657,7 +2663,9 @@ test('R624: overlapping useCompactShellOnly hydrated writes finalize superseded 
       onRevisionCommitted: (rev) => committedRevisions.push(rev),
       onConflict: (c) => conflicts.push(c),
     });
-    await new Promise((r) => setTimeout(r, 15));
+    await waitForCondition(() => Boolean(releaseDeferredPut), {
+      message: 'write 1 IDB put must be deferred',
+    });
     assert.ok(releaseDeferredPut, 'write 1 IDB put must be deferred');
 
     const write2 = savePersistedFmState(makeHydratedState('vs Edit 2'), {
@@ -2665,7 +2673,8 @@ test('R624: overlapping useCompactShellOnly hydrated writes finalize superseded 
       onRevisionCommitted: (rev) => committedRevisions.push(rev),
       onConflict: (c) => conflicts.push(c),
     });
-    await new Promise((r) => setTimeout(r, 15));
+    await yieldToEventLoop();
+    await flushMicrotasks(6);
 
     // Release write 1 and wait for both to finish.
     (releaseDeferredPut as (mode?: 'commit' | 'fail') => void)('commit');
@@ -2707,7 +2716,9 @@ test('R624: overlapping useCompactShellOnly hydrated writes finalize superseded 
       expectedRevision: 3,
       onConflict: (c) => conflicts.push(c),
     });
-    await new Promise((r) => setTimeout(r, 15));
+    await waitForCondition(() => Boolean(releaseDeferredPut), {
+      message: 'Expected failingWrite IDB put to defer',
+    });
     assert.ok(releaseDeferredPut);
 
     // Another tab commits rev 4 directly to storage before the second local write reads storedMeta.
@@ -2727,7 +2738,8 @@ test('R624: overlapping useCompactShellOnly hydrated writes finalize superseded 
       expectedRevision: 3,
       onConflict: (c) => conflicts.push(c),
     });
-    await new Promise((r) => setTimeout(r, 15));
+    await yieldToEventLoop();
+    await flushMicrotasks(6);
 
     // Fail the first overlapping write so effectiveExpectedRevision does NOT advance to 4.
     (releaseDeferredPut as (mode?: 'commit' | 'fail') => void)('fail');
@@ -2748,7 +2760,9 @@ test('R624: overlapping useCompactShellOnly hydrated writes finalize superseded 
       expectedRevision: 4,
       onRevisionCommitted: (rev) => postClearCommitted.push(rev),
     });
-    await new Promise((r) => setTimeout(r, 15));
+    await waitForCondition(() => Boolean(releaseDeferredPut), {
+      message: 'Expected preClearWrite IDB put to defer',
+    });
     assert.ok(releaseDeferredPut);
 
     const clearPromise = clearPersistedFmState();

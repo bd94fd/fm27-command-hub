@@ -1099,3 +1099,88 @@ test('R847: server Sentry scrubbers sanitize contexts.trace.description and stac
     /CANARY_SHARE|top-secret-cookie|upper-secret-cookie|span-cookie|req-cookie|secret-bearer|kvv-zelzate|attacking_near\.acspr|defending_box\.dcspr|fk_att\.afkspr|fk_def\.dfkspr|throw_in\.tispr/,
   );
 });
+
+test('R958: createServerSentryRuntime covers Express array/non-function middleware args, non-opted-out request handlers, non-object sampling contexts, and captureException with context', () => {
+  const initArgs: Array<Parameters<ServerSentryModuleLike['init']>[0]> = [];
+  const capturedCalls: Array<{ error: unknown; context?: unknown }> = [];
+  const receivedUseArgs: unknown[][] = [];
+  let reqHandlerInvoked = 0;
+
+  const mockSentry: ServerSentryModuleLike = {
+    init: (options) => {
+      initArgs.push(options);
+    },
+    setupExpressErrorHandler: (app) => {
+      if (!app || typeof app.use !== 'function') return;
+      // Access non-use property and method on proxied app
+      const settings = (app as unknown as { settings?: { env?: string }; getTag?: () => string })
+        .settings;
+      assert.equal(settings?.env, 'test');
+      assert.equal((app as unknown as { getTag?: () => string }).getTag?.(), 'bound-app');
+
+      // Register path string + array of handlers including a non-function item and a 3-arg request handler
+      (app.use as (...args: unknown[]) => void)('/api', [
+        'non-fn-item',
+        (_req: express.Request, _res: express.Response, next: express.NextFunction) => {
+          reqHandlerInvoked += 1;
+          next();
+        },
+      ]);
+    },
+    captureException: (error, context) => {
+      capturedCalls.push({ error, context });
+    },
+    flush: async () => true,
+  };
+
+  const runtime = createServerSentryRuntime(
+    {
+      dsn: 'https://key@o1.ingest.de.sentry.io/2',
+      environment: 'development',
+      release: '1.2.3',
+    },
+    mockSentry,
+  );
+
+  // Non-object samplingContext falls back to development default sample rate (1.0)
+  const { tracesSampler } = initArgs[0];
+  assert.equal(tracesSampler?.(null as never), 1.0);
+  assert.equal(tracesSampler?.('not-an-object' as never), 1.0);
+
+  // Non-Express / null app passes through safely without throwing
+  assert.doesNotThrow(() => runtime.setupExpressErrorHandler(null as unknown as express.Express));
+
+  // Proxy wraps array handlers, leaves strings intact, and invokes non-opted-out 3-arg handler
+  const fakeApp = {
+    tag: 'bound-app',
+    settings: { env: 'test' },
+    getTag() {
+      return this.tag;
+    },
+    use: (...args: unknown[]) => {
+      receivedUseArgs.push(args);
+    },
+  };
+
+  runtime.setupExpressErrorHandler(fakeApp as unknown as express.Express);
+  assert.equal(receivedUseArgs.length, 1);
+  assert.equal(receivedUseArgs[0][0], '/api');
+  const wrappedArray = receivedUseArgs[0][1] as unknown[];
+  assert.equal(wrappedArray[0], 'non-fn-item');
+  const wrappedReqHandler = wrappedArray[1] as (
+    req: unknown,
+    res: unknown,
+    next: () => void,
+  ) => void;
+  let nextCalled = false;
+  wrappedReqHandler({ headers: {} }, {}, () => {
+    nextCalled = true;
+  });
+  assert.equal(reqHandlerInvoked, 1);
+  assert.equal(nextCalled, true);
+
+  // captureException forwards optional context when provided
+  const err = new Error('with-context');
+  runtime.captureException(err, { tags: { route: '/api/health' } });
+  assert.deepEqual(capturedCalls, [{ error: err, context: { tags: { route: '/api/health' } } }]);
+});

@@ -212,4 +212,67 @@ describe('R939: InlineAiErrorBanner telemetry and recovery controls', () => {
     assert.equal(dismissals, 2);
     assert.equal(captured.filter((e) => e.event === 'inline_error_banner_action').length, 0);
   });
+
+  test('R958: renders alert role, respects retryDisabled state, and resets expanded technical details on new error', () => {
+    let retries = 0;
+    let dismissals = 0;
+
+    const view = render(
+      <InlineAiErrorBanner
+        message="Analyst request timed out."
+        technicalDetail="AbortError: timeout after 30s"
+        retryLabel="Try again"
+        retryDisabled={true}
+        onRetry={() => {
+          retries += 1;
+        }}
+        onDismiss={() => {
+          dismissals += 1;
+        }}
+      />,
+    );
+
+    const alert = screen.getByRole('alert');
+    assert.equal(alert.getAttribute('aria-live'), 'assertive');
+    assert.match(alert.textContent ?? '', /Analyst request timed out\./);
+
+    const retryBtn = screen.getByRole('button', { name: 'Try again' }) as HTMLButtonElement;
+    assert.equal(retryBtn.disabled, true);
+    fireEvent.click(retryBtn);
+    assert.equal(retries, 0);
+
+    // Technical details start collapsed, expand on click, and collapse again when message changes
+    const detailsBtn = screen.getByRole('button', { name: 'Technical details' });
+    assert.equal(detailsBtn.getAttribute('aria-expanded'), 'false');
+    assert.equal(screen.queryByText('AbortError: timeout after 30s'), null);
+
+    fireEvent.click(detailsBtn);
+    assert.equal(detailsBtn.getAttribute('aria-expanded'), 'true');
+    assert.ok(screen.getByText('AbortError: timeout after 30s'));
+
+    view.rerender(
+      <InlineAiErrorBanner
+        message="New error message."
+        technicalDetail="HTTP 502"
+        retryDisabled={false}
+        onRetry={() => {
+          retries += 1;
+        }}
+        onDismiss={() => {
+          dismissals += 1;
+        }}
+      />,
+    );
+    assert.equal(
+      screen.getByRole('button', { name: 'Technical details' }).getAttribute('aria-expanded'),
+      'false',
+    );
+    assert.equal(screen.queryByText('HTTP 502'), null);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Dismiss alert' }));
+    assert.equal(retries, 1);
+    assert.equal(dismissals, 1);
+    view.unmount();
+  });
 });

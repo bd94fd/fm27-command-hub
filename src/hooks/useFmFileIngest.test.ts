@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { flushMicrotasks, waitForCondition, yieldToEventLoop } from '../testUtils/asyncSync.ts';
 import { measureAsyncWithGuardrail } from '../testUtils/timingGuardrail.ts';
 import type { AttachedFmFile } from './useAnalystDispatch.ts';
 import type { DecodedFmSavePayload } from '../utils/fmSaveHydrator.ts';
@@ -755,11 +756,13 @@ test('R259: fresh imports omit prior remembered layoutBase so unrelated saves ne
     assert.equal(finishBodies.length, 2);
     assert.equal(finishBodies[1].layoutBase, undefined);
 
-    // Wait a tick for the fire-and-forget cache write promise
-    await new Promise((r) => setTimeout(r, 25));
+    // Wait for the fire-and-forget cache write promise
     const expectedFp = await computeSaveFileFingerprint(save);
     assert.ok(expectedFp?.startsWith('r16:'));
     const expectedKey = buildFingerprintSaveCacheKey(expectedFp!, 'club_and_division', false);
+    await waitForCondition(() => idbStore.has(expectedKey), {
+      message: 'forceRefresh must still refresh the r16: cache entry',
+    });
     assert.ok(idbStore.has(expectedKey), 'forceRefresh must still refresh the r16: cache entry');
   } finally {
     globalThis.fetch = originalFetch;
@@ -937,7 +940,8 @@ test('R266: useFmFileIngest skips poisoned partial checkpoint cache entries and 
     );
 
     await partialIngest([save]);
-    await new Promise((r) => setTimeout(r, 25));
+    await yieldToEventLoop();
+    await flushMicrotasks(8);
 
     assert.equal(capturedPartial.errors.filter(Boolean).length, 0);
     assert.deepEqual(appliedStages, ['stage_1_squad']);
@@ -985,7 +989,9 @@ test('R266: useFmFileIngest skips poisoned partial checkpoint cache entries and 
     );
 
     await completeIngest([save]);
-    await new Promise((r) => setTimeout(r, 25));
+    await waitForCondition(() => idbStore.has(cacheKey), {
+      message: 'Expected complete ingest to populate cacheKey in idbStore',
+    });
 
     assert.equal(capturedComplete.errors.filter(Boolean).length, 0);
     assert.equal(
@@ -1620,7 +1626,9 @@ test('R310: local .fm ingest warms browser decoder, handles cache lookup/write e
     );
 
     await ingestNoJourney([makeFile('local_club.fm')], { forceRefresh: true });
-    await new Promise((resolve) => setTimeout(resolve, 10));
+    await waitForCondition(() => noJourneyPrompts.length === 1, {
+      message: 'Expected noJourneyPrompts to receive tactical audit prompt',
+    });
     assert.equal(noJourneyPrompts.length, 1);
     assert.match(noJourneyPrompts[0], /concise tactical audit/);
   } finally {
@@ -2913,7 +2921,8 @@ test('R577: useFmFileIngest keeps stage_1_squad and stage_4_fixtures_league chec
       );
 
       await ingest([file]);
-      await new Promise((r) => setTimeout(r, 25));
+      await yieldToEventLoop();
+      await flushMicrotasks(8);
 
       assert.equal(captured.errors.filter(Boolean).length, 0);
       assert.equal(applyCalls.length, 1);
@@ -3035,7 +3044,9 @@ test('R578: Full Sync mode bypasses a cached Fast Sync payload and runs a full d
   );
 
   await ingest([makeFile('zelzate_upgrade.fm')]);
-  await new Promise((r) => setTimeout(r, 15));
+  await waitForCondition(() => cachePutFastSync === false, {
+    message: 'Expected fire-and-forget cache put with fastSync=false',
+  });
 
   assert.equal(decodeCalls, 1, 'Full Sync must bypass cached Fast Sync payload and decode fresh');
   assert.equal(lastDecodeFastSync, false);
@@ -3896,11 +3907,15 @@ test('R656: superseded FM save drop cancels prior decode and ignores stale progr
   const fileB = makeFile('club_b.fm');
 
   const runA = ingest([fileA]);
-  await new Promise((r) => setTimeout(r, 15));
+  await waitForCondition(() => decodeCount === 1, {
+    message: 'Expected decode A to start',
+  });
   assert.equal(decodeCount, 1);
 
   const runB = ingest([fileB]);
-  await new Promise((r) => setTimeout(r, 15));
+  await waitForCondition(() => decodeCount === 2, {
+    message: 'Expected decode B to start',
+  });
   assert.equal(decodeCount, 2);
   assert.equal(cancelCalls, 1, 'dropping save B must cancel active decode A');
   const controlB = uploadControlRef.current;
@@ -4706,7 +4721,8 @@ test('R774: forwards historicalPlayerUids, bypasses in Demo Mode, tolerates coll
     }),
   );
   const firstIngest = ingestSuperseded([makeFile('former_superseded_1.fm')]);
-  await new Promise((r) => setTimeout(r, 10));
+  await yieldToEventLoop();
+  await flushMicrotasks(8);
   // Start a newer ingest run to supersede the first run while it is awaiting UID collection
   const secondIngest = ingestSuperseded([makeFile('former_superseded_2.fm')]);
   await secondIngest;

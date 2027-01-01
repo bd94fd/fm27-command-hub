@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { waitForCondition } from '../testUtils/asyncSync.ts';
 import {
   clearPersistedFmState,
   clearPersistedFmStateFromIndexedDb,
@@ -259,8 +260,7 @@ function createMockIndexedDb(options?: {
                   clear: () => {
                     pendingOps += 1;
                     map.clear();
-                    const delay = (options?.writeDelayMs ?? 2) + 1;
-                    setTimeout(completeOp, delay);
+                    setTimeout(completeOp, 0);
                   },
                   openCursor: () => {
                     const cursorReq: Record<string, unknown> = {};
@@ -618,7 +618,7 @@ test('fmSaveReader reconciles server receivedRanges strictly and retries partial
         firstChunkAttempt += 1;
         // Pause right before completing chunk 0
         ctrl.pause('manual');
-        setTimeout(() => ctrl.resume(), 20);
+        setImmediate(() => ctrl.resume());
         throw new TypeError('Simulated pause interruption');
       }
       return new Response(JSON.stringify({ ok: true, bytesReceived: 20 }), {
@@ -881,9 +881,9 @@ test('a state save enqueued while a clear is draining still reaches IndexedDB', 
 
   try {
     const inFlight = savePersistedFmState(buildState('01/05/2028'));
-    while (releaseFirstWrite === null) {
-      await new Promise((r) => setTimeout(r, 1));
-    }
+    await waitForCondition(() => releaseFirstWrite !== null, {
+      message: 'Expected first write to pause for commit',
+    });
 
     const clearing = clearPersistedFmState();
     const freshSave = savePersistedFmState(buildState('02/05/2028'));
@@ -1341,7 +1341,8 @@ test('R270: IndexedDB open failure falls back through hydrated localStorage tier
   }
 });
 
-test('R270: double quota failure rolls back orphaned compact shell, reports storage_write_failed, and preserves reload recovery of older IndexedDB snapshot', async () => {
+test('R270: double quota failure rolls back orphaned compact shell, reports storage_write_failed, and preserves reload recovery of older IndexedDB snapshot', async (t) => {
+  t.mock.timers.enable({ apis: ['Date'] });
   const decoded = buildLargeSyntheticDecodedSave();
   const hydratedV1 = hydrateAppFromDecodedFmSave(decoded, [], []);
   const hydratedV2 = {
@@ -1450,8 +1451,8 @@ test('R270: double quota failure rolls back orphaned compact shell, reports stor
     assert.ok(v1LocalRaw, 'V1 compact shell should exist in localStorage');
     const v1CompactChars = v1LocalRaw.length;
 
-    // Advance wall clock slightly so V2 would have a strictly newer lastSyncedAt if left orphaned.
-    await new Promise((resolve) => setTimeout(resolve, 15));
+    // Advance clock slightly so V2 would have a strictly newer lastSyncedAt if left orphaned.
+    t.mock.timers.tick(50);
 
     // 2. Now simulate double quota failure: IDB write errors, and localStorage only fits the compact shell.
     failIdbWrites = true;
@@ -1591,7 +1592,9 @@ test('R270: concurrent clear or newer save prevents stale IndexedDB failure fall
   try {
     // 1. Concurrent clear cancels stale failure fallback/rollback.
     const staleSave = savePersistedFmState({ ...baseState, nextFixture: 'Stale Before Clear' });
-    await new Promise((resolve) => setTimeout(resolve, 10));
+    await waitForCondition(() => pendingTxFailures.length > 0, {
+      message: 'Expected stale save IDB transaction to be pending',
+    });
     const clearPromise = clearPersistedFmState();
     while (pendingTxFailures.length > 0) {
       pendingTxFailures.shift()?.();
@@ -1606,7 +1609,9 @@ test('R270: concurrent clear or newer save prevents stale IndexedDB failure fall
 
     // 2. A newer save supersedes an older failing save so the older save never overwrites localStorage.
     const olderSave = savePersistedFmState({ ...baseState, nextFixture: 'Older Failing Save' });
-    await new Promise((resolve) => setTimeout(resolve, 10));
+    await waitForCondition(() => pendingTxFailures.length > 0, {
+      message: 'Expected older failing save IDB transaction to be pending',
+    });
     const newerSave = savePersistedFmState({
       ...baseState,
       nextFixture: 'Newer Superseding Save',
@@ -2325,7 +2330,9 @@ test('R420: two-session unload interruption leaves localStorage and IndexedDB at
       ...baseState,
       nextFixture: 'vs Beerschot (uncommitted)',
     });
-    await new Promise((resolve) => setTimeout(resolve, 10));
+    await waitForCondition(() => pendingAbortedTx !== null, {
+      message: 'Expected interruptedSave IDB transaction to pause before abort',
+    });
 
     // Before IDB commits, localStorage MUST still be at rev 1 (never speculatively bumped to rev 2).
     const localDuringUnload = loadPersistedFmState();
@@ -3510,7 +3517,9 @@ test('R483: latest-wins queue coalescing preserves forceHydratedWrite and failed
     // Hold an in-flight write, then enqueue a forced write followed by a non-forced write
     holdFirstTx = true;
     const p1 = savePersistedFmState({ ...baseState, nextFixture: 'vs InFlight' });
-    await new Promise((r) => setTimeout(r, 10));
+    await waitForCondition(() => releaseFirstTx !== null, {
+      message: 'Expected first transaction to hold before enqueueing coalesced writes',
+    });
     const p2 = savePersistedFmState({ ...baseState, nextFixture: 'vs Forced' }, { force: true });
     const p3 = savePersistedFmState({ ...baseState, nextFixture: 'vs TrailingAutosave' });
     assert.ok(releaseFirstTx);
