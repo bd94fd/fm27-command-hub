@@ -926,9 +926,9 @@ const DEFAULT_ZELZATE_TACTICS = [
 ];
 
 const OPT_IN_INJURED_PLAYER = makePlayer({
-  id: 'p-19',
-  uid: 91019,
-  number: 19,
+  id: 'p-23',
+  uid: 91023,
+  number: 23,
   name: 'Kobe Verstraeten',
   position: 'D (C)',
   positionRatings: { DC: 20 },
@@ -953,7 +953,7 @@ const OPT_IN_INJURED_PLAYER = makePlayer({
 });
 
 const OPT_IN_INJURY_RECORD = Object.freeze({
-  playerUid: 91019,
+  playerUid: 91023,
   playerName: 'Kobe Verstraeten',
   typeName: 'Hamstring Strain',
   date: '11/09/2027',

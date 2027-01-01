@@ -141,18 +141,23 @@ const KNOWN_ROLE_DUTY_ANCHOR_PATTERN = Array.from(
 const LEGACY_ROLE_ABBR_PATTERN =
   'CB|FB|WB|DM|CM|AM|IW|IF|AF|PF|W|ST|CF|DLP|AP|BBM|BWM|GK|SK|WCB|BPD|IWB|CWB|SV|MEZ|RPM|REG|CAR|SS|DLF|F9|HB|NCB|IFB|CD|TF|TM|LB|RB|LW|RW|MC|AMC|AMR|AML|STC|DC|DR|DL|WBR|WBL';
 
+const ABBR_DUTY_TOKEN_PATTERN =
+  '(?:De\\b(?!\\s+(?:[A-Z]|(?:la|le|los|las|van|der|den)\\b))|Su\\b|At\\b(?!\\s+(?:\\d|(?:home|away|the|a|an|this|that|his|her|their|our|your|my|full|peak|high|low|mid|best|worst|least|most|times|present|once|first|last|age|club|league)\\b|[A-Z])))';
+
 export const RETIRED_FM24_DUTY_PATTERNS: RegExp[] = [
   /\b(Defend|Support|Attack)\s+duty\b/i,
   /\bDefend\/Support\/Attack\s+dut(?:y|ies)\b/i,
   /(?<!\b(?:[Ff]ocus(?:ed|ing)?|[Rr]el(?:y|ies|ying|ied)|[Dd]epend(?:s|ing)?|[Cc]oncentrat(?:e|es|ing)|[Cc]ount(?:s|ing)?|[Ee]mphasis(?:e|ze)?|[Ww]ork(?:s|ing)?|[Bb]uild(?:s|ing)?)\s)\b[Oo]n\s+(Defend|Support|Attack)\b(?!\s+(?:and\s+[Dd]efen[cs]e|transitions?|from\s+the)\b)/,
   /(?<!\b(?:Set\s+Pieces?|Corners?|Free\s+Kicks?|Throw[- ]Ins?|Transitions?|Penalties|(?:Phase|Stage|Step|Part|Wave|Unit|Group|Block)(?:\s+\d+)?)\s)\((Defend|Support|Attack)\)/,
-  new RegExp(`\\b(${LEGACY_ROLE_ABBR_PATTERN})\\s*[-–—]\\s*(De|Su|At|Defend|Support|Attack)\\b`),
+  new RegExp(
+    `\\b(${LEGACY_ROLE_ABBR_PATTERN})\\s*[-–—]\\s*(?:${ABBR_DUTY_TOKEN_PATTERN}|(?:Defend|Support|Attack)\\b)`,
+  ),
   new RegExp(`\\b(?:${LEGACY_ROLE_ABBR_PATTERN})\\s*\\(\\s*(?:De|Su|At)\\s*\\)`),
   new RegExp(
     `\\b(?:${KNOWN_ROLE_DUTY_ANCHOR_PATTERN})\\s*[-–—]\\s*(?:Defend|Support|Attack)\\b`,
     'i',
   ),
-  new RegExp(`\\b(?:${KNOWN_ROLE_DUTY_ANCHOR_PATTERN})\\s*[-–—]\\s*(?:De|Su|At)\\b`),
+  new RegExp(`\\b(?:${KNOWN_ROLE_DUTY_ANCHOR_PATTERN})\\s*[-–—]\\s*${ABBR_DUTY_TOKEN_PATTERN}`),
   new RegExp(`\\b(?:${KNOWN_ROLE_DUTY_ANCHOR_PATTERN})\\s+on\\s+(?:Defend|Support|Attack)\\b`, 'i'),
   new RegExp(
     `\\b(?:${KNOWN_ROLE_DUTY_ANCHOR_PATTERN})\\s*\\(\\s*(?:Defend|Support|Attack)\\s*\\)`,
@@ -231,7 +236,9 @@ const IP_PHASE_LABEL =
   '(?:in[- ]possession(?:\\s*\\(\\s*IP\\s*\\))?|IP(?:\\s*\\(\\s*in[- ]possession\\s*\\))?)';
 const OOP_PHASE_LABEL =
   '(?:out[- ]of[- ]possession(?:\\s*\\(\\s*OOP\\s*\\))?|OOP(?:\\s*\\(\\s*out[- ]of[- ]possession\\s*\\))?)';
-const ANY_PHASE_LABEL = `(?:${IP_PHASE_LABEL}|${OOP_PHASE_LABEL})(?:\\s+roles?)?`;
+const PHASE_LABEL_NOUN_SUFFIX =
+  '(?:\\s+(?:roles?|setup|shape|structure|phase|plan|system|tactics?|instructions?|assignments?|press(?:ing)?|block|formation|adjustments?|changes?|tweaks?))?';
+const ANY_PHASE_LABEL = `(?:${IP_PHASE_LABEL}|${OOP_PHASE_LABEL})${PHASE_LABEL_NOUN_SUFFIX}`;
 
 const OOP_ROLE_AS_IP_MATCHERS: ReadonlyArray<{
   role: string;
@@ -252,7 +259,7 @@ const OOP_ROLE_AS_IP_MATCHERS: ReadonlyArray<{
         'i',
       ),
       new RegExp(
-        `\\b${IP_PHASE_LABEL}\\s*(?:roles?\\s*)?(?:[:=\\-–—]|as\\s+an?)\\s*(?:an?\\s+)?${flexible}\\b`,
+        `\\b${IP_PHASE_LABEL}${PHASE_LABEL_NOUN_SUFFIX}\\s*(?:[:=\\-–—]|as\\s+an?)\\s*(?:an?\\s+)?${flexible}\\b`,
         'i',
       ),
     ],
@@ -278,7 +285,7 @@ const IP_ROLE_AS_OOP_MATCHERS: ReadonlyArray<{
         'i',
       ),
       new RegExp(
-        `\\b${OOP_PHASE_LABEL}\\s*(?:roles?\\s*)?(?:[:=\\-–—]|as\\s+an?)\\s*(?:an?\\s+)?${flexible}\\b`,
+        `\\b${OOP_PHASE_LABEL}${PHASE_LABEL_NOUN_SUFFIX}\\s*(?:[:=\\-–—]|as\\s+an?)\\s*(?:an?\\s+)?${flexible}\\b`,
         'i',
       ),
     ],
@@ -302,6 +309,7 @@ const TABLE_OOP_HEADER_RE = new RegExp(
   'i',
 );
 const MARKDOWN_HEADING_RE = /^#{1,6}\s+(.+)$/;
+const MARKDOWN_HORIZONTAL_RULE_RE = /^([-*_])(?:\s*\1){2,}$/;
 const MARKDOWN_LIST_ITEM_RE = /^(?:[-*+]|\d+[.)])\s+(.+)$/;
 
 const NEGATIVE_CONTEXT_PATTERNS: RegExp[] = [
@@ -696,9 +704,15 @@ export function checkFm27ResponseWarnings(
 
   if (text && text.includes('#')) {
     let activeHeadingPhase: 'IP' | 'OOP' | null = null;
+    let hasSeenListUnderHeading = false;
     for (const rawLine of text.split(/\r?\n/)) {
       const trimmed = rawLine.trim();
       if (!trimmed) continue;
+      if (MARKDOWN_HORIZONTAL_RULE_RE.test(trimmed)) {
+        activeHeadingPhase = null;
+        hasSeenListUnderHeading = false;
+        continue;
+      }
       const headingMatch = trimmed.match(MARKDOWN_HEADING_RE);
       if (headingMatch) {
         const headingText = normalizeInlineMarkdown(headingMatch[1]).trim();
@@ -710,18 +724,23 @@ export function checkFm27ResponseWarnings(
               ? 'IP'
               : 'OOP'
             : null;
+        hasSeenListUnderHeading = false;
         continue;
       }
       const listMatch = trimmed.match(MARKDOWN_LIST_ITEM_RE);
       if (listMatch) {
         if (activeHeadingPhase) {
+          hasSeenListUnderHeading = true;
           for (const subClause of splitIntoClauses(normalizeInlineMarkdown(listMatch[1]).trim())) {
             flagScopedRoles(activeHeadingPhase, subClause);
           }
         }
         continue;
       }
-      activeHeadingPhase = null;
+      if (hasSeenListUnderHeading) {
+        activeHeadingPhase = null;
+        hasSeenListUnderHeading = false;
+      }
     }
   }
 

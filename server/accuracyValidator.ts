@@ -90,6 +90,48 @@ function collectUserFacingStrings(value: unknown, out: string[]): void {
   }
 }
 
+const HIDDEN_ATTR_WARNING_PREFIX = 'Detected raw numeric hidden attribute reference (';
+const HIDDEN_ATTR_WARNING_SUFFIX =
+  ') — use qualitative scout reports instead of raw hidden attribute ratings.';
+
+function mergeHiddenAttributeWarnings(warnings: string[]): string[] {
+  const mergedNames: string[] = [];
+  const seenNames = new Set<string>();
+  let firstHiddenIndex = -1;
+  const out: string[] = [];
+
+  for (const warning of warnings) {
+    if (
+      warning.startsWith(HIDDEN_ATTR_WARNING_PREFIX) &&
+      warning.endsWith(HIDDEN_ATTR_WARNING_SUFFIX)
+    ) {
+      if (firstHiddenIndex === -1) {
+        firstHiddenIndex = out.length;
+        out.push(warning);
+      }
+      const inner = warning.slice(
+        HIDDEN_ATTR_WARNING_PREFIX.length,
+        warning.length - HIDDEN_ATTR_WARNING_SUFFIX.length,
+      );
+      for (const rawName of inner.split(',')) {
+        const name = rawName.trim();
+        if (name && !seenNames.has(name)) {
+          seenNames.add(name);
+          mergedNames.push(name);
+        }
+      }
+      continue;
+    }
+    out.push(warning);
+  }
+
+  if (firstHiddenIndex !== -1 && mergedNames.length > 0) {
+    out[firstHiddenIndex] =
+      `${HIDDEN_ATTR_WARNING_PREFIX}${mergedNames.join(', ')}${HIDDEN_ATTR_WARNING_SUFFIX}`;
+  }
+  return out;
+}
+
 export interface ServerAccuracyValidationMeta {
   route: string;
   requestId?: string;
@@ -116,13 +158,19 @@ export function attachServerAccuracyWarnings(
     return [];
   }
 
-  const proseWarnings =
-    texts.length > 0
-      ? checkFm27ResponseWarnings(texts.join('\n'), {
-          expectedCurrencySymbol: meta.expectedCurrencySymbol,
-        }).warnings
-      : [];
-  const combinedWarnings = [...forbiddenKeyWarnings, ...structuredWarnings, ...proseWarnings];
+  const proseWarnings: string[] = [];
+  for (const text of texts) {
+    proseWarnings.push(
+      ...checkFm27ResponseWarnings(text, {
+        expectedCurrencySymbol: meta.expectedCurrencySymbol,
+      }).warnings,
+    );
+  }
+  const combinedWarnings = mergeHiddenAttributeWarnings([
+    ...forbiddenKeyWarnings,
+    ...structuredWarnings,
+    ...proseWarnings,
+  ]);
   if (combinedWarnings.length === 0) {
     return [];
   }

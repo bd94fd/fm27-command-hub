@@ -294,6 +294,29 @@ test('R609: stripInlineCitations cleans empty emphasis wrappers around citations
   );
 });
 
+test('R973: stripInlineCitations removes plain, bold, italic, and wrapped Oxford-comma parenthesized citation groups cleanly', () => {
+  const markdown = [
+    'Check wage spend ([Hub · Finances], [Squad · Roster], and [Knowledge Base]).',
+    'Check (**[Hub · Finances]**, **[Squad · Roster]**, and **[Knowledge Base]**).',
+    'Check (*[Hub · Finances]*, *[Squad · Roster]*, and *[Knowledge Base]*).',
+    'Check **([Hub · Finances], [Squad · Roster], and [Knowledge Base])**.',
+    'Check spacing ([Hub · Finances],  and [Squad · Roster]) and ([Hub · Finances],and [Knowledge Base]).',
+    'Keep fn() and (check morale [Squad · Player Detail]) intact.',
+  ].join('\n');
+
+  assert.equal(
+    stripInlineCitations(markdown),
+    [
+      'Check wage spend.',
+      'Check.',
+      'Check.',
+      'Check.',
+      'Check spacing and.',
+      'Keep fn() and (check morale) intact.',
+    ].join('\n'),
+  );
+});
+
 test('R609: stripInlineCitations preserves leading and interior spacing inside fenced code blocks', () => {
   const markdown = [
     'Shape overview [Matches · Last Match Blueprint]:',

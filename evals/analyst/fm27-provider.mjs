@@ -85,6 +85,11 @@ async function buildDefaultSaveContext(prompt, vars) {
     includeUpcomingFixtures:
       typeof vars.includeUpcomingFixtures === 'boolean' ? vars.includeUpcomingFixtures : undefined,
     includeTactics: typeof vars.includeTactics === 'boolean' ? vars.includeTactics : undefined,
+    includeInjured: typeof vars.includeInjured === 'boolean' ? vars.includeInjured : undefined,
+    includeFatigued: typeof vars.includeFatigued === 'boolean' ? vars.includeFatigued : undefined,
+    includeLoanedOut:
+      typeof vars.includeLoanedOut === 'boolean' ? vars.includeLoanedOut : undefined,
+    includeTrialist: typeof vars.includeTrialist === 'boolean' ? vars.includeTrialist : undefined,
     userQuery: typeof prompt === 'string' ? prompt : '',
     storage: createInMemoryStorage(),
   });

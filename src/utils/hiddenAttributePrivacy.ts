@@ -28,29 +28,30 @@ const CANONICAL_BY_ALIAS: Readonly<Record<string, CanonicalHiddenAttribute>> = {
   'big matches': 'Important Matches',
 };
 
-const HIDDEN_ATTR_NAMES = [
+const HIDDEN_ATTR_BASE_NAMES = [
   ...CANONICAL_HIDDEN_ATTRIBUTES.map((n) => n.toLowerCase()),
   'big matches',
-].join('|');
+];
+const HIDDEN_ATTR_NAMES = HIDDEN_ATTR_BASE_NAMES.map((n) => n.replace(/ /g, '[\\s-]+')).join('|');
 const HIDDEN_ATTR_SIMPLE = CANONICAL_HIDDEN_ATTRIBUTES.filter(
   (n) => n !== 'Important Matches' && n !== 'Pressure',
 )
-  .map((n) => n.toLowerCase())
+  .map((n) => n.toLowerCase().replace(/ /g, '[\\s-]+'))
   .join('|');
 const HIDDEN_APPROX = '(?:[~≈]\\s*|(?:approx(?:\\.|imately)?|around|about|roughly)\\s+)?';
 const HIDDEN_NUM_1_20 = '(?:20|1\\d|[1-9])';
 const HIDDEN_VALUE_1_20 = `(?:${HIDDEN_NUM_1_20}(?:\\s*[-–—]\\s*${HIDDEN_NUM_1_20})?)(?:\\s*\\/\\s*20)?`;
 const HIDDEN_VALUE_10_20 = '(?:20|1\\d)(?:\\s*[-–—]\\s*(?:20|1\\d))?';
 const HIDDEN_PROSE_LOOKAHEAD =
-  '(?!\\s*%|\\.\\d|:\\d{2}\\b|\\s*\\/\\s*(?!20\\b)\\d+|\\s*(?:★|⭐|stars?\\b)|\\s*[-–—]\\s*(?:\\d|on\\b|year|month|week|day|match|game|season|fixture|man|men|player|step|part|goal|point|nil)\\b|\\s+on\\s+\\d|\\s*(?:times?|mins?|minutes?|secs?|seconds?|yards?|met(?:er|re)s?|goals?|shots?|passes?|matches?|games?|fixtures?|seasons?|weeks?|days?|months?|years?|hours?|points?|pts|players?|men|defenders?|midfielders?|forwards?|strikers?|wingers?|zones?|thirds?|lines?|phases?|turns?|rounds?|wins?|draws?|loss(?:es)?|defeats?|tackles?|interceptions?|clearances?|blocks?|duels?|fouls?|cards?|saves?|assists?|cross(?:es)?|dribbles?|chances?|corners?|recover(?:y|ies)|clean\\s+sheets?|st|nd|rd|th)\\b)';
+  '(?!\\s*%|\\.\\d|:\\d{2}\\b|\\s*\\/\\s*(?!20\\b)\\d+|\\s*(?:★|⭐|stars?\\b)|\\s*[-–—]\\s*(?:\\d|(?:on|year|month|week|day|match|game|season|fixture|man|men|player|step|part|goal|point|nil)\\b)|\\s+on\\s+\\d|\\s*(?:times?|mins?|minutes?|secs?|seconds?|yards?|met(?:er|re)s?|goals?|shots?|passes?|matches?|games?|fixtures?|seasons?|weeks?|days?|months?|years?|hours?|points?|pts|players?|men|defenders?|midfielders?|forwards?|strikers?|wingers?|zones?|thirds?|lines?|phases?|turns?|rounds?|wins?|draws?|loss(?:es)?|defeats?|tackles?|interceptions?|clearances?|blocks?|duels?|fouls?|cards?|saves?|assists?|cross(?:es)?|dribbles?|chances?|corners?|recover(?:y|ies)|clean\\s+sheets?|st|nd|rd|th)\\b)';
 
 function buildHiddenAttributePatterns(markdownWrapped: boolean, flags: string): RegExp[] {
   const tok = '(?:\\*\\*|__|\\*|_|`)';
   const l = markdownWrapped ? `(?:(?<![A-Za-z0-9])${tok}|(?<![A-Za-z0-9_]))` : '\\b';
   const r = markdownWrapped ? `(?:${tok}(?![A-Za-z0-9])|(?![A-Za-z0-9_]))` : '\\b';
   const conn = markdownWrapped
-    ? `(?:\\s*[:=]${tok}?\\s*|\\s+(?:(?:is|of|at|rated(?:\\s+at)?|scored?(?:\\s+of|\\s+at)?|sits\\s+at|stands\\s+at)\\s+)?)`
-    : '(?:\\s*[:=]\\s*|\\s+(?:(?:is|of|at|rated(?:\\s+at)?|scored?(?:\\s+of|\\s+at)?|sits\\s+at|stands\\s+at)\\s+)?)';
+    ? `(?:\\s*[:=]${tok}?\\s*|\\s+[-–—]\\s+|\\s+(?:(?:is|of|at|rated(?:\\s+at)?|scored?(?:\\s+of|\\s+at)?|sits\\s+at|stands\\s+at)\\s+)?)`
+    : '(?:\\s*[:=]\\s*|\\s+[-–—]\\s+|\\s+(?:(?:is|of|at|rated(?:\\s+at)?|scored?(?:\\s+of|\\s+at)?|sits\\s+at|stands\\s+at)\\s+)?)';
   const w = (inner: string) => (markdownWrapped ? `${l}${inner}${r}` : `\\b${inner}\\b`);
   const wNoEndBoundary = (inner: string) => (markdownWrapped ? `${l}${inner}${r}` : `\\b${inner}`);
 
@@ -68,7 +69,7 @@ function buildHiddenAttributePatterns(markdownWrapped: boolean, flags: string): 
       flags,
     ),
     new RegExp(
-      `(?<!\\d[.,-])(?:${wNoEndBoundary(`${HIDDEN_NUM_1_20}(?:\\s*[-–—]\\s*${HIDDEN_NUM_1_20})?\\s*\\/\\s*20`)}\\s+${w(`(?:${HIDDEN_ATTR_NAMES})`)}|${wNoEndBoundary(`${HIDDEN_NUM_1_20}(?:\\s*[-–—]\\s*${HIDDEN_NUM_1_20})?`)}\\s+${w(`(?:${HIDDEN_ATTR_SIMPLE})`)}|(?<!\\b(?:played|started|won|lost|missed|logged|featured\\s+in|appeared\\s+in|across|over|last|next|in|after|of)\\s+)${wNoEndBoundary(HIDDEN_VALUE_10_20)}\\s+${w('(?:important matches|big matches)')}(?!\\s+(?:this\\s+season|last\\s+season|so\\s+far|in\\s+a\\s+row|remaining|left|played|started|ahead|to\\s+go)\\b)|${wNoEndBoundary(HIDDEN_VALUE_10_20)}\\s+${w('pressure')}(?!\\s+(?:triggers?|traps?|phases?|moments?|situations?|events?|actions?|zones?|regains?|waves?|passes?|points?|sequences?)\\b))`,
+      `(?<!\\d[.,-])(?:${wNoEndBoundary(`${HIDDEN_NUM_1_20}(?:\\s*[-–—]\\s*${HIDDEN_NUM_1_20})?\\s*\\/\\s*20`)}\\s+${w(`(?:${HIDDEN_ATTR_NAMES})`)}|${wNoEndBoundary(`${HIDDEN_NUM_1_20}(?:\\s*[-–—]\\s*${HIDDEN_NUM_1_20})?`)}\\s+${w(`(?:${HIDDEN_ATTR_SIMPLE})`)}|(?<!\\b(?:played|started|won|lost|missed|logged|featured\\s+in|appeared\\s+in|across|over|last|next|in|after|of)\\s+)${wNoEndBoundary(HIDDEN_VALUE_10_20)}\\s+${w('(?:important[\\s-]+matches|big[\\s-]+matches)')}(?!\\s+(?:this\\s+season|last\\s+season|so\\s+far|in\\s+a\\s+row|remaining|left|played|started|ahead|to\\s+go)\\b)|${wNoEndBoundary(HIDDEN_VALUE_10_20)}\\s+${w('pressure')}(?!\\s+(?:triggers?|traps?|phases?|moments?|situations?|events?|actions?|zones?|regains?|waves?|passes?|points?|sequences?)\\b))`,
       flags,
     ),
   ];
@@ -99,7 +100,7 @@ function toGlobalLeakPattern(pattern: RegExp): RegExp {
 
 const HYPHENATED_PAIR_RE = /\b(\d{1,2})\s*[-–—]\s*(\d{1,2})\b/;
 const SCORELINE_ATTR_BARE_PAIR_RE =
-  /^(?:big matches|important matches|pressure)\s+(\d{1,2})\s*[-–—]\s*(\d{1,2})$/i;
+  /^(?:big[\s-]+matches|important[\s-]+matches|pressure)\s+(\d{1,2})\s*[-–—]\s*(\d{1,2})$/i;
 const SCORELINE_CUE_RE = /\b(?:up|down|against|won|lost)\b/i;
 const HIDDEN_ATTR_EXTRACT_RE = new RegExp(`\\b(${HIDDEN_ATTR_NAMES})\\b`, 'i');
 const INLINE_MD_UNDERSCORE_RE = /(?<![\p{L}\p{N}])_(?!\s)([^\n]+?)(?<!\s)_(?![\p{L}\p{N}])/gu;
@@ -126,7 +127,7 @@ function stripInlineMarkdown(text: string): string {
 function resolveCanonicalHiddenAttribute(label: string): CanonicalHiddenAttribute | null {
   const normalized = label
     .replace(TABLE_CELL_WRAP_RE, '')
-    .replace(/\s+/g, ' ')
+    .replace(/[\s-]+/g, ' ')
     .trim()
     .toLowerCase();
   return CANONICAL_BY_ALIAS[normalized] ?? null;
@@ -322,7 +323,7 @@ function getScrubPatterns(): readonly RegExp[] {
 function getForbiddenHiddenAttributeKeyRe(): RegExp {
   if (!cachedForbiddenKeyRe) {
     cachedForbiddenKeyRe = new RegExp(
-      `^(?:(?:raw|hidden)[_-]?)?(?:${HIDDEN_ATTR_NAMES.replace(/ /g, '[_-]?')})$`,
+      `^(?:(?:raw|hidden)[_-]?)?(?:${HIDDEN_ATTR_BASE_NAMES.map((n) => n.replace(/ /g, '[_-]?')).join('|')})$`,
       'i',
     );
   }
