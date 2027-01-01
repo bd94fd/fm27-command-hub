@@ -167,6 +167,99 @@ test('probe:config-baselines passes on repository and detects drift while exitin
   }
 });
 
+test('R962: probe:config-baselines scans .github/actions/**/action.{yml,yaml} for Node.js version drift', () => {
+  const tempRoot = mkdtempSync(path.join(tmpdir(), 'fm27-probe-actions-'));
+  try {
+    mkdirSync(path.join(tempRoot, 'config'), { recursive: true });
+    mkdirSync(path.join(tempRoot, 'public'), { recursive: true });
+    mkdirSync(path.join(tempRoot, '.github', 'workflows'), { recursive: true });
+    mkdirSync(path.join(tempRoot, '.github', 'actions', 'setup-node-deps'), { recursive: true });
+    mkdirSync(path.join(tempRoot, '.github', 'actions', 'nested', 'helper'), { recursive: true });
+    mkdirSync(path.join(tempRoot, '.github', 'actions', 'no-node'), { recursive: true });
+
+    writeFileSync(
+      path.join(tempRoot, 'config', 'fmsave-release.json'),
+      JSON.stringify({ fmsaveVersion: '0.26.3' }),
+    );
+    writeFileSync(
+      path.join(tempRoot, 'Dockerfile'),
+      'FROM node:26-slim\nRUN uv venv --python 3.14 && uv pip install fmsave==0.26.3\n',
+    );
+    writeFileSync(path.join(tempRoot, '.nvmrc'), '26\n');
+    writeFileSync(
+      path.join(tempRoot, 'public', 'fm-save-worker.js'),
+      "const FMSAVE_VERSION = '0.26.3';\nconst FMSAVE_WHEEL_URL = 'https://example.com/fmsave-0.26.3-py3-none-any.whl';\n",
+    );
+    for (const wf of ['ci.yml', 'smoke-e2e.yml', 'release.yml']) {
+      writeFileSync(
+        path.join(tempRoot, '.github', 'workflows', wf),
+        "uses: ./.github/actions/setup-node-deps\npython-version: '3.14'\nrun: pip install fmsave==0.26.3\n",
+      );
+    }
+    writeFileSync(
+      path.join(tempRoot, 'TOOLING-WATCHLIST.md'),
+      '## FM27 ecosystem GitHub watchlist\n| Repository | Role |\n| --- | --- |\n| `rhiever/fmsave` | Decoder |\n',
+    );
+
+    // 1. Aligned composite action (.nvmrc) + unrelated composite action without setup-node -> 0 mismatches
+    const setupActionPath = path.join(
+      tempRoot,
+      '.github',
+      'actions',
+      'setup-node-deps',
+      'action.yml',
+    );
+    writeFileSync(
+      setupActionPath,
+      "runs:\n  using: composite\n  steps:\n    - uses: actions/setup-node@v7\n      with:\n        node-version-file: '.nvmrc'\n",
+    );
+    writeFileSync(
+      path.join(tempRoot, '.github', 'actions', 'no-node', 'action.yml'),
+      'runs:\n  using: composite\n  steps:\n    - run: echo ok\n',
+    );
+
+    const aligned = runConfigBaselinesProbe(tempRoot);
+    const alignedNodeCheck = aligned.checks.find((c) => c.id === 'node_version_parity');
+    assert.ok(alignedNodeCheck, 'Expected node_version_parity check');
+    assert.equal(alignedNodeCheck.mismatches, 0);
+    assert.equal(alignedNodeCheck.passed, true);
+
+    // 2. Drifted composite action (node-version: '22') and nested versionless action.yaml -> reported with repo-relative paths
+    writeFileSync(
+      setupActionPath,
+      "runs:\n  using: composite\n  steps:\n    - uses: actions/setup-node@v7\n      with:\n        node-version: '22'\n",
+    );
+    writeFileSync(
+      path.join(tempRoot, '.github', 'actions', 'nested', 'helper', 'action.yaml'),
+      'runs:\n  using: composite\n  steps:\n    - uses: actions/setup-node@v7\n',
+    );
+
+    const drifted = runConfigBaselinesProbe(tempRoot);
+    const driftedNodeCheck = drifted.checks.find((c) => c.id === 'node_version_parity');
+    assert.ok(driftedNodeCheck, 'Expected node_version_parity check');
+    assert.equal(driftedNodeCheck.passed, false);
+    assert.equal(driftedNodeCheck.mismatches, 2);
+    assert.ok(
+      driftedNodeCheck.details.some((d) =>
+        d.includes(
+          '.github/actions/setup-node-deps/action.yml: node-version major 22 !== Dockerfile 26',
+        ),
+      ),
+      `Expected setup-node-deps drift detail, got: ${JSON.stringify(driftedNodeCheck.details)}`,
+    );
+    assert.ok(
+      driftedNodeCheck.details.some((d) =>
+        d.includes(
+          '.github/actions/nested/helper/action.yaml: actions/setup-node has no node-version or .nvmrc',
+        ),
+      ),
+      `Expected nested action.yaml missing-version detail, got: ${JSON.stringify(driftedNodeCheck.details)}`,
+    );
+  } finally {
+    rmSync(tempRoot, { recursive: true, force: true });
+  }
+});
+
 test('probe:kb-build-sync anchors on active verified build and detects build drift', () => {
   const directReport = runKbBuildSyncProbe({ rootDir: REPO_ROOT });
   assert.equal(directReport.metric, 'kb-build-sync-coverage-pct');

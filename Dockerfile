@@ -3,18 +3,36 @@
 # Uses Debian slim (glibc) for full Vite 8 / Rolldown, esbuild server bundling, and native Python 3.14 fmsave 0.26.3 decoding
 FROM ghcr.io/astral-sh/uv:0.14.0 AS uv-bin
 
-# Stage 0: Minimal dependency manifest (strips scripts/metadata/version so non-dependency package.json edits keep npm ci cached)
+# Stage 0: Minimal dependency manifests & normalized lockfiles (strips scripts/metadata/version for builder, and devDependencies / dev:true entries for prod-deps so version bumps and dev-only edits preserve caches)
 FROM node:26-slim AS manifest
 WORKDIR /manifest
-COPY package.json ./
-RUN node -e "const fs = require('node:fs'); const p = JSON.parse(fs.readFileSync('package.json', 'utf8')); fs.writeFileSync('package.min.json', JSON.stringify({ name: p.name, version: '0.0.0', private: true, type: 'module', dependencies: p.dependencies, devDependencies: p.devDependencies, engines: p.engines, overrides: p.overrides }, null, 2) + '\n');"
+COPY package.json package-lock.json ./
+RUN node -e "const fs = require('node:fs'); \
+const p = JSON.parse(fs.readFileSync('package.json', 'utf8')); \
+const basePkg = { name: p.name, version: '0.0.0', private: true, type: 'module', dependencies: p.dependencies, engines: p.engines, overrides: p.overrides }; \
+fs.writeFileSync('package.min.json', JSON.stringify({ ...basePkg, devDependencies: p.devDependencies }, null, 2) + '\n'); \
+fs.writeFileSync('package.prod.json', JSON.stringify(basePkg, null, 2) + '\n'); \
+const lock = JSON.parse(fs.readFileSync('package-lock.json', 'utf8')); \
+lock.version = '0.0.0'; \
+if (lock.packages && lock.packages['']) lock.packages[''].version = '0.0.0'; \
+fs.writeFileSync('package-lock.min.json', JSON.stringify(lock, null, 2) + '\n'); \
+const prodPackages = {}; \
+for (const [k, entry] of Object.entries(lock.packages || {})) { \
+  if (k === '') { \
+    const { devDependencies: _devDeps, ...rootEntry } = entry; \
+    prodPackages[k] = rootEntry; \
+  } else if (!(entry && entry.dev === true)) { \
+    prodPackages[k] = entry; \
+  } \
+} \
+fs.writeFileSync('package-lock.prod.json', JSON.stringify({ ...lock, packages: prodPackages }, null, 2) + '\n');"
 
-# Stage 1: Production Dependencies (Cached on lockfile + dependency manifest changes only)
+# Stage 1: Production Dependencies (Cached on production lockfile + manifest changes only)
 FROM node:26-slim AS prod-deps
 WORKDIR /app
 
-COPY package-lock.json ./
-COPY --from=manifest /manifest/package.min.json ./package.json
+COPY --from=manifest /manifest/package-lock.prod.json ./package-lock.json
+COPY --from=manifest /manifest/package.prod.json ./package.json
 RUN --mount=type=cache,target=/root/.npm npm ci --omit=dev --ignore-scripts
 
 # Stage 2: Managed Python 3.14 + fmsave 0.26.3 Runtime (shared by builder compaction and runtime decoding)
@@ -33,13 +51,13 @@ RUN --mount=from=uv-bin,source=/uv,target=/usr/local/bin/uv \
 FROM node:26-slim AS builder
 WORKDIR /app
 
-COPY package-lock.json ./
-COPY --from=manifest /manifest/package.min.json ./package.json
-RUN --mount=type=cache,target=/root/.npm npm ci --ignore-scripts
-
 COPY --from=python-runtime /opt/uv-python /opt/uv-python
 COPY --from=python-runtime /opt/fmsave-venv /opt/fmsave-venv
 ENV PATH="/opt/fmsave-venv/bin:${PATH}"
+
+COPY --from=manifest /manifest/package-lock.min.json ./package-lock.json
+COPY --from=manifest /manifest/package.min.json ./package.json
+RUN --mount=type=cache,target=/root/.npm npm ci --ignore-scripts
 
 COPY . .
 ARG VITE_POSTHOG_KEY

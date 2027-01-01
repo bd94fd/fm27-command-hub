@@ -9,7 +9,8 @@
  *   1. `fmsave` pins across Dockerfile, requirements-fmsave.txt, public/fm-save-worker.js
  *      (`FMSAVE_VERSION` and `FMSAVE_WHEEL_URL`), .github/workflows/ci.yml,
  *      .github/workflows/smoke-e2e.yml, and .github/workflows/release.yml
- *   2. `.github/workflows/*.yml` `node-version` major (or `.nvmrc`) vs Dockerfile
+ *   2. `.github/workflows/*.{yml,yaml}` and `.github/actions/` composite actions
+ *      (`action.{yml,yaml}`) `node-version` major (or `.nvmrc`) vs Dockerfile
  *   3. `.github/workflows/*.yml` `python-version` minor vs Dockerfile
  *   4. GitHub repo slugs in the FM27 ecosystem watchlist table of TOOLING-WATCHLIST.md
  *      compared against `readWatchlistRepos` in `scripts/lib/watchlist.mjs`
@@ -32,6 +33,24 @@ function safeReadText(filePath) {
   } catch {
     return null;
   }
+}
+
+function collectCompositeActionFiles(rootDir) {
+  const actionsDir = path.join(rootDir, '.github', 'actions');
+  if (!fs.existsSync(actionsDir)) return [];
+  const results = [];
+  const walk = (dir) => {
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      const fullPath = path.join(dir, entry.name);
+      if (entry.isDirectory()) {
+        walk(fullPath);
+      } else if (entry.isFile() && (entry.name === 'action.yml' || entry.name === 'action.yaml')) {
+        results.push(path.relative(rootDir, fullPath).replace(/\\/g, '/'));
+      }
+    }
+  };
+  walk(actionsDir);
+  return results.sort();
 }
 
 /**
@@ -189,7 +208,7 @@ export function runConfigBaselinesProbe(rootDir = defaultRepoRoot) {
     }
   }
 
-  // Check 2: .github/workflows/*.yml node-version major vs Dockerfile
+  // Check 2: .github/workflows/*.{yml,yaml} and .github/actions/**/action.{yml,yaml} node-version major vs Dockerfile
   const nodeDetails = [];
   const dockerNodeMajors = [...dockerfile.matchAll(/^FROM\s+node:(\d+)(?:[.\-\s]|$)/gm)].map(
     (m) => m[1],
@@ -207,9 +226,13 @@ export function runConfigBaselinesProbe(rootDir = defaultRepoRoot) {
       }
     }
     const nvmrcMajor = nvmrc.match(/^v?(\d+)/)?.[1] ?? null;
+    const nodeSetupFiles = [
+      ...workflowFiles.map((wfName) => `.github/workflows/${wfName}`),
+      ...collectCompositeActionFiles(rootDir),
+    ];
 
-    for (const wfName of workflowFiles) {
-      const content = safeReadText(path.join(workflowDir, wfName)) ?? '';
+    for (const relPath of nodeSetupFiles) {
+      const content = safeReadText(path.join(rootDir, relPath)) ?? '';
       if (!/(?<![./])actions\/setup-node(?:@|\s|$)/.test(content)) continue;
 
       const explicitMajors = [
@@ -218,20 +241,18 @@ export function runConfigBaselinesProbe(rootDir = defaultRepoRoot) {
       const usesNvmrc = /node-version-file:\s*['"]?\.nvmrc['"]?/.test(content);
 
       if (explicitMajors.length === 0 && !usesNvmrc) {
-        nodeDetails.push(
-          `.github/workflows/${wfName}: actions/setup-node has no node-version or .nvmrc`,
-        );
+        nodeDetails.push(`${relPath}: actions/setup-node has no node-version or .nvmrc`);
       }
       for (const major of explicitMajors) {
         if (major !== expectedNodeMajor) {
           nodeDetails.push(
-            `.github/workflows/${wfName}: node-version major ${major} !== Dockerfile ${expectedNodeMajor}`,
+            `${relPath}: node-version major ${major} !== Dockerfile ${expectedNodeMajor}`,
           );
         }
       }
       if (usesNvmrc && nvmrcMajor !== expectedNodeMajor) {
         nodeDetails.push(
-          `.github/workflows/${wfName}: .nvmrc major (${nvmrcMajor ?? 'missing'}) !== Dockerfile ${expectedNodeMajor}`,
+          `${relPath}: .nvmrc major (${nvmrcMajor ?? 'missing'}) !== Dockerfile ${expectedNodeMajor}`,
         );
       }
     }

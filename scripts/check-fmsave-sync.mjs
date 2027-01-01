@@ -14,7 +14,9 @@
  *   - src/utils/decoderFieldCoverage.ts (active build-gate fmsave version clauses)
  *   - src/data/fm27KnowledgeBase.ts (verified FM27 patch entries and dedicated patch entry)
  *   - src/data/fm27PatchVersion.ts & src/data/fm27GuidanceRegistry.ts (VERIFIED_FM27_PATCH constant)
+ *   - src/data/fm27Roles.json (verifiedFm27Patch role catalog metadata)
  *   - docs/save-compatibility-matrix.md (Verified status for latest build family)
+ *   - docs/decoder-field-coverage.md (active build-gate fmsave version clauses)
  *   - docs/data-parity-contract-map.md (rows 103 & 109 active build-gate fmsave version clauses)
  *   - docs/upstream-fmsave-watch.md
  *   - docs/release-process.md (fmsave==<version> pins)
@@ -28,6 +30,29 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 
 const defaultRepoRoot = path.resolve(import.meta.dirname, '..');
+
+export const FMSAVE_SYNCED_FILES = [
+  'config/fmsave-release.json',
+  'Dockerfile',
+  'requirements-fmsave.txt',
+  'public/fm-save-worker.js',
+  'public/fm_layout_patcher.py',
+  '.github/workflows/ci.yml',
+  '.github/workflows/smoke-e2e.yml',
+  '.github/workflows/release.yml',
+  'src/utils/fm27SaveCompatibility.ts',
+  'src/utils/decoderFieldCoverage.ts',
+  'src/data/fm27KnowledgeBase.ts',
+  'src/data/fm27PatchVersion.ts',
+  'src/data/fm27GuidanceRegistry.ts',
+  'src/data/fm27Roles.json',
+  'docs/save-compatibility-matrix.md',
+  'docs/decoder-field-coverage.md',
+  'docs/data-parity-contract-map.md',
+  'docs/upstream-fmsave-watch.md',
+  'docs/release-process.md',
+  'AGENTS.md',
+];
 
 function escapeRegex(value) {
   return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');

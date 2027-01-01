@@ -6,10 +6,11 @@
  * Fast, read-only staged-file pre-commit runner invoked by `.githooks/pre-commit`.
  * Runs oxlint, Prettier (`--check`), Python `py_compile` (with
  * `PYTHONPYCACHEPREFIX=/tmp/fm27-pycache`), the static AST typography audit,
- * the formatting contract check (`src/components/` and `src/utils/`), the
- * offline fmsave / FM27 release sync check, the peer-deps contract check, the
- * app-map drift check, and the production license check on matching staged
- * files without mutating the working tree or Git index.
+ * the static AST test-determinism audit, the formatting contract check
+ * (`src/components/` and `src/utils/`), the offline fmsave / FM27 release sync
+ * check, the peer-deps contract check, the app-map drift check, and the
+ * production license check on matching staged files without mutating the
+ * working tree or Git index.
  *
  * When any staged file also has unstaged working-tree modifications, the staged
  * index snapshot is materialized into a temporary directory via
@@ -51,6 +52,12 @@ const TYPOGRAPHY_CHECK_FILES = new Set([
   'scripts/lib/ast-audit-helpers.mjs',
   'scripts/check-typography.mjs',
 ]);
+const TEST_DETERMINISM_CHECK_FILES = new Set([
+  'scripts/test-determinism-baseline.json',
+  'scripts/lib/test-determinism-audit.mjs',
+  'scripts/lib/ast-audit-helpers.mjs',
+  'scripts/check-test-determinism.mjs',
+]);
 const FMSAVE_SYNC_FILES = new Set([
   'config/fmsave-release.json',
   'Dockerfile',
@@ -67,6 +74,7 @@ const FMSAVE_SYNC_FILES = new Set([
   'src/data/fm27GuidanceRegistry.ts',
   'src/data/fm27Roles.json',
   'docs/save-compatibility-matrix.md',
+  'docs/decoder-field-coverage.md',
   'docs/data-parity-contract-map.md',
   'docs/upstream-fmsave-watch.md',
   'docs/release-process.md',
@@ -195,6 +203,13 @@ export function isTypographyCheckFile(file) {
   );
 }
 
+export function isTestDeterminismCheckFile(file) {
+  if (TEST_DETERMINISM_CHECK_FILES.has(file)) {
+    return true;
+  }
+  return /^(?:src|server)\/.*\.test\.(?:ts|tsx)$/.test(file);
+}
+
 export function isFormattingContractFile(file) {
   if (file === 'scripts/check-formatting-contract.mjs') {
     return true;
@@ -315,6 +330,7 @@ export function runPreCommit(options = {}) {
   const prettierFiles = stagedFiles.filter(isPrettierFile);
   const pythonFiles = stagedFiles.filter(isPythonFile);
   const needsTypographyCheck = stagedFiles.some(isTypographyCheckFile);
+  const needsTestDeterminismCheck = stagedFiles.some(isTestDeterminismCheckFile);
   const needsFormattingContract = stagedFiles.some(isFormattingContractFile);
   const needsFmsaveSync = stagedFiles.some(isFmsaveSyncFile);
   const needsPeerDepsContract = stagedFiles.some(isPeerDepsContractFile);
@@ -326,6 +342,7 @@ export function runPreCommit(options = {}) {
     prettierFiles.length === 0 &&
     pythonFiles.length === 0 &&
     !needsTypographyCheck &&
+    !needsTestDeterminismCheck &&
     !needsFormattingContract &&
     !needsFmsaveSync &&
     !needsPeerDepsContract &&
@@ -348,6 +365,7 @@ export function runPreCommit(options = {}) {
   const useTempDir = overlappingFiles.length > 0;
   const needsContractCheck =
     needsTypographyCheck ||
+    needsTestDeterminismCheck ||
     needsFormattingContract ||
     needsFmsaveSync ||
     needsPeerDepsContract ||
@@ -424,6 +442,14 @@ export function runPreCommit(options = {}) {
       log('pre-commit: check-typography');
       executeCheck('check-typography', process.execPath, [
         path.join(toolsRoot, 'scripts', 'check-typography.mjs'),
+        `--repo-root=${checkRoot}`,
+      ]);
+    }
+
+    if (needsTestDeterminismCheck) {
+      log('pre-commit: check-test-determinism');
+      executeCheck('check-test-determinism', process.execPath, [
+        path.join(toolsRoot, 'scripts', 'check-test-determinism.mjs'),
         `--repo-root=${checkRoot}`,
       ]);
     }
