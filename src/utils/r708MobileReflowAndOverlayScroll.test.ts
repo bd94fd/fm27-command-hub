@@ -40,12 +40,12 @@ test('R708: League All pins one compact Club identity column on mobile, truncate
   assert.match(leagueSrc, /hidden sm:table-cell[^']*sm:w-16 sm:min-w-16 sm:max-w-16/);
   assert.doesNotMatch(leagueSrc, /sm:max-w-\[64px\]/);
 
-  // Club column pins at left-0 on mobile and sm:left-16 on desktop in All view (and left-0 in Standings) with compact <=132px mobile cap
+  // Club column pins at left-0 on mobile and sm:left-16 on desktop in All view (and left-0 in Standings) with viewport-bounded responsive mobile width
   assert.match(
     leagueSrc,
     /stickyLeftClassName:\s*isAllView\s*\?\s*'left-0 sm:left-16'\s*:\s*'left-0'/,
   );
-  assert.match(leagueSrc, /w-\[132px\] min-w-\[132px\] max-w-\[132px\]/);
+  assert.match(leagueSrc, /w-\[min\(10rem,48vw\)\] min-w-\[min\(8\.25rem,46vw\)\] max-w-\[48vw\]/);
   assert.match(leagueSrc, /<span className="truncate">\{row\.clubName\}<\/span>/);
   assert.match(leagueSrc, /title=\{row\.clubName\}/);
 });

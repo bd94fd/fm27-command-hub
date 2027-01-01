@@ -22,7 +22,11 @@ import {
 import { ResponsiveChartFrame } from './ResponsiveChartFrame.tsx';
 import { MatchXgMomentumChart } from './MatchXgMomentumChart.tsx';
 import { RollingXgTrendChart } from './RollingXgTrendChart.tsx';
-import { OutputPercentilePizzaChart } from './OutputPercentilePizzaChart.tsx';
+import {
+  computePizzaChartGeometry,
+  OutputPercentilePizzaChart,
+  readRootFontScale,
+} from './OutputPercentilePizzaChart.tsx';
 import {
   AttributeRadarChart,
   PercentilePizzaChart,
@@ -691,4 +695,109 @@ test('R932: RollingXgTrendChart, MultiPlayerComparisonChart, and AttributeRadarC
   assert.match(radarCompareHtml, /data-marker-shape="diamond"/);
   assert.match(radarCompareHtml, /aria-hidden="true"[^>]*data-series-swatch="circle"/);
   assert.match(radarCompareHtml, /aria-hidden="true"[^>]*data-series-swatch="diamond"/);
+});
+
+test('R979: computeRadialSpokeLabelLayout clamps x to viewBoxWidth and OutputPercentilePizzaChart scales cleanly at 262px/276px and 200% root font scale', () => {
+  // SSR fallback returns 1 when window/document are absent
+  assert.equal(readRootFontScale(), 1);
+
+  // viewBoxWidth clamping keeps extreme right/left spoke coordinates inside frame
+  const rightClamped = computeRadialSpokeLabelLayout({
+    cx: 131,
+    cy: 131,
+    radius: 120,
+    angle: 0,
+    offsetX: 20,
+    lineGap: 20,
+    stacked: true,
+    viewBoxWidth: 262,
+    edgePadding: 6,
+  });
+  assert.equal(rightClamped.x, 256);
+  assert.equal(rightClamped.textAnchor, 'start');
+  assert.equal(rightClamped.valueY - rightClamped.labelY, 20);
+
+  const leftClamped = computeRadialSpokeLabelLayout({
+    cx: 131,
+    cy: 131,
+    radius: 120,
+    angle: Math.PI,
+    offsetX: 20,
+    lineGap: 22,
+    stacked: true,
+    viewBoxWidth: 262,
+    edgePadding: 6,
+  });
+  assert.equal(leftClamped.x, 6);
+  assert.equal(leftClamped.textAnchor, 'end');
+  assert.equal(leftClamped.valueY - leftClamped.labelY, 22);
+
+  // Geometry at 262px (320x568) and 276px (390x844 @ 200% zoom) with 4-digit minutes
+  for (const width of [220, 262, 276, 380]) {
+    const geom = computePizzaChartGeometry(width, 2, 8, 3420);
+    assert.ok(geom.labelFontPx >= 12, `labelFontPx must stay >= 12 at width ${width}`);
+    assert.ok(
+      geom.lineGap >= Math.ceil(geom.labelFontPx * 1.35),
+      `lineGap must clear stacked font at width ${width}`,
+    );
+    assert.ok(geom.centerR >= 22, `centerR must keep >= 22 floor at width ${width}`);
+    assert.ok(geom.centerFontPx >= 12, `centerFontPx must stay >= 12 at width ${width}`);
+    assert.ok(
+      geom.centerR * 2 >= '3420m'.length * geom.centerFontPx * 0.62,
+      `center circle diameter must fit 4-digit minutes at width ${width}`,
+    );
+
+    const sliceCount = 10;
+    const sliceAngle = (Math.PI * 2) / sliceCount;
+    for (let idx = 0; idx < sliceCount; idx += 1) {
+      const midAngle = (idx + 0.5) * sliceAngle - Math.PI / 2;
+      const layout = computeRadialSpokeLabelLayout({
+        cx: geom.cx,
+        cy: geom.cy,
+        radius: geom.maxR,
+        angle: midAngle,
+        offsetX: geom.offsetX,
+        offsetY: geom.offsetY,
+        lineGap: geom.lineGap,
+        stacked: true,
+        viewBoxWidth: width,
+      });
+      assert.ok(layout.x >= 4 && layout.x <= width - 4, `x=${layout.x} out of bounds at ${width}`);
+      assert.ok(layout.labelY >= geom.labelFontPx / 2, `labelY clips top at ${width}`);
+      assert.ok(
+        layout.valueY <= geom.height - geom.labelFontPx / 2,
+        `valueY clips bottom at ${width}`,
+      );
+    }
+  }
+
+  // SSR render includes inline font-size styling and 4-digit minutes inside center badge
+  const saliba = makePlayer({
+    id: 'p-saliba',
+    name: 'William Saliba',
+    position: 'D (C)',
+    minutes: 1245,
+    xGPer90: 0.08,
+    xAPer90: 0.04,
+    prPassesPer90: 6.2,
+    drbPer90: 0.5,
+    intPer90: 2.1,
+    tckPct: 81,
+    hdrPct: 74,
+  });
+  const cohort = [
+    saliba,
+    makePlayer({ id: 'p-cb-2', name: 'Gabriel', position: 'D (C)', minutes: 1400, intPer90: 1.8 }),
+    makePlayer({ id: 'p-cb-3', name: 'Timber', position: 'D (C)', minutes: 1100, intPer90: 1.5 }),
+  ];
+  const html = renderToStaticMarkup(
+    React.createElement(OutputPercentilePizzaChart, {
+      player: saliba,
+      squadPlayers: cohort,
+      size: 240,
+    }),
+  );
+  assert.match(html, /font-size:12px/);
+  assert.match(html, />1245m<\/text>/);
+  assert.match(html, /<circle[^>]*r="2[5-9]"/);
 });

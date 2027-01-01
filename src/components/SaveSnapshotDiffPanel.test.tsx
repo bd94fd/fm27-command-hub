@@ -1525,7 +1525,7 @@ describe('SaveSnapshotDiffPanel interactive component tests', () => {
     // Balance / Table figure uses type-kpi-value with truncate and title tooltip
     const balanceEl = screen.getByText('£14.80M');
     assert.ok(balanceEl.className.split(/\s+/).includes('type-kpi-value'));
-    assert.ok(balanceEl.className.split(/\s+/).includes('truncate'));
+    assert.ok(balanceEl.className.split(/\s+/).includes('break-words'));
     assert.equal(balanceEl.getAttribute('title'), '£14.80M');
     const positionEl = screen.getByText('#2');
     assert.ok(positionEl.className.split(/\s+/).includes('type-kpi-value'));
@@ -2866,6 +2866,160 @@ describe('SaveSnapshotDiffPanel interactive component tests', () => {
     });
     assert.equal(capturedSignal.aborted, true);
     assert.match(document.body.textContent ?? '', /timed out|timeout|try again/i);
+
+    unmount();
+  });
+
+  test('R979: short detail lists render in natural flow without VList clipping and KPI strip uses single-column mobile grid with break-words', async () => {
+    const [olderBase, newerBase] = makeComponentSaveHistoryPoints();
+    const older: SaveHistoryPoint = {
+      ...olderBase,
+      cacheKey: 'r979-short-older',
+      inGameDate: '01/08/2026',
+      wagePayrollWeekly: 120_000,
+      wageBudgetWeekly: 150_000,
+      players: [
+        {
+          uid: 1,
+          name: 'Bukayo Saka',
+          position: 'AM (R)',
+          age: 24,
+          ability: 4.0,
+          potential: 4.5,
+          marketValue: 110_000_000,
+          wagePw: 180_000,
+          expires: '30/06/2027',
+          minutes: 90,
+          goals: 0,
+          assists: 0,
+          rating: 7.0,
+        },
+        {
+          uid: 2,
+          name: 'Martin Odegaard',
+          position: 'AM (C)',
+          age: 27,
+          ability: 4.5,
+          potential: 4.5,
+          marketValue: 95_000_000,
+          wagePw: 200_000,
+          expires: '30/06/2028',
+          minutes: 90,
+          goals: 0,
+          assists: 0,
+          rating: 7.4,
+        },
+      ],
+    };
+    const newer: SaveHistoryPoint = {
+      ...newerBase,
+      cacheKey: 'r979-short-newer',
+      inGameDate: '01/11/2026',
+      wagePayrollWeekly: 135_000,
+      wageBudgetWeekly: 150_000,
+      players: [
+        {
+          uid: 1,
+          name: 'Bukayo Saka',
+          position: 'AM (R)',
+          age: 24,
+          ability: 4.5,
+          potential: 4.5,
+          marketValue: 120_000_000,
+          wagePw: 225_000,
+          expires: '30/06/2030',
+          minutes: 630,
+          goals: 5,
+          assists: 3,
+          rating: 7.8,
+        },
+        {
+          uid: 3,
+          name: 'Ethan Nwaneri',
+          position: 'AM (C)',
+          age: 19,
+          ability: 3.5,
+          potential: 4.5,
+          marketValue: 45_000_000,
+          wagePw: 45_000,
+          expires: '30/06/2030',
+          minutes: 180,
+          goals: 1,
+          assists: 1,
+          rating: 7.2,
+        },
+      ],
+      formerPlayers: [
+        {
+          uid: 2,
+          status: 'at_new_club',
+          name: 'Martin Odegaard',
+          position: 'AM (C)',
+          age: 27,
+          currentClub: 'Real Madrid',
+          onLoan: false,
+          isFreeAgent: false,
+          ability: 4.5,
+          marketValue: 90_000_000,
+          marketValueState: 'ok',
+          wagePw: 250_000,
+        },
+      ],
+    };
+
+    restoreIdb = installInMemoryIndexedDb([newer, older]);
+
+    const { unmount } = render(
+      <CurrencyProvider currencySymbol="£">
+        <SaveSnapshotDiffPanel
+          refreshToken="r979-short-lists"
+          initialSnapshots={[newer, older]}
+          initialTab="contracts"
+        />
+      </CurrencyProvider>,
+    );
+
+    // KPI delta strip uses single-column mobile grid and break-words instead of truncate
+    const kpiStrip = await screen.findByTestId('snapshot-diff-kpi-strip');
+    const kpiTokens = kpiStrip.className.split(/\s+/);
+    assert.ok(kpiTokens.includes('grid-cols-1'));
+    assert.ok(kpiTokens.includes('sm:grid-cols-2'));
+    assert.ok(kpiTokens.includes('lg:grid-cols-4'));
+    assert.equal(
+      kpiStrip.querySelectorAll('.truncate').length,
+      0,
+      'KPI strip must not apply truncate on values or wage bill metadata',
+    );
+    assert.ok(kpiStrip.querySelectorAll('.break-words').length >= 4);
+
+    // Short Contracts list (1 item <= 15) renders in flow layout with no VList fixed height
+    const flowList = await screen.findByTestId('snapshot-diff-flow-list');
+    assert.equal(screen.queryByTestId('snapshot-diff-virtual-list'), null);
+    assert.equal(flowList.getAttribute('aria-label'), 'Contract changes list');
+    assert.equal(flowList.getAttribute('style'), null);
+    assert.match(flowList.textContent ?? '', /Bukayo Saka/);
+
+    // Switching across short tabs (Stats, Risers, Arrivals, Former Players) stays in flow layout
+    fireEvent.click(screen.getByRole('button', { name: /Match Stat Deltas/i }));
+    assert.equal(
+      screen.getByTestId('snapshot-diff-flow-list').getAttribute('aria-label'),
+      'Match-stat changes list',
+    );
+    fireEvent.click(screen.getByRole('button', { name: /Star Risers/i }));
+    assert.equal(
+      screen.getByTestId('snapshot-diff-flow-list').getAttribute('aria-label'),
+      'Star-rating risers list',
+    );
+    fireEvent.click(screen.getByRole('button', { name: /Arrivals/i }));
+    assert.equal(
+      screen.getByTestId('snapshot-diff-flow-list').getAttribute('aria-label'),
+      'New arrivals list',
+    );
+    fireEvent.click(screen.getByRole('button', { name: /Former Players/i }));
+    assert.equal(
+      screen.getByTestId('snapshot-diff-flow-list').getAttribute('aria-label'),
+      'Former players list',
+    );
 
     unmount();
   });

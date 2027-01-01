@@ -208,6 +208,10 @@ export interface RadialSpokeLabelOptions {
   lineGap?: number;
   /** Whether a second value row is stacked beneath the spoke label (default true). */
   stacked?: boolean;
+  /** Optional SVG viewBox width used to clamp horizontal label coordinates inside the frame. */
+  viewBoxWidth?: number;
+  /** Horizontal edge padding when clamping against viewBoxWidth (default 4). */
+  edgePadding?: number;
 }
 
 export interface RadialSpokeLabelLayout {
@@ -232,10 +236,16 @@ export function computeRadialSpokeLabelLayout({
   offsetY = 20,
   lineGap = 16,
   stacked = true,
+  viewBoxWidth,
+  edgePadding = 4,
 }: RadialSpokeLabelOptions): RadialSpokeLabelLayout {
   const cos = Math.cos(angle);
   const sin = Math.sin(angle);
-  const x = cx + (radius + offsetX) * cos;
+  const rawX = cx + (radius + offsetX) * cos;
+  const x =
+    typeof viewBoxWidth === 'number' && Number.isFinite(viewBoxWidth) && viewBoxWidth > 0
+      ? Math.min(Math.max(edgePadding, viewBoxWidth - edgePadding), Math.max(edgePadding, rawX))
+      : rawX;
   const y = cy + (radius + offsetY) * sin;
   const textAnchor: 'start' | 'middle' | 'end' =
     cos > 0.2 ? 'start' : cos < -0.2 ? 'end' : 'middle';

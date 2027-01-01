@@ -6,7 +6,7 @@
  * Consumes buildPlayerOutputPizzaModel() so UI and tests share one source of truth.
  */
 
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import type { PlayerRecord } from '../../types/fm27';
 import type { DivisionBenchmarks } from '../../types/fmSave';
 import { useRovingTablist } from '../../hooks/useRovingTablist';
@@ -65,6 +65,73 @@ const DOMAIN_COLORS: Record<
   },
 };
 
+export interface PizzaChartGeometry {
+  width: number;
+  height: number;
+  cx: number;
+  cy: number;
+  maxR: number;
+  offsetX: number;
+  offsetY: number;
+  labelFontPx: number;
+  lineGap: number;
+  centerFontPx: number;
+  centerR: number;
+}
+
+export function readRootFontScale(): number {
+  if (
+    typeof window === 'undefined' ||
+    typeof document === 'undefined' ||
+    typeof window.getComputedStyle !== 'function'
+  ) {
+    return 1;
+  }
+  const parsed = Number.parseFloat(window.getComputedStyle(document.documentElement).fontSize);
+  if (!Number.isFinite(parsed) || parsed <= 0) return 1;
+  return Math.max(1, parsed / 16);
+}
+
+export function computePizzaChartGeometry(
+  width: number,
+  rootFontScale: number,
+  maxLabelChars: number,
+  minutes: number,
+): PizzaChartGeometry {
+  const safeScale = Number.isFinite(rootFontScale) && rootFontScale > 0 ? rootFontScale : 1;
+  const maxR = width * 0.24;
+  const offsetX = width < 260 ? 8 : 12;
+  const offsetY = 36;
+  const availableSideMargin = Math.max(40, width / 2 - maxR - offsetX - 4);
+  const longestChars = Math.max(6, maxLabelChars);
+  const maxFittingLabelPx = Math.floor(availableSideMargin / (longestChars * 0.58));
+  const desiredLabelPx = Math.round(12 * Math.min(safeScale, 1.5));
+  const labelFontPx = Math.max(12, Math.min(desiredLabelPx, maxFittingLabelPx));
+  const lineGap = Math.max(16, Math.ceil(labelFontPx * 1.35));
+  const requiredHalfHeight = maxR + offsetY + lineGap / 2 + labelFontPx / 2 + 6;
+  const height = Math.max(width, Math.ceil(requiredHalfHeight * 2));
+  const cx = width / 2;
+  const cy = height / 2;
+  const centerFontPx = Math.max(12, Math.min(labelFontPx, 14));
+  const minutesText = `${minutes}m`;
+  const requiredCenterR = Math.ceil((minutesText.length * centerFontPx * 0.62) / 2) + 6;
+  const centerR = Math.max(22, Math.min(Math.floor(maxR * 0.48), requiredCenterR));
+
+  return {
+    width,
+    height,
+    cx,
+    cy,
+    maxR,
+    offsetX,
+    offsetY,
+    labelFontPx,
+    lineGap,
+    centerFontPx,
+    centerR,
+  };
+}
+
 export const OutputPercentilePizzaChart: React.FC<OutputPercentilePizzaChartProps> = ({
   player,
   squadPlayers = [],
@@ -108,6 +175,21 @@ export const OutputPercentilePizzaChart: React.FC<OutputPercentilePizzaChartProp
     }
     return list;
   }, [model.slices]);
+
+  const [rootFontScale, setRootFontScale] = useState<number>(() => readRootFontScale());
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const syncScale = () => setRootFontScale(readRootFontScale());
+    syncScale();
+    window.addEventListener('resize', syncScale);
+    return () => window.removeEventListener('resize', syncScale);
+  }, []);
+
+  const maxLabelChars = useMemo(
+    () => Math.max(6, ...model.slices.map((slice) => slice.shortLabel.length)),
+    [model.slices],
+  );
 
   return (
     <div className="rounded-xl border surface-recessed p-3 sm:p-4 space-y-3 min-w-0">
@@ -166,15 +248,21 @@ export const OutputPercentilePizzaChart: React.FC<OutputPercentilePizzaChartProp
             <div className="md:col-span-6 flex flex-col items-center min-w-0">
               <ResponsiveChartFrame
                 fallbackWidth={fallbackCanvas}
-                minWidth={280}
+                minWidth={220}
                 maxWidth={380}
-                height={(w) => w}
+                height={(w) =>
+                  computePizzaChartGeometry(w, rootFontScale, maxLabelChars, model.minutes).height
+                }
                 className="flex justify-center"
               >
                 {({ width, height }) => {
-                  const cx = width / 2;
-                  const cy = height / 2;
-                  const maxR = Math.min(width * 0.24, height * 0.25);
+                  const geom = computePizzaChartGeometry(
+                    width,
+                    rootFontScale,
+                    maxLabelChars,
+                    model.minutes,
+                  );
+                  const { cx, cy, maxR } = geom;
                   return (
                     <svg
                       width={width}
@@ -203,10 +291,11 @@ export const OutputPercentilePizzaChart: React.FC<OutputPercentilePizzaChartProp
                           cy,
                           radius: maxR,
                           angle: midAngle,
-                          offsetX: 12,
-                          offsetY: 36,
-                          lineGap: 16,
+                          offsetX: geom.offsetX,
+                          offsetY: geom.offsetY,
+                          lineGap: geom.lineGap,
                           stacked: true,
+                          viewBoxWidth: width,
                         });
 
                         return (
@@ -247,6 +336,7 @@ export const OutputPercentilePizzaChart: React.FC<OutputPercentilePizzaChartProp
                               y={labelLayout.labelY}
                               textAnchor={labelLayout.textAnchor}
                               dominantBaseline="middle"
+                              style={{ fontSize: `${geom.labelFontPx}px` }}
                               className={`type-meta font-semibold ${isSelected ? 'fill-white' : 'fill-slate-300'}`}
                             >
                               {slice.shortLabel}
@@ -258,6 +348,7 @@ export const OutputPercentilePizzaChart: React.FC<OutputPercentilePizzaChartProp
                                 textAnchor={labelLayout.textAnchor}
                                 dominantBaseline="middle"
                                 fill={colors.labelFill}
+                                style={{ fontSize: `${geom.labelFontPx}px` }}
                                 className="type-meta font-mono tabular-nums font-semibold"
                               >
                                 {pct}p
@@ -270,7 +361,7 @@ export const OutputPercentilePizzaChart: React.FC<OutputPercentilePizzaChartProp
                       <circle
                         cx={cx}
                         cy={cy}
-                        r={22}
+                        r={geom.centerR}
                         fill="#0f172a"
                         stroke="#334155"
                         strokeWidth={1.1}
@@ -280,6 +371,7 @@ export const OutputPercentilePizzaChart: React.FC<OutputPercentilePizzaChartProp
                         y={cy}
                         textAnchor="middle"
                         dominantBaseline="middle"
+                        style={{ fontSize: `${geom.centerFontPx}px` }}
                         className="type-meta font-mono tabular-nums font-bold fill-slate-200"
                       >
                         {model.minutes}m

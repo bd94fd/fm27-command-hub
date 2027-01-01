@@ -927,17 +927,17 @@ export const LeagueReportPanel: React.FC<LeagueReportPanelProps> = React.memo(
           stickyLeft: isClubSticky,
           stickyLeftClassName: isAllView ? 'left-0 sm:left-16' : 'left-0',
           headerClassName: isAllView
-            ? '!px-1.5 !py-1 w-[132px] min-w-[132px] max-w-[132px] sm:w-auto sm:min-w-0 sm:max-w-[190px] md:max-w-none overflow-hidden border-r border-slate-800'
+            ? '!px-1.5 !py-1 w-[min(10rem,48vw)] min-w-[min(8.25rem,46vw)] max-w-[48vw] sm:w-auto sm:min-w-0 sm:max-w-[190px] md:max-w-none overflow-hidden border-r border-slate-800'
             : isStandingsView
-              ? '!px-1.5 !py-1 w-[132px] min-w-[132px] max-w-[132px] sm:w-auto sm:min-w-0 sm:max-w-none overflow-hidden border-r border-slate-800 sm:border-r-0'
+              ? '!px-1.5 !py-1 w-[min(10rem,48vw)] min-w-[min(8.25rem,46vw)] max-w-[48vw] sm:w-auto sm:min-w-0 sm:max-w-none overflow-hidden border-r border-slate-800 sm:border-r-0'
               : '!px-1.5 !py-1',
           ariaSort: sortKey === 'clubName' ? (sortAsc ? 'ascending' : 'descending') : 'none',
           cellClassName: isAllView
             ? (row) =>
-                `whitespace-nowrap !px-2 w-[132px] min-w-[132px] max-w-[132px] sm:w-auto sm:min-w-0 sm:max-w-[190px] md:max-w-none overflow-hidden border-r border-slate-800 ${getStickyCellBg(row)}`
+                `sm:whitespace-nowrap !px-2 w-[min(10rem,48vw)] min-w-[min(8.25rem,46vw)] max-w-[48vw] sm:w-auto sm:min-w-0 sm:max-w-[190px] md:max-w-none overflow-hidden border-r border-slate-800 ${getStickyCellBg(row)}`
             : isStandingsView
               ? (row) =>
-                  `whitespace-nowrap !px-2 w-[132px] min-w-[132px] max-w-[132px] sm:w-auto sm:min-w-0 sm:max-w-none overflow-hidden border-r border-slate-800 sm:border-r-0 ${getStickyCellBg(row)}`
+                  `sm:whitespace-nowrap !px-2 w-[min(10rem,48vw)] min-w-[min(8.25rem,46vw)] max-w-[48vw] sm:w-auto sm:min-w-0 sm:max-w-none overflow-hidden border-r border-slate-800 sm:border-r-0 ${getStickyCellBg(row)}`
               : 'whitespace-nowrap !px-2',
           render: (row) => {
             const rowKey = getClubRowKey(row);
@@ -947,56 +947,58 @@ export const LeagueReportPanel: React.FC<LeagueReportPanelProps> = React.memo(
               : 'font-medium text-slate-100';
             return (
               <div
-                className={`flex items-center gap-1.5 min-w-0 ${
+                className={`flex flex-wrap sm:flex-nowrap items-center gap-x-1.5 gap-y-0.5 min-w-0 ${
                   isAllView
-                    ? 'w-full max-w-[116px] sm:max-w-[174px] md:max-w-none'
+                    ? 'w-full max-w-full sm:max-w-[174px] md:max-w-none'
                     : isStandingsView
-                      ? 'w-full max-w-[116px] sm:max-w-none'
+                      ? 'w-full max-w-full sm:max-w-none'
                       : ''
                 }`}
               >
-                {isAllView && (
-                  <span
-                    aria-hidden="true"
-                    className={`sm:hidden w-4 shrink-0 text-right font-mono tabular-nums text-xs ${
-                      row.isManagedClub ? 'font-semibold text-emerald-400' : 'text-slate-400'
-                    }`}
-                  >
-                    {row.position}
-                  </span>
-                )}
-                {row.hasRivalDrilldown ? (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      if (selectedRivalKey === rowKey) {
-                        setSelectedRivalKey(null);
-                      } else {
-                        setSelectedRivalKey(rowKey);
-                        captureEvent('league_rival_drawer_opened', {
-                          is_next_opponent: Boolean(row.isNextOpponent),
-                        });
+                <div className="flex items-center gap-1.5 min-w-[4.5rem] flex-1">
+                  {isAllView && (
+                    <span
+                      aria-hidden="true"
+                      className={`sm:hidden w-4 shrink-0 text-right font-mono tabular-nums text-xs ${
+                        row.isManagedClub ? 'font-semibold text-emerald-400' : 'text-slate-400'
+                      }`}
+                    >
+                      {row.position}
+                    </span>
+                  )}
+                  {row.hasRivalDrilldown ? (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (selectedRivalKey === rowKey) {
+                          setSelectedRivalKey(null);
+                        } else {
+                          setSelectedRivalKey(rowKey);
+                          captureEvent('league_rival_drawer_opened', {
+                            is_next_opponent: Boolean(row.isNextOpponent),
+                          });
+                        }
+                      }}
+                      aria-pressed={isSelected}
+                      aria-label={`Inspect ${row.clubName} rival squad`}
+                      title={row.clubName}
+                      className={`min-h-[44px] min-w-[44px] desktop-shell:min-h-[36px] flex-1 inline-flex items-center text-left hover:underline cursor-pointer rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${nameCls}`}
+                    >
+                      <span className="truncate">{row.clubName}</span>
+                    </button>
+                  ) : (
+                    <span
+                      className={`truncate min-w-0 flex-1 ${nameCls}`}
+                      title={
+                        row.isManagedClub
+                          ? row.clubName
+                          : `${row.clubName} — Re-sync with division scope to inspect this club's visible roster`
                       }
-                    }}
-                    aria-pressed={isSelected}
-                    aria-label={`Inspect ${row.clubName} rival squad`}
-                    title={row.clubName}
-                    className={`min-h-[44px] desktop-shell:min-h-[36px] min-w-0 flex-1 inline-flex items-center text-left hover:underline cursor-pointer rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${nameCls}`}
-                  >
-                    <span className="truncate">{row.clubName}</span>
-                  </button>
-                ) : (
-                  <span
-                    className={`truncate min-w-0 flex-1 ${nameCls}`}
-                    title={
-                      row.isManagedClub
-                        ? row.clubName
-                        : `${row.clubName} — Re-sync with division scope to inspect this club's visible roster`
-                    }
-                  >
-                    {row.clubName}
-                  </span>
-                )}
+                    >
+                      {row.clubName}
+                    </span>
+                  )}
+                </div>
                 {row.isManagedClub && (
                   <StatusBadge
                     tone="positive"
