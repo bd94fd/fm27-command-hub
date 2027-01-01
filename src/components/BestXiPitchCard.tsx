@@ -19,7 +19,6 @@ type BestXiSlot = BestXiLineup['slots'][number];
 export interface BestXiPitchCardProps {
   lineup: BestXiLineup | null;
   title?: string;
-  showLegend?: boolean;
   testId?: string;
   formationComparison?: BestXiFormationComparison | null;
   selectedFormation?: string | null;
@@ -225,7 +224,6 @@ function detectCompactOrZoomedCard(containerWidth: number): boolean {
 export const BestXiPitchCard: React.FC<BestXiPitchCardProps> = ({
   lineup,
   title = 'Best XI',
-  showLegend,
   testId = 'best-xi-pitch-card',
   formationComparison,
   selectedFormation,
@@ -284,7 +282,7 @@ export const BestXiPitchCard: React.FC<BestXiPitchCardProps> = ({
     return null;
   }
 
-  const displayLegend = showLegend ?? effectiveLineup.hasNewArrivals;
+  const displayLegend = effectiveLineup.hasNewArrivals;
   const activeView: BestXiViewMode = viewOverride ?? (preferListView ? 'list' : 'pitch');
 
   const handleSelectFormation = (formation: string) => {

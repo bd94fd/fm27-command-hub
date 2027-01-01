@@ -165,7 +165,7 @@ describe('MobilePlayerCard rendering, signals, interactions, and memo comparator
     assert.deepEqual(findSimilarCalls, ['p1']);
     assert.deepEqual(compareCalls, ['p1']);
 
-    // Rerender with Vice-Captain, cup-ban, contract-warning (10 months), 0 apps, and custom metricSummary
+    // Rerender with Vice-Captain, cup-ban, contract-warning (10 months), and 0 apps
     const viceCaptain = makePlayer({
       id: 'p2',
       name: 'Lukas De Vries',
@@ -187,13 +187,12 @@ describe('MobilePlayerCard rendering, signals, interactions, and memo comparator
           hasOtherCompBan
           activeBanMatches={1}
           monthsLeft={10}
-          metricSummary={<span>Custom Summary</span>}
           onSelect={(p) => selectedCalls.push(p.id)}
         />
       </CurrencyProvider>,
     );
 
     assert.ok(screen.getByText('VC'));
-    assert.ok(screen.getByText('Custom Summary'));
+    assert.ok(screen.getByText(/0 apps/));
   });
 });

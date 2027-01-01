@@ -3,6 +3,7 @@ import { hubAuthFetch } from '../utils/hubAuth';
 import { createRetryableLazy } from '../utils/lazyModuleCache';
 import {
   ApiResponseError,
+  createAiRequestTimeoutError,
   formatAiErrorMessage,
   isDeviceOffline,
   parseJsonApiResponse,
@@ -1146,7 +1147,7 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = React
             await putCachedJourneyBriefing(fromSnapshot.cacheKey, toSnapshot.cacheKey, withTime);
           }
         } catch (err) {
-          const failure = resolveFailure(err);
+          const failure = resolveFailure(err, createAiRequestTimeoutError);
           if (!failure) return;
           captureEvent('ai_journey_briefing_failed', {
             trigger,

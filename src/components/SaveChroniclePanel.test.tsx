@@ -1916,7 +1916,7 @@ describe('R370 SaveChroniclePanel, SeasonRecapAwardsCard, and ShareReportModal D
     });
     assert.ok(lineup);
 
-    rerender(<BestXiPitchCard lineup={lineup} title="Chapter Best XI" showLegend={true} />);
+    rerender(<BestXiPitchCard lineup={lineup} title="Chapter Best XI" />);
     assert.ok(screen.getByTestId('best-xi-pitch-card'));
     const headingEl = screen.getByRole('heading', { level: 3, name: 'Chapter Best XI' });
     assert.ok(headingEl.className.split(/\s+/).includes('heading-card'));
@@ -1959,7 +1959,11 @@ describe('R370 SaveChroniclePanel, SeasonRecapAwardsCard, and ShareReportModal D
     );
     assert.match(lukakuItem.textContent ?? '', /New arrival/);
 
-    rerender(<BestXiPitchCard lineup={lineup} title="Season Best XI" showLegend={false} />);
+    const lineupWithoutArrivals = selectBestXiLineup(squad, {
+      tacticFormation: '4-3-3 DM Wide',
+    });
+    assert.ok(lineupWithoutArrivals);
+    rerender(<BestXiPitchCard lineup={lineupWithoutArrivals} title="Season Best XI" />);
     assert.equal(screen.queryByText(/New arrival/), null);
     const hiddenLegendItems = Array.from(
       document

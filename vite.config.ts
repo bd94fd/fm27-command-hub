@@ -739,7 +739,7 @@ for arg in sys.argv[1:]:
                 includeDependenciesRecursively: false,
                 name(moduleId) {
                   if (
-                    /[\\/]src[\\/](?:utils[\\/](?:decodeTarget|saveFileFingerprint|saveCachePredicates|imageCompression|uploadMetrics|fmSaveUiHelpers|apiResponse|fmSaveValidation|saveMemoryBudget|saveLoadBenchmark)\.ts|hooks[\\/]useCancellableAiRequest\.ts|services[\\/]saveCacheDb\.ts)$/.test(
+                    /[\\/]src[\\/](?:utils[\\/](?:decodeTarget|saveFileFingerprint|saveCachePredicates|imageCompression|uploadMetrics|fmSaveUiHelpers|apiResponse|fmSaveValidation|saveMemoryBudget|saveLoadBenchmark)\.ts|services[\\/]saveCacheDb\.ts)$/.test(
                       moduleId,
                     )
                   ) {
@@ -907,7 +907,7 @@ for arg in sys.argv[1:]:
                 minSize: 0,
                 name(moduleId) {
                   if (
-                    /[\\/]src[\\/](?:utils[\\/]seasonRecapAwards|hooks[\\/]useSeasonRecapReport)\.ts$/.test(
+                    /[\\/]src[\\/](?:utils[\\/](?:seasonRecapAwards|seasonRecapStyleHelpers)|hooks[\\/]useSeasonRecapReport)\.ts$/.test(
                       moduleId,
                     )
                   ) {
@@ -952,7 +952,7 @@ for arg in sys.argv[1:]:
                 minSize: 0,
                 name(moduleId) {
                   if (
-                    /[\\/]src[\\/](?:components[\\/](?:InlineAiErrorBanner|MobileSheetFrame|ToggleButton)\.tsx|components[\\/]ui[\\/](?:ArmedConfirmButton|EmptyStateActionButtons|FilterResultsStatus|PartialSaveNotice|SlideOverDrawerShell)\.tsx|components[\\/]form[\\/]FormField\.tsx|components[\\/]shell[\\/]InlineMetricStrip\.tsx|components[\\/]charts[\\/]ResponsiveChartFrame\.tsx|hooks[\\/](?:useArmedConfirm|useInlineFocusHandoff|usePopoverDialog|useRowSelection)\.ts|utils[\\/](?:balancedGrid|listboxKeyboard|mobileMoreCopy)\.ts)$/.test(
+                    /[\\/]src[\\/](?:components[\\/](?:InlineAiErrorBanner|MobileSheetFrame|ToggleButton)\.tsx|components[\\/]ui[\\/](?:ArmedConfirmButton|EmptyStateActionButtons|FilterResultsStatus|PartialSaveNotice|SlideOverDrawerShell)\.tsx|components[\\/]form[\\/]FormField\.tsx|components[\\/]shell[\\/]InlineMetricStrip\.tsx|components[\\/]charts[\\/]ResponsiveChartFrame\.tsx|hooks[\\/](?:useArmedConfirm|useCancellableAiRequest|useInlineFocusHandoff|usePopoverDialog|useRowSelection)\.ts|utils[\\/](?:balancedGrid|listboxKeyboard|mobileMoreCopy)\.ts)$/.test(
                       moduleId,
                     )
                   ) {

@@ -52,6 +52,7 @@ import {
   type SeasonPositionGroup,
   type SeasonRecapLeagueSnapshot,
 } from '../utils/seasonRecapAwards';
+import { getRatingTextClass, getScoreBarColor } from '../utils/seasonRecapStyleHelpers';
 import { isActiveClubPlayer } from '../utils/loanSemantics';
 import { createRetryableLazy } from '../utils/lazyModuleCache';
 import {
@@ -158,20 +159,6 @@ function getGradeBadgeClasses(grade: SeasonGradeLetter): string {
     return getStatusBadgeClass('warning');
   }
   return getStatusBadgeClass('critical');
-}
-
-function getScoreBarColor(grade: SeasonGradeLetter): string {
-  if (grade === 'S' || grade === 'A') return 'bg-emerald-400';
-  if (grade === 'B') return 'bg-sky-400';
-  if (grade === 'C') return 'bg-amber-400';
-  return 'bg-rose-400';
-}
-
-function getRatingTextClass(rating: number | null): string {
-  if (rating === null) return 'text-slate-400';
-  if (rating >= 7.15) return 'text-emerald-300';
-  if (rating >= 6.85) return 'text-slate-100';
-  return 'text-slate-400';
 }
 
 function matchesGradeFilter(grade: SeasonGradeLetter, filter: GradeFilterValue): boolean {

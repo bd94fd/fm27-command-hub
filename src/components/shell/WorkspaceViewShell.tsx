@@ -3,9 +3,9 @@
  * SPDX-License-Identifier: Apache-2.0
  *
  * Shared workspace view-shell primitive (R192).
- * Enforces a compact single-row header strip, an optional borderless toolbar
- * row, an elevated primary content canvas, and an optional recessed desktop
- * summary rail that collapses or stacks below 1024px without horizontal overflow.
+ * Enforces a compact single-row header strip, an elevated primary content
+ * canvas, and an optional recessed desktop summary rail that collapses or
+ * stacks below 1024px without horizontal overflow.
  */
 
 import React from 'react';
@@ -15,8 +15,6 @@ export interface WorkspaceViewShellProps {
   header: React.ReactNode;
   /** Optional classes applied to the header strip wrapper (e.g. "hidden desktop-shell:block"). */
   headerClassName?: string;
-  /** Optional compact single-row toolbar placed directly above the primary canvas. */
-  toolbar?: React.ReactNode;
   /** Primary elevated workspace content (table, pitch canvas, expiring contracts, etc.). */
   children: React.ReactNode;
   /** Optional desktop right-hand summary rail (recessed surface). */
@@ -72,7 +70,6 @@ export const WorkspaceHeaderRow: React.FC<WorkspaceHeaderRowProps> = ({
 export const WorkspaceViewShell: React.FC<WorkspaceViewShellProps> = ({
   header,
   headerClassName = '',
-  toolbar,
   children,
   rail,
   railLabel = 'Workspace summary',
@@ -105,12 +102,6 @@ export const WorkspaceViewShell: React.FC<WorkspaceViewShellProps> = ({
       >
         {header}
       </div>
-
-      {toolbar && (
-        <div data-surface="strip" className="surface-strip pb-2 min-w-0">
-          {toolbar}
-        </div>
-      )}
 
       {hasRail ? (
         <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_312px] xl:grid-cols-[minmax(0,1fr)_336px] gap-3 items-start min-w-0">

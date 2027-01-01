@@ -94,7 +94,6 @@ describe('R192 unified status tokens, pill caps, and shared view shell', () => {
     const html = renderToStaticMarkup(
       React.createElement(WorkspaceViewShell, {
         header: React.createElement('h1', null, 'Transfers'),
-        toolbar: React.createElement('div', null, 'Toolbar controls'),
         rail: React.createElement('div', null, 'Club Strategy'),
         railLabel: 'Club Strategy and Finances',
         railClassName: 'hidden lg:block',

@@ -210,7 +210,6 @@ describe('BestXiPitchCard (R840 SVG accessibility)', () => {
       <BestXiPitchCard
         lineup={makeLineup()}
         title="Season Best XI"
-        showLegend={true}
         onSelectPlayer={(uid) => selectedUids.push(uid)}
       />,
     );
@@ -242,11 +241,17 @@ describe('BestXiPitchCard (R840 SVG accessibility)', () => {
   });
 
   test('omits arrival status from SVG node aria-label when arrival legend is hidden', () => {
+    const baseLineup = makeLineup();
+    const lineupWithoutArrivals: BestXiLineup = {
+      ...baseLineup,
+      hasNewArrivals: false,
+      newArrivalCount: 0,
+      slots: baseLineup.slots.map((slot) => ({ ...slot, isNewArrival: false })),
+    };
     render(
       <BestXiPitchCard
-        lineup={makeLineup()}
+        lineup={lineupWithoutArrivals}
         title="Season Best XI"
-        showLegend={false}
         onSelectPlayer={() => {}}
       />,
     );

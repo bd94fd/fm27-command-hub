@@ -13,9 +13,8 @@ import {
   type ComponentTestHarness,
 } from '../test/domTestHarness';
 import { CurrencyProvider } from '../context/CurrencyContext';
-import { ApiResponseError } from '../utils/apiResponse';
+import { ApiResponseError, createAiRequestTimeoutError } from '../utils/apiResponse';
 import {
-  createAiRequestTimeoutError,
   isAbortError,
   useCancellableAiRequest,
   type UseCancellableAiRequestResult,
@@ -66,6 +65,7 @@ describe('useCancellableAiRequest (R689)', () => {
 
     assert.ok(latest);
     assert.equal((latest as UseCancellableAiRequestResult).currencySymbol, '€');
+    assert.equal((latest as UseCancellableAiRequestResult).isMounted(), true);
     assert.equal(resetCount, 0);
 
     // 1. Superseding beginRequest aborts the prior signal and invalidates its epoch
@@ -99,6 +99,7 @@ describe('useCancellableAiRequest (R689)', () => {
     assert.equal(req3.isCurrent(), true);
     assert.equal(req3.didTimeout(), false);
     unmount();
+    assert.equal((latest as UseCancellableAiRequestResult).isMounted(), false);
     assert.equal(req3.signal.aborted, true);
     assert.equal(req3.isCurrent(), false);
     assert.equal(req3.didTimeout(), false);
@@ -203,16 +204,30 @@ describe('useCancellableAiRequest (R689)', () => {
     (latest as UseCancellableAiRequestResult).cancel();
     assert.equal(newerReq.resolveFailure(new Error('cancelled failure')), null);
 
-    // 5. Client timeout replaces AbortError with canonical 408 timeout error and classifies as timeout
+    // 5. Client timeout with createTimeoutError factory returns canonical ApiResponseError 408
     const timedReq = (latest as UseCancellableAiRequestResult).beginRequest(15);
     await new Promise((resolve) => setTimeout(resolve, 40));
-    const resolvedTimeout = timedReq.resolveFailure(abortErr);
+    const resolvedTimeout = timedReq.resolveFailure(abortErr, createAiRequestTimeoutError);
     assert.ok(resolvedTimeout);
     assert.ok(resolvedTimeout.error instanceof ApiResponseError);
     assert.equal((resolvedTimeout.error as ApiResponseError).status, 408);
     assert.equal((resolvedTimeout.error as ApiResponseError).reason, 'Client request timeout');
     assert.equal(resolvedTimeout.classified.reason, 'timeout');
     assert.equal(resolvedTimeout.classified.httpStatus, 408);
+
+    // 6. Client timeout without createTimeoutError factory falls back to structured HTTP 408 object
+    const fallbackTimeout = timedReq.resolveFailure(abortErr);
+    assert.ok(fallbackTimeout);
+    assert.equal(fallbackTimeout.error instanceof ApiResponseError, false);
+    assert.deepEqual(fallbackTimeout.error, {
+      status: 408,
+      kind: 'http',
+      retryable: true,
+      reason: 'Client request timeout',
+      message: 'The AI request timed out before finishing.',
+    });
+    assert.equal(fallbackTimeout.classified.reason, 'timeout');
+    assert.equal(fallbackTimeout.classified.httpStatus, 408);
 
     unmount();
   });
