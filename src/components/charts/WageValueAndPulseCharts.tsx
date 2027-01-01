@@ -228,7 +228,7 @@ export const WageValueChart: React.FC<WageValueChartProps> = React.memo(
                 {
                   id: 'surplus-savings',
                   label: 'Surplus Savings',
-                  value: `${formatCompactWeeklyWageOrZero(wageReview.surplusWeeklyTotal, currencySymbol)} (${wageReview.surplusSharePct.toFixed(1)}%)`,
+                  value: `${formatCompactWeeklyWageOrZero(wageReview.surplusWeeklyTotal, currencySymbol)} (${Math.round(wageReview.surplusSharePct)}%)`,
                   valueClassName: 'text-amber-300',
                 },
                 {
@@ -473,7 +473,7 @@ export const MatchdayXgPulseRibbon: React.FC<MatchdayXgPulseRibbonProps> = ({
   const activeItem = pulse[activeIndex];
   const maxAbsDiff = Math.max(1.0, ...pulse.map((item) => Math.abs(item.xgDiff)));
   const pulseStatusMessage = activeItem
-    ? `${activeItem.match.venue === 'H' ? 'vs' : 'at'} ${activeItem.match.opponent} ${activeItem.match.score}, ${activeItem.match.competition}, xG ${activeItem.xGFor.toFixed(2)} to ${activeItem.xGAgainst.toFixed(2)} (${activeItem.xgDiff >= 0 ? '+' : ''}${activeItem.xgDiff.toFixed(2)})`
+    ? `${activeItem.match.venue === 'H' ? 'vs' : 'at'} ${activeItem.match.opponent} ${activeItem.match.score}, ${activeItem.match.competition}, xG ${activeItem.xGFor.toFixed(2)} to ${activeItem.xGAgainst.toFixed(2)} (${activeItem.xgDiff > 0 ? '+' : ''}${activeItem.xgDiff.toFixed(2)})`
     : '';
   const pulseStatusKey = activeItem
     ? `${activeIndex}|${activeItem.match.id}|${scopeLabel ?? ''}`
@@ -489,7 +489,7 @@ export const MatchdayXgPulseRibbon: React.FC<MatchdayXgPulseRibbonProps> = ({
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <div className="flex flex-wrap items-center gap-2">
-            <SectionHeading level={headingLevel} scale="card" className="text-white">
+            <SectionHeading level={headingLevel} className="text-white">
               Matchday xG Pulse
             </SectionHeading>
             {scopeLabel && (
@@ -526,7 +526,7 @@ export const MatchdayXgPulseRibbon: React.FC<MatchdayXgPulseRibbonProps> = ({
                 key={item.match.id}
                 pressed={isSelected}
                 onClick={() => setSelectedIndex(idx)}
-                aria-label={`${item.match.result} — ${item.match.opponent} ${item.match.score}, xG diff ${item.xgDiff >= 0 ? '+' : ''}${item.xgDiff.toFixed(2)}`}
+                aria-label={`${item.match.result} — ${item.match.opponent} ${item.match.score}, xG diff ${item.xgDiff > 0 ? '+' : ''}${item.xgDiff.toFixed(2)}`}
                 className={`min-h-[72px] min-w-[44px] flex-1 shrink-0 rounded-lg border p-1.5 flex flex-col items-center justify-between transition cursor-pointer ${
                   isSelected
                     ? 'border-emerald-500/60 bg-slate-900'
@@ -575,7 +575,7 @@ export const MatchdayXgPulseRibbon: React.FC<MatchdayXgPulseRibbonProps> = ({
           <div className="font-mono type-meta tabular-nums text-slate-200">
             xG {activeItem.xGFor.toFixed(2)} – {activeItem.xGAgainst.toFixed(2)} (
             <strong className={activeItem.xgDiff >= 0 ? 'text-emerald-400' : 'text-rose-400'}>
-              {activeItem.xgDiff >= 0 ? '+' : ''}
+              {activeItem.xgDiff > 0 ? '+' : ''}
               {activeItem.xgDiff.toFixed(2)}
             </strong>
             )

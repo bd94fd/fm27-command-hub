@@ -234,7 +234,7 @@ export const JobMarketPanel: React.FC<JobMarketPanelProps> = ({
               {typeof delta === 'number' && (
                 <span
                   className={`ml-1 ${delta >= 0 ? 'text-emerald-300' : 'text-rose-300'}`}
-                >{`(${delta >= 0 ? '+' : ''}${delta})`}</span>
+                >{`(${delta > 0 ? '+' : ''}${delta})`}</span>
               )}
             </span>
           );
@@ -548,7 +548,7 @@ export const JobMarketPanel: React.FC<JobMarketPanelProps> = ({
                               ? job.clubReputation.toLocaleString()
                               : MISSING_VALUE}
                             {typeof job.reputationDelta === 'number'
-                              ? ` (${job.reputationDelta >= 0 ? '+' : ''}${job.reputationDelta})`
+                              ? ` (${job.reputationDelta > 0 ? '+' : ''}${job.reputationDelta})`
                               : ''}
                           </span>
                           <span>Bud {formatJobMoney(job.transferBudget, currencySymbol)}</span>
@@ -667,7 +667,7 @@ export const JobMarketPanel: React.FC<JobMarketPanelProps> = ({
                           className={`ml-1 ${
                             selectedJob.reputationDelta >= 0 ? 'text-emerald-300' : 'text-rose-300'
                           }`}
-                        >{`(${selectedJob.reputationDelta >= 0 ? '+' : ''}${selectedJob.reputationDelta})`}</span>
+                        >{`(${selectedJob.reputationDelta > 0 ? '+' : ''}${selectedJob.reputationDelta})`}</span>
                       )}
                     </td>
                     <td className="py-2 text-right text-slate-300">

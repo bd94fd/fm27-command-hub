@@ -85,7 +85,7 @@ test('the prompt opens with the exact in-game date, club and balance', () => {
 
 test('the recent match line keeps the xG and shot detail the analyst is allowed to quote', () => {
   const prompt = buildAnalystSaveContext(baseInput());
-  assert.match(prompt, /8 Feb 2027 \[Jupiler Pro League\] vs Club Brugge \(H\): W 2-1/);
+  assert.match(prompt, /2027-02-08 \[Jupiler Pro League\] vs Club Brugge \(H\): W 2-1/);
   assert.match(prompt, /xG 1\.84 - 1\.12 \| Poss 52% \| Shots 12 vs 9 \| CCC 3-2/);
 });
 
@@ -106,7 +106,7 @@ test('a match with no xG from the reader is listed without xG instead of crashin
     ],
   } as unknown as DecodedFmSavePayload;
   const prompt = buildAnalystSaveContext({ ...baseInput(), decoded: withoutXg });
-  assert.match(prompt, /15 Feb 2027 \[Jupiler Pro League\] vs Gent \(H\): D 1-1$/m);
+  assert.match(prompt, /2027-02-15 \[Jupiler Pro League\] vs Gent \(H\): D 1-1$/m);
   assert.ok(!prompt.includes('xG undefined'));
 });
 
@@ -524,7 +524,7 @@ test('R550: buildAnalystSaveContext formats negative monthly burn rate with lead
   });
 
   // NaN xGFor omits xG suffix completely
-  assert.match(partialPrompt, /1 Feb 2027 \[Jupiler Pro League\] vs Broken xG FC \(H\): W 1-0$/m);
+  assert.match(partialPrompt, /2027-02-01 \[Jupiler Pro League\] vs Broken xG FC \(H\): W 1-0$/m);
   assert.equal(partialPrompt.includes('NaN'), false);
   // Missing xGAgainst renders '?' instead of fabricated '0.00'
   assert.match(partialPrompt, /vs Partial xG FC \(A\): D 1-1 \| xG 1\.40 - \?/);

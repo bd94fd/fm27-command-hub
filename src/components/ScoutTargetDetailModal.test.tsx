@@ -917,16 +917,19 @@ describe('ScoutTargetDetailModal interactive DOM tests (R415)', () => {
       />,
     );
 
-    // Season per-90 metric grid uses 7.5rem auto-fit (with lg:grid-cols-6) and min-w-0 cards
+    // Season per-90 metric strip uses canonical InlineMetricStrip (<dl> with lg:grid-cols-6 and min-w-0 items)
     const keyPassesLabel = screen.getByText('Key Passes/90');
     const statCard = keyPassesLabel.parentElement;
     assert.ok(statCard?.className.includes('min-w-0'), 'Expected per-90 stat card to have min-w-0');
     const per90Grid = statCard?.parentElement;
+    assert.equal(
+      per90Grid?.tagName,
+      'DL',
+      'Expected per-90 metrics to render in canonical InlineMetricStrip <dl>',
+    );
     assert.ok(
-      per90Grid?.className.includes('grid-cols-[repeat(auto-fit,minmax(min(100%,7.5rem),1fr))]') &&
-        per90Grid.className.includes('lg:grid-cols-6') &&
-        !per90Grid.className.includes('grid-cols-2'),
-      `Expected per-90 grid to use 7.5rem auto-fit instead of fixed grid-cols-2, got: ${per90Grid?.className}`,
+      per90Grid?.className.includes('lg:grid-cols-6') && per90Grid.className.includes('border-y'),
+      `Expected per-90 InlineMetricStrip to use lg:grid-cols-6 hairline strip, got: ${per90Grid?.className}`,
     );
 
     // Switch to Head-to-Head tab and verify 9rem auto-fit radar grid and wrapping tile rows

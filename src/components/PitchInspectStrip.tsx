@@ -247,9 +247,13 @@ export const PitchInspectStrip: React.NamedExoticComponent<PitchInspectStripProp
             <div className="rounded-lg border border-emerald-500/30 bg-emerald-950/20 px-3 py-2 min-w-0">
               <div className="flex items-center justify-between gap-1 type-label font-mono text-emerald-400">
                 <span>In Possession</span>
-                {player && <span className="text-sm font-bold tabular-nums">{slot.ipFitPct}%</span>}
+                {player && (
+                  <span className="text-sm sm:text-base font-bold tabular-nums">
+                    {slot.ipFitPct}%
+                  </span>
+                )}
               </div>
-              <div className="mt-0.5 text-sm font-semibold text-white leading-snug break-words">
+              <div className="mt-0.5 text-sm sm:text-base font-bold text-white leading-snug break-words">
                 {slot.ipRole}
               </div>
             </div>
@@ -258,10 +262,12 @@ export const PitchInspectStrip: React.NamedExoticComponent<PitchInspectStripProp
               <div className="flex items-center justify-between gap-1 type-label font-mono text-sky-400">
                 <span>Out of Poss.</span>
                 {player && (
-                  <span className="text-sm font-bold tabular-nums">{slot.oopFitPct}%</span>
+                  <span className="text-sm sm:text-base font-bold tabular-nums">
+                    {slot.oopFitPct}%
+                  </span>
                 )}
               </div>
-              <div className="mt-0.5 text-sm font-semibold text-white leading-snug break-words">
+              <div className="mt-0.5 text-sm sm:text-base font-bold text-white leading-snug break-words">
                 {slot.oopRole}
               </div>
             </div>

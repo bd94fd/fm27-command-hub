@@ -58,7 +58,9 @@ import {
   formatCompactMoney,
   formatCompactWeeklyWage,
   formatCompactWeeklyWageOrZero,
+  formatDisplayDate,
   formatMonthlyMoney,
+  formatPlayedMinutes,
   formatSignedWeeklyWageDelta,
   formatStarRating,
   MISSING_VALUE,
@@ -1763,7 +1765,7 @@ export function buildOfflineTacticalBriefingCore(
       (a) => a.status === 'breached' || a.status === 'at_risk',
     );
     const snapshotLines: string[] = [
-      `- **Save Date:** ${saveDate} | **Standing:** ${input.leagueStandingSub || '--'}`,
+      `- **Save Date:** ${formatDisplayDate(saveDate)} | **Standing:** ${input.leagueStandingSub || '--'}`,
       `- **Finances:** Balance ${input.balance || '--'} | Wage Spend ${input.wageSpend || '--'}`,
     ];
     if (scopeBreakdown.competitive.played > 0) {
@@ -1780,7 +1782,7 @@ export function buildOfflineTacticalBriefingCore(
       );
     } else if (compSummary.played > 0) {
       snapshotLines.push(
-        `- **Competitive Record:** ${compSummary.wins}W-${compSummary.draws}D-${compSummary.losses}L (${compSummary.played} played, ${compSummary.points} pts, xG Diff ${compSummary.xgDiff >= 0 ? '+' : ''}${compSummary.xgDiff.toFixed(2)})`,
+        `- **Competitive Record:** ${compSummary.wins}W-${compSummary.draws}D-${compSummary.losses}L (${compSummary.played} played, ${compSummary.points} pts, xG Diff ${compSummary.xgDiff > 0 ? '+' : ''}${compSummary.xgDiff.toFixed(2)})`,
       );
     } else {
       snapshotLines.push('- **Competitive Record:** No competitive matches logged yet');
@@ -2095,7 +2097,7 @@ export function buildOfflineTacticalBriefingCore(
             isFiniteNum(player.goals) && isFiniteNum(player.xG) ? player.goals - player.xG : null;
           const finishingDeltaLabel =
             finishingDelta !== null
-              ? `${finishingDelta >= 0 ? '+' : ''}${finishingDelta.toFixed(2)}`
+              ? `${finishingDelta > 0 ? '+' : ''}${finishingDelta.toFixed(2)}`
               : MISSING_VALUE;
           const resolvedMonthsLeft = resolvePlayerContractMonthsLeft(player, saveDate);
           const sortedRatings = player.positionRatings
@@ -2119,20 +2121,16 @@ export function buildOfflineTacticalBriefingCore(
               : isLoanedOut
                 ? `- **Contract Status:** Loaned Out · Retained Club Wage ${
                     clubWageShare !== null
-                      ? clubWageShare === 0
-                        ? `${currencySymbol}0/wk`
-                        : formatCompactWeeklyWage(clubWageShare, currencySymbol)
+                      ? formatCompactWeeklyWageOrZero(clubWageShare, currencySymbol)
                       : 'Unlisted'
-                  } · Club Contract Expires ${expiryLabel(player.expires || MISSING_VALUE)}`
+                  } · Club Contract Expires ${expiryLabel(formatDisplayDate(player.expires || MISSING_VALUE))}`
                 : isVerifiedIncomingLoanPlayer(player)
                   ? `- **Contract Status:** Incoming Loan · Club Wage Share ${
                       clubWageShare !== null
-                        ? clubWageShare === 0
-                          ? `${currencySymbol}0/wk`
-                          : formatCompactWeeklyWage(clubWageShare, currencySymbol)
+                        ? formatCompactWeeklyWageOrZero(clubWageShare, currencySymbol)
                         : 'Unlisted'
-                    } · Loan Ends ${expiryLabel(player.loanDetails?.loanEnd?.trim() || player.expires || MISSING_VALUE)}`
-                  : `- **Contract Status:** Wage ${clubWageShare !== null && clubWageShare > 0 ? formatCompactWeeklyWage(clubWageShare, currencySymbol) : 'Unlisted'} · Expires ${expiryLabel(player.expires || MISSING_VALUE)}`;
+                    } · Loan Ends ${expiryLabel(formatDisplayDate(player.loanDetails?.loanEnd?.trim()) !== MISSING_VALUE ? formatDisplayDate(player.loanDetails?.loanEnd?.trim()) : formatDisplayDate(player.expires || MISSING_VALUE))}`
+                  : `- **Contract Status:** Wage ${clubWageShare !== null && clubWageShare > 0 ? formatCompactWeeklyWage(clubWageShare, currencySymbol) : 'Unlisted'} · Expires ${expiryLabel(formatDisplayDate(player.expires || MISSING_VALUE))}`;
           lines.push(
             `- **Star Ratings & Role Profile:** Current ${formatStarRating(player.ability)} / Potential ${formatStarRating(player.potential)} · Status: ${isLoanedOut ? 'Loaned Out' : player.status}${player.isCaptain ? ' · Club Captain' : player.isViceCaptain ? ' · Vice-Captain' : ''} · Active Roles: ${player.ipRole} (IP) / ${player.oopRole} (OOP)`,
             `- **Positional Familiarity:** ${
@@ -2140,7 +2138,7 @@ export function buildOfflineTacticalBriefingCore(
                 ? sortedRatings.map(([pos, score]) => `${pos} (${Math.round(score)}/20)`).join(', ')
                 : `${player.position}${player.secondaryPositions?.length ? ` (secondary: ${player.secondaryPositions.join(', ')})` : ''}`
             }`,
-            `- **Season Production:** Apps ${player.apps || '0'} (${fmtN(player.minutes)} mins) · Goals ${fmtN(player.goals)} vs ${fmtN(player.xG, 2)} xG (${finishingDeltaLabel}) · Assists ${fmtN(player.assists)} vs ${fmtN(player.xA, 2)} xA · Avg Rating ${fmtN(player.rating, 2, true)}`,
+            `- **Season Production:** Apps ${player.apps || '0'} (${formatPlayedMinutes(player.minutes)}) · Goals ${fmtN(player.goals)} vs ${fmtN(player.xG, 2)} xG (${finishingDeltaLabel}) · Assists ${fmtN(player.assists)} vs ${fmtN(player.xA, 2)} xA · Avg Rating ${fmtN(player.rating, 2, true)}`,
             contractStatusLine,
           );
           if (advice) {
@@ -2617,7 +2615,7 @@ export function buildOfflineTacticalBriefingCore(
 
       if (nextOpponentStanding) {
         lines.push(
-          `- **Opponent Standing:** ${nextOpponentStanding.clubName} (#${nextOpponentStanding.position}, ${nextOpponentStanding.points} pts from ${nextOpponentStanding.played} GP, ${nextOpponentStanding.goalDiff >= 0 ? '+' : ''}${nextOpponentStanding.goalDiff} GD)`,
+          `- **Opponent Standing:** ${nextOpponentStanding.clubName} (#${nextOpponentStanding.position}, ${nextOpponentStanding.points} pts from ${nextOpponentStanding.played} GP, ${nextOpponentStanding.goalDiff > 0 ? '+' : ''}${nextOpponentStanding.goalDiff} GD)`,
         );
       }
 
@@ -2654,7 +2652,7 @@ export function buildOfflineTacticalBriefingCore(
               absences,
               6,
               (a) =>
-                `${a.playerName} (${a.position}, ${a.kind}${a.detail ? `: ${a.detail}` : ''}${a.expectedReturn ? `, return ${a.expectedReturn}` : ''})`,
+                `${a.playerName} (${a.position}, ${a.kind}${a.detail ? `: ${a.detail}` : ''}${a.expectedReturn ? `, return ${formatDisplayDate(a.expectedReturn)}` : ''})`,
               '; ',
             )}`,
           );
@@ -2688,7 +2686,7 @@ export function buildOfflineTacticalBriefingCore(
               let val = MISSING_VALUE;
               if (validXi !== null && validOpp !== null) {
                 const delta = Math.round((validXi - validOpp) * 10) / 10;
-                val = `${validXi.toFixed(1)} vs ${validOpp.toFixed(1)} (${delta >= 0 ? '+' : ''}${delta.toFixed(1)})`;
+                val = `${validXi.toFixed(1)} vs ${validOpp.toFixed(1)} (${delta > 0 ? '+' : ''}${delta.toFixed(1)})`;
               } else if (validOpp !== null) {
                 val = validOpp.toFixed(1);
               } else if (validXi !== null) {

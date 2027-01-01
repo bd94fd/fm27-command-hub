@@ -410,7 +410,7 @@ export function buildPlayVsInstructionsReport(
   // 4. Net xG Balance
   if (avgXgFor !== null && avgXgAgainst !== null) {
     const netXg = round2(avgXgFor - avgXgAgainst);
-    const sign = netXg >= 0 ? '+' : '';
+    const sign = netXg > 0 ? '+' : '';
     let status: InstructionCheckStatus = 'aligned';
     let verdict = `Positive net xG (${sign}${netXg}/match) shows your system is winning the territorial battle.`;
     if (netXg < -0.25) {

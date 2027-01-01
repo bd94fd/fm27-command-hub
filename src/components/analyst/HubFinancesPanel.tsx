@@ -6,6 +6,7 @@ import {
   DEFAULT_CURRENCY_SYMBOL,
   MISSING_VALUE,
   formatCompactAnnualMoney,
+  formatDisplayDate,
   formatExactWeeklyWage,
   formatSignedWeeklyWageDelta,
   resolveCurrencySymbol,
@@ -1022,9 +1023,9 @@ export const HubFinancesPanel: React.FC<HubFinancesPanelProps> = ({
                   deal.type.trim().toLowerCase() !== deal.name.trim().toLowerCase();
                 const dateRange =
                   deal.start && deal.start !== '--'
-                    ? `${deal.start}${deal.expires && deal.expires !== '--' ? ` to ${deal.expires}` : ''}`
+                    ? `${formatDisplayDate(deal.start)}${deal.expires && deal.expires !== '--' ? ` to ${formatDisplayDate(deal.expires)}` : ''}`
                     : deal.expires && deal.expires !== '--'
-                      ? `Ends ${deal.expires}`
+                      ? `Ends ${formatDisplayDate(deal.expires)}`
                       : '';
                 const subtitle = [showDealType ? deal.type : '', dateRange]
                   .filter(Boolean)

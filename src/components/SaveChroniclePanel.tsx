@@ -48,7 +48,7 @@ import type { SeasonRecapLeagueSnapshot } from '../utils/seasonRecapAwards';
 import { subscribeCrossTabStore } from '../services/crossTabSync';
 import { feedback } from '../utils/feedbackBus';
 import { captureEvent, reportStorageWriteFailure, reportWorkflowFailure } from '../utils/telemetry';
-import { MISSING_VALUE } from '../utils/formatting';
+import { MISSING_VALUE, formatDisplayDate } from '../utils/formatting';
 import { parseSaveDateMs } from '../utils/saveJourneyTimeline';
 import { FilterResultsStatus } from './ui/FilterResultsStatus';
 import { SectionHeading } from './ui/SectionHeading';
@@ -858,7 +858,7 @@ export const SaveChroniclePanel: React.FC<SaveChroniclePanelProps> = ({
     emptyText: string,
   ) => (
     <div className="rounded-lg border border-slate-800 bg-slate-900 p-3 space-y-1.5">
-      <div className={`type-label uppercase ${titleCls}`}>{title}</div>
+      <div className={`heading-card ${titleCls}`}>{title}</div>
       {list.length > 0 ? (
         list.slice(0, 5).map((player) => (
           <div
@@ -1373,7 +1373,7 @@ export const SaveChroniclePanel: React.FC<SaveChroniclePanelProps> = ({
                   </div>
                   <span className="font-mono type-meta tabular-nums text-slate-400">
                     {selectedEnriched.latestSnapshotDate
-                      ? `Saved Snapshot · ${selectedEnriched.latestSnapshotDate}`
+                      ? `Saved Snapshot · ${formatDisplayDate(selectedEnriched.latestSnapshotDate)}`
                       : 'No snapshot matched in range'}
                   </span>
                 </div>

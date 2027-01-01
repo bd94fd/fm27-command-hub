@@ -9,6 +9,7 @@ import {
   DEFAULT_CURRENCY_SYMBOL,
   formatClubMoney,
   formatCompactWeeklyWage,
+  formatDisplayDate,
   formatSignedWeeklyWageDelta,
   type CurrencySymbol,
 } from './formatting';
@@ -353,7 +354,7 @@ export function evaluateSquadPlayerCard(
   ) {
     primaryRisk = `Stamina ${decodedStamina}/20 — Window 1 (60–63') sub candidate`;
   } else if (contractMonthsLeft !== null && contractMonthsLeft <= 6) {
-    primaryRisk = `Contract expires in ${Math.max(0, contractMonthsLeft)}m (${player.expires})`;
+    primaryRisk = `Contract expires in ${Math.max(0, contractMonthsLeft)}m (${formatDisplayDate(player.expires)})`;
   }
 
   // Value efficiency vs division/squad median wage
@@ -590,7 +591,7 @@ export function evaluateScoutTargetCard(
 
   const starterBit =
     starter && starterDnaDelta !== null
-      ? `${starterDnaDelta >= 0 ? '+' : ''}${starterDnaDelta} DNA vs ${starter.name.split(' ').slice(-1)[0]}`
+      ? `${starterDnaDelta > 0 ? '+' : ''}${starterDnaDelta} DNA vs ${starter.name.split(' ').slice(-1)[0]}`
       : depth.label;
 
   const roleFitLabel = roleFit.fitPct !== null ? `${roleFit.fitPct}% role fit` : 'Role fit unrated';

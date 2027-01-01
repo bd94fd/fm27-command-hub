@@ -70,7 +70,7 @@ export const EmptyStatePanel: React.FC<EmptyStatePanelProps> = ({
       <div className="mx-auto mb-2.5 flex h-10 w-10 items-center justify-center rounded-full bg-emerald-500/10 text-emerald-400">
         {icon ?? <FolderOpen className="h-5 w-5" />}
       </div>
-      <SectionHeading level={headingLevel} scale="card" className="text-slate-100">
+      <SectionHeading level={headingLevel} className="text-slate-100">
         {copy.title}
       </SectionHeading>
       <p className="mx-auto mt-1.5 max-w-md text-xs leading-relaxed text-slate-400">

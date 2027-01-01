@@ -23,7 +23,13 @@ import {
 } from './managerActionRadar';
 import { buildNextMatchBriefing, type NextMatchBriefing } from './nextMatchBriefing';
 import { classifyMatchEntryBucket } from './matchScopeHelpers';
-import { DEFAULT_CURRENCY_SYMBOL, resolveCurrencySymbol, type CurrencySymbol } from './formatting';
+import {
+  DEFAULT_CURRENCY_SYMBOL,
+  formatDisplayDate,
+  formatPlayedMinutes,
+  resolveCurrencySymbol,
+  type CurrencySymbol,
+} from './formatting';
 import { countMissingNonBoardStaffRoles } from './staffStandardRoles';
 import { CANONICAL_LABELS } from './sectionLabels';
 import { isLoanedOutSquadPlayer } from './loanSemantics';
@@ -161,7 +167,7 @@ export function buildMobileClubHomeSummary({
       if (player.goals > 0) stats.push(`${player.goals}G`);
       if (player.assists > 0) stats.push(`${player.assists}A`);
       if (stats.length === 0 && player.minutes > 0) {
-        stats.push(`${player.minutes}'`);
+        stats.push(formatPlayedMinutes(player.minutes));
       }
       return {
         player,
@@ -286,7 +292,7 @@ export function buildTodayAdminTiles({
     compMatches.length > 0 ? ((compW * 3 + compD) / compMatches.length).toFixed(2) : null;
   const hasJourneyDiff = Boolean(latestJourneyReport);
   const diffDateSpan = latestJourneyReport
-    ? `${latestJourneyReport.fromDate} → ${latestJourneyReport.toDate}`
+    ? `${formatDisplayDate(latestJourneyReport.fromDate)} → ${formatDisplayDate(latestJourneyReport.toDate)}`
     : null;
   const journeyHeadline =
     hasJourneyDiff && hasUnreadJourneyDiff

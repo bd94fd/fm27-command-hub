@@ -205,7 +205,7 @@ export function projectFinanceScenario(input: FinanceScenarioInput): FinanceScen
     balanceAfter,
     balanceAfterLabel: formatClubMoney(balanceAfter, resolvedCurrency),
     monthlyNetAfter,
-    monthlyNetAfterLabel: `${monthlyNetAfter >= 0 ? '+' : ''}${formatClubMoney(monthlyNetAfter, resolvedCurrency)}/mo`,
+    monthlyNetAfterLabel: `${monthlyNetAfter > 0 ? '+' : ''}${formatClubMoney(monthlyNetAfter, resolvedCurrency)}/mo`,
     runwayMonthsBefore,
     runwayMonthsAfter,
     runwayBeforeLabel,

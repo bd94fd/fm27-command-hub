@@ -345,7 +345,7 @@ test('formatSignedClubMoney marks the direction of a change in compact money', (
   assert.equal(formatSignedClubMoney(12_400), '+£12K');
   assert.equal(formatSignedClubMoney(1_200_000), '+£1.20M');
   assert.equal(formatSignedClubMoney(950), '+£950');
-  assert.equal(formatSignedClubMoney(0), '+£0');
+  assert.equal(formatSignedClubMoney(0), '£0');
   assert.equal(formatSignedClubMoney(-802_000), '-£802K');
   assert.equal(formatSignedClubMoney(-500, '€'), '-€500');
   assert.equal(formatSignedClubMoney(null), '--');

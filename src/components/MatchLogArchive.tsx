@@ -175,7 +175,7 @@ export function buildDeterministicPostMatchDebrief(m: MatchLogEntry): PostMatchD
 
   const xgAndExecutionAudit = [
     xgFor !== null && xgAg !== null
-      ? `xG: ${xgFor.toFixed(2)} For vs ${xgAg.toFixed(2)} Against (Finishing delta ${(gf - xgFor >= 0 ? '+' : '') + (gf - xgFor).toFixed(2)}G)`
+      ? `xG: ${xgFor.toFixed(2)} For vs ${xgAg.toFixed(2)} Against (Finishing delta ${(gf - xgFor > 0 ? '+' : '') + (gf - xgFor).toFixed(2)}G)`
       : `Scoreline: ${scoreTag}`,
     cupNote,
     m.shotsFor && m.shotsFor !== '—'
@@ -1273,7 +1273,7 @@ const MatchLogArchiveInner: React.FC<MatchLogArchiveProps> = ({
                   </span>
                   <span className="type-meta text-slate-300">
                     {card.rec.xgDiff !== null
-                      ? `xGD ${card.rec.xgDiff >= 0 ? '+' : ''}${card.rec.xgDiff.toFixed(2)}`
+                      ? `xGD ${card.rec.xgDiff > 0 ? '+' : ''}${card.rec.xgDiff.toFixed(2)}`
                       : 'No xG'}
                   </span>
                 </div>
@@ -1298,7 +1298,7 @@ const MatchLogArchiveInner: React.FC<MatchLogArchiveProps> = ({
               <>
                 {filteredXgStats.goalsFor} : {filteredXgStats.goalsAgainst}{' '}
                 <span className="text-sm font-semibold text-slate-400">
-                  ({filteredXgStats.goalsFor - filteredXgStats.goalsAgainst >= 0 ? '+' : ''}
+                  ({filteredXgStats.goalsFor - filteredXgStats.goalsAgainst > 0 ? '+' : ''}
                   {filteredXgStats.goalsFor - filteredXgStats.goalsAgainst})
                 </span>
               </>
@@ -1316,7 +1316,7 @@ const MatchLogArchiveInner: React.FC<MatchLogArchiveProps> = ({
             valueClassName={filteredXgStats.count > 0 ? undefined : 'text-slate-400'}
             sublabel={
               filteredXgStats.count > 0
-                ? `xGD ${desktopXgDiff >= 0 ? '+' : ''}${desktopXgDiff.toFixed(2)} · Fin ${filteredXgStats.xgGoalsFor - filteredXgStats.totalXgFor >= 0 ? '+' : ''}${(filteredXgStats.xgGoalsFor - filteredXgStats.totalXgFor).toFixed(2)}`
+                ? `xGD ${desktopXgDiff > 0 ? '+' : ''}${desktopXgDiff.toFixed(2)} · Fin ${filteredXgStats.xgGoalsFor - filteredXgStats.totalXgFor > 0 ? '+' : ''}${(filteredXgStats.xgGoalsFor - filteredXgStats.totalXgFor).toFixed(2)}`
                 : 'No xG tracked'
             }
             sublabelClassName={
@@ -1475,7 +1475,7 @@ const MatchLogArchiveInner: React.FC<MatchLogArchiveProps> = ({
                     </div>
                     <span className="type-meta font-mono tabular-nums text-slate-400">
                       {momentumSummary.actualPoints} pts vs {momentumSummary.expectedPoints} xPts (
-                      {momentumSummary.pointsDelta >= 0 ? '+' : ''}
+                      {momentumSummary.pointsDelta > 0 ? '+' : ''}
                       {momentumSummary.pointsDelta})
                     </span>
                   </div>
@@ -1489,7 +1489,7 @@ const MatchLogArchiveInner: React.FC<MatchLogArchiveProps> = ({
                     <div className="flex flex-wrap gap-2 pt-1 type-meta font-mono tabular-nums text-slate-300">
                       <span className="px-2 py-0.5 rounded-md bg-slate-800">
                         Goals vs xG: {momentumSummary.goalsFor} vs {momentumSummary.xGFor} (
-                        {momentumSummary.finishingDelta >= 0 ? '+' : ''}
+                        {momentumSummary.finishingDelta > 0 ? '+' : ''}
                         {momentumSummary.finishingDelta})
                       </span>
                       <span className="px-2 py-0.5 rounded-md bg-slate-800">
@@ -1623,7 +1623,7 @@ const MatchLogArchiveInner: React.FC<MatchLogArchiveProps> = ({
                         }`}
                       >
                         {filteredXgStats.count > 0
-                          ? `xGD ${desktopXgDiff >= 0 ? '+' : ''}${desktopXgDiff.toFixed(2)}`
+                          ? `xGD ${desktopXgDiff > 0 ? '+' : ''}${desktopXgDiff.toFixed(2)}`
                           : 'No xG'}
                       </span>
                     </div>

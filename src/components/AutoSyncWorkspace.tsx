@@ -2499,7 +2499,7 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
                   className="w-4 h-4 text-amber-400 shrink-0 mt-0.5"
                 />
                 <div className="space-y-1 min-w-0">
-                  <div className="font-bold text-amber-200 leading-snug">
+                  <div className="heading-card text-amber-200 leading-snug">
                     Sync Status Warning · {activePreFlightValidation.warningTitle}
                   </div>
                   <p className="type-body text-amber-100/90 leading-relaxed">
@@ -2767,11 +2767,7 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
               }) && (
                 <div className="rounded-xl border surface-recessed p-3 space-y-2">
                   <div className="flex items-center justify-between gap-2">
-                    <SectionHeading
-                      level={isCompactShell ? 2 : 3}
-                      scale="card"
-                      className="text-slate-200"
-                    >
+                    <SectionHeading level={isCompactShell ? 2 : 3} className="text-slate-200">
                       Start with your squad
                     </SectionHeading>
                     <IconButton
@@ -2812,11 +2808,7 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
                 <div className="rounded-xl border surface-recessed p-3 sm:p-4 space-y-1.5">
                   <div className="flex items-center gap-2">
                     <Sparkles className="w-4 h-4 shrink-0 text-emerald-400" aria-hidden="true" />
-                    <SectionHeading
-                      level={isCompactShell ? 2 : 3}
-                      scale="card"
-                      className="text-slate-100"
-                    >
+                    <SectionHeading level={isCompactShell ? 2 : 3} className="text-slate-100">
                       Ask your FM27 Tactical Analyst
                     </SectionHeading>
                   </div>

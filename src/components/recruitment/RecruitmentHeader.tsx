@@ -183,8 +183,8 @@ export const RecruitmentHeader: React.FC<RecruitmentHeaderProps> = ({
       return projectedWageRoom.projectedWageRoomLabel;
     }
     const headroomRounded = Math.round(headroom);
-    if (headroomRounded === 0) return `${currencySymbol}0/wk on cap`;
     const compactDelta = formatSignedWeeklyWageDelta(headroomRounded, currencySymbol, 'compact');
+    if (headroomRounded === 0) return `${compactDelta} on cap`;
     return headroomRounded > 0 ? `${compactDelta} under cap` : `${compactDelta} over cap`;
   })();
 

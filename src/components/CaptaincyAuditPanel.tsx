@@ -85,7 +85,7 @@ export const CaptaincyAuditPanel: React.FC<CaptaincyAuditPanelProps> = ({
               key={label}
               className="rounded-lg border border-slate-800 bg-slate-900 p-3 space-y-1"
             >
-              <div className="type-label uppercase text-slate-400">{label}</div>
+              <div className="heading-card text-slate-300">{label}</div>
               {holder ? (
                 <>
                   <div className="flex flex-wrap items-center justify-between gap-1.5">
@@ -93,16 +93,14 @@ export const CaptaincyAuditPanel: React.FC<CaptaincyAuditPanelProps> = ({
                       <button
                         type="button"
                         onClick={() => onSelectPlayer(holder.playerId)}
-                        className={`text-xs truncate max-w-full ${PLAYER_DRILLDOWN_BUTTON_CLASS}`}
+                        className={`heading-card truncate max-w-full ${PLAYER_DRILLDOWN_BUTTON_CLASS}`}
                       >
                         {holder.name}
                       </button>
                     ) : (
-                      <span className="text-xs font-bold text-slate-100 truncate">
-                        {holder.name}
-                      </span>
+                      <span className="heading-card text-slate-100 truncate">{holder.name}</span>
                     )}
-                    <span className="font-mono type-meta text-slate-400">
+                    <span className="font-mono tabular-nums type-meta text-slate-400">
                       Lead {holder.leadership ?? MISSING_VALUE}
                     </span>
                   </div>
@@ -134,11 +132,11 @@ export const CaptaincyAuditPanel: React.FC<CaptaincyAuditPanelProps> = ({
           className={`${report.concerns.length > 0 ? 'xl:col-span-5' : 'xl:col-span-9'} space-y-2 min-w-0`}
         >
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-1.5 type-label uppercase text-emerald-300 font-semibold">
+            <div className="flex items-center gap-1.5 heading-card text-emerald-300">
               <UserCheck className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
               <span>Top 3 Permanent Candidates</span>
             </div>
-            <span className="font-mono type-meta text-slate-400">
+            <span className="font-mono tabular-nums type-meta text-slate-400">
               {report.eligibleCount} eligible (23+, 12m+)
             </span>
           </div>
@@ -156,19 +154,21 @@ export const CaptaincyAuditPanel: React.FC<CaptaincyAuditPanelProps> = ({
                 >
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex flex-wrap items-center gap-1.5 min-w-0">
-                      <span className="font-mono text-xs font-bold text-amber-300">#{c.rank}</span>
+                      <span className="font-mono tabular-nums text-xs font-bold text-amber-300">
+                        #{c.rank}
+                      </span>
                       {onSelectPlayer ? (
                         <button
                           type="button"
                           onClick={() => onSelectPlayer(c.playerId)}
-                          className={`text-xs truncate max-w-full ${PLAYER_DRILLDOWN_BUTTON_CLASS}`}
+                          className={`heading-card truncate max-w-full ${PLAYER_DRILLDOWN_BUTTON_CLASS}`}
                         >
                           {c.name}
                         </button>
                       ) : (
-                        <span className="text-xs font-bold text-slate-100 truncate">{c.name}</span>
+                        <span className="heading-card text-slate-100 truncate">{c.name}</span>
                       )}
-                      <span className="font-mono type-meta text-slate-400">
+                      <span className="font-mono tabular-nums type-meta text-slate-400">
                         {c.position} · {c.age}y
                       </span>
                       {c.isCurrentCaptain && (
@@ -187,7 +187,7 @@ export const CaptaincyAuditPanel: React.FC<CaptaincyAuditPanelProps> = ({
                     </span>
                   </div>
 
-                  <div className="flex flex-wrap items-center gap-2 font-mono type-meta text-slate-300">
+                  <div className="flex flex-wrap items-center gap-2 font-mono tabular-nums type-meta text-slate-300">
                     <span>Lead {c.leadership ?? MISSING_VALUE}</span>
                     <span>Det {c.determination ?? MISSING_VALUE}</span>
                     <span>Team {c.teamwork ?? MISSING_VALUE}</span>
@@ -215,7 +215,7 @@ export const CaptaincyAuditPanel: React.FC<CaptaincyAuditPanelProps> = ({
         {/* Succession & Dressing-Room Concerns */}
         {report.concerns.length > 0 && (
           <div className="xl:col-span-4 space-y-1.5 min-w-0">
-            <div className="flex flex-wrap items-center gap-1.5 type-label uppercase text-rose-300 font-semibold">
+            <div className="flex flex-wrap items-center gap-1.5 heading-card text-rose-300">
               <AlertTriangle className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
               <span>Dressing-Room &amp; Succession Concerns ({report.concerns.length})</span>
             </div>
@@ -230,7 +230,7 @@ export const CaptaincyAuditPanel: React.FC<CaptaincyAuditPanelProps> = ({
                   }`}
                 >
                   <div className="flex flex-wrap items-center justify-between gap-1">
-                    <span className="font-semibold text-slate-100">{concern.title}</span>
+                    <span className="heading-card text-slate-100">{concern.title}</span>
                     {onSelectPlayer && concern.playerId ? (
                       <button
                         type="button"

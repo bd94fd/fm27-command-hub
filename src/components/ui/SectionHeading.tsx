@@ -70,11 +70,11 @@ interface SectionHeadingBaseProps {
 
 export type SectionHeadingProps = SectionHeadingBaseProps &
   (
-    | { level: 1; scale?: Exclude<SectionHeadingScale, 'eyebrow'> }
+    | { level: 1; scale?: 'page' }
     | { level: 2; scale?: 'page' | 'section' }
     | { level: 3; scale?: 'card' }
     | { level: 4; scale?: 'card' | 'eyebrow' }
-    | { level: SectionHeadingLevel; scale?: Exclude<SectionHeadingScale, 'eyebrow'> }
+    | { level: SectionHeadingLevel; scale?: undefined }
   );
 
 export const SectionHeading: React.FC<SectionHeadingProps> = ({

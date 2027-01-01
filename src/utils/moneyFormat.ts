@@ -25,12 +25,14 @@ export function formatWeeklyAmount(
   return `${currencySymbol}${Math.round(amount).toLocaleString()}/wk`;
 }
 
-/** Compact money with an explicit sign, for change labels such as `+£12K` or `-£1.20M`. */
+/** Compact money with an explicit sign, for change labels such as `+£12K`, `-£1.20M`, or `£0`. */
 export function formatSignedClubMoney(
   amount: number | null | undefined,
   currencySymbol = '£',
 ): string {
   if (amount === null || amount === undefined || !Number.isFinite(amount)) return '--';
-  const sign = amount >= 0 ? '+' : '-';
-  return `${sign}${formatClubMoney(Math.abs(amount), currencySymbol)}`;
+  const formatted = formatClubMoney(Math.abs(amount), currencySymbol);
+  if (amount === 0 || formatted === `${currencySymbol}0`) return `${currencySymbol}0`;
+  const sign = amount > 0 ? '+' : '-';
+  return `${sign}${formatted}`;
 }

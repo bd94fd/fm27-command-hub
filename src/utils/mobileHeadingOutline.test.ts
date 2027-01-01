@@ -30,7 +30,7 @@ test('TacticalWarRoom renders a visible desktop SectionHeading h1 driven by subT
   assert.match(tacticalWarRoomSource, /'Tactics: Pitch XI'/);
   assert.match(
     tacticalWarRoomSource,
-    /<SectionHeading[\s\S]*?level=\{1\}[\s\S]*?scale="section"[\s\S]*?>\s*\{tacticsSectionTitle\}\s*<\/SectionHeading>/,
+    /<SectionHeading[\s\S]*?level=\{1\}[\s\S]*?scale="page"[\s\S]*?>\s*\{tacticsSectionTitle\}\s*<\/SectionHeading>/,
   );
   assert.doesNotMatch(
     tacticalWarRoomSource,

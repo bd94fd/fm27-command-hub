@@ -6,7 +6,7 @@
  * offline briefing, shortlist context, and hydrated save context builders (R607).
  */
 
-import { DEFAULT_CURRENCY_SYMBOL, type CurrencySymbol } from './formatting';
+import { DEFAULT_CURRENCY_SYMBOL, formatExactWeeklyWage, type CurrencySymbol } from './formatting';
 import {
   isActiveClubPlayer,
   isIncomingLoanPlayer,
@@ -92,7 +92,9 @@ export function formatOptionalShortlistWage(
   options?: { locale?: boolean; prefix?: string; fallback?: string },
 ): string {
   if (typeof wagePw === 'number' && Number.isFinite(wagePw) && wagePw > 0) {
-    return `${options?.prefix ?? ''}${currencySymbol}${options?.locale ? wagePw.toLocaleString() : wagePw}/wk`;
+    const formatted = formatExactWeeklyWage(wagePw, currencySymbol);
+    const body = options?.locale ? formatted : formatted.replace(/,/g, '');
+    return `${options?.prefix ?? ''}${body}`;
   }
   return options?.fallback ?? 'Wage:?';
 }

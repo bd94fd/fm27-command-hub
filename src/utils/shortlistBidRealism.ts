@@ -11,6 +11,7 @@ import type { RecruitmentTarget } from '../types/fmSave';
 import {
   DEFAULT_CURRENCY_SYMBOL,
   formatClubMoney,
+  formatCompactAnnualMoney,
   formatExactMoney,
   resolveCurrencySymbol,
   type CurrencySymbol,
@@ -305,7 +306,7 @@ export function estimateTargetBid(
   const perYear = roundBidAmount((openingBid - upfront) / 3);
   const instalmentTip =
     openingBid >= 50_000
-      ? `3-year instalment split: ${formatClubMoney(upfront, currencySymbol)} upfront + 3×${formatClubMoney(perYear, currencySymbol)}/yr to protect immediate transfer cash.`
+      ? `3-year instalment split: ${formatClubMoney(upfront, currencySymbol)} upfront + 3×${formatCompactAnnualMoney(perYear, currencySymbol)} to protect immediate transfer cash.`
       : null;
 
   const cashTight =

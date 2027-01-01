@@ -893,9 +893,7 @@ export const WindowTransferPlannerPanel: React.FC<WindowTransferPlannerPanelProp
                 const drawerId = `${baseId}-alts-${slot.bucketCode}`;
                 const pick = slot.picked;
                 const feeLabel = pick
-                  ? pick.estimatedFee > 0
-                    ? formatCompactCurrency(pick.estimatedFee, currencySymbol)
-                    : `${currencySymbol}0`
+                  ? formatCompactCurrency(Math.max(0, pick.estimatedFee), currencySymbol)
                   : MISSING_VALUE;
                 const wageLabel = pick
                   ? formatCompactWeeklyWageOrZero(pick.expectedWagePw, currencySymbol)
@@ -1015,10 +1013,10 @@ export const WindowTransferPlannerPanel: React.FC<WindowTransferPlannerPanelProp
                         </div>
                         <div className="divide-y divide-slate-800/80">
                           {slot.alternatives.map((alt, idx) => {
-                            const altFee =
-                              alt.estimatedFee > 0
-                                ? formatCompactCurrency(alt.estimatedFee, currencySymbol)
-                                : `${currencySymbol}0`;
+                            const altFee = formatCompactCurrency(
+                              Math.max(0, alt.estimatedFee),
+                              currencySymbol,
+                            );
                             const altWage = formatCompactWeeklyWageOrZero(
                               alt.expectedWagePw,
                               currencySymbol,

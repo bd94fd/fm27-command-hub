@@ -1829,7 +1829,7 @@ export const LeagueReportPanel: React.FC<LeagueReportPanelProps> = React.memo(
                       <div className="inline-flex flex-wrap items-baseline gap-2">
                         <span className="type-label text-slate-400">Home Split</span>
                         <span className="text-sm sm:text-base font-bold font-mono tabular-nums text-emerald-400">
-                          {leagueStanding.homeSplit.points} Pts
+                          {leagueStanding.homeSplit.points} pts
                         </span>
                         <span className="type-meta font-mono tabular-nums text-slate-400">
                           {leagueStanding.homeSplit.played}GP {leagueStanding.homeSplit.won}W-
@@ -1847,7 +1847,7 @@ export const LeagueReportPanel: React.FC<LeagueReportPanelProps> = React.memo(
                       <div className="inline-flex flex-wrap items-baseline gap-2">
                         <span className="type-label text-slate-400">Away Split</span>
                         <span className="text-sm sm:text-base font-bold font-mono tabular-nums text-amber-400">
-                          {leagueStanding.awaySplit.points} Pts
+                          {leagueStanding.awaySplit.points} pts
                         </span>
                         <span className="type-meta font-mono tabular-nums text-slate-400">
                           {leagueStanding.awaySplit.played}GP {leagueStanding.awaySplit.won}W-

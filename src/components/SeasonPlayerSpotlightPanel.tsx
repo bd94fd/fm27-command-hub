@@ -572,7 +572,7 @@ export const SeasonPlayerSpotlightPanel: React.FC<SeasonPlayerSpotlightPanelProp
                   </div>
                   <SectionHeading
                     level={3}
-                    scale="section"
+                    scale="card"
                     className="text-white tracking-tight break-words"
                   >
                     {activePlayer.name}

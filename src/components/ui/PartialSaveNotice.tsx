@@ -74,15 +74,16 @@ export const PartialSaveNotice: React.FC<PartialSaveNoticeProps> = ({
         >
           {icon ?? <RefreshCw className="h-5 w-5" aria-hidden="true" />}
         </div>
-        {title && (
-          <SectionHeading
-            level={headingLevel}
-            scale={headingLevel === 2 ? 'section' : 'card'}
-            className="text-white"
-          >
-            {title}
-          </SectionHeading>
-        )}
+        {title &&
+          (headingLevel === 2 ? (
+            <SectionHeading level={2} scale="section" className="text-white">
+              {title}
+            </SectionHeading>
+          ) : (
+            <SectionHeading level={headingLevel} scale="card" className="text-white">
+              {title}
+            </SectionHeading>
+          ))}
         <p className="text-xs text-slate-400 max-w-md mx-auto leading-relaxed">{description}</p>
         {onAction && (
           <div className="pt-1">

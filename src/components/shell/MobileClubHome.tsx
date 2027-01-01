@@ -60,10 +60,10 @@ import {
   STARTER_CSV_TEMPLATE_HREF,
 } from '../../utils/onboardingCopy';
 import { useIsMobileViewport } from '../../hooks/useIsMobileViewport';
-import { SectionHeading, type SectionHeadingLevel } from '../ui/SectionHeading';
+import { SectionHeading } from '../ui/SectionHeading';
 
 export interface MobileClubHomeProps {
-  headingLevel?: SectionHeadingLevel;
+  headingLevel?: 1 | 2;
   clubName: string;
   saveDate: string;
   hasSave: boolean;
@@ -174,7 +174,7 @@ export const MobileClubHome: React.FC<MobileClubHomeProps> = ({
   onOpenShare,
 }) => {
   const isCompactShell = useIsMobileViewport('compact');
-  const resolvedHeadingLevel: SectionHeadingLevel = headingLevel ?? (isCompactShell ? 1 : 2);
+  const resolvedHeadingLevel: 1 | 2 = headingLevel ?? (isCompactShell ? 1 : 2);
 
   useEffect(() => {
     if (!isColdStartHydrated || isLoadingSampleClub || hasSave) return;

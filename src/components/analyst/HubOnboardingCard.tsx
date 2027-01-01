@@ -32,7 +32,7 @@ import { InlineAiErrorBanner } from '../InlineAiErrorBanner';
 import { StatusBanner } from '../StatusBanner';
 
 const OPTIONS_SUMMARY_CLASS =
-  'flex min-h-[44px] list-none cursor-pointer items-center justify-between gap-2 px-4 text-sm font-semibold text-slate-200 [&::-webkit-details-marker]:hidden';
+  'flex min-h-[44px] list-none cursor-pointer items-center justify-between gap-2 px-4 heading-card text-slate-200 [&::-webkit-details-marker]:hidden';
 
 export const SquadViewExportGuideBody: React.FC<{
   inline?: boolean;
@@ -94,7 +94,7 @@ export interface HubOnboardingCardProps {
   onToggleFastSync: (enabled: boolean) => void;
   onTrySampleClub?: () => void;
   isLoadingSampleClub?: boolean;
-  headingLevel?: SectionHeadingLevel;
+  headingLevel?: 1 | 2;
   importError?: HubOnboardingImportError | null;
   isVisible?: boolean;
   isColdStartHydrated?: boolean;
@@ -263,7 +263,7 @@ export const HubOnboardingCard: React.FC<HubOnboardingCardProps> = ({
             }}
             className="group text-left rounded-xl border border-slate-700 bg-slate-900/70"
           >
-            <summary className="flex min-h-[44px] list-none cursor-pointer items-center justify-between gap-2 px-4 text-sm font-semibold text-slate-200 [&::-webkit-details-marker]:hidden">
+            <summary className="flex min-h-[44px] list-none cursor-pointer items-center justify-between gap-2 px-4 heading-card text-slate-200 [&::-webkit-details-marker]:hidden">
               <span>Where is my save file?</span>
               <ChevronDown className="w-4 h-4 shrink-0 text-slate-400 transition-transform group-open:rotate-180" />
             </summary>
@@ -293,7 +293,7 @@ export const HubOnboardingCard: React.FC<HubOnboardingCardProps> = ({
             }}
             className="group text-left rounded-xl border border-slate-700 bg-slate-900/70"
           >
-            <summary className="flex min-h-[44px] list-none cursor-pointer items-center justify-between gap-2 px-4 text-sm font-semibold text-slate-200 [&::-webkit-details-marker]:hidden">
+            <summary className="flex min-h-[44px] list-none cursor-pointer items-center justify-between gap-2 px-4 heading-card text-slate-200 [&::-webkit-details-marker]:hidden">
               <span>How to export a squad view</span>
               <ChevronDown className="w-4 h-4 shrink-0 text-slate-400 transition-transform group-open:rotate-180" />
             </summary>
@@ -310,7 +310,7 @@ export const HubOnboardingCard: React.FC<HubOnboardingCardProps> = ({
         </div>
 
         <div className="space-y-1.5 text-left">
-          <SectionHeading level={subHeadingLevel} scale="card" className="text-slate-300">
+          <SectionHeading level={subHeadingLevel} className="text-slate-300">
             What happens next
           </SectionHeading>
           <ol className="grid grid-cols-1 sm:grid-cols-3 gap-2">
@@ -476,7 +476,7 @@ export const HubOnboardingCard: React.FC<HubOnboardingCardProps> = ({
 
         <div className="space-y-1.5 text-left">
           <div className="flex items-center justify-between gap-2">
-            <SectionHeading level={subHeadingLevel} scale="card" className="text-slate-300">
+            <SectionHeading level={subHeadingLevel} className="text-slate-300">
               After it loads, start with
             </SectionHeading>
             <span className="type-meta font-medium text-slate-400">

@@ -508,7 +508,7 @@ export const MatchPrepCard: React.FC<MatchPrepCardProps> = ({
               <div className="type-label text-slate-400">Opponent Standing</div>
               <div className="type-kpi-value text-slate-100">
                 #{opponentStanding.position} · {opponentStanding.points} pts (
-                {opponentStanding.goalDiff >= 0 ? '+' : ''}
+                {opponentStanding.goalDiff > 0 ? '+' : ''}
                 {opponentStanding.goalDiff} GD)
               </div>
             </div>

@@ -1306,7 +1306,7 @@ function computeSquadTransferAudit(
       } else {
         priority = 'Low';
         headline = `Loaned in${parentClubNote} — track form & squad contribution`;
-        rationale = `Borrowed player (Age ${formatAge(p.age)}, ${formatStarRating(p.ability)}/${formatStarRating(p.potential)}${wageShareNote}${p.expires && p.expires !== '--' ? `, loan ends ${p.expires}` : ''}) contributing to current-season ${positionCode} depth.`;
+        rationale = `Borrowed player (Age ${formatAge(p.age)}, ${formatStarRating(p.ability)}/${formatStarRating(p.potential)}${wageShareNote}${p.expires && p.expires !== '--' ? `, loan ends ${formatDisplayDate(p.expires)}` : ''}) contributing to current-season ${positionCode} depth.`;
         recommendedMove = `Track loan form and match minutes; plan ${positionCode} cover or explore a permanent move before the loan expires.`;
       }
     }
@@ -1315,7 +1315,7 @@ function computeSquadTransferAudit(
       verdict = 'Hold';
       priority = 'Low';
       headline = `Currently On Trial — evaluate before trial ends`;
-      rationale = `Age ${formatAge(p.age)} (${formatStarRating(p.ability)}/${formatStarRating(p.potential)}, trial ends ${p.expires}) is on a temporary trial, not a permanent club contract.`;
+      rationale = `Age ${formatAge(p.age)} (${formatStarRating(p.ability)}/${formatStarRating(p.potential)}, trial ends ${formatDisplayDate(p.expires)}) is on a temporary trial, not a permanent club contract.`;
       recommendedMove = `Assess in training and friendlies; offer a ${formatExactMoney(0, resolvedCurrency)} free transfer if he upgrades the squad, or end trial.`;
     }
     // 0a2. Club-owned players currently Loaned Out -> Monitor loan minutes & reintegration (not matchday-available)
@@ -1327,7 +1327,7 @@ function computeSquadTransferAudit(
           ? `, retained club wage ${formatWeeklyWage(resolvedPlayerWage, resolvedCurrency)}`
           : '';
       headline = `Currently Loaned Out — monitor development & loan minutes`;
-      rationale = `Club-owned player away on loan (Age ${formatAge(p.age)}, ${formatStarRating(p.ability)}/${formatStarRating(p.potential)}${retainedWageNote}${p.expires && p.expires !== '--' ? `, contract ends ${p.expires}` : ''}) — unavailable for current matchday cover until recalled or loan ends.`;
+      rationale = `Club-owned player away on loan (Age ${formatAge(p.age)}, ${formatStarRating(p.ability)}/${formatStarRating(p.potential)}${retainedWageNote}${p.expires && p.expires !== '--' ? `, contract ends ${formatDisplayDate(p.expires)}` : ''}) — unavailable for current matchday cover until recalled or loan ends.`;
       recommendedMove = `Monitor loan minutes, match ratings, and recall/reintegration timing before next season rather than counting him as active senior cover now.`;
     }
     // 0b. Elite Young First-Team Starter (e.g. an 18-year-old who is ALREADY our #1 / best player at his position!)
@@ -1477,8 +1477,8 @@ function computeSquadTransferAudit(
           (tierById.get(youthSuccessor.id) === 'youth_reserve' ||
             isAgeAtMost(youthSuccessor.age, 21));
         recommendedMove = youthSuccessor
-          ? `Keep for squad depth until ${p.expires}, then let expire and ${succIsTrueYouth ? 'promote' : 'hand minutes to'} ${youthSuccessor.name} (already on payroll at ${formatWeeklyWage(youthSuccessor.wagePw, resolvedCurrency)} — clears ${formatWeeklyWage(p.wagePw, resolvedCurrency)} when ${p.name} departs).`
-          : `Keep as cheap cover until ${p.expires}, then let contract expire (or accept any small Jan fee to clear ${formatWeeklyWage(p.wagePw, resolvedCurrency)} early).`;
+          ? `Keep for squad depth until ${formatDisplayDate(p.expires)}, then let expire and ${succIsTrueYouth ? 'promote' : 'hand minutes to'} ${youthSuccessor.name} (already on payroll at ${formatWeeklyWage(youthSuccessor.wagePw, resolvedCurrency)} — clears ${formatWeeklyWage(p.wagePw, resolvedCurrency)} when ${p.name} departs).`
+          : `Keep as cheap cover until ${formatDisplayDate(p.expires)}, then let contract expire (or accept any small Jan fee to clear ${formatWeeklyWage(p.wagePw, resolvedCurrency)} early).`;
       }
     }
     // 5. Sell / Transfer List vs Replace Before Selling (Surplus To Requirements OR Paid Senior Backups / Overstocked Senior Depth — protecting in-form leaders & active mentors)

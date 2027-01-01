@@ -337,10 +337,7 @@ function evaluateCandidateAgainstRoom(
     } else if (estimatedFee > availableCash) {
       affordableWithSlotRoom = false;
       if (!blockedReason) {
-        const leftLabel =
-          availableCash > 0
-            ? formatCompactCurrency(availableCash, currencySymbol)
-            : `${currencySymbol}0`;
+        const leftLabel = formatCompactCurrency(Math.max(0, availableCash), currencySymbol);
         blockedReason = `Fee (${formatCompactCurrency(estimatedFee, currencySymbol)}) exceeds remaining ${leftLabel} transfer budget`;
       }
     }
@@ -349,10 +346,10 @@ function evaluateCandidateAgainstRoom(
   if (expectedWagePw > 0 && room.weeklyWageRoom !== null && expectedWagePw > room.weeklyWageRoom) {
     affordableWithSlotRoom = false;
     if (!blockedReason) {
-      const leftWageLabel =
-        room.weeklyWageRoom > 0
-          ? formatCompactWeeklyWageOrZero(room.weeklyWageRoom, currencySymbol)
-          : `${currencySymbol}0/wk`;
+      const leftWageLabel = formatCompactWeeklyWageOrZero(
+        Math.max(0, room.weeklyWageRoom),
+        currencySymbol,
+      );
       blockedReason = `Wage (${formatCompactWeeklyWageOrZero(expectedWagePw, currencySymbol)}) exceeds remaining ${leftWageLabel} wage room`;
     }
   }
@@ -685,10 +682,10 @@ export function buildWindowTransferPlan(input: WindowTransferPlannerInput): Wind
           c.estimatedFee > roomBeforeSlot.transferCash,
       );
       if (blockedCashCandidate && roomBeforeSlot.transferCash !== null) {
-        const budgetLabel =
-          roomBeforeSlot.transferCash > 0
-            ? formatCompactCurrency(roomBeforeSlot.transferCash, currencySymbol)
-            : `${currencySymbol}0`;
+        const budgetLabel = formatCompactCurrency(
+          Math.max(0, roomBeforeSlot.transferCash),
+          currencySymbol,
+        );
         warning = `Cash targets exceed remaining ${budgetLabel} budget`;
       }
     }

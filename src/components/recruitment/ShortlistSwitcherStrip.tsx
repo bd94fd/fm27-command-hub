@@ -12,6 +12,7 @@ import { DisclosureButton } from '../DisclosureButton';
 import { Plus, Trash2, X } from 'lucide-react';
 import type { ShortlistRecord } from '../../types/fm27';
 import { useCurrency } from '../../context/CurrencyContext';
+import { formatClubMoney } from '../../utils/formatting';
 import { resolveNeighborFocusKeys, useInlineFocusHandoff } from '../../hooks/useInlineFocusHandoff';
 import { PrimaryButton } from '../ui/PrimaryButton';
 
@@ -207,7 +208,7 @@ export const ShortlistSwitcherStrip: React.FC<ShortlistSwitcherStripProps> = ({
             type="text"
             value={draftNote}
             onChange={(e) => setDraftNote(e.target.value)}
-            placeholder={`Optional note (e.g. Left-footed wingbacks <= ${currencySymbol}5M)`}
+            placeholder={`Optional note (e.g. Left-footed wingbacks <= ${formatClubMoney(5_000_000, currencySymbol)})`}
             aria-label="Custom shortlist note"
             className="flex-1 min-w-[180px] min-h-[44px] desktop-shell:min-h-[36px] rounded-lg border border-slate-700 surface-recessed px-3 py-1.5 text-xs text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-500"
           />

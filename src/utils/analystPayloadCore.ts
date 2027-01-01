@@ -11,6 +11,7 @@ import {
   MAX_LIVE_ANALYST_CONTEXT_CHARS,
 } from './tacticalAnalystContextAsync';
 import { isPlaceholderValue } from './displayValue';
+import { formatDisplayDate } from './dateFormat';
 import type { loadFm27BinaryDictionary as LoadFm27BinaryDictionaryFn } from './fm27BinaryDictionary';
 import type { buildClubGovernanceState as BuildClubGovernanceStateFn } from './clubGovernanceAndTactics';
 import { detectRawCaPaTokens } from './caPaPrivacy';
@@ -629,7 +630,7 @@ export function logTacticalAnalystPayloadDiagnostics(
   }
 
   const badge = report.passed ? 'PASS' : `WARN (${report.warnings.length})`;
-  const title = `[FM27 Analyst Payload Diagnostics] ${badge} | ${report.clubName} (${report.saveDate}) | ${report.limits.liveContextChars.toLocaleString()}/${report.limits.liveContextMaxChars.toLocaleString()} chars (${report.limits.liveUtilizationPct}%) | Server Cap ${report.limits.serverUtilizationPct}%`;
+  const title = `[FM27 Analyst Payload Diagnostics] ${badge} | ${report.clubName} (${formatDisplayDate(report.saveDate)}) | ${report.limits.liveContextChars.toLocaleString()}/${report.limits.liveContextMaxChars.toLocaleString()} chars (${report.limits.liveUtilizationPct}%) | Server Cap ${report.limits.serverUtilizationPct}%`;
 
   logger.groupCollapsed?.(title);
 

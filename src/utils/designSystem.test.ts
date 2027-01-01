@@ -762,6 +762,157 @@ test('R235/R366 AST typography ratchet: 0 non-pitch text-3xs, 0 non-pitch sub-12
     /<span> pairs a text-xs KPI value with a type-label header/,
   );
 
+  // R977: AST heading-inversion blind spots (inherited text-xs ancestor, default level={4} SectionHeading, conditional type-body sibling, type-label above nested items)
+  const r977HeadingInversions = scanSourceTypography(
+    'src/components/FakeR977Headings.tsx',
+    `export const Cards = ({ showDetail, items }: { showDetail: boolean; items: string[] }) => (
+      <div className="space-y-4">
+        <div className="rounded-xl p-3 text-xs space-y-1">
+          <div className="font-bold text-white">Inherited Card Title</div>
+          <p className="type-body text-slate-400">Body prose larger than inherited title.</p>
+        </div>
+        <div className="space-y-1">
+          <SectionHeading level={4} className="text-slate-200">
+            Implicit Eyebrow Heading
+          </SectionHeading>
+          <p className="type-body text-slate-400">Prose directly below default level 4.</p>
+        </div>
+        <div className="space-y-1">
+          <div className="type-label text-slate-400">Conditional Section</div>
+          {showDetail && <p className="type-body text-slate-300">Conditional explanation copy.</p>}
+        </div>
+        <div className="space-y-2">
+          <div className="type-label text-slate-400">Nested Group</div>
+          <div className="space-y-1">
+            {items.map((item) => (
+              <div key={item}>
+                <span className="heading-card text-white">{item}</span>
+              </div>
+            ))}
+          </div>
+        </div>
+      </div>
+    );`,
+  );
+  assert.equal(r977HeadingInversions.violations.length, 4);
+  assert.match(
+    r977HeadingInversions.violations[0],
+    /uses text-xs bold\/semibold title above type-body prose/,
+  );
+  assert.match(
+    r977HeadingInversions.violations[1],
+    /<SectionHeading scale="eyebrow"> is placed directly above type-body prose/,
+  );
+  assert.match(
+    r977HeadingInversions.violations[2],
+    /uses type-label header directly above type-body prose/,
+  );
+  assert.match(
+    r977HeadingInversions.violations[3],
+    /uses type-label header above nested type-body\/heading-card items/,
+  );
+
+  const r977ValidHeadings = scanSourceTypography(
+    'src/components/FakeR977ValidHeadings.tsx',
+    `export const Cards = ({ showDetail, items }: { showDetail: boolean; items: string[] }) => (
+      <div className="space-y-4">
+        <div className="rounded-xl p-3 text-xs space-y-1">
+          <div className="heading-card text-white">Promoted Card Title</div>
+          <p className="type-body text-slate-400">Body prose below heading-card.</p>
+        </div>
+        <div className="space-y-1">
+          <SectionHeading level={4} scale="card" className="text-slate-200">
+            Explicit Card Heading
+          </SectionHeading>
+          <p className="type-body text-slate-400">Prose directly below card scale.</p>
+        </div>
+        <div className="space-y-1">
+          <div className="heading-card text-slate-200">Conditional Section</div>
+          {showDetail && <p className="type-body text-slate-300">Conditional explanation copy.</p>}
+        </div>
+        <div className="space-y-1">
+          <div className="type-label text-slate-400">Eyebrow</div>
+          <div className="heading-card text-white">Card Title</div>
+        </div>
+        <div className="space-y-2">
+          <div className="heading-card text-slate-200">Nested Group</div>
+          <div className="space-y-1">
+            {items.map((item) => (
+              <div key={item}>
+                <span className="heading-card text-white">{item}</span>
+              </div>
+            ))}
+          </div>
+        </div>
+      </div>
+    );`,
+  );
+  assert.deepEqual(r977ValidHeadings.violations, []);
+
+  // R977: AST flat-KPI blind spots (inherited font-mono container, non-mono desktop summary, type-meta + text-sm tabular, type-meta tabular score)
+  const r977FlatKpis = scanSourceTypography(
+    'src/components/FakeR977FlatKpis.tsx',
+    `export const Kpis = () => (
+      <div className="space-y-4">
+        <div className="grid grid-cols-3 gap-2 font-mono tabular-nums">
+          <div className="rounded-lg border p-2">
+            <div className="type-meta font-sans text-slate-400">G/90</div>
+            <div className="mt-0.5 text-sm font-bold text-white">0.62</div>
+          </div>
+        </div>
+        <div className="rounded-lg border p-2">
+          <div className="type-label text-slate-400">Parent Club Status</div>
+          <div className="mt-0.5 text-sm font-semibold text-white">Squad Player</div>
+        </div>
+        <div className="rounded-lg border p-2">
+          <div className="type-meta text-slate-400">Expected Goals</div>
+          <div className="mt-0.5 text-sm font-bold tabular-nums text-white">14.2</div>
+        </div>
+        <div className="rounded-lg border p-2 text-center">
+          <div className="type-meta font-bold text-slate-200">ST</div>
+          <div className="type-meta font-mono tabular-nums text-emerald-300">19/20</div>
+        </div>
+      </div>
+    );`,
+  );
+  assert.equal(r977FlatKpis.violations.length, 4);
+  assert.match(
+    r977FlatKpis.violations[0],
+    /pairs a text-sm bold tabular KPI value with a type-meta label/,
+  );
+  assert.match(r977FlatKpis.violations[1], /pairs a text-sm KPI value with a type-label header/);
+  assert.match(
+    r977FlatKpis.violations[2],
+    /pairs a text-sm bold tabular KPI value with a type-meta label/,
+  );
+  assert.match(
+    r977FlatKpis.violations[3],
+    /pairs a type-meta tabular KPI value with a type-meta label/,
+  );
+
+  const r977ValidSteppedKpis = scanSourceTypography(
+    'src/components/FakeR977ValidKpis.tsx',
+    `export const Kpis = () => (
+      <div className="space-y-4">
+        <div className="grid grid-cols-3 gap-2 font-mono tabular-nums">
+          <div className="rounded-lg border p-2">
+            <div className="type-meta font-sans text-slate-400">G/90</div>
+            <div className="mt-0.5 text-sm sm:text-base font-bold text-white">0.62</div>
+          </div>
+        </div>
+        <div className="rounded-lg border p-2">
+          <div className="type-label text-slate-400">Parent Club Status</div>
+          <div className="mt-0.5 text-sm sm:text-base font-bold text-white">Squad Player</div>
+        </div>
+        <div className="rounded-lg border p-2 text-center">
+          <div className="type-label font-bold text-slate-200">ST</div>
+          <div className="font-mono tabular-nums text-sm sm:text-base font-bold text-emerald-300">19/20</div>
+        </div>
+      </div>
+    );`,
+  );
+  assert.deepEqual(r977ValidSteppedKpis.violations, []);
+
   // R876: AST ResponsiveChartFrame guard rejects zero-arg callbacks, unused dimension params, and fixed-viewBox SVGs using w-full h-auto
   const zeroArgChartFrame = scanSourceTypography(
     'src/components/FakeZeroArgChart.tsx',

@@ -426,7 +426,7 @@ export const SavedMatchTablesBar: React.FC<SavedMatchTablesBarProps> = ({
                               <span aria-hidden="true">·</span>
                               <span className={`font-semibold ${xgTone}`}>
                                 {record.xgDiff !== null
-                                  ? `xGD ${record.xgDiff >= 0 ? '+' : ''}${record.xgDiff.toFixed(2)}`
+                                  ? `xGD ${record.xgDiff > 0 ? '+' : ''}${record.xgDiff.toFixed(2)}`
                                   : 'No xG'}
                               </span>
                             </div>

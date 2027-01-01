@@ -126,7 +126,7 @@ export const HeadToHeadPanel: React.FC<HeadToHeadPanelProps> = ({
                     : 'space-y-1'
                 }
               >
-                <div className="type-meta text-slate-300 font-mono leading-snug">
+                <div className="type-meta text-slate-300 font-mono tabular-nums leading-snug">
                   {model.left.position} · {model.left.age ?? '--'}y · {model.left.starsLabel}
                 </div>
                 <div className="type-meta text-slate-200 font-mono tabular-nums break-words">
@@ -170,7 +170,7 @@ export const HeadToHeadPanel: React.FC<HeadToHeadPanelProps> = ({
                     : 'space-y-1'
                 }
               >
-                <div className="type-meta text-slate-300 font-mono leading-snug">
+                <div className="type-meta text-slate-300 font-mono tabular-nums leading-snug">
                   {model.right.position} · {model.right.age ?? '--'}y · {model.right.starsLabel}
                 </div>
                 <div className="type-meta text-slate-200 font-mono tabular-nums break-words">

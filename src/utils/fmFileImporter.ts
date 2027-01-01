@@ -1350,7 +1350,7 @@ export function mergeParsedPlayersIntoSquad(
       next.minutes = delta.minutes;
     }
     if (delta.rating !== undefined && delta.rating !== player.rating) {
-      changes.push(`Rating ${player.rating ?? '-'}→${delta.rating ?? '-'}`);
+      changes.push(`Rating ${player.rating ?? MISSING_VALUE}→${delta.rating ?? MISSING_VALUE}`);
       next.rating = delta.rating;
     }
     if (delta.goals !== undefined && delta.goals !== player.goals) {
@@ -1410,7 +1410,7 @@ export function mergeParsedPlayersIntoSquad(
       for (const k of attrKeys) {
         const nextVal = delta.attributes[k];
         if (nextVal !== undefined && nextVal !== player.attributes[k]) {
-          changes.push(`${k} ${player.attributes[k] ?? '-'}→${nextVal}`);
+          changes.push(`${k} ${player.attributes[k] ?? MISSING_VALUE}→${nextVal}`);
           next.attributes[k] = nextVal;
         }
       }

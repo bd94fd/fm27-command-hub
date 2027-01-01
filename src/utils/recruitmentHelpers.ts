@@ -12,7 +12,13 @@ import { formatNation } from './displayValue';
 import { resolvePositionRatingsWithPrimaryFallback } from './fmPositionParser';
 import { isActiveClubPlayer, resolveClubWeeklyWageShare } from './loanSemantics';
 import { classifyPositionGroup } from './positionGroup';
-import { DEFAULT_CURRENCY_SYMBOL, formatWeeklyWage, type CurrencySymbol } from './formatting';
+import {
+  DEFAULT_CURRENCY_SYMBOL,
+  formatClubMoney,
+  formatExactMoney,
+  formatWeeklyWage,
+  type CurrencySymbol,
+} from './formatting';
 import { resolveTargetExpectedWagePw } from './targetWagePrecedence';
 import { readValidMarketValue } from './valuationGuards';
 
@@ -553,7 +559,7 @@ export function getPlaybookContractNotes(
       (player.wagePw > 0 && bonuses.unusedSubFee >= player.wagePw * 0.1))
   ) {
     notes.push(
-      `Bloated Unused Sub Fee (${currencySymbol}${bonuses.unusedSubFee.toLocaleString()}/match) — strip or cap unused-sub bonuses in the next renewal to protect matchday cashflow.`,
+      `Bloated Unused Sub Fee (${formatExactMoney(bonuses.unusedSubFee, currencySymbol)}/match) — strip or cap unused-sub bonuses in the next renewal to protect matchday cashflow.`,
     );
   }
 
@@ -565,7 +571,7 @@ export function getPlaybookContractNotes(
       rc.amount <= 250000 && (player.ability >= 3.0 || player.potential >= 3.5);
     if (belowMarket || lowForKeyAsset) {
       notes.push(
-        `Low Release Clause (${rc.type}: ${currencySymbol}${rc.amount.toLocaleString()}) — renegotiate or remove before rival bids trigger it below true value.`,
+        `Low Release Clause (${rc.type}: ${formatExactMoney(rc.amount, currencySymbol)}) — renegotiate or remove before rival bids trigger it below true value.`,
       );
     }
   }
@@ -917,11 +923,11 @@ export function formatTargetContractSummary(
         ? parentWage > estShare
           ? `~${formatWeeklyWage(estShare, currencySymbol)} share (of ${formatWeeklyWage(parentWage, currencySymbol)})`
           : `~${formatWeeklyWage(estShare, currencySymbol)} share`
-        : `${currencySymbol}0–30% Wage Share`;
+        : `${formatClubMoney(0, currencySymbol)}–30% Wage Share`;
     return {
       primaryLabel: `Loan Candidate · ${target.currentClub || 'Parent Club'}`,
       wageLabel,
-      trialBadge: `${currencySymbol}0 Loan Fee Target`,
+      trialBadge: `${formatClubMoney(0, currencySymbol)} Loan Fee Target`,
     };
   }
   const months = resolveTargetContractExpiryMonths(target);

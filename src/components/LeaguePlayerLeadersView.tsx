@@ -694,8 +694,8 @@ export const LeaguePlayerLeadersView: React.FC<LeaguePlayerLeadersViewProps> = R
             className="surface-elevated border rounded-xl p-6 text-center space-y-3"
           >
             <p className="text-xs text-slate-400">
-              No players match {scopeLabel} · {posLabel} with at least {minMinutes.toLocaleString()}
-              &apos; played.
+              No players match {scopeLabel} · {posLabel} with at least{' '}
+              {formatPlayedMinutes(minMinutes)} played.
             </p>
             <div>
               <button

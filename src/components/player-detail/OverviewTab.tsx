@@ -227,7 +227,7 @@ export function OverviewTab({
                 className="py-3 first:pt-0 last:pb-0 flex flex-wrap items-center justify-between gap-2 text-xs"
               >
                 <div className="min-w-0 flex-1 space-y-0.5">
-                  <div className="font-bold text-white">
+                  <div className="heading-card text-white">
                     {up.target.name}{' '}
                     <span className="font-mono type-meta text-emerald-300">
                       ({up.target.primaryPosition}, Age {formatAge(up.target.age)})
@@ -270,7 +270,9 @@ export function OverviewTab({
           <div className="md:col-span-6 space-y-3 text-xs">
             <div>
               <div className="type-label text-slate-400">Card Intelligence Verdict</div>
-              <div className="text-sm font-bold text-white mt-0.5">{cardIntel.verdictLabel}</div>
+              <div className="text-sm sm:text-base font-bold text-white mt-0.5 leading-snug">
+                {cardIntel.verdictLabel}
+              </div>
               <p className="text-slate-300 mt-1 leading-relaxed">{cardIntel.inlineRationale}</p>
             </div>
             <div className="border-t border-slate-800/80 pt-3 space-y-1">

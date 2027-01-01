@@ -345,7 +345,7 @@ const DecisionImpactCard: React.FC<DecisionImpactCardProps> = React.memo(
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex flex-wrap items-center gap-2 min-w-0">
               <span aria-hidden="true" className="h-2 w-2 rounded-full bg-sky-400 shrink-0" />
-              <SectionHeading level={headingLevel} scale="card" className="text-white">
+              <SectionHeading level={headingLevel} className="text-white">
                 Before &amp; After Decision Impact
               </SectionHeading>
               {analysis && analysis.sampleWarningLevel === 'small_sample' && (
@@ -1433,7 +1433,7 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = React
         if (timelineMetric === 'avgAbility') return formatStarRating(v);
         if (timelineMetric === 'totalWagePw')
           return formatCompactWeeklyWageOrZero(v, currencySymbol);
-        if (timelineMetric === 'xgDiff') return `${v >= 0 ? '+' : ''}${v.toFixed(2)}`;
+        if (timelineMetric === 'xgDiff') return `${v > 0 ? '+' : ''}${v.toFixed(2)}`;
         return `#${Math.round(v)}`;
       };
 
@@ -1448,7 +1448,7 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = React
           return formatSignedWeeklyWageDelta(netDelta, currencySymbol, 'compact');
         }
         if (timelineMetric === 'xgDiff') {
-          return `${netDelta >= 0 ? '+' : ''}${netDelta.toFixed(2)} xGD`;
+          return `${netDelta > 0 ? '+' : ''}${netDelta.toFixed(2)} xGD`;
         }
         const placesClimbed = Math.round(firstVal - lastVal);
         if (placesClimbed === 0) return 'Unchanged';
@@ -1798,7 +1798,7 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = React
                                 : 'text-slate-400'
                           }
                         >
-                          {diff.kpiDeltas.squadCountDelta >= 0 ? '+' : ''}
+                          {diff.kpiDeltas.squadCountDelta > 0 ? '+' : ''}
                           {diff.kpiDeltas.squadCountDelta}
                         </span>
                       </div>
@@ -1925,7 +1925,7 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = React
                           <StatusBadge tone="positive" className="font-mono">
                             Competitive: {journey.competitionComparison.to.competitive.played} GP
                             {journey.competitionComparison.to.competitive.xgDiff !== null
-                              ? ` · xGD ${journey.competitionComparison.to.competitive.xgDiff >= 0 ? '+' : ''}${journey.competitionComparison.to.competitive.xgDiff.toFixed(2)}`
+                              ? ` · xGD ${journey.competitionComparison.to.competitive.xgDiff > 0 ? '+' : ''}${journey.competitionComparison.to.competitive.xgDiff.toFixed(2)}`
                               : ''}
                           </StatusBadge>
                         </div>
@@ -2005,7 +2005,7 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = React
                                     </span>
                                     <span className="type-meta text-slate-300">
                                       {bucket.rec.goalsFor}:{bucket.rec.goalsAgainst} (
-                                      {gd >= 0 ? '+' : ''}
+                                      {gd > 0 ? '+' : ''}
                                       {gd})
                                     </span>
                                   </div>
@@ -2018,7 +2018,7 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = React
                                     <span>
                                       {bucket.rec.xgFor !== null && bucket.rec.xgAgainst !== null
                                         ? `xG ${bucket.rec.xgFor.toFixed(2)}–${bucket.rec.xgAgainst.toFixed(2)} (${
-                                            (bucket.rec.xgDiff ?? 0) >= 0 ? '+' : ''
+                                            (bucket.rec.xgDiff ?? 0) > 0 ? '+' : ''
                                           }${(bucket.rec.xgDiff ?? 0).toFixed(2)})`
                                         : 'No xG data'}
                                     </span>
@@ -2342,7 +2342,7 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = React
                         ] as const
                       ).map(([heading, toneCls, items, emptyText]) => (
                         <div key={heading} className="surface-recessed rounded-xl p-3 space-y-2">
-                          <div className={`type-label ${toneCls}`}>
+                          <div className={`heading-card ${toneCls}`}>
                             {heading} ({items.length})
                           </div>
                           {items.length === 0 ? (
@@ -2354,7 +2354,7 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = React
                                 className="space-y-0.5 border-t border-slate-800/70 pt-2 first:border-t-0 first:pt-0"
                               >
                                 <div className="flex items-center justify-between gap-2">
-                                  <span className="font-semibold text-white">{item.title}</span>
+                                  <span className="heading-card text-white">{item.title}</span>
                                   {item.deltaLabel && (
                                     <span className={`font-mono type-meta ${toneCls} shrink-0`}>
                                       {item.deltaLabel}

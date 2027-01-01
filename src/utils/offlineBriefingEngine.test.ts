@@ -860,7 +860,7 @@ describe('offlineBriefingEngine', () => {
     assert.match(playerRes.analysisMarkdown, /4\.0★/);
     assert.match(playerRes.analysisMarkdown, /4\.5★/);
     assert.match(playerRes.analysisMarkdown, /ST \(20\/20\)/);
-    assert.match(playerRes.analysisMarkdown, /Apps 18 \(1520 mins\)/);
+    assert.match(playerRes.analysisMarkdown, /Apps 18 \(1,520m\)/);
     assert.match(playerRes.analysisMarkdown, /Goals 11 vs 8\.60 xG \(\+2\.40\)/);
     assert.match(playerRes.analysisMarkdown, /Assists 4 vs 2\.90 xA/);
     assert.match(playerRes.analysisMarkdown, /Avg Rating 7\.42/);
@@ -5347,7 +5347,7 @@ describe('offlineBriefingEngine', () => {
     });
     assert.match(loanEval.analysisMarkdown, /Incoming Loan/);
     assert.match(loanEval.analysisMarkdown, /£2\.50K\/wk/);
-    assert.match(loanEval.analysisMarkdown, /30\/06\/2028 \(9m left\)/);
+    assert.match(loanEval.analysisMarkdown, /2028-06-30 \(9m left\)/);
     assert.equal(/£15(?:[,.]0)?0?K\/wk/i.test(loanEval.analysisMarkdown), false);
     assert.equal(loanEval.analysisMarkdown.includes('30/06/2030'), false);
 

@@ -165,12 +165,9 @@ export const PreMatchDiagnosticsPanel: React.NamedExoticComponent<PreMatchDiagno
                 isContradiction || alert.severity === 'error' ? 'text-rose-300' : 'text-amber-300';
 
               return (
-                <div
-                  key={alert.id}
-                  className={`p-3 rounded-lg border text-xs space-y-1 ${cardCls}`}
-                >
+                <div key={alert.id} className={`p-3 rounded-lg border space-y-1 ${cardCls}`}>
                   <div className="flex items-center justify-between gap-2">
-                    <div className={`flex items-center gap-1.5 font-bold ${headerTone}`}>
+                    <div className={`flex items-center gap-1.5 type-label ${headerTone}`}>
                       <AlertTriangle className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
                       <span>{kindLabel}</span>
                     </div>
@@ -178,7 +175,7 @@ export const PreMatchDiagnosticsPanel: React.NamedExoticComponent<PreMatchDiagno
                       {alert.scope}
                     </span>
                   </div>
-                  <p className="font-semibold text-slate-100">{alert.title}</p>
+                  <p className="heading-card text-slate-100">{alert.title}</p>
                   <p className="type-body opacity-90 leading-snug">{alert.detail}</p>
                   <p className="type-meta opacity-85 leading-snug">
                     <strong className="font-semibold">Fix:</strong> {alert.recommendation}
@@ -196,7 +193,7 @@ export const PreMatchDiagnosticsPanel: React.NamedExoticComponent<PreMatchDiagno
                     : 'bg-amber-500/10 border-amber-500/40 text-amber-200'
                 }`}
               >
-                <div className="flex items-center gap-1.5 font-bold">
+                <div className="flex items-center gap-1.5 heading-card">
                   <AlertTriangle className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
                   <span>{alert.title}</span>
                 </div>

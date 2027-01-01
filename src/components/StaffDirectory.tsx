@@ -978,7 +978,7 @@ const StaffDirectoryInner: React.FC<StaffDirectoryProps> = ({
                 onToggle={(e) => setVacanciesOpen(e.currentTarget.open)}
                 className="rounded-xl border border-slate-800 bg-slate-900/50 px-4 py-2 text-xs"
               >
-                <summary className="target-min py-2 cursor-pointer list-none flex flex-wrap items-center justify-between gap-2 min-w-0 font-semibold text-slate-300 hover:text-white">
+                <summary className="target-min py-2 cursor-pointer list-none flex flex-wrap items-center justify-between gap-2 min-w-0 heading-card text-slate-300 hover:text-white">
                   <span className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 min-w-0 flex-1">
                     <Briefcase className="h-3.5 w-3.5 shrink-0 text-sky-400" />
                     Open Market Vacancies ({realVacancies.length})

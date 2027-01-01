@@ -1640,7 +1640,7 @@ export function findShortlistNearMisses(
         break;
       case 'fee':
         missedReason = describeRangeMiss('Est. Fee', missNumeric, ranges!.fee!, (v) =>
-          v === 0 ? `${currencySymbol}0` : formatClubMoney(v, currencySymbol),
+          formatClubMoney(v, currencySymbol),
         );
         relaxAction = { kind: 'clear_range', field: 'fee', label: 'Clear Fee' };
         break;

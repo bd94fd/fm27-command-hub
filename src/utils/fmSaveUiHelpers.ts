@@ -5,6 +5,7 @@
  */
 
 import { scrubRawCaPaTokens } from './caPaPrivacy';
+import { formatDisplayDate } from './dateFormat';
 
 export function shouldDefaultFastSync(_viewportWidth: number): boolean {
   // Always default to Full Sync on mobile and desktop so 100% of save data
@@ -99,7 +100,7 @@ export interface CompactFmImportDeltaInput {
 export function buildCompactFmImportDeltaContext(input: CompactFmImportDeltaInput): string {
   const lines: string[] = [
     `[NEWLY IMPORTED .FM SAVE DELTA — ${input.fileName}]`,
-    `Club: ${input.clubName || 'Managed Club'} | In-Game Date: ${input.saveDateLabel || '--'}`,
+    `Club: ${input.clubName || 'Managed Club'} | In-Game Date: ${formatDisplayDate(input.saveDateLabel)}`,
     `Database Sync: ${input.changedPlayers?.length ?? 0} player(s) updated, ${input.removedPlayers?.length ?? 0} removed, ${input.newMatchesCount ?? 0} new match(es) logged.`,
   ];
 

@@ -71,8 +71,10 @@ export function RolesTab({ player, analysis }: RolesTabProps) {
                       score,
                     )}`}
                   >
-                    <div className="type-meta font-bold">{pos.label}</div>
-                    <div className="type-meta font-mono">{score}/20</div>
+                    <div className="type-label font-bold">{pos.label}</div>
+                    <div className="font-mono tabular-nums text-sm sm:text-base font-bold leading-tight">
+                      {score}/20
+                    </div>
                   </div>
                 );
               })}

@@ -566,7 +566,7 @@ const SeasonRecapAwardsCardInner: React.FC<SeasonRecapAwardsCardProps> = ({
             <p className="font-mono type-meta text-emerald-300">
               {topFormationRank.isActiveTactic
                 ? `Matches active ${formationComparison.activeFormation}`
-                : `${topFormationRank.deltaVsActive >= 0 ? '+' : ''}${topFormationRank.deltaVsActive} vs active ${formationComparison.activeFormation}`}
+                : `${topFormationRank.deltaVsActive > 0 ? '+' : ''}${topFormationRank.deltaVsActive} vs active ${formationComparison.activeFormation}`}
             </p>
           </div>
           <button
@@ -582,7 +582,7 @@ const SeasonRecapAwardsCardInner: React.FC<SeasonRecapAwardsCardProps> = ({
       <div className="rounded-xl border border-slate-800 bg-slate-900/50 p-3 sm:p-4 flex flex-wrap items-start justify-between gap-3">
         <div className="space-y-2 min-w-0">
           <div className="flex items-center gap-2">
-            <span className="type-label uppercase text-slate-400">Loaned-Out Top Performer</span>
+            <span className="heading-card text-slate-200">Loaned-Out Top Performer</span>
             <PlaneTakeoff className="w-3.5 h-3.5 text-amber-500 shrink-0" aria-hidden="true" />
           </div>
           {topLoanedOutPlayer ? (
@@ -661,7 +661,7 @@ const SeasonRecapAwardsCardInner: React.FC<SeasonRecapAwardsCardProps> = ({
           </div>
           {activeTab === 'overview' && (
             <>
-              <p className="text-xs text-slate-200 font-medium">{report.headline}</p>
+              <p className="heading-card text-slate-100">{report.headline}</p>
               {report.financeLine && (
                 <p className="type-body text-slate-400">{report.financeLine}</p>
               )}
@@ -848,7 +848,7 @@ const SeasonRecapAwardsCardInner: React.FC<SeasonRecapAwardsCardProps> = ({
               className="rounded-xl border border-amber-500/35 bg-slate-900/50 p-4 space-y-3"
             >
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex items-center gap-2 type-label font-bold uppercase tracking-wider text-amber-400">
+                <div className="flex items-center gap-2 heading-card text-amber-400">
                   <Star className="w-4 h-4 fill-current shrink-0" aria-hidden="true" />
                   <span>Match of the Season</span>
                 </div>

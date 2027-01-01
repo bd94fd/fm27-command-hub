@@ -118,7 +118,7 @@ test('a summary with no club name is rejected', () => {
 
 test('the description states what is shared and what is left out', () => {
   const text = describeShareSummary(buildShareSummary(sources)).join(' | ');
-  assert.match(text, /KVV Zelzate, 11\/08\/2027/);
+  assert.match(text, /KVV Zelzate, 2027-08-11/);
   assert.match(text, /4 players, 2 staff/);
   assert.match(text, /no player list/);
 });
@@ -827,7 +827,7 @@ test('R587: decodeSharePayload handles v1/v2 club, tactics, shortlist, malformed
 test('R587: describeSharePayload covers v1, v2 club, v2 tactics (with/without RD, AF, TI singular/plural), and v2 shortlist (singular/plural/desc)', () => {
   // v1 and v2 club delegate to describeShareSummary
   const v1Desc = describeSharePayload(buildShareSummary(sources));
-  assert.ok(v1Desc.some((l) => l.includes('KVV Zelzate, 11/08/2027')));
+  assert.ok(v1Desc.some((l) => l.includes('KVV Zelzate, 2027-08-11')));
 
   const v2ClubDesc = describeSharePayload(buildClubSharePayloadV2(sources));
   assert.ok(v2ClubDesc.some((l) => l.includes('Squad and staff counts')));
