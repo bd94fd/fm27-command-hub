@@ -41,9 +41,10 @@ modals (`Hub — Finances`, `Squad — Progression`, `Squad — Training`, `Tact
 
 `--seed=<path.json>` continues to accept a JSON copy of `fm27_command_hub_state_v1` from
 a browser that has decoded a real save (up to 5 MB; stored in gitignored `.agents_tmp/`).
-`npm run verify:gate -- --browser=ci`, `--browser=ui`, and `--browser=all` invoke
-`device:matrix` with `--seed=builtin` by default. Without `--seed`, both harnesses still
-run against the empty onboarding shell for first-run checks.
+`npm run verify:gate -- --browser=ci`, `--browser=ui`, and `--browser=all`, as well as
+`.github/workflows/ci.yml` (`browser-suite`) and `.github/workflows/release.yml`
+(`browser-audits`), invoke `device:matrix` with `--seed=builtin` by default. Without
+`--seed`, both harnesses still run against the empty onboarding shell for first-run checks.
 
 Other flags: `--json` for machine-readable output, `--only=<profile>` to run one
 profile, `--screenshots=<dir>` to capture every tab, `--url` and `--cdp` to point at

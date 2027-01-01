@@ -186,7 +186,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        suite: [e2e-seeded, a11y-audit, ui-audit, device-matrix]
+        suite: [e2e-seeded-desktop, e2e-seeded-mobile, a11y-audit, ui-audit, device-matrix]
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -208,8 +208,11 @@ jobs:
         run: |
           set -euo pipefail
           case "$SUITE_NAME" in
-            e2e-seeded)
-              node scripts/with-prod-server.mjs --port 12000 --ready-path /api/health --timeout 30 --log-file /tmp/fm27-release-browser-audits-server.log -- npm run e2e:seeded
+            e2e-seeded-desktop)
+              node scripts/with-prod-server.mjs --port 12000 --ready-path /api/health --timeout 30 --log-file /tmp/fm27-release-browser-audits-server.log -- npm run e2e:seeded -- --profile=desktop
+              ;;
+            e2e-seeded-mobile)
+              node scripts/with-prod-server.mjs --port 12000 --ready-path /api/health --timeout 30 --log-file /tmp/fm27-release-browser-audits-server.log -- npm run e2e:seeded -- --profile=mobile
               ;;
             a11y-audit)
               node scripts/with-prod-server.mjs --port 12000 --ready-path /api/health --timeout 30 --log-file /tmp/fm27-release-browser-audits-server.log -- npm run a11y:audit -- --seed=builtin
@@ -218,7 +221,7 @@ jobs:
               node scripts/with-prod-server.mjs --port 12000 --ready-path /api/health --timeout 30 --log-file /tmp/fm27-release-browser-audits-server.log -- npm run ui:audit -- --seed=builtin
               ;;
             device-matrix)
-              node scripts/with-prod-server.mjs --port 12000 --ready-path /api/health --timeout 30 --log-file /tmp/fm27-release-browser-audits-server.log -- npm run device:matrix
+              node scripts/with-prod-server.mjs --port 12000 --ready-path /api/health --timeout 30 --log-file /tmp/fm27-release-browser-audits-server.log -- npm run device:matrix -- --seed=builtin
               ;;
             *)
               echo "::error::Unknown release browser-audits entry: ${SUITE_NAME}"
