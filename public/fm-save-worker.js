@@ -1,16 +1,16 @@
 /**
  * FM27 Command Hub — Browser Web Worker for local FM26/FM27 .fm Save Parsing.
  *
- * Uses Pyodide 3.14 (with native Python 3.14 zstd/zlib support) + fmsave (0.26.3)
+ * Uses Pyodide 3.14 (with native Python 3.14 zstd/zlib support) + fmsave (0.26.4)
  * + zero-copy WORKERFS so large 50–300 MB .fm save files are mounted and read
  * directly from disk inside the browser with zero network upload and zero ArrayBuffer copies.
  */
 
 const PYODIDE_VERSION = '314.0.8';
-const FMSAVE_VERSION = '0.26.3';
+const FMSAVE_VERSION = '0.26.4';
 const FMSAVE_WHEEL_URL =
-  'https://files.pythonhosted.org/packages/2f/52/97385e7a973a165147b820b37d2b5088ed19d6f3a2a7c05cc27b586d34bc/fmsave-0.26.3-py3-none-any.whl';
-const FMSAVE_WHEEL_SHA256 = '94ef75a915093935dc8b4aeca68e8e03ab1863a2b13a0089804f3c93857a26d6';
+  'https://files.pythonhosted.org/packages/16/e0/7e5047bee0bbb25e56c3704ca0c47b19b04ebd67b3d8ae5b7670c3337b4e/fmsave-0.26.4-py3-none-any.whl';
+const FMSAVE_WHEEL_SHA256 = '448bada2263995b5865895da3dc90b69c16c51c8313da9e8e5190e7aad0d34c6';
 const PYODIDE_INDEX_URL = `https://cdn.jsdelivr.net/pyodide/v${PYODIDE_VERSION}/full/`;
 const MOUNT_DIR = '/mnt_save';
 // WORKERFS is the strict zero-copy path. Copying a large ArrayBuffer into MEMFS
@@ -82,9 +82,9 @@ async function ensureBooted(reply, origin) {
       });
 
       const resolvedOrigin = origin || self.location.origin;
-      const patcherUrl = new URL('/fm_layout_patcher.py?v=113', resolvedOrigin).href;
-      const adapterUrl = new URL('/fm_fmsave_adapter.py?v=113', resolvedOrigin).href;
-      const mapperUrl = new URL('/fm-save-mapper.py?v=113', resolvedOrigin).href;
+      const patcherUrl = new URL('/fm_layout_patcher.py?v=114', resolvedOrigin).href;
+      const adapterUrl = new URL('/fm_fmsave_adapter.py?v=114', resolvedOrigin).href;
+      const mapperUrl = new URL('/fm-save-mapper.py?v=114', resolvedOrigin).href;
 
       // Kick off independent asset fetches (wheel + SHA-256 verification and the
       // three versioned Python scripts) immediately so they run in parallel with
