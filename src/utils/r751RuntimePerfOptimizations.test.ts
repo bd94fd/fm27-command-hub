@@ -1270,3 +1270,150 @@ describe('R790: shortlist static cache, hot scoring parity, and deferred loan re
     assert.equal(abortedBid, null);
   });
 });
+
+describe('R971: cold shortlist evaluation equivalence across position, rating, and attribute edge cases', () => {
+  test('matches reference DualPhasePlayerProfile and ShortlistTargetAdvice across legacy strikers, mixed-case ratings, blank attributes, and compound positions', () => {
+    const squad = makeComponentSquad();
+    const baseAttrs = squad[0].attributes;
+    const audit = buildSquadTransferAudit(squad, '14/03/2027', {
+      balanceNum: 2_000_000,
+      wagePayrollWeekly: 18_000,
+      wageBudgetWeekly: 25_000,
+      transferBudgetRemaining: 750_000,
+      balanceLabel: '€2.0M',
+      wageSpendLabel: '€18K / €25K',
+      currencySymbol: '€',
+      monthlyBurnRate: null,
+    });
+    const clubDnaWeights = loadPersistedClubDnaWeights();
+
+    const edgeTargets: RecruitmentTarget[] = [
+      {
+        uid: 97_101,
+        name: 'Legacy Primary Striker',
+        age: 22,
+        nationality: 'Belgium',
+        primaryPosition: 'ST (C)',
+        positionRatings: { AML: 17 },
+        currentClub: 'Club A',
+        currentWagePw: 900,
+        transferValue: 200_000,
+        transferValueState: 'ok',
+        expires: '30/06/2028',
+        isFreeAgent: false,
+        contractExpiryMonths: 14,
+        demandedWageEur: 1000,
+        personality: 'Resolute',
+        attributes: { ...baseAttrs, finishing: 16, offTheBall: 15, pace: 16, composure: 14 },
+      },
+      {
+        uid: 97_102,
+        name: 'Secondary Striker Winger',
+        age: 21,
+        nationality: 'France',
+        primaryPosition: 'AM (L)',
+        secondaryPositions: ['ST (C)'],
+        positionRatings: { AML: 19 },
+        currentClub: 'Club B',
+        currentWagePw: 850,
+        transferValue: 180_000,
+        transferValueState: 'ok',
+        expires: '30/06/2028',
+        isFreeAgent: false,
+        contractExpiryMonths: 12,
+        demandedWageEur: 950,
+        personality: 'Driven',
+        attributes: { ...baseAttrs, pace: 17, acceleration: 16, dribbling: 15, finishing: 14 },
+      },
+      {
+        uid: 97_103,
+        name: 'Mixed Case Ratings Defender',
+        age: 24,
+        nationality: 'Netherlands',
+        primaryPosition: '  d/wb (r) ',
+        positionRatings: { ' dR ': 18, ' wbr ': 16, st: 10 },
+        currentClub: 'Club C',
+        currentWagePw: 1100,
+        transferValue: 250_000,
+        transferValueState: 'ok',
+        expires: '30/06/2029',
+        isFreeAgent: false,
+        contractExpiryMonths: 24,
+        demandedWageEur: 1200,
+        personality: 'Professional',
+        attributes: { ...baseAttrs, tackling: 15, stamina: 16, pace: 15, crossing: 14 },
+      },
+      {
+        uid: 97_104,
+        name: 'Blank Attributes Prospect',
+        age: 19,
+        nationality: 'Belgium',
+        primaryPosition: 'M/AM (RLC)',
+        positionRatings: null,
+        currentClub: 'Club D',
+        currentWagePw: 300,
+        transferValue: 50_000,
+        transferValueState: 'ok',
+        expires: '30/06/2028',
+        isFreeAgent: true,
+        contractExpiryMonths: 0,
+        demandedWageEur: 350,
+        personality: 'Balanced',
+        attributes: {},
+      },
+      {
+        uid: 97_105,
+        name: 'Compound Position Midfielder',
+        age: 25,
+        nationality: 'Germany',
+        primaryPosition: 'DM, M/AM (C)',
+        secondaryPositions: ['D (C)'],
+        positionRatings: undefined,
+        currentClub: 'Club E',
+        currentWagePw: 1300,
+        transferValue: 300_000,
+        transferValueState: 'ok',
+        expires: '30/06/2028',
+        isFreeAgent: false,
+        contractExpiryMonths: 15,
+        demandedWageEur: 1400,
+        personality: 'Model Citizen',
+        attributes: { ...baseAttrs, passing: 16, decisions: 15, vision: 15, workRate: 15 },
+      },
+    ];
+
+    const snapshotsBefore = edgeTargets.map((t) => JSON.stringify(t));
+
+    const summary = evaluateInGameShortlist({
+      shortlistTargets: edgeTargets,
+      squadPlayers: squad,
+      audit,
+      clubDnaWeights,
+      transferBudgetRemaining: 750_000,
+      managedClubCountry: 'Belgium',
+      gameDateIso: '2027-03-14',
+    });
+
+    assert.equal(summary.items.length, edgeTargets.length);
+
+    // Verify zero mutation of caller-owned RecruitmentTarget instances
+    edgeTargets.forEach((t, idx) => {
+      assert.equal(JSON.stringify(t), snapshotsBefore[idx]);
+    });
+
+    // Verify every evaluated target's dual-phase role fit matches standalone unthreaded reference
+    for (const item of summary.items) {
+      const refSynthetic = buildScoutTargetPlayerRecord(item.target);
+      const refDual = evaluateDualPhaseRoles(refSynthetic, 1);
+      if (refDual.bestInPossession?.name) {
+        assert.equal(item.bestIpRole, refDual.bestInPossession.name);
+        assert.equal(item.ipRoleFitPct, refDual.bestInPossession.fit);
+      }
+      if (refDual.bestOutOfPossession?.name) {
+        assert.equal(item.bestOopRole, refDual.bestOutOfPossession.name);
+        assert.equal(item.oopRoleFitPct, refDual.bestOutOfPossession.fit);
+      }
+      assert.equal(item.exactSlot, classifyExactPositionSlot(item.target.primaryPosition));
+    }
+  });
+});

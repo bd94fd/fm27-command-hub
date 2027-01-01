@@ -59,36 +59,63 @@ export interface TargetContractDisplay {
 
 type PositionSlot = 'GK' | 'DC' | 'FB' | 'DM_MC' | 'AM_W' | 'ST';
 
+const MAX_POSITION_SLOT_CACHE_SIZE = 512;
+const EXACT_POSITION_SLOT_CACHE = new Map<string, ExactPositionSlot>();
+const POSITION_SLOT_CACHE = new Map<string, PositionSlot>();
+
+function setBoundedSlotCache<V>(cache: Map<string, V>, key: string, value: V): V {
+  if (cache.size >= MAX_POSITION_SLOT_CACHE_SIZE) {
+    const oldestKey = cache.keys().next().value;
+    if (oldestKey !== undefined) {
+      cache.delete(oldestKey);
+    }
+  }
+  cache.set(key, value);
+  return value;
+}
+
 export function classifyExactPositionSlot(position: string): ExactPositionSlot {
-  const p = (position || '').toUpperCase().trim();
+  const p = (position || '').trim().toUpperCase();
   if (!p) return 'MC';
-  if (p.includes('GK')) return 'GK';
-  if (/\bSTC?\b|\bCF\b|ST\s*\(/.test(p)) return 'STC';
-  if (/(AM|M)\s*\(?L|\b(LWF?|LM)\b/.test(p)) return 'AML';
-  if (/(AM|M)\s*\(?R|\b(RWF?|RM)\b/.test(p)) return 'AMR';
-  if (/AM\s*\(?C/.test(p)) return 'AMC';
-  if (/(D|WB)\s*\(?L|\bLW?B\b/.test(p)) return 'DL';
-  if (/(D|WB)\s*\(?R|\bRW?B\b/.test(p)) return 'DR';
-  if (/D\s*\(?C|CB/.test(p)) return 'DC';
-  if (p.includes('DM')) return 'DM';
-  if (/M\s*\(?C/.test(p)) return 'MC';
-  if (p.startsWith('D')) return 'DC';
-  if (p.startsWith('A') || p.startsWith('F')) return 'STC';
-  return 'MC';
+  const cached = EXACT_POSITION_SLOT_CACHE.get(p);
+  if (cached !== undefined) return cached;
+
+  let slot: ExactPositionSlot;
+  if (p.includes('GK')) slot = 'GK';
+  else if (/\bSTC?\b|\bCF\b|ST\s*\(/.test(p)) slot = 'STC';
+  else if (/(AM|M)\s*\(?L|\b(LWF?|LM)\b/.test(p)) slot = 'AML';
+  else if (/(AM|M)\s*\(?R|\b(RWF?|RM)\b/.test(p)) slot = 'AMR';
+  else if (/AM\s*\(?C/.test(p)) slot = 'AMC';
+  else if (/(D|WB)\s*\(?L|\bLW?B\b/.test(p)) slot = 'DL';
+  else if (/(D|WB)\s*\(?R|\bRW?B\b/.test(p)) slot = 'DR';
+  else if (/D\s*\(?C|CB/.test(p)) slot = 'DC';
+  else if (p.includes('DM')) slot = 'DM';
+  else if (/M\s*\(?C/.test(p)) slot = 'MC';
+  else if (p.startsWith('D')) slot = 'DC';
+  else if (p.startsWith('A') || p.startsWith('F')) slot = 'STC';
+  else slot = 'MC';
+
+  return setBoundedSlotCache(EXACT_POSITION_SLOT_CACHE, p, slot);
 }
 
 export function classifyPositionSlot(position: string): PositionSlot {
-  const p = (position || '').toUpperCase().trim();
+  const p = (position || '').trim().toUpperCase();
   if (!p) return 'DM_MC';
-  if (p.includes('GK')) return 'GK';
-  if (/\bSTC?\b|\bCF\b|ST\s*\(/.test(p)) return 'ST';
-  if (/AM\s*\(?[LRC]|AM \(|M\s*\(?[LR]|M\/AM/.test(p)) return 'AM_W';
-  if (/WB|D\s*\(?[LR]|FB/.test(p)) return 'FB';
-  if (/D\s*\(?C|CB/.test(p)) return 'DC';
-  if (/DM|M\s*\(?C/.test(p)) return 'DM_MC';
-  if (p.startsWith('D')) return 'DC';
-  if (p.startsWith('A') || p.startsWith('F')) return 'ST';
-  return 'DM_MC';
+  const cached = POSITION_SLOT_CACHE.get(p);
+  if (cached !== undefined) return cached;
+
+  let slot: PositionSlot;
+  if (p.includes('GK')) slot = 'GK';
+  else if (/\bSTC?\b|\bCF\b|ST\s*\(/.test(p)) slot = 'ST';
+  else if (/AM\s*\(?[LRC]|AM \(|M\s*\(?[LR]|M\/AM/.test(p)) slot = 'AM_W';
+  else if (/WB|D\s*\(?[LR]|FB/.test(p)) slot = 'FB';
+  else if (/D\s*\(?C|CB/.test(p)) slot = 'DC';
+  else if (/DM|M\s*\(?C/.test(p)) slot = 'DM_MC';
+  else if (p.startsWith('D')) slot = 'DC';
+  else if (p.startsWith('A') || p.startsWith('F')) slot = 'ST';
+  else slot = 'DM_MC';
+
+  return setBoundedSlotCache(POSITION_SLOT_CACHE, p, slot);
 }
 
 type AttrKey = keyof RecruitmentTarget['attributes'];
@@ -215,16 +242,26 @@ export function buildCompareTargetFromSquadPlayer(
   };
 }
 
-export function buildScoutTargetPlayerRecord(target: RecruitmentTarget): PlayerRecord {
-  const a = target.attributes || {};
-  const attr = (key: keyof RecruitmentTarget['attributes'], fallback = 0): number => {
-    const val = a[key];
-    return typeof val === 'number' && Number.isFinite(val) && val > 0 ? val : fallback;
-  };
-  const exactSlot = classifyExactPositionSlot(target.primaryPosition);
-  const positionRatings: Record<string, number> = Object.fromEntries(
-    resolvePositionRatingsWithPrimaryFallback(target.positionRatings, exactSlot),
-  );
+const EMPTY_TARGET_ATTRIBUTES: RecruitmentTarget['attributes'] = {};
+
+function readPositiveAttr(val: number | undefined, fallback = 0): number {
+  return typeof val === 'number' && Number.isFinite(val) && val > 0 ? val : fallback;
+}
+
+export function buildScoutTargetPlayerRecord(
+  target: RecruitmentTarget,
+  precomputedExactSlot?: ExactPositionSlot,
+  precomputedPositionRatings?: ReadonlyMap<string, number>,
+): PlayerRecord {
+  const a = target.attributes || EMPTY_TARGET_ATTRIBUTES;
+  const exactSlot = precomputedExactSlot ?? classifyExactPositionSlot(target.primaryPosition);
+  const resolvedPositionRatings =
+    precomputedPositionRatings ??
+    resolvePositionRatingsWithPrimaryFallback(target.positionRatings, exactSlot);
+  const positionRatings: Record<string, number> = {};
+  for (const [code, rating] of resolvedPositionRatings) {
+    positionRatings[code] = rating;
+  }
 
   const trimmedExpires = typeof target.expires === 'string' ? target.expires.trim() : '';
   const resolvedExpiryMonths = target.isFreeAgent ? 0 : resolveTargetContractExpiryMonths(target);
@@ -279,53 +316,53 @@ export function buildScoutTargetPlayerRecord(target: RecruitmentTarget): PlayerR
     traits: Array.isArray(target.traits) ? [...target.traits] : [],
     scoutBadges: Array.isArray(target.scoutBadges) ? [...target.scoutBadges] : [],
     attributes: {
-      pace: attr('pace', attr('keyPace', 0)),
-      acceleration: attr('acceleration', 0),
-      stamina: attr('stamina', attr('keyStamina', 0)),
-      strength: attr('strength', 0),
-      agility: attr('agility', 0),
-      balance: attr('balance', 0),
-      jumpingReach: attr('jumpingReach', 0),
-      naturalFitness: attr('naturalFitness', 0),
-      determination: attr('determination', 0),
-      passing: attr('passing', 0),
-      finishing: attr('finishing', 0),
-      tackling: attr('tackling', 0),
-      marking: attr('marking', 0),
-      firstTouch: attr('firstTouch', 0),
-      technique: attr('technique', 0),
-      dribbling: attr('dribbling', 0),
-      crossing: attr('crossing', 0),
-      heading: attr('heading', 0),
-      longShots: attr('longShots', 0),
-      decisions: attr('decisions', attr('keyDecision', 0)),
-      vision: attr('vision', attr('keyVision', 0)),
-      workRate: attr('workRate', 0),
-      offTheBall: attr('offTheBall', 0),
-      positioning: attr('positioning', 0),
-      anticipation: attr('anticipation', 0),
-      composure: attr('composure', 0),
-      concentration: attr('concentration', 0),
-      teamwork: attr('teamwork', 0),
-      flair: attr('flair', 0),
-      bravery: attr('bravery', 0),
-      aggression: attr('aggression', 0),
-      leadership: attr('leadership', 0),
-      reflexes: attr('reflexes', 0),
-      handling: attr('handling', 0),
-      aerialReach: attr('aerialReach', 0),
-      commandOfArea: attr('commandOfArea', 0),
-      communication: attr('communication', 0),
-      oneOnOnes: attr('oneOnOnes', 0),
-      kicking: attr('kicking', 0),
-      throwing: attr('throwing', 0),
-      rushingOut: attr('rushingOut', 0),
-      punching: attr('punching', 0),
-      eccentricity: attr('eccentricity', 0),
-      corners: attr('corners', 0),
-      freeKicks: attr('freeKicks', 0),
-      penalties: attr('penalties', 0),
-      longThrows: attr('longThrows', 0),
+      pace: readPositiveAttr(a.pace, readPositiveAttr(a.keyPace)),
+      acceleration: readPositiveAttr(a.acceleration),
+      stamina: readPositiveAttr(a.stamina, readPositiveAttr(a.keyStamina)),
+      strength: readPositiveAttr(a.strength),
+      agility: readPositiveAttr(a.agility),
+      balance: readPositiveAttr(a.balance),
+      jumpingReach: readPositiveAttr(a.jumpingReach),
+      naturalFitness: readPositiveAttr(a.naturalFitness),
+      determination: readPositiveAttr(a.determination),
+      passing: readPositiveAttr(a.passing),
+      finishing: readPositiveAttr(a.finishing),
+      tackling: readPositiveAttr(a.tackling),
+      marking: readPositiveAttr(a.marking),
+      firstTouch: readPositiveAttr(a.firstTouch),
+      technique: readPositiveAttr(a.technique),
+      dribbling: readPositiveAttr(a.dribbling),
+      crossing: readPositiveAttr(a.crossing),
+      heading: readPositiveAttr(a.heading),
+      longShots: readPositiveAttr(a.longShots),
+      decisions: readPositiveAttr(a.decisions, readPositiveAttr(a.keyDecision)),
+      vision: readPositiveAttr(a.vision, readPositiveAttr(a.keyVision)),
+      workRate: readPositiveAttr(a.workRate),
+      offTheBall: readPositiveAttr(a.offTheBall),
+      positioning: readPositiveAttr(a.positioning),
+      anticipation: readPositiveAttr(a.anticipation),
+      composure: readPositiveAttr(a.composure),
+      concentration: readPositiveAttr(a.concentration),
+      teamwork: readPositiveAttr(a.teamwork),
+      flair: readPositiveAttr(a.flair),
+      bravery: readPositiveAttr(a.bravery),
+      aggression: readPositiveAttr(a.aggression),
+      leadership: readPositiveAttr(a.leadership),
+      reflexes: readPositiveAttr(a.reflexes),
+      handling: readPositiveAttr(a.handling),
+      aerialReach: readPositiveAttr(a.aerialReach),
+      commandOfArea: readPositiveAttr(a.commandOfArea),
+      communication: readPositiveAttr(a.communication),
+      oneOnOnes: readPositiveAttr(a.oneOnOnes),
+      kicking: readPositiveAttr(a.kicking),
+      throwing: readPositiveAttr(a.throwing),
+      rushingOut: readPositiveAttr(a.rushingOut),
+      punching: readPositiveAttr(a.punching),
+      eccentricity: readPositiveAttr(a.eccentricity),
+      corners: readPositiveAttr(a.corners),
+      freeKicks: readPositiveAttr(a.freeKicks),
+      penalties: readPositiveAttr(a.penalties),
+      longThrows: readPositiveAttr(a.longThrows),
     },
     ipRole: '',
     oopRole: '',
@@ -564,6 +601,7 @@ export function getPlaybookContractNotes(
 export function evaluatePlaybookArchetype(
   position: string,
   attributes: RecruitmentTarget['attributes'] | PlayerRecord['attributes'],
+  precomputedExactSlot?: ExactPositionSlot,
 ): PlaybookArchetypeMatch {
   const raw = (attributes || {}) as Record<string, number | undefined>;
   const val = (key: string, ...fallbacks: string[]): number => {
@@ -585,7 +623,7 @@ export function evaluatePlaybookArchetype(
       Math.max(0, Math.round((nums.reduce((s, n) => s + n, 0) / (nums.length * 20)) * 100)),
     );
 
-  const slot = classifyExactPositionSlot(position);
+  const slot = precomputedExactSlot ?? classifyExactPositionSlot(position);
 
   if (slot === 'GK') {
     const agi = val('agility');

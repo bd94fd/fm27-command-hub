@@ -300,6 +300,23 @@ function resolveCachedPositionStringRatings(
 }
 
 /**
+ * Resolves the legacy striker (`ST`/`STC`) fallback rating from raw position
+ * strings when a populated `positionRatings` map omits both `ST` and `STC`.
+ */
+export function resolveLegacyStrikerFallbackRating(
+  position: string | null | undefined,
+  secondaryPositions?: readonly string[] | null,
+): 0 | 15 | 20 {
+  if (hasStrikerInRawPosition(position)) return 20;
+  if (secondaryPositions) {
+    for (let i = 0; i < secondaryPositions.length; i++) {
+      if (hasStrikerInRawPosition(secondaryPositions[i])) return 15;
+    }
+  }
+  return 0;
+}
+
+/**
  * Internal read-only position-rating resolver with legacy striker (`ST`/`STC`) fallback.
  * Returns a frozen cached object when derived strictly from position strings.
  */
@@ -316,17 +333,13 @@ export function resolvePlayerPositionRatingsReadonly(
   if (normalized) {
     const map: Record<string, number> = Object.fromEntries(normalized);
     if (!('ST' in map) && !('STC' in map)) {
-      if (hasStrikerInRawPosition(player.position)) {
-        map['ST'] = 20;
-        map['STC'] = 20;
-      } else {
-        for (const sec of player.secondaryPositions ?? []) {
-          if (hasStrikerInRawPosition(sec)) {
-            map['ST'] = 15;
-            map['STC'] = 15;
-            break;
-          }
-        }
+      const strikerFallback = resolveLegacyStrikerFallbackRating(
+        player.position,
+        player.secondaryPositions,
+      );
+      if (strikerFallback > 0) {
+        map['ST'] = strikerFallback;
+        map['STC'] = strikerFallback;
       }
     }
     return map;

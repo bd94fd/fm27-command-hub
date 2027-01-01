@@ -770,3 +770,59 @@ test('R908: dual-phase role memoization stays bounded across >512 position keys/
   const afterEvictionProfile = evaluateDualPhaseRoles(basePlayer, 3);
   assert.deepEqual(afterEvictionProfile, refProfile);
 });
+
+test('R971: evaluateDualPhaseRoles with precomputedNormalizedRatings preserves parity, legacy ST/STC fallback, and ReadonlyMap immutability', () => {
+  // 1. Primary striker with partial positionRatings omitting ST/STC receives legacy 20 fallback without mutating the map
+  const legacyPrimaryStriker = makeStriker({
+    position: 'ST (C)',
+    secondaryPositions: [],
+    positionRatings: { AML: 17 },
+  });
+  const primaryMap = new Map<string, number>([['AML', 17]]);
+  const primaryRef = evaluateDualPhaseRoles(legacyPrimaryStriker, 3);
+  const primaryPrecomputed = evaluateDualPhaseRoles(legacyPrimaryStriker, 3, null, primaryMap);
+  assert.deepEqual(primaryPrecomputed, primaryRef);
+  assert.deepEqual([...primaryMap.entries()], [['AML', 17]]);
+
+  // 2. Secondary striker position receives legacy 15 fallback when ST/STC absent
+  const secondaryStriker = makeStriker({
+    position: 'AM (L)',
+    secondaryPositions: ['ST (C)'],
+    positionRatings: { AML: 18 },
+  });
+  const secondaryMap = new Map<string, number>([['AML', 18]]);
+  const secondaryRef = evaluateDualPhaseRoles(secondaryStriker, 3);
+  const secondaryPrecomputed = evaluateDualPhaseRoles(secondaryStriker, 3, null, secondaryMap);
+  assert.deepEqual(secondaryPrecomputed, secondaryRef);
+  assert.deepEqual([...secondaryMap.entries()], [['AML', 18]]);
+
+  // 3. Existing low striker rating is preserved and never overwritten by legacy fallback
+  const lowStriker = makeStriker({
+    position: 'ST (C)',
+    positionRatings: { ST: 10, STC: 10, MC: 18 },
+  });
+  const lowStrikerMap = new Map<string, number>([
+    ['ST', 10],
+    ['STC', 10],
+    ['MC', 18],
+  ]);
+  assert.deepEqual(
+    evaluateDualPhaseRoles(lowStriker, 3, null, lowStrikerMap),
+    evaluateDualPhaseRoles(lowStriker, 3),
+  );
+
+  // 4. Empty or all-1 precomputed map falls back to position-string resolution cleanly
+  const stringOnlyStriker = makeStriker({
+    position: 'ST (C)',
+    secondaryPositions: ['AM (R)'],
+    positionRatings: undefined,
+  });
+  assert.deepEqual(
+    evaluateDualPhaseRoles(stringOnlyStriker, 3, null, new Map()),
+    evaluateDualPhaseRoles(stringOnlyStriker, 3),
+  );
+  assert.deepEqual(
+    evaluateDualPhaseRoles(stringOnlyStriker, 3, null, new Map([['MC', 1]])),
+    evaluateDualPhaseRoles(stringOnlyStriker, 3),
+  );
+});
