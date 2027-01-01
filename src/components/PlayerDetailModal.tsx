@@ -19,7 +19,13 @@ import { OverviewTab } from './player-detail/OverviewTab';
 import { formatFootLabel, normalizeAttrKey, readOptionalAttr } from '../utils/playerDetailFormat';
 import { PlayerQuickActionBar } from './PlayerModalMobileStrip';
 import { feedback } from '../utils/feedbackBus';
-import { captureEvent, runTrackedReportExport } from '../utils/telemetry';
+import {
+  captureEvent,
+  runTrackedReportExport,
+  type PlayerDetailAttrFilterGroupValue,
+  type PlayerDetailQuickActionSurfaceValue,
+} from '../utils/telemetry';
+import { buildRoleWeightKey } from '../utils/roleAttributeFit';
 import { PlayerRecord, ShortlistRecord } from '../types/fm27';
 import {
   ClubGovernanceState,
@@ -193,6 +199,31 @@ export const PlayerDetailModal: React.FC<PlayerDetailModalProps> = ({
   const [shortlistFeedback, setShortlistFeedback] = useState<string | null>(null);
   const [exportFeedback, setExportFeedback] = useState<string | null>(null);
   const prevPlayerIdRef = useRef<string | null>(null);
+  const wasOpenRef = useRef(false);
+  const isModalOpen = Boolean(player);
+  const hasSwitcher = Boolean(onSelectPlayer && squadPlayers.length > 1);
+  const hasShortlistUpgrades = shortlistUpgrades.length > 0;
+
+  useEffect(() => {
+    if (isModalOpen && !wasOpenRef.current) {
+      captureEvent('entity_detail_modal_opened', {
+        entity_kind: 'player',
+        viewport_class: isCompactViewport ? 'mobile' : 'desktop',
+        has_switcher: hasSwitcher,
+        is_managed_club: isManagedClubPlayer,
+        has_shortlist_upgrades: hasShortlistUpgrades,
+        is_tracked: isTracked,
+      });
+    }
+    wasOpenRef.current = isModalOpen;
+  }, [
+    hasShortlistUpgrades,
+    hasSwitcher,
+    isCompactViewport,
+    isManagedClubPlayer,
+    isModalOpen,
+    isTracked,
+  ]);
   const tabStripRef = useRef<HTMLDivElement | null>(null);
   const [tabScrollFade, setTabScrollFade] = useState<{
     canScrollLeft: boolean;
@@ -440,13 +471,100 @@ export const PlayerDetailModal: React.FC<PlayerDetailModalProps> = ({
   const traits = player.traits || [];
   const formTrend = player.last5Form;
 
-  const handleShortlistAdd = () => {
+  const handleShortlistAdd = (surface: PlayerDetailQuickActionSurfaceValue) => {
     const targetId = selectedShortlistId || shortlists[0]?.id;
     if (!targetId) return;
+    captureEvent('player_detail_quick_action_clicked', {
+      action: 'shortlist_add',
+      surface,
+      is_managed_club: isManagedClubPlayer,
+    });
     onAddToShortlist(targetId, player.id);
     setShortlistFeedback('Added to shortlist');
     setTimeout(() => setShortlistFeedback(null), 2000);
   };
+
+  const makeFindSimilarHandler = (surface: PlayerDetailQuickActionSurfaceValue) =>
+    onFindSimilar
+      ? (targetPlayer: PlayerRecord) => {
+          captureEvent('player_detail_quick_action_clicked', {
+            action: 'find_similar',
+            surface,
+            is_managed_club: isManagedClubPlayer,
+          });
+          onFindSimilar(targetPlayer);
+        }
+      : undefined;
+
+  const makeToggleTrackHandler = (surface: PlayerDetailQuickActionSurfaceValue) =>
+    onToggleTrack
+      ? (targetPlayer: PlayerRecord) => {
+          captureEvent('player_detail_quick_action_clicked', {
+            action: 'track_toggle',
+            surface,
+            is_managed_club: isManagedClubPlayer,
+          });
+          onToggleTrack(targetPlayer);
+        }
+      : undefined;
+
+  const makeAddRecruitmentHandler =
+    (surface: PlayerDetailQuickActionSurfaceValue) => (targetPlayer: PlayerRecord) => {
+      captureEvent('player_detail_quick_action_clicked', {
+        action: 'track_toggle',
+        surface,
+        is_managed_club: isManagedClubPlayer,
+      });
+      onAddRecruitment(targetPlayer);
+    };
+
+  const handleSelectIpRole = (nextRole: string) => {
+    if (nextRole === effectiveIpRole) return;
+    setSelectedIpRole(nextRole);
+    captureEvent('player_detail_role_fit_changed', {
+      phase: 'in_possession',
+      is_assigned_default: nextRole === naturalDefaults.ipRole,
+      has_custom_weight: Boolean(activeRoleWeights?.[buildRoleWeightKey('in', nextRole)]),
+    });
+  };
+
+  const handleSelectOopRole = (nextRole: string) => {
+    if (nextRole === effectiveOopRole) return;
+    setSelectedOopRole(nextRole);
+    captureEvent('player_detail_role_fit_changed', {
+      phase: 'out_of_possession',
+      is_assigned_default: nextRole === naturalDefaults.oopRole,
+      has_custom_weight: Boolean(activeRoleWeights?.[buildRoleWeightKey('out', nextRole)]),
+    });
+  };
+
+  const handleMobileAttrGroupChange = (nextGroup: PlayerDetailAttrFilterGroupValue) => {
+    if (nextGroup === mobileAttrGroup) return;
+    setMobileAttrGroup(nextGroup);
+    captureEvent('player_detail_attr_filter_changed', {
+      group: nextGroup,
+      is_goalkeeper: isGoalkeeper,
+    });
+  };
+
+  const handleComparePlayerChange = (nextId: string) => {
+    if (nextId === comparePlayerId) return;
+    setComparePlayerId(nextId);
+    captureEvent('player_detail_compare_changed', {
+      mode: nextId === '__AUTO__' ? 'auto' : nextId === '__NONE__' ? 'none' : 'teammate',
+      candidate_count: compareCandidates.length,
+    });
+  };
+
+  const handleOpenShortlistTarget = onOpenShortlistTarget
+    ? (target: RecruitmentTarget) => {
+        captureEvent('player_detail_shortlist_upgrade_opened', {
+          upgrade_count: shortlistUpgrades.length,
+          has_multiple_upgrades: shortlistUpgrades.length > 1,
+        });
+        onOpenShortlistTarget(target);
+      }
+    : undefined;
 
   const handleExportPlayerCardPng = () => {
     void runTrackedReportExport(
@@ -800,10 +918,10 @@ export const PlayerDetailModal: React.FC<PlayerDetailModalProps> = ({
               exportFeedback={exportFeedback}
               shortlistFeedback={shortlistFeedback}
               onExportPng={handleExportPlayerCardPng}
-              onFindSimilar={onFindSimilar}
-              onToggleTrack={onToggleTrack}
-              onAddRecruitment={onAddRecruitment}
-              onShortlistAdd={handleShortlistAdd}
+              onFindSimilar={makeFindSimilarHandler('desktop_header')}
+              onToggleTrack={makeToggleTrackHandler('desktop_header')}
+              onAddRecruitment={makeAddRecruitmentHandler('desktop_header')}
+              onShortlistAdd={() => handleShortlistAdd('desktop_header')}
             />
           </div>
           {switcherProps && <DetailEntitySwitcherBar compact {...switcherProps} />}
@@ -890,10 +1008,10 @@ export const PlayerDetailModal: React.FC<PlayerDetailModalProps> = ({
           exportFeedback={exportFeedback}
           shortlistFeedback={shortlistFeedback}
           onExportPng={handleExportPlayerCardPng}
-          onFindSimilar={onFindSimilar}
-          onToggleTrack={onToggleTrack}
-          onAddRecruitment={onAddRecruitment}
-          onShortlistAdd={handleShortlistAdd}
+          onFindSimilar={makeFindSimilarHandler('mobile_strip')}
+          onToggleTrack={makeToggleTrackHandler('mobile_strip')}
+          onAddRecruitment={makeAddRecruitmentHandler('mobile_strip')}
+          onShortlistAdd={() => handleShortlistAdd('mobile_strip')}
         />
       </div>
 
@@ -942,7 +1060,7 @@ export const PlayerDetailModal: React.FC<PlayerDetailModalProps> = ({
             cardIntel={cardIntel}
             shortlistUpgrades={shortlistUpgrades}
             isFastSync={isFastSync}
-            onOpenShortlistTarget={onOpenShortlistTarget}
+            onOpenShortlistTarget={handleOpenShortlistTarget}
             onClose={onClose}
           />
         )}
@@ -977,9 +1095,9 @@ export const PlayerDetailModal: React.FC<PlayerDetailModalProps> = ({
               effectiveOopRole={effectiveOopRole}
               naturalDefaults={naturalDefaults}
               mobileAttrGroup={mobileAttrGroup}
-              onMobileAttrGroupChange={setMobileAttrGroup}
-              onSelectIpRole={setSelectedIpRole}
-              onSelectOopRole={setSelectedOopRole}
+              onMobileAttrGroupChange={handleMobileAttrGroupChange}
+              onSelectIpRole={handleSelectIpRole}
+              onSelectOopRole={handleSelectOopRole}
             />
           </LazyBoundary>
         )}
@@ -1016,7 +1134,7 @@ export const PlayerDetailModal: React.FC<PlayerDetailModalProps> = ({
               highlightedPrimaryKeys={highlightedKeys.keySet}
               compareCandidates={compareCandidates}
               comparePlayerId={comparePlayerId}
-              onComparePlayerChange={setComparePlayerId}
+              onComparePlayerChange={handleComparePlayerChange}
               resolvedComparePlayer={resolvedComparePlayer}
             />
           </LazyBoundary>

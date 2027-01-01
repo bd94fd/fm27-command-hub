@@ -14,6 +14,8 @@ import {
   type ComponentTestHarness,
 } from '../test/domTestHarness';
 import type { SeasonDataGraphics } from '../utils/seasonDataGraphics';
+import { initTelemetry, resetTelemetryStateForTests } from '../utils/telemetry';
+import { resetUsageSignalStateForTests } from '../utils/usageSignals';
 import { SeasonDataGraphicsPanel } from './SeasonDataGraphicsPanel';
 
 function makeEmptyGraphics(): SeasonDataGraphics {
@@ -340,5 +342,147 @@ describe('SeasonDataGraphicsPanel (R834)', () => {
     assert.ok(screen.queryByText(/League Avg/i) === null);
     assert.ok(screen.queryByText(/Leader \(/i) === null);
     assert.ok(screen.queryByText(/Peak .* PPG/i) === null);
+  });
+
+  test('R981: emits season_recap_chart_interacted on SVG clicks and steppers across all 4 charts, never on hover', async () => {
+    resetUsageSignalStateForTests();
+    resetTelemetryStateForTests();
+    const captured: Array<{ event: string; properties?: Record<string, unknown> }> = [];
+    await initTelemetry(
+      { posthogKey: 'phc_season_graphics_test' },
+      {
+        loadPostHog: async () => ({
+          init: () => {},
+          capture: (event, properties) => {
+            captured.push({ event, properties });
+          },
+        }),
+      },
+    );
+
+    try {
+      const graphics: SeasonDataGraphics = {
+        ...makeOverlappingScatterGraphics(),
+        competitiveCount: 3,
+        maxAbsMargin: 3,
+        goalMargins: [
+          {
+            id: 'gm-1',
+            matchNumber: 1,
+            date: '01/08/2026',
+            opponent: 'Club A',
+            competition: 'Belgian First National',
+            venue: 'H',
+            score: '2-0',
+            goalsFor: 2,
+            goalsAgainst: 0,
+            margin: 2,
+            result: 'W',
+            points: 3,
+          },
+          {
+            id: 'gm-2',
+            matchNumber: 2,
+            date: '08/08/2026',
+            opponent: 'Club B',
+            competition: 'Belgian First National',
+            venue: 'A',
+            score: '1-2',
+            goalsFor: 1,
+            goalsAgainst: 2,
+            margin: -1,
+            result: 'L',
+            points: 0,
+          },
+        ],
+        monthlyPoints: [
+          {
+            monthKey: '2026-08',
+            label: 'Aug 26',
+            played: 3,
+            wins: 2,
+            draws: 1,
+            losses: 0,
+            points: 7,
+            ppg: 2.33,
+            goalsFor: 6,
+            goalsAgainst: 2,
+          },
+          {
+            monthKey: '2026-09',
+            label: 'Sep 26',
+            played: 3,
+            wins: 1,
+            draws: 1,
+            losses: 1,
+            points: 4,
+            ppg: 1.33,
+            goalsFor: 3,
+            goalsAgainst: 3,
+          },
+        ],
+        rollingPpg: [
+          {
+            id: 'r1',
+            matchNumber: 6,
+            date: '15/09/2026',
+            opponent: 'Club C',
+            score: '2-1',
+            windowPoints: 12,
+            rollingPpg: 2.0,
+          },
+          {
+            id: 'r2',
+            matchNumber: 7,
+            date: '22/09/2026',
+            opponent: 'Club D',
+            score: '3-0',
+            windowPoints: 15,
+            rollingPpg: 2.5,
+          },
+        ],
+      };
+
+      const { container } = render(<SeasonDataGraphicsPanel graphics={graphics} />);
+      const svgs = Array.from(container.querySelectorAll('svg[role="img"]'));
+      assert.equal(svgs.length, 4, 'Expected 4 season graphics SVGs');
+
+      const expectedCharts = [
+        'goal_margins',
+        'monthly_points',
+        'rolling_ppg',
+        'attack_defence_scatter',
+      ] as const;
+
+      for (let i = 0; i < svgs.length; i++) {
+        const clickable = svgs[i].querySelector('.cursor-pointer');
+        assert.ok(clickable, `Expected clickable SVG target in chart ${expectedCharts[i]}`);
+        const countBefore = captured.length;
+
+        // Hover must remain silent
+        fireEvent.mouseEnter(clickable);
+        assert.equal(captured.length, countBefore);
+
+        // Clicking even after hover set activeIndex must still emit select
+        fireEvent.click(clickable);
+        assert.equal(captured.length, countBefore + 1);
+        assert.equal(captured[countBefore].event, 'season_recap_chart_interacted');
+        assert.equal(captured[countBefore].properties?.chart_kind, expectedCharts[i]);
+        assert.equal(captured[countBefore].properties?.action, 'select');
+        assert.equal(captured[countBefore].properties?.input_method, 'chart_click');
+      }
+
+      // Clicking a ChartPointInspector stepper emits step/stepper
+      const nextMatchBtn = screen.getByRole('button', { name: /Next match/i });
+      fireEvent.click(nextMatchBtn);
+      const last = captured[captured.length - 1];
+      assert.equal(last.event, 'season_recap_chart_interacted');
+      assert.equal(last.properties?.chart_kind, 'goal_margins');
+      assert.equal(last.properties?.action, 'step');
+      assert.equal(last.properties?.input_method, 'stepper');
+    } finally {
+      resetTelemetryStateForTests();
+      resetUsageSignalStateForTests();
+    }
   });
 });

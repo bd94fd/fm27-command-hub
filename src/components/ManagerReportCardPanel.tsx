@@ -14,6 +14,7 @@ import type { SemanticTone } from '../design/statusTokens';
 import { MISSING_VALUE } from '../utils/formatting';
 import {
   buildManagerReportCard,
+  type ManagerFingerprintAxisId,
   type ManagerGradeLetter,
   type ManagerReportCard,
   type ManagerReportCardInput,
@@ -22,6 +23,7 @@ import {
 import { ResponsiveChartFrame } from './charts/ResponsiveChartFrame';
 import { SectionHeading } from './ui/SectionHeading';
 import { StatusBadge } from './ui/StatusBadge';
+import { captureEvent } from '../utils/telemetry';
 
 export interface ManagerReportCardPanelProps {
   reportCard?: ManagerReportCard | null;
@@ -122,8 +124,21 @@ export const ManagerReportCardPanel: React.FC<ManagerReportCardPanelProps> = ({
     () => providedReportCard ?? (reportCardInput ? buildManagerReportCard(reportCardInput) : null),
     [providedReportCard, reportCardInput],
   );
-  const [hoveredAxisId, setHoveredAxisId] = useState<string | null>(null);
-  const [pinnedAxisId, setPinnedAxisId] = useState<string | null>(null);
+  const [hoveredAxisId, setHoveredAxisId] = useState<ManagerFingerprintAxisId | null>(null);
+  const [pinnedAxisId, setPinnedAxisId] = useState<ManagerFingerprintAxisId | null>(null);
+  const handleToggleAxis = (
+    axisId: ManagerFingerprintAxisId,
+    inputMethod: 'chart_click' | 'axis_button',
+  ) => {
+    const nextPinned = pinnedAxisId === axisId ? null : axisId;
+    setPinnedAxisId(nextPinned);
+    captureEvent('season_recap_chart_interacted', {
+      chart_kind: 'manager_fingerprint',
+      action: nextPinned === null ? 'unpin' : 'pin',
+      input_method: inputMethod,
+      axis_id: axisId,
+    });
+  };
 
   const activeAxisId = pinnedAxisId ?? hoveredAxisId;
   const axes = useMemo(() => reportCard?.fingerprint.axes ?? [], [reportCard]);
@@ -363,9 +378,7 @@ export const ManagerReportCardPanel: React.FC<ManagerReportCardPanelProps> = ({
                         strokeWidth={1.5}
                         onMouseEnter={() => setHoveredAxisId(axis.id)}
                         onMouseLeave={() => setHoveredAxisId(null)}
-                        onClick={() =>
-                          setPinnedAxisId((prev) => (prev === axis.id ? null : axis.id))
-                        }
+                        onClick={() => handleToggleAxis(axis.id, 'chart_click')}
                         className="cursor-pointer"
                       />
                     );
@@ -423,12 +436,21 @@ export const ManagerReportCardPanel: React.FC<ManagerReportCardPanelProps> = ({
                 onMouseEnter={() => setHoveredAxisId(axis.id)}
                 onMouseLeave={() => setHoveredAxisId(null)}
                 onFocus={() => setHoveredAxisId(axis.id)}
-                onClick={() => setPinnedAxisId((prev) => (prev === axis.id ? null : axis.id))}
+                onClick={() => handleToggleAxis(axis.id, 'axis_button')}
                 onKeyDown={(event) => {
                   if (event.key === 'Escape' && (pinnedAxisId !== null || hoveredAxisId !== null)) {
                     event.preventDefault();
+                    const prevPinned = pinnedAxisId;
                     setPinnedAxisId(null);
                     setHoveredAxisId(null);
+                    if (prevPinned !== null) {
+                      captureEvent('season_recap_chart_interacted', {
+                        chart_kind: 'manager_fingerprint',
+                        action: 'unpin',
+                        input_method: 'keyboard',
+                        axis_id: prevPinned,
+                      });
+                    }
                   }
                 }}
                 className={`w-full min-h-[44px] desktop-shell:min-h-[36px] rounded-lg border px-2 py-1 text-left flex flex-col justify-center gap-1 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400 focus-visible:ring-offset-1 focus-visible:ring-offset-slate-950 ${

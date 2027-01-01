@@ -17,6 +17,7 @@ import {
   resolveEntitySwitchNeighbors,
 } from '../utils/detailEntitySwitcher';
 import { getOptionTabIndex } from '../utils/listboxKeyboard';
+import { captureEvent, type DetailEntitySwitchKindValue } from '../utils/telemetry';
 
 export interface SwitcherOption {
   id: string;
@@ -239,6 +240,16 @@ export const DetailEntitySwitcherBar: React.FC<DetailEntitySwitcherBarProps> = (
                       aria-selected={isSelected}
                       tabIndex={getOptionTabIndex(idx, initialActiveIndex)}
                       onClick={() => {
+                        if (item.id !== currentId) {
+                          const entityKind: DetailEntitySwitchKindValue =
+                            entityLabel === 'player' ? 'player' : 'staff';
+                          captureEvent('detail_entity_switched', {
+                            entity_kind: entityKind,
+                            method: 'picker',
+                            has_search: query.trim().length > 0,
+                            compact,
+                          });
+                        }
                         onSelectId(item.id);
                         setPickerOpen(false);
                       }}
@@ -298,6 +309,12 @@ export const DetailEntitySwitcherBar: React.FC<DetailEntitySwitcherBarProps> = (
               event.preventDefault();
               return;
             }
+            captureEvent('detail_entity_switched', {
+              entity_kind: entityLabel === 'player' ? 'player' : 'staff',
+              method: 'previous',
+              has_search: false,
+              compact,
+            });
             onSelectId(neighbors.prev.id);
           }}
           className={navBtnClass}
@@ -373,6 +390,12 @@ export const DetailEntitySwitcherBar: React.FC<DetailEntitySwitcherBarProps> = (
               event.preventDefault();
               return;
             }
+            captureEvent('detail_entity_switched', {
+              entity_kind: entityLabel === 'player' ? 'player' : 'staff',
+              method: 'next',
+              has_search: false,
+              compact,
+            });
             onSelectId(neighbors.next.id);
           }}
           className={navBtnClass}

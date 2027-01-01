@@ -23,6 +23,8 @@ import { WorkspaceSessionProvider } from '../context/WorkspaceSessionContext';
 import { analyzePlayerCard } from '../utils/playerCardAnalysis';
 import { ROLE_WEIGHT_PROFILES_STORAGE_KEY } from '../utils/roleWeightProfilesSchema';
 import { injectLazyModuleFault, resetLazyModuleFaults } from '../utils/lazyModuleCache';
+import { initTelemetry, resetTelemetryStateForTests } from '../utils/telemetry';
+import { resetUsageSignalStateForTests } from '../utils/usageSignals';
 import { PlayerDetailModal } from './PlayerDetailModal';
 
 function renderWithProviders(ui: React.ReactElement) {
@@ -919,27 +921,32 @@ describe('PlayerDetailModal interactive component tests', () => {
         />,
       );
 
+      const exportEvents = () =>
+        capturedEvents.filter(
+          (e) => e.event === 'report_exported' || e.event === 'report_export_failed',
+        );
+
       const exportBtn = screen.getAllByRole('button', { name: /Export PNG/i })[0]!;
 
       // 1. Success emits report_exported
       fireEvent.click(exportBtn);
       await waitFor(() => {
-        assert.equal(capturedEvents.length, 1);
+        assert.equal(exportEvents().length, 1);
       });
-      assert.equal(capturedEvents[0].event, 'report_exported');
-      assert.equal(capturedEvents[0].properties?.report_kind, 'player_card');
-      assert.equal(capturedEvents[0].properties?.format, 'png');
+      assert.equal(exportEvents()[0].event, 'report_exported');
+      assert.equal(exportEvents()[0].properties?.report_kind, 'player_card');
+      assert.equal(exportEvents()[0].properties?.format, 'png');
 
       // 2. Render failure emits report_export_failed + Sentry exception
       canvasShouldFail = true;
       fireEvent.click(exportBtn);
       await waitFor(() => {
-        assert.equal(capturedEvents.length, 2);
+        assert.equal(exportEvents().length, 2);
       });
-      assert.equal(capturedEvents[1].event, 'report_export_failed');
-      assert.equal(capturedEvents[1].properties?.report_kind, 'player_card');
-      assert.equal(capturedEvents[1].properties?.format, 'png');
-      assert.equal(capturedEvents[1].properties?.stage, 'render');
+      assert.equal(exportEvents()[1].event, 'report_export_failed');
+      assert.equal(exportEvents()[1].properties?.report_kind, 'player_card');
+      assert.equal(exportEvents()[1].properties?.format, 'png');
+      assert.equal(exportEvents()[1].properties?.stage, 'render');
       assert.equal(capturedExceptions.length, 1);
 
       // 3. Zero PII in events or Sentry context
@@ -952,7 +959,7 @@ describe('PlayerDetailModal interactive component tests', () => {
       setUsageSignalsEnabled(false);
       fireEvent.click(exportBtn);
       await new Promise((r) => setTimeout(r, 20));
-      assert.equal(capturedEvents.length, 2);
+      assert.equal(exportEvents().length, 2);
       assert.equal(capturedExceptions.length, 1);
     } finally {
       harness.document.createElement = originalCreateElement;
@@ -998,30 +1005,32 @@ describe('PlayerDetailModal interactive component tests', () => {
         />,
       );
 
-      // Zero events on initial mount
-      assert.equal(capturedEvents.length, 0);
+      const tabEvents = () => capturedEvents.filter((e) => e.event === 'player_detail_tab_changed');
+
+      // Zero tab-change events on initial mount
+      assert.equal(tabEvents().length, 0);
 
       // Clicking already-active overview tab is a no-op
       const overviewTab = screen.getByRole('tab', { name: /Overview/i });
       fireEvent.click(overviewTab);
-      assert.equal(capturedEvents.length, 0);
+      assert.equal(tabEvents().length, 0);
 
       // Switching to Attributes emits player_detail_tab_changed
       const attributesTab = screen.getByRole('tab', { name: /Attributes|Attrs/i });
       fireEvent.click(attributesTab);
-      assert.equal(capturedEvents.length, 1);
-      assert.equal(capturedEvents[0]?.event, 'player_detail_tab_changed');
-      assert.equal(capturedEvents[0]?.properties?.tab, 'attributes');
+      assert.equal(tabEvents().length, 1);
+      assert.equal(tabEvents()[0]?.event, 'player_detail_tab_changed');
+      assert.equal(tabEvents()[0]?.properties?.tab, 'attributes');
 
       // Clicking Attributes again is a no-op
       fireEvent.click(attributesTab);
-      assert.equal(capturedEvents.length, 1);
+      assert.equal(tabEvents().length, 1);
 
       // Switching to Contract emits player_detail_tab_changed
       const contractTab = screen.getByRole('tab', { name: /Contract/i });
       fireEvent.click(contractTab);
-      assert.equal(capturedEvents.length, 2);
-      assert.equal(capturedEvents[1]?.properties?.tab, 'contract');
+      assert.equal(tabEvents().length, 2);
+      assert.equal(tabEvents()[1]?.properties?.tab, 'contract');
 
       // Closing and reopening on a different player resets to Overview WITHOUT emitting player_detail_tab_changed
       rerender(
@@ -1054,7 +1063,7 @@ describe('PlayerDetailModal interactive component tests', () => {
         screen.getByRole('tab', { name: /Overview/i }).getAttribute('aria-selected'),
         'true',
       );
-      assert.equal(capturedEvents.length, 2);
+      assert.equal(tabEvents().length, 2);
 
       // Zero player names/IDs in payload
       assert.doesNotMatch(
@@ -1262,6 +1271,117 @@ describe('PlayerDetailModal interactive component tests', () => {
     } finally {
       console.error = origError;
       resetLazyModuleFaults();
+    }
+  });
+
+  test('R981: emits entity_detail_modal_opened once per open, detail_entity_switched, role fit, attr filter, compare, and quick actions without PII', async () => {
+    resetUsageSignalStateForTests();
+    resetTelemetryStateForTests();
+    const captured: Array<{ event: string; properties?: Record<string, unknown> }> = [];
+    await initTelemetry(
+      { posthogKey: 'phc_player_modal_r981' },
+      {
+        loadPostHog: async () => ({
+          init: () => {},
+          capture: (event, properties) => {
+            captured.push({ event, properties });
+          },
+        }),
+      },
+    );
+
+    try {
+      const squad = makeComponentSquad();
+      const firstPlayer = squad[0]!;
+      const secondPlayer = squad[1]!;
+      const onSelectPlayer = (_next: PlayerRecord) => {};
+
+      const renderModal = (p: PlayerRecord | null) => (
+        <CompareTrayProvider>
+          <PlayerDetailModal
+            player={p}
+            squadPlayers={squad}
+            shortlists={[]}
+            isManagedClubPlayer
+            onSelectPlayer={onSelectPlayer}
+            onClose={() => {}}
+            onAddRecruitment={() => {}}
+            onAddToShortlist={() => {}}
+            onFindSimilar={() => {}}
+          />
+        </CompareTrayProvider>
+      );
+
+      const { rerender } = render(renderModal(firstPlayer));
+
+      // 1. entity_detail_modal_opened fires once on closed -> open
+      const opensAfterMount = captured.filter((e) => e.event === 'entity_detail_modal_opened');
+      assert.equal(opensAfterMount.length, 1);
+      assert.equal(opensAfterMount[0].properties?.entity_kind, 'player');
+      assert.equal(opensAfterMount[0].properties?.has_switcher, true);
+      assert.equal(opensAfterMount[0].properties?.is_managed_club, true);
+
+      // 2. Switching via Next button emits detail_entity_switched and does NOT re-emit entity_detail_modal_opened
+      const nextBtn = screen.getAllByRole('button', { name: /Next player/i })[0]!;
+      fireEvent.click(nextBtn);
+      rerender(renderModal(secondPlayer));
+      assert.equal(
+        captured.filter((e) => e.event === 'entity_detail_modal_opened').length,
+        1,
+        'In-place player switch must not re-fire entity_detail_modal_opened',
+      );
+      const switches = captured.filter((e) => e.event === 'detail_entity_switched');
+      assert.equal(switches.length, 1);
+      assert.equal(switches[0].properties?.entity_kind, 'player');
+      assert.equal(switches[0].properties?.method, 'next');
+
+      // 3. Closing and reopening emits entity_detail_modal_opened again
+      rerender(renderModal(null));
+      rerender(renderModal(firstPlayer));
+      assert.equal(captured.filter((e) => e.event === 'entity_detail_modal_opened').length, 2);
+
+      // 4. Desktop quick action click emits player_detail_quick_action_clicked
+      const findSimilarBtn = screen.getAllByRole('button', { name: /Find Similar/i })[0]!;
+      fireEvent.click(findSimilarBtn);
+      const quickActions = captured.filter((e) => e.event === 'player_detail_quick_action_clicked');
+      assert.equal(quickActions.length, 1);
+      assert.equal(quickActions[0].properties?.action, 'find_similar');
+
+      // 5. Attributes tab: IP role change & mobile pillar filter click
+      fireEvent.click(screen.getByRole('tab', { name: /Attributes|Attrs/i }));
+      const selects = await waitFor(() => {
+        const found = harness.document.querySelectorAll('select');
+        assert.ok(found.length >= 2);
+        return found;
+      });
+      const ipSelect = selects[0] as HTMLSelectElement;
+      if (ipSelect.options.length > 1) {
+        const nextRole =
+          Array.from(ipSelect.options).find((o) => o.value !== ipSelect.value)?.value ??
+          ipSelect.options[1].value;
+        fireEvent.change(ipSelect, { target: { value: nextRole } });
+        const roleChanges = captured.filter((e) => e.event === 'player_detail_role_fit_changed');
+        assert.equal(roleChanges.length, 1);
+        assert.equal(roleChanges[0].properties?.phase, 'in_possession');
+      }
+
+      const mentalBtn = screen.getByRole('button', { name: 'Mental' });
+      fireEvent.click(mentalBtn);
+      fireEvent.click(mentalBtn); // clicking active group stays silent
+      const attrFilters = captured.filter((e) => e.event === 'player_detail_attr_filter_changed');
+      assert.equal(attrFilters.length, 1);
+      assert.equal(attrFilters[0].properties?.group, 'mental');
+
+      // 6. Zero PII in any emitted event
+      for (const entry of captured) {
+        const serialized = JSON.stringify(entry.properties ?? {});
+        assert.equal(serialized.includes(firstPlayer.name), false);
+        assert.equal(serialized.includes(secondPlayer.name), false);
+        assert.equal(serialized.includes(firstPlayer.id), false);
+      }
+    } finally {
+      resetTelemetryStateForTests();
+      resetUsageSignalStateForTests();
     }
   });
 });

@@ -716,6 +716,7 @@ describe('PostHog dashboard specification (R494)', () => {
       'season_recap_grades_filtered',
       'season_recap_spotlight_interacted',
       'season_recap_turning_points_interacted',
+      'season_recap_chart_interacted',
     ]);
     assert.ok(
       typeof spec.unplottedEvents?.squad_progression_snapshots_cleared === 'string' &&
@@ -1596,6 +1597,8 @@ describe('PostHog dashboard sync CLI & idempotency (R494)', () => {
       'match_log_match_restored',
       'match_log_debrief_toggled',
       'match_log_filtered',
+      'match_log_drawer_toggled',
+      'match_xg_momentum_interacted',
     ]);
 
     const calibrationWorkflowTile = primary.tiles.find(
@@ -1712,6 +1715,7 @@ describe('PostHog dashboard sync CLI & idempotency (R494)', () => {
       'season_recap_grades_filtered',
       'season_recap_spotlight_interacted',
       'season_recap_turning_points_interacted',
+      'season_recap_chart_interacted',
     ]);
 
     const matchEvidenceTile = primary.tiles.find(
@@ -1785,6 +1789,86 @@ describe('PostHog dashboard sync CLI & idempotency (R494)', () => {
     const primaryTiles = primary.tiles;
     for (const expected of expectedTiles) {
       const matchedTile = primaryTiles.find((candidate) => candidate.slug === expected.slug);
+      assert.ok(matchedTile, `Expected managed tile "${expected.slug}"`);
+      assert.deepEqual(matchedTile.tags, ['fm27-managed', `fm27-tile:${expected.slug}`]);
+      const refs = extractTileQueryReferences(matchedTile.query);
+      assert.equal(refs.sourceKind, 'TrendsQuery');
+      assert.deepEqual(refs.events, expected.events);
+
+      const props = matchedTile.query.source.properties as Array<Record<string, unknown>>;
+      assert.ok(
+        props.some(
+          (p) =>
+            p.key === 'distinct_id' &&
+            p.value === 'fm27-command-hub-server' &&
+            p.operator === 'is_not',
+        ),
+        `Tile "${matchedTile.slug}" must exclude fm27-command-hub-server`,
+      );
+    }
+  });
+
+  test('R981: covers chart, detail modal, and Match Log drawer/xG events across managed dashboard tiles', () => {
+    const spec = loadDashboardSpec(DEFAULT_POSTHOG_SPEC_PATH, REPO_ROOT) as DashboardSpec;
+    const result = validateDashboardSpecAgainstCatalog(spec, ANALYTICS_EVENT_CATALOG);
+    assert.equal(result.valid, true, `Spec validation errors:\n${result.errors.join('\n')}`);
+
+    const primary = spec.dashboards.find((d) => d.slug === 'fm27-activation-retention');
+    assert.ok(primary);
+
+    const expectedTiles: Array<{ slug: string; events: string[] }> = [
+      {
+        slug: 'fm27-workflow-league-report',
+        events: [
+          'league_report_scope_changed',
+          'league_report_analyst_handoff',
+          'league_trajectory_chart_interacted',
+        ],
+      },
+      {
+        slug: 'fm27-workflow-season-recap',
+        events: [
+          'season_recap_tab_changed',
+          'best_xi_lab_interacted',
+          'season_recap_grades_filtered',
+          'season_recap_spotlight_interacted',
+          'season_recap_turning_points_interacted',
+          'season_recap_chart_interacted',
+        ],
+      },
+      {
+        slug: 'fm27-detail-modal-workflow-adoption',
+        events: [
+          'entity_detail_modal_opened',
+          'detail_entity_switched',
+          'player_detail_role_fit_changed',
+          'player_detail_attr_filter_changed',
+          'player_detail_compare_changed',
+          'player_detail_shortlist_upgrade_opened',
+          'player_detail_quick_action_clicked',
+        ],
+      },
+      {
+        slug: 'fm27-match-log-workflow-adoption',
+        events: [
+          'match_log_match_edited',
+          'match_log_match_deleted',
+          'match_log_match_restored',
+          'match_log_debrief_toggled',
+          'match_log_filtered',
+          'match_log_drawer_toggled',
+          'match_xg_momentum_interacted',
+        ],
+      },
+    ];
+
+    const tiles = primary.tiles as Array<{
+      slug: string;
+      tags: string[];
+      query: { source: { properties?: Array<Record<string, unknown>> } };
+    }>;
+    for (const expected of expectedTiles) {
+      const matchedTile = tiles.find((candidate) => candidate.slug === expected.slug);
       assert.ok(matchedTile, `Expected managed tile "${expected.slug}"`);
       assert.deepEqual(matchedTile.tags, ['fm27-managed', `fm27-tile:${expected.slug}`]);
       const refs = extractTileQueryReferences(matchedTile.query);

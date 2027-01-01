@@ -13,6 +13,8 @@ import {
   type ComponentTestHarness,
 } from '../test/domTestHarness';
 import type { ManagerReportCard } from '../utils/managerReportCard';
+import { initTelemetry, resetTelemetryStateForTests } from '../utils/telemetry';
+import { resetUsageSignalStateForTests } from '../utils/usageSignals';
 import { ManagerReportCardPanel } from './ManagerReportCardPanel';
 
 function makeFullReportCard(): ManagerReportCard {
@@ -351,5 +353,89 @@ describe('ManagerReportCardPanel (R834)', () => {
     assert.match(tileAndTextRow.className, /\bflex-wrap\b/);
     assert.match(textCol.className, /\bmin-w-\[min\(100%,12rem\)\]/);
     assert.match(textCol.className, /\bmax-w-full\b/);
+  });
+
+  test('R981: emits season_recap_chart_interacted on SVG vertex click, axis button, and Escape clear, never on hover or focus', async () => {
+    resetUsageSignalStateForTests();
+    resetTelemetryStateForTests();
+    const captured: Array<{ event: string; properties?: Record<string, unknown> }> = [];
+    await initTelemetry(
+      { posthogKey: 'phc_manager_report_card_test' },
+      {
+        loadPostHog: async () => ({
+          init: () => {},
+          capture: (event, properties) => {
+            captured.push({ event, properties });
+          },
+        }),
+      },
+    );
+
+    try {
+      const { container } = render(
+        <ManagerReportCardPanel reportCard={makeFullReportCard()} clubName="KVV Zelzate" />,
+      );
+
+      const axisBtn = screen.getByRole('button', { name: /Youth Recruitment/i });
+
+      // Hover, focus, and Escape without pin must stay silent
+      fireEvent.mouseEnter(axisBtn);
+      fireEvent.focus(axisBtn);
+      fireEvent.keyDown(axisBtn, { key: 'Escape' });
+      assert.equal(captured.length, 0);
+
+      // Axis button click -> pin
+      fireEvent.click(axisBtn);
+      assert.equal(captured.length, 1);
+      assert.equal(captured[0].event, 'season_recap_chart_interacted');
+      assert.deepEqual(
+        {
+          chart_kind: captured[0].properties?.chart_kind,
+          action: captured[0].properties?.action,
+          input_method: captured[0].properties?.input_method,
+          axis_id: captured[0].properties?.axis_id,
+        },
+        {
+          chart_kind: 'manager_fingerprint',
+          action: 'pin',
+          input_method: 'axis_button',
+          axis_id: 'youth_recruitment',
+        },
+      );
+
+      // Escape while pinned -> unpin via keyboard
+      fireEvent.keyDown(axisBtn, { key: 'Escape' });
+      assert.equal(captured.length, 2);
+      assert.deepEqual(
+        {
+          chart_kind: captured[1].properties?.chart_kind,
+          action: captured[1].properties?.action,
+          input_method: captured[1].properties?.input_method,
+          axis_id: captured[1].properties?.axis_id,
+        },
+        {
+          chart_kind: 'manager_fingerprint',
+          action: 'unpin',
+          input_method: 'keyboard',
+          axis_id: 'youth_recruitment',
+        },
+      );
+
+      // SVG vertex click -> pin via chart_click, second click -> unpin
+      const vertexGroup = container.querySelector('svg circle.cursor-pointer');
+      assert.ok(vertexGroup, 'Expected clickable SVG fingerprint vertex');
+      fireEvent.click(vertexGroup);
+      assert.equal(captured.length, 3);
+      assert.equal(captured[2].properties?.action, 'pin');
+      assert.equal(captured[2].properties?.input_method, 'chart_click');
+
+      fireEvent.click(vertexGroup);
+      assert.equal(captured.length, 4);
+      assert.equal(captured[3].properties?.action, 'unpin');
+      assert.equal(captured[3].properties?.input_method, 'chart_click');
+    } finally {
+      resetTelemetryStateForTests();
+      resetUsageSignalStateForTests();
+    }
   });
 });

@@ -21,6 +21,14 @@ import { buildRadialWedgePath, computeRadialSpokeLabelLayout } from './chartScal
 import { RadialConcentricRings, ResponsiveChartFrame } from './ResponsiveChartFrame';
 import { StatusBadge } from '../ui/StatusBadge';
 import type { SemanticTone } from '../../design/statusTokens';
+import { captureEvent, type OutputPizzaDomainTelemetryValue } from '../../utils/telemetry';
+
+const DOMAIN_TELEMETRY_MAP: Record<OutputPizzaDomain, OutputPizzaDomainTelemetryValue> = {
+  Attacking: 'attacking',
+  Possession: 'possession',
+  'Pressing & Defending': 'pressing_defending',
+  Goalkeeping: 'goalkeeping',
+};
 
 export interface OutputPercentilePizzaChartProps {
   player: PlayerRecord;
@@ -141,14 +149,35 @@ export const OutputPercentilePizzaChart: React.FC<OutputPercentilePizzaChartProp
   highlightKeys = [],
 }) => {
   const [baseline, setBaseline] = useState<OutputPizzaBaseline>(defaultBaseline);
+  const handleBaselineChange = (nextBaseline: OutputPizzaBaseline) => {
+    if (nextBaseline === baseline) return;
+    setBaseline(nextBaseline);
+    captureEvent('player_chart_inspected', {
+      chart_kind: 'output_percentile_pizza',
+      action: 'baseline_switched',
+      baseline: nextBaseline,
+      has_compare: false,
+    });
+  };
   const cohortTablist = useRovingTablist<OutputPizzaBaseline>({
     items: ['squad', 'position_group'],
     activeId: baseline,
-    onChange: setBaseline,
+    onChange: handleBaselineChange,
     ariaLabel: 'Output percentile comparison cohort',
   });
   const [pinnedKey, setPinnedKey] = useState<string | null>(null);
   const [hoveredKey, setHoveredKey] = useState<string | null>(null);
+  const handleTogglePinnedSlice = (slice: OutputPizzaSlice) => {
+    const nextPinned = pinnedKey === slice.key ? null : slice.key;
+    setPinnedKey(nextPinned);
+    captureEvent('player_chart_inspected', {
+      chart_kind: 'output_percentile_pizza',
+      action: nextPinned === null ? 'unpin' : 'pin',
+      baseline,
+      output_domain: DOMAIN_TELEMETRY_MAP[slice.domain],
+      has_compare: false,
+    });
+  };
   const highlightSet = useMemo(() => new Set(highlightKeys), [highlightKeys]);
 
   const model = useMemo(
@@ -304,9 +333,7 @@ export const OutputPercentilePizzaChart: React.FC<OutputPercentilePizzaChartProp
                             className="cursor-pointer"
                             onMouseEnter={() => setHoveredKey(slice.key)}
                             onMouseLeave={() => setHoveredKey(null)}
-                            onClick={() =>
-                              setPinnedKey((prev) => (prev === slice.key ? null : slice.key))
-                            }
+                            onClick={() => handleTogglePinnedSlice(slice)}
                           >
                             <path
                               d={buildRadialWedgePath(cx, cy, maxR, startAngle, endAngle)}
@@ -434,9 +461,7 @@ export const OutputPercentilePizzaChart: React.FC<OutputPercentilePizzaChartProp
                       key={slice.key}
                       type="button"
                       aria-pressed={isSelected}
-                      onClick={() =>
-                        setPinnedKey((prev) => (prev === slice.key ? null : slice.key))
-                      }
+                      onClick={() => handleTogglePinnedSlice(slice)}
                       className={`w-full min-h-[44px] desktop-shell:min-h-[36px] flex items-center justify-between gap-2 rounded-lg border px-3 py-1 text-left transition cursor-pointer ${
                         isSelected
                           ? 'border-emerald-500/50 bg-slate-900 text-white'

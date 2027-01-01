@@ -21,6 +21,7 @@ import {
   PlayerProgressionSparkline,
   RolePercentilePizzaChart,
 } from './PlayerRadarAndPizzaCharts';
+import { OutputPercentilePizzaChart } from './OutputPercentilePizzaChart';
 
 function makePlayer(overrides: Partial<PlayerRecord> = {}): PlayerRecord {
   return {
@@ -290,5 +291,81 @@ describe('PlayerRadarAndPizzaCharts interaction telemetry', () => {
     fireEvent.click(sliceGroup);
     assert.equal(captured.length, 2);
     assert.equal(captured[1].properties?.action, 'unpin');
+  });
+
+  test('R981: OutputPercentilePizzaChart emits player_chart_inspected on baseline switch and wedge/list pin/unpin, never on hover', () => {
+    const player = makePlayer();
+    const squad = [
+      player,
+      makePlayer({
+        id: 'p-2',
+        name: 'Leandro Trossard',
+        position: 'AM (L)',
+        goals: 8,
+        xGPer90: 0.32,
+        xAPer90: 0.25,
+        drbPer90: 2.2,
+        prPassesPer90: 3.4,
+        intPer90: 0.5,
+      }),
+      makePlayer({
+        id: 'p-3',
+        name: 'Gabriel Martinelli',
+        position: 'AM (L)',
+        goals: 9,
+        xGPer90: 0.35,
+        xAPer90: 0.21,
+        drbPer90: 3.8,
+        prPassesPer90: 2.9,
+        intPer90: 0.7,
+      }),
+    ];
+
+    const { container } = render(
+      <OutputPercentilePizzaChart player={player} squadPlayers={squad} defaultBaseline="squad" />,
+    );
+
+    const wedgeGroup = container.querySelector('svg g.cursor-pointer');
+    assert.ok(wedgeGroup, 'Expected clickable output pizza wedge');
+
+    // Hover must stay silent
+    fireEvent.mouseEnter(wedgeGroup);
+    fireEvent.mouseLeave(wedgeGroup);
+    assert.equal(captured.length, 0);
+
+    // Click SVG wedge -> pin, click again -> unpin
+    fireEvent.click(wedgeGroup);
+    assert.equal(captured.length, 1);
+    assert.equal(captured[0].event, 'player_chart_inspected');
+    assert.equal(captured[0].properties?.chart_kind, 'output_percentile_pizza');
+    assert.equal(captured[0].properties?.action, 'pin');
+    assert.equal(captured[0].properties?.baseline, 'squad');
+    assert.ok(captured[0].properties?.output_domain);
+
+    fireEvent.click(wedgeGroup);
+    assert.equal(captured.length, 2);
+    assert.equal(captured[1].properties?.action, 'unpin');
+
+    // Switch baseline tab -> baseline_switched; clicking active baseline stays silent
+    const posGroupTab = screen.getByRole('tab', { name: /Group/i });
+    fireEvent.click(posGroupTab);
+    assert.equal(captured.length, 3);
+    assert.equal(captured[2].event, 'player_chart_inspected');
+    assert.equal(captured[2].properties?.chart_kind, 'output_percentile_pizza');
+    assert.equal(captured[2].properties?.action, 'baseline_switched');
+    assert.equal(captured[2].properties?.baseline, 'position_group');
+
+    fireEvent.click(posGroupTab);
+    assert.equal(captured.length, 3, 'Clicking already-active baseline must not emit');
+
+    // Clicking a breakdown list row emits pin/unpin with current baseline
+    const listButtons = Array.from(container.querySelectorAll('button')).filter(
+      (btn) => btn.getAttribute('aria-pressed') !== null,
+    );
+    assert.ok(listButtons.length > 0, 'Expected clickable metric breakdown button');
+    fireEvent.click(listButtons[0]);
+    assert.equal(captured.length, 4);
+    assert.equal(captured[3].properties?.action, 'pin');
+    assert.equal(captured[3].properties?.baseline, 'position_group');
   });
 });

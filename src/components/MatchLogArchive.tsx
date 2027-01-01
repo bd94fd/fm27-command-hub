@@ -369,11 +369,59 @@ const MatchLogArchiveInner: React.FC<MatchLogArchiveProps> = ({
   );
   const showDesktopAnalytics = activeDesktopDrawer === 'analytics';
 
+  const activeDesktopDrawerRef = useRef<DesktopUtilityDrawer | null>(activeDesktopDrawer);
+  activeDesktopDrawerRef.current = activeDesktopDrawer;
+  const showMobileConquestDexRef = useRef<boolean>(showMobileConquestDex);
+  showMobileConquestDexRef.current = showMobileConquestDex;
+  const showMobileSummaryRef = useRef<boolean>(showMobileSummary);
+  showMobileSummaryRef.current = showMobileSummary;
+  const drawerItemCountsRef = useRef({
+    analytics: 0,
+    run_in: 0,
+    saved_tables: 0,
+    conquest_dex: 0,
+  });
+
   const handleToggleDesktopDrawer = useCallback((drawer: DesktopUtilityDrawer) => {
-    setActiveDesktopDrawer((prev) => (prev === drawer ? null : drawer));
+    const expanded = activeDesktopDrawerRef.current !== drawer;
+    activeDesktopDrawerRef.current = expanded ? drawer : null;
+    setActiveDesktopDrawer(expanded ? drawer : null);
+    const telemetryDrawer =
+      drawer === 'analytics'
+        ? 'analytics'
+        : drawer === 'runIn'
+          ? 'run_in'
+          : drawer === 'savedTables'
+            ? 'saved_tables'
+            : 'conquest_dex';
+    captureEvent('match_log_drawer_toggled', {
+      drawer: telemetryDrawer,
+      surface: 'desktop_bar',
+      expanded,
+      item_count: drawerItemCountsRef.current[telemetryDrawer],
+    });
   }, []);
   const handleToggleMobileConquestDex = useCallback(() => {
-    setShowMobileConquestDex((prev) => !prev);
+    const expanded = !showMobileConquestDexRef.current;
+    showMobileConquestDexRef.current = expanded;
+    setShowMobileConquestDex(expanded);
+    captureEvent('match_log_drawer_toggled', {
+      drawer: 'conquest_dex',
+      surface: 'mobile_panel',
+      expanded,
+      item_count: drawerItemCountsRef.current.conquest_dex,
+    });
+  }, []);
+  const handleToggleMobileSummary = useCallback(() => {
+    const expanded = !showMobileSummaryRef.current;
+    showMobileSummaryRef.current = expanded;
+    setShowMobileSummary(expanded);
+    captureEvent('match_log_drawer_toggled', {
+      drawer: 'analytics',
+      surface: 'mobile_panel',
+      expanded,
+      item_count: drawerItemCountsRef.current.analytics,
+    });
   }, []);
 
   const handleDismissAiDebriefError = useCallback((matchId: string) => {
@@ -1252,7 +1300,12 @@ const MatchLogArchiveInner: React.FC<MatchLogArchiveProps> = ({
             <ToggleButton
               key={card.id}
               pressed={isActive}
-              onClick={() => setCompFilter((curr) => (curr === card.id ? 'competitive' : card.id))}
+              onClick={() =>
+                handleSelectCompFilter(
+                  activeCompFilter === card.id ? 'competitive' : card.id,
+                  'splits_panel',
+                )
+              }
               className={`min-h-[44px] rounded-lg border px-2 sm:px-3 py-1.5 sm:py-2 text-left transition cursor-pointer min-w-0 ${
                 isActive ? card.activeCls : card.idleCls
               }`}
@@ -1354,13 +1407,20 @@ const MatchLogArchiveInner: React.FC<MatchLogArchiveProps> = ({
     </>
   ) : null;
 
+  drawerItemCountsRef.current = {
+    analytics: filteredMatches.length,
+    run_in: upcomingRunInSummary.items.length,
+    saved_tables: savedTableSummaries.length,
+    conquest_dex: opponentConquestSummary.totalOpponents,
+  };
+
   const mobileAnalyticsOverview = matches.length > 0 && (
     <div className="desktop-shell:hidden space-y-2">
       <MobileSummaryBar
         hideAt="desktop-shell"
         expanded={showMobileSummary}
         controlsId="match-analytics-mobile-panel"
-        onToggle={() => setShowMobileSummary((prev) => !prev)}
+        onToggle={handleToggleMobileSummary}
         summaryTitle={mobileSummaryTitle}
         summaryContent={
           <>
@@ -1451,9 +1511,9 @@ const MatchLogArchiveInner: React.FC<MatchLogArchiveProps> = ({
                   saveDate={saveDate}
                   title="Match xG Momentum & Finishing Trends"
                   controlledSeason={activeSeason}
-                  onSeasonChange={handleSelectSeason}
+                  onSeasonChange={(nextSeason) => handleSelectSeason(nextSeason, 'xg_chart')}
                   controlledScope={activeCompFilter}
-                  onScopeChange={setCompFilter}
+                  onScopeChange={(nextScope) => handleSelectCompFilter(nextScope, 'xg_chart')}
                   controlledVenue={venueFilter}
                   controlledFormation={effectiveFormationFilter}
                   hideRankedListToggle
@@ -1776,6 +1836,14 @@ const MatchLogArchiveInner: React.FC<MatchLogArchiveProps> = ({
                 compact
                 collapsible
                 headingLevel={2}
+                onToggleExpanded={(expanded) =>
+                  captureEvent('match_log_drawer_toggled', {
+                    drawer: 'run_in',
+                    surface: 'mobile_panel',
+                    expanded,
+                    item_count: upcomingRunInSummary.items.length,
+                  })
+                }
               />
             )}
 
@@ -1788,6 +1856,14 @@ const MatchLogArchiveInner: React.FC<MatchLogArchiveProps> = ({
                 onApplyTable={handleApplySavedTable}
                 onRenameTable={handleRenameSavedTable}
                 onDeleteTable={handleDeleteSavedTable}
+                onToggleExpanded={(expanded) =>
+                  captureEvent('match_log_drawer_toggled', {
+                    drawer: 'saved_tables',
+                    surface: 'mobile_panel',
+                    expanded,
+                    item_count: savedTableSummaries.length,
+                  })
+                }
               />
             )}
 

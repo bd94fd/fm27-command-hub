@@ -30,6 +30,7 @@ export interface SavedMatchTablesBarProps {
   onApplyTable: (table: SavedMatchTable) => void;
   onRenameTable: (id: string, nextName: string) => void;
   onDeleteTable: (id: string) => void;
+  onToggleExpanded?: (expanded: boolean) => void;
 }
 
 export const SavedMatchTablesBar: React.FC<SavedMatchTablesBarProps> = ({
@@ -41,6 +42,7 @@ export const SavedMatchTablesBar: React.FC<SavedMatchTablesBarProps> = ({
   onApplyTable,
   onRenameTable,
   onDeleteTable,
+  onToggleExpanded,
 }) => {
   const panelId = useId();
   const [expanded, setExpanded] = useState(() => defaultExpanded ?? summaries.length > 0);
@@ -228,7 +230,11 @@ export const SavedMatchTablesBar: React.FC<SavedMatchTablesBarProps> = ({
           ref={disclosureToggleRef}
           expanded={expanded}
           controlsId={panelId}
-          onClick={() => setExpanded((prev) => !prev)}
+          onClick={() => {
+            const nextExpanded = !expanded;
+            setExpanded(nextExpanded);
+            onToggleExpanded?.(nextExpanded);
+          }}
           className="inline-flex items-center gap-2 min-h-[44px] desktop-shell:min-h-[32px] px-2 py-1 rounded-lg text-xs font-semibold uppercase tracking-wide text-slate-300 hover:text-white transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
         >
           <span>Saved Record Tables ({summaries.length})</span>

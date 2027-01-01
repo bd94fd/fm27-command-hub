@@ -11,6 +11,7 @@ import React, { useMemo, useState } from 'react';
 import { ChartPointInspector } from './charts/ChartPointInspector';
 import { ResponsiveChartFrame } from './charts/ResponsiveChartFrame';
 import { CHART_COLORS } from '../design/chartTokens';
+import { captureEvent } from '../utils/telemetry';
 import {
   ELO_BASE_RATING,
   ELO_MIN_MATCHES,
@@ -69,6 +70,7 @@ export const LeagueTrajectoryChart: React.FC<LeagueTrajectoryChartProps> = ({
 
   const mode = controlledMode ?? uncontrolledMode;
   const handleModeChange = (next: TrajectoryChartMode) => {
+    if (next === mode) return;
     setHoveredMd(null);
     setPinnedMd(null);
     if (onModeChange) {
@@ -76,6 +78,11 @@ export const LeagueTrajectoryChart: React.FC<LeagueTrajectoryChartProps> = ({
     } else {
       setUncontrolledMode(next);
     }
+    captureEvent('league_trajectory_chart_interacted', {
+      mode: next,
+      action: 'mode_switched',
+      input_method: 'button',
+    });
   };
 
   const styledSeries = useMemo(() => {
@@ -580,7 +587,15 @@ export const LeagueTrajectoryChart: React.FC<LeagueTrajectoryChartProps> = ({
                           fill="transparent"
                           className="cursor-pointer"
                           onMouseEnter={() => setHoveredMd(md)}
-                          onClick={() => setPinnedMd((curr) => (curr === md ? null : md))}
+                          onClick={() => {
+                            const nextPinned = pinnedMd === md ? null : md;
+                            setPinnedMd(nextPinned);
+                            captureEvent('league_trajectory_chart_interacted', {
+                              mode,
+                              action: nextPinned === null ? 'unpin' : 'pin',
+                              input_method: 'chart_click',
+                            });
+                          }}
                         />
                       );
                     })}
@@ -628,10 +643,23 @@ export const LeagueTrajectoryChart: React.FC<LeagueTrajectoryChartProps> = ({
                 onSelectIndex={(nextIndex) => {
                   setHoveredMd(null);
                   setPinnedMd(nextIndex + 1);
+                  captureEvent('league_trajectory_chart_interacted', {
+                    mode,
+                    action: 'step',
+                    input_method: 'stepper',
+                  });
                 }}
                 onClearPin={() => {
+                  const hadPin = pinnedMd !== null;
                   setHoveredMd(null);
                   setPinnedMd(null);
+                  if (hadPin) {
+                    captureEvent('league_trajectory_chart_interacted', {
+                      mode,
+                      action: 'unpin',
+                      input_method: 'stepper',
+                    });
+                  }
                 }}
                 previousLabel="Previous matchday"
                 nextLabel="Next matchday"
