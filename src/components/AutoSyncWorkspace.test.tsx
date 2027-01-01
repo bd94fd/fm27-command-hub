@@ -2545,8 +2545,20 @@ describe('AutoSyncWorkspace interactive component tests', () => {
       />,
     );
 
+    const runAuditBtn = await screen.findByRole('button', { name: 'Run Tactical Audit' });
+    assert.equal(
+      chatCalls,
+      0,
+      'Importing a .fm save must not auto-dispatch to tactical-chat before clicking Run Tactical Audit',
+    );
+    fireEvent.click(runAuditBtn);
+
     await waitFor(() => {
-      assert.equal(chatCalls, 1, 'Expected automatic briefing to dispatch to tactical-chat');
+      assert.equal(
+        chatCalls,
+        1,
+        'Expected user-triggered Tactical Audit to dispatch to tactical-chat',
+      );
     });
     const retryBtn = await screen.findByRole('button', { name: /Retry/i });
     fireEvent.click(retryBtn);
@@ -2678,16 +2690,21 @@ describe('AutoSyncWorkspace interactive component tests', () => {
     const { rerender, unmount } = render(<DemoToRealShell file={null} />);
     rerender(<DemoToRealShell file={fmFile} />);
 
-    await waitFor(
-      () => {
-        assert.equal(chatCalls, 1, 'Expected post-import briefing to dispatch');
-        assert.ok(
-          screen.getByText(/First real-save AI Analyst briefing persisted cleanly\./i),
-          'Initial real-save briefing must commit to live chat UI',
-        );
-      },
-      { timeout: 5000 },
+    const runAuditBtn = await screen.findByRole('button', { name: 'Run Tactical Audit' });
+    assert.equal(
+      chatCalls,
+      0,
+      'Importing a .fm save must not auto-dispatch before clicking Run Tactical Audit',
     );
+    fireEvent.click(runAuditBtn);
+
+    await waitFor(() => {
+      assert.equal(chatCalls, 1, 'Expected user-triggered post-import briefing to dispatch');
+      assert.ok(
+        screen.getByText(/First real-save AI Analyst briefing persisted cleanly\./i),
+        'Initial real-save briefing must commit to live chat UI',
+      );
+    });
 
     assert.equal(
       loadClubChatHistory(realClubKey, demoStorage).length,
@@ -4155,6 +4172,208 @@ describe('AutoSyncWorkspace interactive component tests', () => {
       );
       console.error = origError;
       resetLazyModuleFaults();
+    }
+  });
+
+  test('R975: full .fm import stages decoded save without auto-dispatching to cloud AI and exposes user-triggered Run Tactical Audit / Run Journey Audit with cloud disclosure', async () => {
+    harness.window.localStorage.setItem(DECODE_TARGET_STORAGE_KEY, 'local');
+    const squad = makeComponentSquad();
+    const hydrated = makeComponentHydratedSave({ updatedSquad: squad });
+    const decodedPayload = {
+      ...hydrated.decodedPayload!,
+      players: [{ uid: 1, name: 'Test Striker', position: 'ST', attributes: null }],
+      staff: [],
+      tactics: [],
+      activeInjuries: [],
+      mentoring: [],
+    };
+    const tacticalChatRequests: Array<{ body: string }> = [];
+
+    harness.fetchStub.setHandler((url, init) => {
+      if (url.includes('/api/fm27/decode-status')) {
+        return new Response(JSON.stringify({ serverDecodeAvailable: false }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      }
+      if (url.includes('/api/fm27/tactical-chat')) {
+        tacticalChatRequests.push({
+          body: typeof init?.body === 'string' ? init.body : '',
+        });
+        return new Response(
+          JSON.stringify({
+            analysisMarkdown: '## Tactical Audit\nSolid shape and healthy wage headroom.',
+            immediateClicks: [],
+          }),
+          {
+            status: 200,
+            headers: { 'Content-Type': 'application/json' },
+          },
+        );
+      }
+      return undefined;
+    });
+
+    class FakeIngestWorker {
+      private readonly listeners = new Map<string, Set<(event: unknown) => void>>();
+
+      addEventListener(type: string, listener: (event: unknown) => void): void {
+        const set = this.listeners.get(type) ?? new Set();
+        set.add(listener);
+        this.listeners.set(type, set);
+      }
+
+      removeEventListener(type: string, listener: (event: unknown) => void): void {
+        this.listeners.get(type)?.delete(listener);
+      }
+
+      postMessage(msg: Record<string, unknown>): void {
+        if (msg.type === 'parse_fm') {
+          const requestId = msg.requestId;
+          queueMicrotask(() => {
+            for (const listener of [...(this.listeners.get('message') ?? [])]) {
+              listener({ data: { type: 'result', requestId, data: decodedPayload } });
+            }
+          });
+        }
+      }
+
+      terminate(): void {}
+    }
+
+    const prevWorker = globalThis.Worker;
+    const prevWindowWorker = (harness.window as unknown as { Worker?: typeof Worker }).Worker;
+    globalThis.Worker = FakeIngestWorker as unknown as typeof Worker;
+    (harness.window as unknown as { Worker?: typeof Worker }).Worker =
+      FakeIngestWorker as unknown as typeof Worker;
+
+    const makeValidFmSaveFile = (name: string) =>
+      new harness.window.File(
+        [new Uint8Array([0x02, 0x01, 0x66, 0x6d, 0x66, 0x2e, 0x08, 0x00])],
+        name,
+        { type: 'application/octet-stream' },
+      );
+
+    try {
+      const { rerender, unmount } = render(
+        <AutoSyncWorkspace
+          matches={hydrated.updatedMatches}
+          players={squad}
+          clubName={decodedPayload.meta.clubName}
+          currentSaveDate={hydrated.saveDateLabel}
+          hydratedFmSave={hydrated}
+          panel="analyst"
+          externalFmFile={makeValidFmSaveFile('arsenal-live.fm')}
+          onApplyDecodedFmSave={async () => hydrated}
+          onAddMatch={() => {}}
+        />,
+      );
+
+      // 1. After import, staged save chip and Run Tactical Audit bar appear with cloud disclosure, and ZERO requests were sent to /api/fm27/tactical-chat
+      await waitFor(() => {
+        assert.ok(screen.getByTestId('staged-save-audit-bar'));
+      });
+      assert.equal(
+        tacticalChatRequests.length,
+        0,
+        'Importing a .fm save must make zero automatic POST /api/fm27/tactical-chat requests',
+      );
+      const auditBar = screen.getByTestId('staged-save-audit-bar');
+      assert.match(
+        auditBar.textContent ?? '',
+        /Sending a message shares a club save summary \(raw CA\/PA removed\) with cloud AI/,
+      );
+      const runAuditBtn = screen.getByRole('button', { name: 'Run Tactical Audit' });
+      assert.ok(screen.getByText(/arsenal-live\.fm/));
+
+      // 2. Clicking Run Tactical Audit dispatches the Tactical Audit prompt and clears the staged chip + bar
+      fireEvent.click(runAuditBtn);
+      await waitFor(() => {
+        assert.equal(tacticalChatRequests.length, 1);
+        assert.ok(screen.getByText(/Solid shape and healthy wage headroom\./i));
+      });
+      assert.match(tacticalChatRequests[0].body, /concise tactical audit/i);
+      assert.equal(screen.queryByTestId('staged-save-audit-bar'), null);
+
+      // 3. Re-importing with a prior journey checkpoint surfaces Run Journey Audit and dispatches the journey prompt
+      const journeyReport = {
+        clubName: decodedPayload.meta.clubName,
+        fromDate: '01/11/2027',
+        toDate: '22/11/2027',
+        fromSeason: '2027/28',
+        toSeason: '2027/28',
+        sameSeason: true,
+        baseDiff: {
+          fromDate: '01/11/2027',
+          toDate: '22/11/2027',
+          totalTracked: 22,
+          risers: [],
+          fallers: [],
+          newgens: [],
+          departed: [],
+          contractChanges: [],
+          kpiDeltas: {
+            fromSquadCount: 22,
+            toSquadCount: 22,
+            squadCountDelta: 0,
+            fromAvgAbility: 3.1,
+            toAvgAbility: 3.2,
+            avgAbilityDelta: 0.1,
+            fromTotalWagePw: 8800,
+            toTotalWagePw: 9000,
+            totalWageDeltaPw: 200,
+            fromBalance: '+£300K',
+            toBalance: '+£420K',
+          },
+        },
+        timeline: [],
+        competitionComparison: {
+          from: null,
+          to: null,
+          league: { from: null, to: null },
+          cup: { from: null, to: null },
+          friendly: { from: null, to: null },
+          competitive: { from: null, to: null },
+        },
+        improved: [],
+        worsened: [],
+        thingsToNote: [],
+        playerStatDeltas: [],
+        aiPayload: {},
+      } as unknown as import('../services/saveCache').DeepJourneyReport;
+
+      rerender(
+        <AutoSyncWorkspace
+          matches={hydrated.updatedMatches}
+          players={squad}
+          clubName={decodedPayload.meta.clubName}
+          currentSaveDate={hydrated.saveDateLabel}
+          hydratedFmSave={hydrated}
+          panel="analyst"
+          latestJourneyReport={journeyReport}
+          getLatestJourneyReportAsync={async () => journeyReport}
+          externalFmFile={makeValidFmSaveFile('arsenal-journey.fm')}
+          onApplyDecodedFmSave={async () => hydrated}
+          onAddMatch={() => {}}
+        />,
+      );
+
+      await waitFor(() => {
+        assert.ok(screen.getByRole('button', { name: 'Run Journey Audit' }));
+      });
+      assert.equal(tacticalChatRequests.length, 1);
+
+      fireEvent.click(screen.getByRole('button', { name: 'Run Journey Audit' }));
+      await waitFor(() => {
+        assert.equal(tacticalChatRequests.length, 2);
+      });
+      assert.match(tacticalChatRequests[1].body, /Save-to-Save Career Journey/i);
+      assert.equal(screen.queryByTestId('staged-save-audit-bar'), null);
+
+      unmount();
+    } finally {
+      globalThis.Worker = prevWorker;
+      (harness.window as unknown as { Worker?: typeof Worker }).Worker = prevWindowWorker;
     }
   });
 

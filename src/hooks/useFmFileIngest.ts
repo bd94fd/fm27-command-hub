@@ -75,6 +75,18 @@ export type SquadViewFailureReason =
 const makeAttachmentId = (prefix: string) =>
   `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
 
+export function buildDecodedSaveAuditPrompt(params: {
+  fileName: string;
+  clubName: string;
+  gameDateDmy?: string | null;
+  journeyReport?: DeepJourneyReport | null;
+}): string {
+  const intro = `I just imported my live .fm save file ${params.fileName} (${params.clubName} · ${params.gameDateDmy || 'Live'}).`;
+  return params.journeyReport
+    ? `${intro} Compare this save against my previous checkpoint (${params.journeyReport.fromDate} [${params.journeyReport.fromSeason}] -> ${params.journeyReport.toDate} [${params.journeyReport.toSeason}]) — summarize my Save-to-Save Career Journey (what improved, what worsened, League vs Cup vs Friendlies progression separately, squad/finances, governance/promises) and give me our next-match plan.`
+    : `${intro} Give me a concise tactical audit of our squad, League vs Cup vs Friendlies results separately, finances, governance/promises, and next-match plan.`;
+}
+
 export function resolveFailedFmImportFallbackModes(
   decodeTarget: DecodeTarget,
   fastSync: boolean,
@@ -139,7 +151,7 @@ export interface FmFileIngestOptions {
   cancelDecodeRef: React.RefObject<(() => void) | null>;
   decodeTarget: DecodeTarget;
   deps?: FmFileIngestDeps;
-  dispatchToAnalyst: AnalystDispatch;
+  dispatchToAnalyst?: AnalystDispatch;
   runAnalystDispatch?: AnalystDispatch;
   getLatestJourneyReportAsync?: () => Promise<DeepJourneyReport | null>;
   fastSync: boolean;
@@ -193,6 +205,7 @@ export interface FmFileIngestOptions {
     activeRunId: number | null;
     isCommitting?: boolean;
     preserveNoticesEpoch?: number | null;
+    preserveStagedSave?: boolean;
   }>;
 }
 
@@ -225,8 +238,6 @@ export function useFmFileIngest(options: FmFileIngestOptions): ProcessIncomingFi
     cancelDecodeRef,
     decodeTarget,
     deps,
-    dispatchToAnalyst,
-    runAnalystDispatch,
     exportDestination = 'managed_squad',
     getLatestJourneyReportAsync,
     fastSync,
@@ -234,7 +245,6 @@ export function useFmFileIngest(options: FmFileIngestOptions): ProcessIncomingFi
     isDemoMode = false,
     isDeviceOnline,
     latestJourneyReport,
-    getMessageInput,
     onApplyDecodedFmSave,
     onRollbackInterimSave,
     getImportEpoch,
@@ -391,12 +401,6 @@ export function useFmFileIngest(options: FmFileIngestOptions): ProcessIncomingFi
         let fallbackLocalRan = false;
         let isCacheHit = false;
         const fromDemo = Boolean(isDemoMode);
-        let pendingDispatch: {
-          syncPrompt: string;
-          decodedEntry: AttachedFmFile;
-          freshJourney: DeepJourneyReport | null | undefined;
-          transport: 'phone' | 'server';
-        } | null = null;
         try {
           setExtractionWarnings([]);
           setLastStepTimingsMs({});
@@ -735,8 +739,10 @@ export function useFmFileIngest(options: FmFileIngestOptions): ProcessIncomingFi
                   : undefined,
               })
             : undefined;
-          runState.isCommitting = false;
-          if (isRunStale()) return;
+          if (isRunStale()) {
+            runState.isCommitting = false;
+            return;
+          }
           activeEpoch = getImportEpoch?.();
           runState.preserveNoticesEpoch = activeEpoch ?? null;
           markSaveLoadStage(benchmarkId, 'hydrate_complete');
@@ -747,7 +753,10 @@ export function useFmFileIngest(options: FmFileIngestOptions): ProcessIncomingFi
               deps?.fm27BuildMemory ?? import('../utils/fm27BuildMemory'),
               loadReturnSignals(),
             ]);
-            if (isSuperseded()) return;
+            if (isSuperseded()) {
+              runState.isCommitting = false;
+              return;
+            }
             recordFm27BuildRun(decoded, fromDemo ? resolvePersistentBrowserStorage() : undefined);
             trackFeatureOpen('save_import', {
               transport: effectiveTransport,
@@ -762,11 +771,21 @@ export function useFmFileIngest(options: FmFileIngestOptions): ProcessIncomingFi
           onBackgroundSyncStatusChange?.(null);
 
           if (!isPartialRecovery) {
-            // Wait for snapshot persistence & Save-to-Save Journey diff BEFORE dispatching to Analyst
+            // Wait for snapshot persistence & Save-to-Save Journey diff so the staged audit button has fresh checkpoint context
             const freshJourney = getLatestJourneyReportAsync
               ? await getLatestJourneyReportAsync()
               : latestJourneyReport;
-            if (isSuperseded()) return;
+            if (isSuperseded()) {
+              runState.isCommitting = false;
+              return;
+            }
+
+            const auditPrompt = buildDecodedSaveAuditPrompt({
+              fileName: file.name,
+              clubName: decoded.meta.clubName,
+              gameDateDmy: decoded.meta.gameDateDmy,
+              journeyReport: freshJourney,
+            });
 
             const decodedEntry: AttachedFmFile = {
               id: makeAttachmentId('fm'),
@@ -775,25 +794,19 @@ export function useFmFileIngest(options: FmFileIngestOptions): ProcessIncomingFi
               badgeLabel: `${file.name} (${decoded.meta.clubName} · ${decoded.meta.gameDateDmy || 'Decoded'})`,
               promptContext: hydrated?.analystPromptContext || JSON.stringify(decoded.meta),
               hydratedSave: hydrated,
+              auditPrompt,
+              journeyReport: freshJourney ?? null,
             };
 
-            const currentMessageInput = getMessageInput?.() ?? '';
-            if (!currentMessageInput.trim()) {
-              const intro = `I just imported my live .fm save file ${file.name} (${decoded.meta.clubName} · ${decoded.meta.gameDateDmy || 'Live'}).`;
-              const syncPrompt = freshJourney
-                ? `${intro} Compare this save against my previous checkpoint (${freshJourney.fromDate} [${freshJourney.fromSeason}] -> ${freshJourney.toDate} [${freshJourney.toSeason}]) — summarize my Save-to-Save Career Journey (what improved, what worsened, League vs Cup vs Friendlies progression separately, squad/finances, governance/promises) and give me our next-match plan.`
-                : `${intro} Give me a concise tactical audit of our squad, League vs Cup vs Friendlies results separately, finances, governance/promises, and next-match plan.`;
-              pendingDispatch = {
-                syncPrompt,
-                decodedEntry,
-                freshJourney,
-                transport: effectiveTransport,
-              };
-            } else {
-              setAttachedFmFiles((prev) => [...prev, decodedEntry]);
-            }
+            runState.preserveStagedSave = true;
+            setAttachedFmFiles((prev) => [
+              ...prev.filter((existing) => existing.kind !== 'FM_SAVE_DECODED'),
+              decodedEntry,
+            ]);
           }
+          runState.isCommitting = false;
         } catch (err: unknown) {
+          runState.isCommitting = false;
           markSaveLoadStage(benchmarkId, 'failed');
           finishSaveLoadBenchmark(benchmarkId);
           if (isSuperseded()) {
@@ -850,25 +863,6 @@ export function useFmFileIngest(options: FmFileIngestOptions): ProcessIncomingFi
         } finally {
           runState.isCommitting = false;
           if (runState.activeRunId === runId) runState.activeRunId = null;
-        }
-        if (pendingDispatch && !isSuperseded()) {
-          const triggerAnalystDispatch = runAnalystDispatch ?? dispatchToAnalyst;
-          if (triggerAnalystDispatch) {
-            try {
-              await triggerAnalystDispatch({
-                promptText: pendingDispatch.syncPrompt,
-                imagesToSend: [],
-                fmFilesToSend: [pendingDispatch.decodedEntry],
-                journeyReportOverride: pendingDispatch.freshJourney,
-              });
-            } catch (dispatchErr: unknown) {
-              captureException(dispatchErr, {
-                transport: pendingDispatch.transport,
-                stage: 'dispatch',
-                fileType: 'fm',
-              });
-            }
-          }
         }
       } else if (fileKind === 'squad_view') {
         const fileFormat = resolveSquadViewFileFormat(lower);

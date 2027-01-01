@@ -411,82 +411,117 @@ describe('Fm27BinaryCalibrationLab interactive handlers', () => {
       },
     });
 
+    const serverDecodeUrls: string[] = [];
     harness.fetchStub.setHandler((url) => {
-      if (url.includes('/api/fm27/decode-save/init')) {
-        return new Response(JSON.stringify({ uploadId: 'up-1', supportsParallelChunks: false }), {
-          status: 200,
-          headers: { 'Content-Type': 'application/json' },
-        });
-      }
-      if (url.includes('/api/fm27/decode-save/chunk')) {
-        return new Response(JSON.stringify({ ok: true }), {
-          status: 200,
-          headers: { 'Content-Type': 'application/json' },
-        });
-      }
-      if (url.includes('/api/fm27/decode-save/finish')) {
-        return new Response(JSON.stringify({ jobId: 'job-1' }), {
-          status: 200,
-          headers: { 'Content-Type': 'application/json' },
-        });
-      }
-      if (url.includes('/api/fm27/decode-save/job/job-1')) {
-        return new Response(JSON.stringify({ status: 'done', payload: payloadB }), {
-          status: 200,
+      if (url.includes('/api/fm27/decode-save/')) {
+        serverDecodeUrls.push(url);
+        return new Response(JSON.stringify({ error: 'unexpected server decode' }), {
+          status: 500,
           headers: { 'Content-Type': 'application/json' },
         });
       }
       return undefined;
     });
 
-    let dictChangedCount = 0;
-    render(
-      <Fm27BinaryCalibrationLab
-        isOpen={true}
-        initialTab="diff"
-        decodedPayload={payloadA}
-        onClose={() => {}}
-        onDictionaryChanged={() => {
-          dictChangedCount += 1;
-        }}
-      />,
-    );
+    const postedMessages: Array<Record<string, unknown>> = [];
+    class FakeComparisonWorker {
+      private readonly listeners = new Map<string, Set<(event: unknown) => void>>();
 
-    const fileInput = screen.getByLabelText('Load comparison .fm save') as HTMLInputElement;
-    fireEvent.change(fileInput, { target: { files: [makeValidFmFile('compare.fm')] } });
+      addEventListener(type: string, listener: (event: unknown) => void): void {
+        const set = this.listeners.get(type) ?? new Set();
+        set.add(listener);
+        this.listeners.set(type, set);
+      }
 
-    await waitFor(() => {
-      assert.ok(screen.getByText('Loaded compare.fm for side-by-side binary diffing.'));
-    });
+      removeEventListener(type: string, listener: (event: unknown) => void): void {
+        this.listeners.get(type)?.delete(listener);
+      }
 
-    // Verify diff sections rendered
-    assert.ok(screen.getByText(/Changed Slot Role Bitfields/));
-    assert.ok(screen.getByText(/Changed Team Instruction Bytes/));
-    assert.ok(screen.getByText(/Changed Governance Binary Probe Offsets \(1\)/));
+      postMessage(msg: Record<string, unknown>): void {
+        postedMessages.push(msg);
+        if (msg.type === 'parse_fm') {
+          const requestId = msg.requestId;
+          queueMicrotask(() => {
+            for (const listener of [...(this.listeners.get('message') ?? [])]) {
+              listener({ data: { type: 'result', requestId, data: payloadB } });
+            }
+          });
+        }
+      }
 
-    // Bind governance offset via handleBindGovOffset
-    fireEvent.change(screen.getByLabelText('Governance probe target field'), {
-      target: { value: 'supporter_confidence' },
-    });
-    fireEvent.change(screen.getByLabelText('Governance probe value encoding'), {
-      target: { value: 'u8_grade_0_12' },
-    });
-    fireEvent.click(screen.getByRole('button', { name: 'Bind Offset' }));
-    assert.equal(dictChangedCount, 1);
-    assert.ok(screen.getByText(/Bound club_governance\.board_block \+1 → supporter_confidence/));
+      terminate(): void {}
+    }
 
-    // Now test decode failure error path (invalid .fm file fails prevalidation)
-    const badFile = new File([new Uint8Array([0x00, 0x01, 0x02])], 'corrupt.fm', {
-      type: 'application/octet-stream',
-    });
-    fireEvent.change(fileInput, { target: { files: [badFile] } });
+    const prevWorker = globalThis.Worker;
+    const prevWindowWorker = (harness.window as unknown as { Worker?: typeof Worker }).Worker;
+    globalThis.Worker = FakeComparisonWorker as unknown as typeof Worker;
+    (harness.window as unknown as { Worker?: typeof Worker }).Worker =
+      FakeComparisonWorker as unknown as typeof Worker;
 
-    await waitFor(() => {
-      assert.ok(screen.getByText(/NotAFmSaveError/));
-    });
-    await act(async () => {
-      await harness.flushMicrotasks(10);
-    });
+    try {
+      let dictChangedCount = 0;
+      render(
+        <Fm27BinaryCalibrationLab
+          isOpen={true}
+          initialTab="diff"
+          decodedPayload={payloadA}
+          onClose={() => {}}
+          onDictionaryChanged={() => {
+            dictChangedCount += 1;
+          }}
+        />,
+      );
+
+      const fileInput = screen.getByLabelText('Load comparison .fm save') as HTMLInputElement;
+      fireEvent.change(fileInput, { target: { files: [makeValidFmFile('compare.fm')] } });
+
+      await waitFor(() => {
+        assert.ok(screen.getByText('Loaded compare.fm for side-by-side binary diffing.'));
+      });
+
+      assert.equal(
+        serverDecodeUrls.length,
+        0,
+        'Comparison .fm save decode must stay on-device with zero /api/fm27/decode-save/* requests',
+      );
+      const parseMsg = postedMessages.find((m) => m.type === 'parse_fm');
+      assert.ok(parseMsg, 'Expected comparison decode to post parse_fm to the local worker');
+      assert.equal(parseMsg.fastSync, true);
+      assert.equal(parseMsg.includeDeepForensics, true);
+
+      // Verify diff sections rendered
+      assert.ok(screen.getByText(/Changed Slot Role Bitfields/));
+      assert.ok(screen.getByText(/Changed Team Instruction Bytes/));
+      assert.ok(screen.getByText(/Changed Governance Binary Probe Offsets \(1\)/));
+
+      // Bind governance offset via handleBindGovOffset
+      fireEvent.change(screen.getByLabelText('Governance probe target field'), {
+        target: { value: 'supporter_confidence' },
+      });
+      fireEvent.change(screen.getByLabelText('Governance probe value encoding'), {
+        target: { value: 'u8_grade_0_12' },
+      });
+      fireEvent.click(screen.getByRole('button', { name: 'Bind Offset' }));
+      assert.equal(dictChangedCount, 1);
+      assert.ok(screen.getByText(/Bound club_governance\.board_block \+1 → supporter_confidence/));
+
+      // Now test decode failure error path (invalid .fm file fails prevalidation)
+      const badFile = new File([new Uint8Array([0x00, 0x01, 0x02])], 'corrupt.fm', {
+        type: 'application/octet-stream',
+      });
+      fireEvent.change(fileInput, { target: { files: [badFile] } });
+
+      await waitFor(() => {
+        assert.ok(screen.getByText(/NotAFmSaveError/));
+      });
+      assert.equal(serverDecodeUrls.length, 0);
+      await act(async () => {
+        await harness.flushMicrotasks(10);
+      });
+    } finally {
+      globalThis.Worker = prevWorker;
+      (harness.window as unknown as { Worker?: typeof Worker }).Worker = prevWindowWorker;
+    }
   });
 
   test('renders disabled option for legacy PI mapping while keeping selectable options canonical', async () => {

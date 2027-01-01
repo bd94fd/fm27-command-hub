@@ -32,6 +32,8 @@ import {
 } from '../../hooks/useRoleWeightProfiles';
 import type { StorageLike } from '../../utils/browserStorage';
 import { RoleWeightEditorDrawer } from './RoleWeightEditorDrawer';
+import { WorkspaceSessionProvider } from '../../context/WorkspaceSessionContext';
+import { __resetFeedbackBusForTests, subscribeFeedback } from '../../utils/feedbackBus';
 
 function createMemoryStorage(initial: Record<string, string> = {}): StorageLike & {
   dump: () => Record<string, string>;
@@ -367,8 +369,10 @@ describe('R717: RoleWeightEditorDrawer, useRoleWeightProfiles & roleWeightProfil
     fireEvent.click(screen.getByTestId('save-role-weights-btn'));
     assert.equal(calls.saved, 1);
 
-    // Click Reset Role on IP phase (has persisted weights), confirm discard on OOP switch, and confirm Reset All
+    // Click Reset Role on IP phase (has persisted weights), confirm inline banner, confirm discard on OOP switch, and confirm Reset All
     fireEvent.click(screen.getByRole('button', { name: /Reset Role/i }));
+    assert.equal(calls.resetRole, 0);
+    fireEvent.click(screen.getByRole('button', { name: /Confirm Reset Role/i }));
     assert.equal(calls.resetRole, 1);
     fireEvent.click(screen.getByRole('button', { name: /OOP: Pressing Centre Forward/i }));
     fireEvent.click(screen.getByRole('button', { name: 'Discard Changes' }));
@@ -1402,11 +1406,17 @@ describe('R717: RoleWeightEditorDrawer, useRoleWeightProfiles & roleWeightProfil
     fireEvent.change(accelSlider, { target: { value: '5' } });
     assert.equal(resetRoleBtn.disabled, false);
 
-    // Focus and activate Reset Role
+    // Focus and activate Reset Role -> arms inline confirmation without resetting yet
     resetRoleBtn.focus();
     assert.equal(document.activeElement, resetRoleBtn);
     fireEvent.click(resetRoleBtn);
 
+    assert.equal(resetCalls, 0);
+    const confirmResetRoleBtn = screen.getByRole('button', { name: 'Confirm Reset Role' });
+    assert.equal(document.activeElement, confirmResetRoleBtn);
+
+    // Confirm Reset Role -> resets role, disables Reset Role, and hands focus to Save Role Weights
+    fireEvent.click(confirmResetRoleBtn);
     assert.equal(resetCalls, 1);
     assert.equal(resetRoleBtn.disabled, true);
 
@@ -1423,5 +1433,168 @@ describe('R717: RoleWeightEditorDrawer, useRoleWeightProfiles & roleWeightProfil
       ),
       'Expected polite status region to announce role weight reset',
     );
+  });
+
+  test('R975: Reset Role inline confirmation supports Cancel, Escape disarm without closing drawer, mutual exclusion, and feedback.undo recovery', () => {
+    __resetFeedbackBusForTests();
+    const squad = makeComponentSquad();
+    const profile: RoleWeightProfile = {
+      id: 'p1',
+      name: 'High-Press Meta',
+      updatedAt: '2027-02-14T12:00:00.000Z',
+      roles: { 'in::Centre Forward': { pace: 5, acceleration: 4.5 } },
+    };
+    let closeCalls = 0;
+    let resetRoleCalls = 0;
+
+    const { unmount } = render(
+      <RoleWeightEditorDrawer
+        isOpen={true}
+        onClose={() => {
+          closeCalls += 1;
+        }}
+        slotLabel="ST"
+        ipRoleName="Centre Forward"
+        oopRoleName="Pressing Centre Forward"
+        players={squad}
+        profiles={[profile]}
+        activeProfileId={profile.id}
+        activeProfile={profile}
+        activeRoleWeights={profile.roles}
+        onSelectProfile={() => {}}
+        onCreateProfile={(name) => ({ ...profile, id: 'p2', name })}
+        onDeleteProfile={() => {}}
+        onSaveRoleWeights={() => {}}
+        onResetRoleWeights={() => {
+          resetRoleCalls += 1;
+        }}
+        onResetAllWeights={() => {}}
+        onImportProfileJson={(raw) => parseImportedRoleWeightProfileJson(raw)}
+      />,
+    );
+
+    const resetRoleBtn = screen.getByRole('button', { name: 'Reset Role' });
+
+    // 1. Clicking Reset Role arms inline confirmation naming the active role
+    fireEvent.click(resetRoleBtn);
+    assert.equal(resetRoleCalls, 0);
+    const confirmBanner = screen.getByTestId('role-weight-reset-role-confirm');
+    assert.match(confirmBanner.textContent ?? '', /Centre Forward/);
+    assert.equal(
+      document.activeElement,
+      screen.getByRole('button', { name: 'Confirm Reset Role' }),
+    );
+
+    // 2. Clicking Cancel disarms and restores focus to Reset Role
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    assert.equal(resetRoleCalls, 0);
+    assert.equal(screen.queryByTestId('role-weight-reset-role-confirm'), null);
+    assert.equal(document.activeElement, resetRoleBtn);
+
+    // 3. Pressing Escape disarms without closing the drawer and restores focus to Reset Role
+    fireEvent.click(resetRoleBtn);
+    assert.ok(screen.getByTestId('role-weight-reset-role-confirm'));
+    fireEvent.keyDown(harness.window, { key: 'Escape' });
+    assert.equal(closeCalls, 0);
+    assert.equal(resetRoleCalls, 0);
+    assert.equal(screen.queryByTestId('role-weight-reset-role-confirm'), null);
+    assert.equal(document.activeElement, resetRoleBtn);
+
+    // 4. Mutual exclusion: arming Reset All disarms Reset Role, and arming Reset Role disarms Reset All
+    fireEvent.click(resetRoleBtn);
+    assert.ok(screen.getByTestId('role-weight-reset-role-confirm'));
+    fireEvent.click(screen.getByRole('button', { name: /Reset All/i }));
+    assert.equal(screen.queryByTestId('role-weight-reset-role-confirm'), null);
+    assert.ok(screen.getByTestId('role-weight-reset-all-confirm'));
+    fireEvent.click(resetRoleBtn);
+    assert.equal(screen.queryByTestId('role-weight-reset-all-confirm'), null);
+    assert.ok(screen.getByTestId('role-weight-reset-role-confirm'));
+
+    unmount();
+
+    // 5. useRoleWeightProfiles.resetRoleWeights emits feedback.undo for persisted overrides, restores on Undo, and skips toast when absent
+    const storage = createMemoryStorage();
+    const undoEvents: Array<{ text: string; run: () => void }> = [];
+    const unsubscribe = subscribeFeedback((msg) => {
+      if (msg.isUndo && msg.action) {
+        undoEvents.push({
+          text: msg.text,
+          run: () => {
+            void msg.action!.run();
+          },
+        });
+      }
+    });
+
+    const hookApiRef: { current: ReturnType<typeof useRoleWeightProfiles> | null } = {
+      current: null,
+    };
+    const HookProbe: React.FC = () => {
+      hookApiRef.current = useRoleWeightProfiles();
+      return null;
+    };
+
+    try {
+      render(
+        <WorkspaceSessionProvider
+          isDemoMode={false}
+          clubKey="club:r975-undo"
+          sessionResetNonce={1}
+          storage={storage}
+        >
+          <HookProbe />
+        </WorkspaceSessionProvider>,
+      );
+
+      assert.ok(hookApiRef.current);
+      // Save custom weights for Centre Forward (auto-creates a profile)
+      act(() => {
+        hookApiRef.current!.saveRoleWeights('in', 'Centre Forward', { pace: 5, acceleration: 4.5 });
+      });
+      assert.deepEqual(hookApiRef.current!.activeRoleWeights['in::Centre Forward'], {
+        pace: 5,
+        acceleration: 4.5,
+      });
+
+      // Resetting a role with NO saved override performs no write and emits no undo toast
+      act(() => {
+        hookApiRef.current!.resetRoleWeights('out', 'Pressing Centre Forward');
+      });
+      assert.equal(undoEvents.length, 0);
+
+      // Resetting a saved role clears it and emits an undo toast
+      act(() => {
+        hookApiRef.current!.resetRoleWeights('in', 'Centre Forward');
+      });
+      assert.equal(hookApiRef.current!.activeRoleWeights['in::Centre Forward'], undefined);
+      assert.equal(undoEvents.length, 1);
+      assert.match(undoEvents[0].text, /Reset Centre Forward weights to default 3:1/);
+
+      // Invoking Undo restores the saved weights
+      act(() => {
+        undoEvents[0].run();
+      });
+      assert.deepEqual(hookApiRef.current!.activeRoleWeights['in::Centre Forward'], {
+        pace: 5,
+        acceleration: 4.5,
+      });
+
+      // Reset again, delete the profile, then invoke Undo -> no-ops cleanly without recreating profile
+      act(() => {
+        hookApiRef.current!.resetRoleWeights('in', 'Centre Forward');
+      });
+      assert.equal(undoEvents.length, 2);
+      const profileId = hookApiRef.current!.activeProfileId;
+      act(() => {
+        hookApiRef.current!.deleteProfile(profileId);
+      });
+      act(() => {
+        undoEvents[1].run();
+      });
+      assert.equal(hookApiRef.current!.profiles.length, 0);
+    } finally {
+      unsubscribe();
+      __resetFeedbackBusForTests();
+    }
   });
 });
