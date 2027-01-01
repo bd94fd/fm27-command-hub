@@ -59,6 +59,7 @@ import {
 import { useCurrency } from '../context/CurrencyContext';
 import { useInlineFocusHandoff } from '../hooks/useInlineFocusHandoff';
 import { useIsMobileViewport } from '../hooks/useIsMobileViewport';
+import { prefersReducedMotion } from '../utils/viewportBreakpoints';
 import { MOBILE_LIST_PAGE_SIZE, nextWindowLimit, takeLeadingWindow } from '../utils/listWindow';
 import { DataTable, type DataTableColumn } from './DataTable';
 import { LeagueTrajectoryChart, type TrajectoryChartMode } from './LeagueTrajectoryChart';
@@ -454,12 +455,8 @@ export const LeagueReportPanel: React.FC<LeagueReportPanelProps> = React.memo(
       const el = matchEvidenceContainerRef.current;
       if (!el || typeof el.scrollIntoView !== 'function') return;
       lastScrolledTriggerRef.current = matchEvidenceScrollTrigger;
-      const prefersReducedMotion =
-        typeof window !== 'undefined' &&
-        typeof window.matchMedia === 'function' &&
-        window.matchMedia('(prefers-reduced-motion: reduce)').matches;
       el.scrollIntoView({
-        behavior: prefersReducedMotion ? 'auto' : 'smooth',
+        behavior: prefersReducedMotion() ? 'auto' : 'smooth',
         block: 'start',
       });
     }, [matchEvidence, isMatchEvidenceTrayMounted, matchEvidenceScrollTrigger]);

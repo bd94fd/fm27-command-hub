@@ -20,7 +20,6 @@ import {
   CompareTrayProvider,
   useCompareTray,
   useCompareTrayActions,
-  useCompareTrayOpen,
   useCompareTrayTargets,
 } from './CompareTrayContext';
 import { initTelemetry, resetTelemetryStateForTests } from '../utils/telemetry';
@@ -199,7 +198,7 @@ describe('CompareTrayContext R440 telemetry', () => {
 
     const OpenOnlyConsumer = React.memo(() => {
       openOnlyRenders += 1;
-      const isOpen = useCompareTrayOpen();
+      const { isOpen } = useCompareTray();
       return <span data-testid="open-state">{String(isOpen)}</span>;
     });
 

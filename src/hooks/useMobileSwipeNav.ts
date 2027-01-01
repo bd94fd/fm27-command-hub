@@ -19,7 +19,11 @@ import {
   computeScrollHeaderHidden,
   stepOrderedTab,
 } from '../utils/mobileSwipeNav';
-import { isCompactTouchViewport, MOBILE_MD_MAX_WIDTH } from '../utils/viewportBreakpoints';
+import {
+  isCompactTouchViewport,
+  MOBILE_MD_MAX_WIDTH,
+  prefersReducedMotion,
+} from '../utils/viewportBreakpoints';
 
 interface AutoHideHeaderOptions {
   isOverlayOpen: boolean;
@@ -147,14 +151,10 @@ export function useAutoCenterActiveChip(
       maxScrollLeft,
     );
 
-    const prefersReducedMotion =
-      typeof window.matchMedia === 'function' &&
-      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-
     if (typeof container.scrollTo === 'function') {
       container.scrollTo({
         left: targetLeft,
-        behavior: prefersReducedMotion ? 'auto' : 'smooth',
+        behavior: prefersReducedMotion() ? 'auto' : 'smooth',
       });
     } else {
       container.scrollLeft = targetLeft;

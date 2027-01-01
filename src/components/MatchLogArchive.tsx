@@ -10,6 +10,7 @@ import { hubAuthFetch } from '../utils/hubAuth';
 import { useInnerTabSwipe } from '../hooks/useMobileSwipeNav';
 import { resolveNeighborFocusKeys, useInlineFocusHandoff } from '../hooks/useInlineFocusHandoff';
 import { useIsMobileViewport } from '../hooks/useIsMobileViewport';
+import { prefersReducedMotion } from '../utils/viewportBreakpoints';
 import { getTabPanelProps } from '../hooks/useRovingTablist';
 import { useCurrency } from '../context/CurrencyContext';
 import { EmptyStatePanel } from './EmptyStatePanel';
@@ -1087,12 +1088,8 @@ const MatchLogArchiveInner: React.FC<MatchLogArchiveProps> = ({
     lastHandledConquestDexFocusRequestIdRef.current = externalViewRequest.requestId;
     const section = conquestDexSectionRef.current;
     if (section && typeof section.scrollIntoView === 'function') {
-      const prefersReducedMotion =
-        typeof window !== 'undefined' &&
-        typeof window.matchMedia === 'function' &&
-        window.matchMedia('(prefers-reduced-motion: reduce)').matches;
       section.scrollIntoView({
-        behavior: prefersReducedMotion ? 'auto' : 'smooth',
+        behavior: prefersReducedMotion() ? 'auto' : 'smooth',
         block: 'start',
       });
     }

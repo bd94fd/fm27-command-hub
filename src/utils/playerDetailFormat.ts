@@ -52,14 +52,6 @@ export function formatFootLabel(player: PlayerRecord): string {
   return `${pref} Foot`;
 }
 
-export function tierBadgeClass(tier: 'Natural Fit' | 'Solid' | 'Makeshift'): string {
-  return tier === 'Natural Fit'
-    ? getStatusBadgeClass('positive')
-    : tier === 'Solid'
-      ? getStatusBadgeClass('info')
-      : getStatusBadgeClass('warning');
-}
-
 export function durabilityBadgeClass(tier: string): string {
   switch (tier) {
     case 'Ironman':

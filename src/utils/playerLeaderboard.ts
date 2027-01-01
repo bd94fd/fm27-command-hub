@@ -52,8 +52,6 @@ export const PLAYER_LEADERBOARD_POSITION_OPTIONS: ReadonlyArray<{
 
 export const PLAYER_LEADERBOARD_MIN_MINUTES_OPTIONS = [0, 270, 450, 900, 1350] as const;
 
-export type PlayerLeaderboardMinMinutes = (typeof PLAYER_LEADERBOARD_MIN_MINUTES_OPTIONS)[number];
-
 export interface PlayerLeaderboardMetricOption {
   readonly id: PlayerLeaderboardMetric;
   readonly label: string;

@@ -19,18 +19,10 @@ import {
   type CurrencySymbol,
 } from './formatting';
 import { isActiveClubPlayer, resolveClubWeeklyWageShare } from './loanSemantics';
+import { mapScoreToSeasonGrade, type SeasonGradeLetter } from './seasonGrade';
 
-export type ManagerGradeLetter = 'S' | 'A' | 'B' | 'C' | 'D' | 'F';
-
-export function mapScoreToSeasonGrade(score: number): ManagerGradeLetter {
-  const clamped = Math.max(0, Math.min(100, Math.round(score)));
-  if (clamped >= 88) return 'S';
-  if (clamped >= 78) return 'A';
-  if (clamped >= 68) return 'B';
-  if (clamped >= 56) return 'C';
-  if (clamped >= 44) return 'D';
-  return 'F';
-}
+export type ManagerGradeLetter = SeasonGradeLetter;
+export { mapScoreToSeasonGrade };
 
 export type ManagerSubjectId =
   | 'results_vs_expectation'

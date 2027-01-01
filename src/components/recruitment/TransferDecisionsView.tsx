@@ -48,11 +48,7 @@ import { InlineLazyFallback, LazyBoundary } from '../LazyBoundary';
 import { createRetryableLazy } from '../../utils/lazyModuleCache';
 import type { DecisionsFocusSection, SectionFocusRequest } from '../../utils/managerActionRadar';
 import { captureEvent } from '../../utils/telemetry';
-
-const prefersReducedMotion = (): boolean =>
-  typeof window !== 'undefined' &&
-  typeof window.matchMedia === 'function' &&
-  window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+import { prefersReducedMotion } from '../../utils/viewportBreakpoints';
 
 const ContractExpiryCentre = createRetryableLazy(
   () => import('./ContractExpiryCentre').then((m) => ({ default: m.ContractExpiryCentre })),

@@ -11,6 +11,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { ArrowDown, ArrowUp, ChevronLeft, ChevronRight, Search, X } from 'lucide-react';
 import { assignRef, useInlineFocusHandoff } from '../hooks/useInlineFocusHandoff';
 import type { SortDirection, SortOption } from '../utils/listSortHelpers';
+import { prefersReducedMotion } from '../utils/viewportBreakpoints';
 
 export interface ToolbarFilterChip<F extends string = string> {
   readonly id: F;
@@ -47,11 +48,6 @@ const ACTIVE_CHIP_CLS: Record<'emerald' | 'sky' | 'amber', string> = {
   sky: 'bg-sky-500/20 text-sky-300 border-sky-500/40',
   amber: 'bg-amber-500/20 text-amber-300 border-amber-500/45',
 };
-
-const prefersReducedMotion = (): boolean =>
-  typeof window !== 'undefined' &&
-  typeof window.matchMedia === 'function' &&
-  window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 const buildSingleRowFadeStyle = (
   hasMeasured: boolean,

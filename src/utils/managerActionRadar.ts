@@ -61,6 +61,7 @@ import { isLoanedOutSquadPlayer } from './squadPoolSummary';
 import { countMissingNonBoardStaffRoles } from './staffStandardRoles';
 import { isRecord } from './storeSchemaGuards';
 import { readValidTransferValue } from './valuationGuards';
+import { normalizeNameKey } from './valueGuards';
 
 export interface ObservedMentoringGroupLike {
   groupNumber: number;
@@ -188,7 +189,6 @@ const RISK_MENTORING_PERSONALITIES = new Set([
 ]);
 
 const moreSuffix = (count: number): string => (count > 1 ? ` (+${count - 1} more)` : '');
-const normName = (name: string): string => name.trim().toLowerCase().replace(/\s+/g, ' ');
 
 function makeAlert(
   id: string,
@@ -298,7 +298,7 @@ function evaluateMentoringAlerts(
   if (previousObserved && previousObserved.length > 0) {
     const currentSet = new Set<string>();
     for (const g of currentGroups) {
-      for (const m of g.members || []) currentSet.add(normName(m));
+      for (const m of g.members || []) currentSet.add(normalizeNameKey(m));
     }
     const lost: string[] = [];
     const broken: string[] = [];
@@ -306,7 +306,7 @@ function evaluateMentoringAlerts(
       const members = prev.members ?? [];
       if (members.length === 0) continue;
       const label = prev.label || `Group ${prev.groupNumber}`;
-      const missing = members.filter((m) => !currentSet.has(normName(m)));
+      const missing = members.filter((m) => !currentSet.has(normalizeNameKey(m)));
       if (missing.length === members.length) lost.push(label);
       else if (missing.length > 0) broken.push(`${label} lost ${missing[0]}`);
     }
@@ -400,14 +400,14 @@ function evaluateMentoringAlerts(
   }
 
   if (currentGroups.length === 0 || players.length === 0) return out;
-  const byName = new Map(players.map((p) => [normName(p.name), p]));
+  const byName = new Map(players.map((p) => [normalizeNameKey(p.name), p]));
   let badHit: { name: string; label: string; pers: string } | null = null;
   const expiringMentors: string[] = [];
 
   for (const g of currentGroups) {
     const label = g.label || `Group ${g.groupNumber}`;
     for (const m of g.members || []) {
-      const p = byName.get(normName(m));
+      const p = byName.get(normalizeNameKey(m));
       if (!p || !isAgeAtLeast(p.age, 24)) continue;
       const pers = (p.personality || '').trim().toLowerCase();
       const det = p.attributes?.determination;

@@ -11,6 +11,7 @@
 import type { MatchLogEntry } from '../types/fm27';
 import { formatDisplayDate } from './dateFormat';
 import { parseScoreGoals, sortMatchesChronologically } from './matchScopeHelpers';
+import { normalizeNameKey } from './valueGuards';
 
 /** `'unbeaten'` means the managed club has zero wins against this opponent in scope. */
 export type OpponentConquestStatus = 'beaten' | 'unbeaten';
@@ -60,7 +61,7 @@ export const NEMESIS_MIN_MEETINGS = 2;
  */
 export function normalizeOpponentName(name?: string | null): string {
   if (typeof name !== 'string') return '';
-  return name.trim().replace(/\s+/g, ' ').toLowerCase();
+  return normalizeNameKey(name);
 }
 
 /**

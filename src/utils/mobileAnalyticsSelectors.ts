@@ -9,11 +9,13 @@
 import type { MatchLogEntry, PlayerRecord } from '../types/fm27';
 import type { LastMatchTacticBlueprint, SquadPlannerSlot } from '../types/fmSave';
 import { isAgeAtMost, readValidAge } from './ageValidity';
+import { computeMedian } from './formatting';
 import { isLoanedOutSquadPlayer, resolveClubWeeklyWageShare } from './loanSemantics';
 import { classifyMatchEntryBucket, sortMatchesChronologically } from './matchScopeHelpers';
 import { classifyPositionGroup, type PositionGroup } from './positionGroup';
 import { isFirstTeamPlayer } from './squadPoolSummary';
 import type { PositionBucketCode, SquadTransferAuditSummary } from './transferAudit';
+import { normalizeNameKey } from './valueGuards';
 
 export type AnalyticsDeckTabId = 'pitch' | 'finishing' | 'pressing' | 'age' | 'depth';
 
@@ -551,17 +553,6 @@ export interface BuildSquadWageReviewOptions {
   squadTransferAudit?: SquadTransferAuditSummary | null;
 }
 
-function computeMedian(values: readonly number[]): number {
-  if (values.length === 0) return 0;
-  const sorted = [...values].sort((a, b) => a - b);
-  const mid = Math.floor(sorted.length / 2);
-  return sorted.length % 2 === 0 ? (sorted[mid - 1] + sorted[mid]) / 2 : sorted[mid];
-}
-
-function normalizeMatchName(name: string | null | undefined): string {
-  return (name ?? '').trim().toLowerCase().replace(/\s+/g, ' ');
-}
-
 function resolveAbilityBand(ability: number | null | undefined): number | null {
   if (typeof ability !== 'number' || !Number.isFinite(ability) || ability <= 0) {
     return null;
@@ -697,7 +688,7 @@ export function buildSquadWageReview(
     if (typeof uid === 'number' && Number.isFinite(uid) && uid > 0 && !byUid.has(uid)) {
       byUid.set(uid, entry.player.id);
     }
-    const normName = normalizeMatchName(entry.player.name);
+    const normName = normalizeNameKey(entry.player.name);
     if (normName && !byName.has(normName)) {
       byName.set(normName, entry.player.id);
     }
@@ -708,7 +699,7 @@ export function buildSquadWageReview(
       const uidMatch = byUid.get(uid);
       if (uidMatch) return uidMatch;
     }
-    const normName = normalizeMatchName(name);
+    const normName = normalizeNameKey(name);
     if (normName) {
       return byName.get(normName) ?? null;
     }
@@ -815,7 +806,7 @@ export function buildSquadWageReview(
 
   // Compute peer-median weekly wage ratio for each paid player
   const allPaidWages = paidEntries.map((entry) => entry.wagePw);
-  const squadMedianWage = computeMedian(allPaidWages);
+  const squadMedianWage = computeMedian(allPaidWages) ?? 0;
 
   const roleCounts: Record<SquadWageRoleBucket, number> = { ...emptyCounts };
 
@@ -888,7 +879,8 @@ export function buildSquadWageReview(
       }
     }
 
-    const peerMedianWagePw = peerScope === 'squad' ? squadMedianWage : computeMedian(peerWages);
+    const peerMedianWagePw =
+      peerScope === 'squad' ? squadMedianWage : (computeMedian(peerWages) ?? 0);
     const rawRatio = peerMedianWagePw > 0 ? entry.wagePw / peerMedianWagePw : 0;
     const peerRatio = Number(rawRatio.toFixed(2));
     const isOverpaid = rawRatio >= OVERPAID_PEER_RATIO_THRESHOLD;
