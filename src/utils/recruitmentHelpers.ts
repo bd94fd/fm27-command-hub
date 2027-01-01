@@ -16,8 +16,6 @@ import { DEFAULT_CURRENCY_SYMBOL, formatWeeklyWage, type CurrencySymbol } from '
 import { resolveTargetExpectedWagePw } from './targetWagePrecedence';
 import { readValidMarketValue } from './valuationGuards';
 
-export type ScoutPositionGroup = 'ALL' | 'GK' | 'DEF' | 'MID' | 'FWD';
-
 export interface TargetAttributeChip {
   label: string;
   value: number;

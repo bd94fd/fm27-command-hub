@@ -19,7 +19,7 @@ import type { DecodedFmSavePayload } from './fmSaveHydrator';
 import { resolveStandingsZone, type StandingsZone } from './standingsZone';
 import { formatOrdinal } from './formatting';
 import { isValidPlayedFixture, type ValidPlayedFixture } from './playedFixtureGuard';
-import { normalizeNameKey as normalizeName } from './valueGuards';
+import { clampFinite, normalizeNameKey as normalizeName } from './valueGuards';
 
 export { formatOrdinal };
 
@@ -207,11 +207,6 @@ export interface LeagueEloSeriesResult {
   readonly series: readonly EloClubSeries[];
 }
 
-function clamp(value: number, min: number, max: number): number {
-  if (!Number.isFinite(value)) return min;
-  return Math.min(max, Math.max(min, value));
-}
-
 function resolveRowUid(row: LeagueTableRow, index: number): number {
   return typeof row.clubUid === 'number' && Number.isFinite(row.clubUid) && row.clubUid > 0
     ? row.clubUid
@@ -231,7 +226,7 @@ function hashSeedKey(key: string): number {
 /** Computes normalized Poisson probabilities P(X = k) for k = 0..MAX_POISSON_GOALS. */
 function buildPoissonPmf(lambda: number): Float64Array {
   const pmf = new Float64Array(MAX_POISSON_GOALS + 1);
-  const safeLambda = clamp(lambda, 0.05, 6.0);
+  const safeLambda = clampFinite(lambda, 0.05, 6.0);
   let prob = Math.exp(-safeLambda);
   let sum = 0;
   for (let k = 0; k <= MAX_POISSON_GOALS; k += 1) {
@@ -307,9 +302,9 @@ export function fitGoalModel(
       matchCount.set(fx.homeClubUid, (matchCount.get(fx.homeClubUid) ?? 0) + 1);
       matchCount.set(fx.awayClubUid, (matchCount.get(fx.awayClubUid) ?? 0) + 1);
     }
-    const avgHomeGoals = clamp(totalHomeGoals / playedFixtures.length, 0.6, 2.8);
-    const avgAwayGoals = clamp(totalAwayGoals / playedFixtures.length, 0.45, 2.4);
-    const homeAdvantage = clamp(avgHomeGoals / avgAwayGoals, 0.85, 1.6);
+    const avgHomeGoals = clampFinite(totalHomeGoals / playedFixtures.length, 0.6, 2.8);
+    const avgAwayGoals = clampFinite(totalAwayGoals / playedFixtures.length, 0.45, 2.4);
+    const homeAdvantage = clampFinite(avgHomeGoals / avgAwayGoals, 0.85, 1.6);
 
     const attack = new Map<number, number>();
     const defense = new Map<number, number>();
@@ -348,12 +343,12 @@ export function fitGoalModel(
       let attSum = 0;
       let defSum = 0;
       for (const uid of validUids) {
-        const nextAtt = clamp(
+        const nextAtt = clampFinite(
           ((scored.get(uid) ?? 0) + priorGoals) / ((expectedScored.get(uid) ?? 0) + priorGoals),
           0.4,
           2.2,
         );
-        const nextDef = clamp(
+        const nextDef = clampFinite(
           ((conceded.get(uid) ?? 0) + priorGoals) / ((expectedConceded.get(uid) ?? 0) + priorGoals),
           0.4,
           2.2,
@@ -369,8 +364,8 @@ export function fitGoalModel(
         const attMean = attSum / validUids.size;
         const defMean = defSum / validUids.size;
         for (const uid of validUids) {
-          attack.set(uid, clamp((attack.get(uid) ?? 1) / attMean, 0.4, 2.2));
-          defense.set(uid, clamp((defense.get(uid) ?? 1) / defMean, 0.4, 2.2));
+          attack.set(uid, clampFinite((attack.get(uid) ?? 1) / attMean, 0.4, 2.2));
+          defense.set(uid, clampFinite((defense.get(uid) ?? 1) / defMean, 0.4, 2.2));
         }
       }
     }
@@ -402,10 +397,11 @@ export function fitGoalModel(
       totalPlayed += row.played;
     }
   }
-  const avgGoalsPerTeamMatch = totalPlayed > 0 ? clamp(totalGoalsFor / totalPlayed, 0.7, 2.4) : 1.3;
+  const avgGoalsPerTeamMatch =
+    totalPlayed > 0 ? clampFinite(totalGoalsFor / totalPlayed, 0.7, 2.4) : 1.3;
   const homeAdvantage = 1.15;
-  const avgHomeGoals = clamp(avgGoalsPerTeamMatch * 1.07, 0.7, 2.6);
-  const avgAwayGoals = clamp(avgGoalsPerTeamMatch * 0.93, 0.55, 2.2);
+  const avgHomeGoals = clampFinite(avgGoalsPerTeamMatch * 1.07, 0.7, 2.6);
+  const avgAwayGoals = clampFinite(avgGoalsPerTeamMatch * 0.93, 0.55, 2.2);
 
   for (let i = 0; i < rows.length; i += 1) {
     const row = rows[i];
@@ -413,13 +409,13 @@ export function fitGoalModel(
     const played = Math.max(0, row.played);
     const gf = Math.max(0, row.goalsFor);
     const ga = Math.max(0, row.goalsAgainst);
-    const att = clamp(
+    const att = clampFinite(
       (gf + PRIOR_MATCHES * avgGoalsPerTeamMatch) /
         ((played + PRIOR_MATCHES) * avgGoalsPerTeamMatch),
       0.45,
       2.0,
     );
-    const def = clamp(
+    const def = clampFinite(
       (ga + PRIOR_MATCHES * avgGoalsPerTeamMatch) /
         ((played + PRIOR_MATCHES) * avgGoalsPerTeamMatch),
       0.45,
@@ -445,12 +441,12 @@ export function computeFixtureLambdas(
 ): { homeLambda: number; awayLambda: number } {
   const home = model.clubs.get(homeClubUid);
   const away = model.clubs.get(awayClubUid);
-  const homeLambda = clamp(
+  const homeLambda = clampFinite(
     model.avgHomeGoals * (home?.attack ?? 1) * (away?.defense ?? 1),
     0.15,
     4.5,
   );
-  const awayLambda = clamp(
+  const awayLambda = clampFinite(
     model.avgAwayGoals * (away?.attack ?? 1) * (home?.defense ?? 1),
     0.15,
     4.5,

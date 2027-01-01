@@ -12,6 +12,7 @@
 import type { PlayerRecord } from '../types/fm27';
 import type { AgreedIncomingDeal } from '../types/fmSave';
 import { isActiveClubPlayer } from './loanSemantics';
+import { normalizeNameKey } from './valueGuards';
 
 export type ActiveSquadPlayerForDealMatch = Pick<
   PlayerRecord,
@@ -19,7 +20,7 @@ export type ActiveSquadPlayerForDealMatch = Pick<
 >;
 
 export function normalizeAgreedDealPlayerName(name: string | null | undefined): string {
-  return (name || '').trim().toLowerCase().replace(/\s+/g, ' ');
+  return normalizeNameKey(name);
 }
 
 /**

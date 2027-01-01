@@ -1,4 +1,5 @@
 import type { SquadPlannerSlot } from '../types/fmSave';
+import { normalizeNameKey } from './valueGuards';
 
 export interface SquadPlannerPositionMeta {
   code: string;
@@ -139,10 +140,6 @@ export function filterMeaningfulInstructions(rawList?: string[] | null): string[
 }
 
 export type Fm27RoleBriefPhase = 'ip' | 'oop';
-
-function normalizeFm27RoleKey(roleName: string): string {
-  return roleName.trim().toLowerCase().replace(/\s+/g, ' ');
-}
 
 const FM27_IP_ROLE_BRIEFS: Readonly<Record<string, string>> = {
   // Goalkeepers (IP)
@@ -328,7 +325,7 @@ export function describeFm27RoleBrief(
 ): string | null {
   const clean = (roleName || '').trim();
   if (!clean) return null;
-  const key = normalizeFm27RoleKey(clean);
+  const key = normalizeNameKey(clean);
   if (phase === 'ip') {
     return FM27_IP_ROLE_BRIEFS[key] ?? FM27_OOP_ROLE_BRIEFS[key] ?? null;
   }

@@ -54,16 +54,10 @@ import type {
 } from './managerReportCard';
 import type { SeasonDataGraphics, SeasonDataGraphicsInput } from './seasonDataGraphics';
 import { buildOpponentConquestSummary, type OpponentConquestSummary } from './opponentConquest';
+import { mapScoreToSeasonGrade, type SeasonGradeLetter } from './seasonGrade';
+import { clampFinite } from './valueGuards';
 
-export function mapScoreToSeasonGrade(score: number): SeasonGradeLetter {
-  const clamped = Math.max(0, Math.min(100, Math.round(score)));
-  if (clamped >= 88) return 'S';
-  if (clamped >= 78) return 'A';
-  if (clamped >= 68) return 'B';
-  if (clamped >= 56) return 'C';
-  if (clamped >= 44) return 'D';
-  return 'F';
-}
+export { mapScoreToSeasonGrade, type SeasonGradeLetter };
 
 const SEASON_RECAP_QUERY_PATTERN =
   /\b(season\s*(?:recap|review|summary|awards?|grades?|report\s*card)|end[- ]of[- ]season|player\s+of\s+the\s+(?:season|year)|young\s+player\s+of\s+the\s+(?:season|year)|golden\s+boot|top\s+(?:performers?|graded)|manager\s+report\s+card|club\s+awards?|awards?\s+(?:summary|review|list|winners?)|loanee\s+(?:review|grades?|recap|summary|standouts?)|loaned[- ]out\s+(?:review|grades?|performers?|standouts?))\b/i;
@@ -89,7 +83,6 @@ export interface SeasonRecapLeagueSnapshot {
   fixtures?: ReadonlyArray<DivisionFixture>;
 }
 
-export type SeasonGradeLetter = 'S' | 'A' | 'B' | 'C' | 'D' | 'F';
 export type SeasonPositionGroup = 'GK' | 'DEF' | 'MID' | 'FWD';
 
 export interface SeasonRecapInput {
@@ -221,11 +214,6 @@ interface VisibleGradeMetrics {
   xG: number | null;
   abilityStars: number;
   loanClub?: string | null;
-}
-
-function clampFinite(value: number | null | undefined, min: number, max: number): number {
-  if (typeof value !== 'number' || !Number.isFinite(value)) return min;
-  return Math.max(min, Math.min(max, value));
 }
 
 function hasPositiveRating(rating: number | null | undefined): rating is number {

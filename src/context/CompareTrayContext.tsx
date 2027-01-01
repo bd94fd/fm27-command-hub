@@ -163,15 +163,11 @@ export function useCompareTrayTargets(): RecruitmentTarget[] {
   return requireTrayContext(useContext(CompareTrayTargetsContext), 'useCompareTrayTargets');
 }
 
-export function useCompareTrayOpen(): boolean {
-  return requireTrayContext(useContext(CompareTrayOpenContext), 'useCompareTrayOpen');
-}
-
-export function useOptionalCompareTray(): CompareTrayContextValue | null {
+export function useCompareTray(): CompareTrayContextValue {
   const actions = useContext(CompareTrayActionsContext);
   const targets = useContext(CompareTrayTargetsContext);
   const isOpen = useContext(CompareTrayOpenContext);
-  return useMemo(() => {
+  const value = useMemo<CompareTrayContextValue | null>(() => {
     if (!actions || targets === null || isOpen === null) return null;
     return {
       targets,
@@ -179,8 +175,5 @@ export function useOptionalCompareTray(): CompareTrayContextValue | null {
       ...actions,
     };
   }, [actions, targets, isOpen]);
-}
-
-export function useCompareTray(): CompareTrayContextValue {
-  return requireTrayContext(useOptionalCompareTray(), 'useCompareTray');
+  return requireTrayContext(value, 'useCompareTray');
 }

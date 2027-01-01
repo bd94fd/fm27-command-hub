@@ -6,6 +6,7 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import {
+  clampFinite,
   isFiniteNumber,
   normalizeNameKey,
   toFiniteOrNull,
@@ -59,6 +60,19 @@ describe('valueGuards (R894)', () => {
     assert.equal(toPositiveRoundedInt(Number.POSITIVE_INFINITY), 0);
     assert.equal(toPositiveRoundedInt(null), 0);
     assert.equal(toPositiveRoundedInt(undefined), 0);
+  });
+
+  test('clampFinite clamps finite values to [min, max] and falls back to min for non-finite or nullish inputs', () => {
+    assert.equal(clampFinite(5, 0, 10), 5);
+    assert.equal(clampFinite(0, 0, 10), 0);
+    assert.equal(clampFinite(10, 0, 10), 10);
+    assert.equal(clampFinite(-3, 0, 10), 0);
+    assert.equal(clampFinite(15.5, 0, 10), 10);
+    assert.equal(clampFinite(Number.NaN, 2, 8), 2);
+    assert.equal(clampFinite(Number.POSITIVE_INFINITY, 2, 8), 2);
+    assert.equal(clampFinite(Number.NEGATIVE_INFINITY, 2, 8), 2);
+    assert.equal(clampFinite(null, 2, 8), 2);
+    assert.equal(clampFinite(undefined, 2, 8), 2);
   });
 
   test('normalizeNameKey trims, lowercases, collapses internal whitespace, and handles blank or nullish inputs', () => {

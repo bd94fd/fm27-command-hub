@@ -13,6 +13,7 @@ import {
 } from './bestXiSolver';
 import { isGoalkeeperPlayer } from './goalkeeperHelpers';
 import { formatPlayerSurname } from './playerSurname';
+import { clampFinite } from './valueGuards';
 
 export interface MobilePitchCoord {
   slotId: string;
@@ -33,10 +34,6 @@ export interface MobilePitchLayoutOptions {
   nodeWidthPx?: number;
   nodeHeightPx?: number;
   minGapPx?: number;
-}
-
-function clamp(value: number, min: number, max: number): number {
-  return Math.max(min, Math.min(max, value));
 }
 
 function round1(value: number): number {
@@ -76,16 +73,24 @@ export function resolveMobilePitchCoordinates(
       : 4;
 
   const computedMinX = hasWidthPx
-    ? clamp(ceil1(((nodeWidthPx / 2 + minGapPx) / options.pitchWidthPx!) * 100), 4, 45)
+    ? clampFinite(ceil1(((nodeWidthPx / 2 + minGapPx) / options.pitchWidthPx!) * 100), 4, 45)
     : 12;
   const computedMaxX = hasWidthPx
-    ? clamp(floor1(100 - ((nodeWidthPx / 2 + minGapPx) / options.pitchWidthPx!) * 100), 55, 96)
+    ? clampFinite(
+        floor1(100 - ((nodeWidthPx / 2 + minGapPx) / options.pitchWidthPx!) * 100),
+        55,
+        96,
+      )
     : 88;
   const computedMinY = hasHeightPx
-    ? clamp(ceil1(((nodeHeightPx / 2 + minGapPx) / options.pitchHeightPx!) * 100), 4, 45)
+    ? clampFinite(ceil1(((nodeHeightPx / 2 + minGapPx) / options.pitchHeightPx!) * 100), 4, 45)
     : 9;
   const computedMaxY = hasHeightPx
-    ? clamp(floor1(100 - ((nodeHeightPx / 2 + minGapPx) / options.pitchHeightPx!) * 100), 55, 96)
+    ? clampFinite(
+        floor1(100 - ((nodeHeightPx / 2 + minGapPx) / options.pitchHeightPx!) * 100),
+        55,
+        96,
+      )
     : 91;
 
   // Add a 0.2% rounding safety margin when converting from pixels so round1() never re-introduces overlap
@@ -107,8 +112,8 @@ export function resolveMobilePitchCoordinates(
   const working = nodes.map((n, index) => ({
     slotId: n.slotId,
     index,
-    x: clamp(n.x, minX, maxX),
-    y: clamp(n.y, minY, maxY),
+    x: clampFinite(n.x, minX, maxX),
+    y: clampFinite(n.y, minY, maxY),
   }));
 
   for (let iter = 0; iter < iterations; iter += 1) {
@@ -137,8 +142,8 @@ export function resolveMobilePitchCoordinates(
             const halfPush = targetPush / 2;
             const prevAx = a.x;
             const prevBx = b.x;
-            const nextAx = clamp(prevAx - dir * halfPush, minX, maxX);
-            const nextBx = clamp(prevBx + dir * halfPush, minX, maxX);
+            const nextAx = clampFinite(prevAx - dir * halfPush, minX, maxX);
+            const nextBx = clampFinite(prevBx + dir * halfPush, minX, maxX);
             const movedA = Math.abs(nextAx - prevAx);
             const movedB = Math.abs(nextBx - prevBx);
             const remaining = targetPush - (movedA + movedB);
@@ -146,17 +151,17 @@ export function resolveMobilePitchCoordinates(
             b.x = nextBx;
             if (remaining > 0.05) {
               if (movedA < halfPush) {
-                b.x = clamp(b.x + dir * remaining, minX, maxX);
+                b.x = clampFinite(b.x + dir * remaining, minX, maxX);
               } else if (movedB < halfPush) {
-                a.x = clamp(a.x - dir * remaining, minX, maxX);
+                a.x = clampFinite(a.x - dir * remaining, minX, maxX);
               }
             }
             // If horizontal space is still saturated (e.g. >4 nodes on one line), nudge vertically too
             if (Math.abs(b.x - a.x) < minDx - 0.1) {
               const vDir = dy === 0 ? (a.index < b.index ? 1 : -1) : Math.sign(dy);
               const vShift = overlapY / 2 + 0.35;
-              a.y = clamp(a.y - vDir * vShift, minY, maxY);
-              b.y = clamp(b.y + vDir * vShift, minY, maxY);
+              a.y = clampFinite(a.y - vDir * vShift, minY, maxY);
+              b.y = clampFinite(b.y + vDir * vShift, minY, maxY);
             }
           } else {
             const dir = dy === 0 ? (a.index < b.index ? 1 : -1) : Math.sign(dy);
@@ -164,8 +169,8 @@ export function resolveMobilePitchCoordinates(
             const halfPush = targetPush / 2;
             const prevAy = a.y;
             const prevBy = b.y;
-            const nextAy = clamp(prevAy - dir * halfPush, minY, maxY);
-            const nextBy = clamp(prevBy + dir * halfPush, minY, maxY);
+            const nextAy = clampFinite(prevAy - dir * halfPush, minY, maxY);
+            const nextBy = clampFinite(prevBy + dir * halfPush, minY, maxY);
             const movedA = Math.abs(nextAy - prevAy);
             const movedB = Math.abs(nextBy - prevBy);
             const remaining = targetPush - (movedA + movedB);
@@ -173,9 +178,9 @@ export function resolveMobilePitchCoordinates(
             b.y = nextBy;
             if (remaining > 0.05) {
               if (movedA < halfPush) {
-                b.y = clamp(b.y + dir * remaining, minY, maxY);
+                b.y = clampFinite(b.y + dir * remaining, minY, maxY);
               } else if (movedB < halfPush) {
-                a.y = clamp(a.y - dir * remaining, minY, maxY);
+                a.y = clampFinite(a.y - dir * remaining, minY, maxY);
               }
             }
           }
@@ -189,8 +194,8 @@ export function resolveMobilePitchCoordinates(
   const resolved = new Map<string, { x: number; y: number }>();
   for (const item of working) {
     resolved.set(item.slotId, {
-      x: round1(clamp(item.x, minX, maxX)),
-      y: round1(clamp(item.y, minY, maxY)),
+      x: round1(clampFinite(item.x, minX, maxX)),
+      y: round1(clampFinite(item.y, minY, maxY)),
     });
   }
   return resolved;

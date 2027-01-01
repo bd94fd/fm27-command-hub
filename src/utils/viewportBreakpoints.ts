@@ -21,6 +21,7 @@ export const MOBILE_MD_MEDIA_QUERY = `(max-width: ${MOBILE_MD_MAX_WIDTH}px)`;
  * Mirrors `@custom-variant compact-shell` in `src/index.css`.
  */
 export const COMPACT_SHELL_MEDIA_QUERY = `(max-width: ${COMPACT_SHELL_MAX_WIDTH}px), (pointer: coarse) and (max-height: ${COMPACT_TOUCH_MAX_HEIGHT}px)`;
+export const REDUCED_MOTION_MEDIA_QUERY = '(prefers-reduced-motion: reduce)';
 
 export type MobileViewportBreakpoint = 'sm' | 'md' | 'compact';
 
@@ -51,5 +52,20 @@ export function isCompactTouchViewport(
     Number.isFinite(win.innerWidth) &&
     win.innerWidth > 0 &&
     win.innerWidth < DESKTOP_SHELL_MIN_WIDTH
+  );
+}
+
+/**
+ * Checks whether the user prefers reduced motion via `matchMedia`.
+ * Evaluates global `window` at call time and returns `false` when `window` or
+ * `matchMedia` is unavailable.
+ */
+export function prefersReducedMotion(
+  win: Pick<ViewportLike, 'matchMedia'> | null | undefined = typeof window !== 'undefined'
+    ? window
+    : null,
+): boolean {
+  return (
+    typeof win?.matchMedia === 'function' && win.matchMedia(REDUCED_MOTION_MEDIA_QUERY).matches
   );
 }

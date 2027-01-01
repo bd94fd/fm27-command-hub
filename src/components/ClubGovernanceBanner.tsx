@@ -31,11 +31,7 @@ import { PartialSaveNotice } from './ui/PartialSaveNotice';
 import { SectionHeading } from './ui/SectionHeading';
 import type { FinancesFocusSection, SectionFocusRequest } from '../utils/managerActionRadar';
 import { captureEvent } from '../utils/telemetry';
-
-const prefersReducedMotion = (): boolean =>
-  typeof window !== 'undefined' &&
-  typeof window.matchMedia === 'function' &&
-  window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+import { prefersReducedMotion } from '../utils/viewportBreakpoints';
 
 interface ClubGovernanceBannerProps {
   governance: ClubGovernanceState | null | undefined;

@@ -30,19 +30,9 @@ import {
   renderMonthlyPointsSvgString,
   renderRollingPpgWaveSvgString,
 } from './seasonDataGraphicsSvg';
-import { MISSING_VALUE, escapeHtml, formatDisplayDate } from './formatting';
+import { MISSING_VALUE, escapeHtml, formatDisplayDate, formatOrdinal } from './formatting';
 
 export { escapeHtml };
-
-function formatOrdinal(n: number): string {
-  const mod100 = n % 100;
-  if (mod100 >= 11 && mod100 <= 13) return `${n}th`;
-  const mod10 = n % 10;
-  if (mod10 === 1) return `${n}st`;
-  if (mod10 === 2) return `${n}nd`;
-  if (mod10 === 3) return `${n}rd`;
-  return `${n}th`;
-}
 
 function slugPart(raw: string, fallback: string): string {
   const cleaned = raw

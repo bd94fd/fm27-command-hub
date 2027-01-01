@@ -272,6 +272,7 @@ async function startProductionServer() {
     ...CHILD_ENV,
     NODE_ENV: 'production',
     PORT: '12000',
+    RATE_LIMIT_MAX_REQUESTS: CHILD_ENV.RATE_LIMIT_MAX_REQUESTS || '1000',
   };
   if (!env.FMSAVE_PYTHON && existsSync('/tmp/fmsave-venv/bin/python3')) {
     env.FMSAVE_PYTHON = '/tmp/fmsave-venv/bin/python3';
