@@ -13,6 +13,11 @@ import { useOptionalCompareTrayTargets } from '../context/CompareTrayContext';
 import { useBottomOverlayOffset } from '../hooks/useViewportScrollOffset';
 import { MobileSheetFrame } from './MobileSheetFrame';
 import { PrimaryButton } from './ui/PrimaryButton';
+import {
+  captureEvent,
+  type BulkSelectionActionValue,
+  type BulkSelectionSurfaceValue,
+} from '../utils/telemetry';
 
 export interface BulkSelectionBarOffset {
   containerPositionClass: string;
@@ -58,6 +63,8 @@ export interface BulkSelectionBarProps {
   onExportSelectedCsv?: () => void;
   /** Optional explicit override for compare dock presence (defaults to CompareTrayContext). */
   hasCompareDock?: boolean;
+  /** Caller surface identifier for privacy-safe bulk action telemetry. */
+  surface?: BulkSelectionSurfaceValue;
 }
 
 function useSafeCompareDockVisible(override?: boolean): boolean {
@@ -78,6 +85,7 @@ export const BulkSelectionBar: React.FC<BulkSelectionBarProps> = ({
   onBulkAddToCompare,
   onExportSelectedCsv,
   hasCompareDock: hasCompareDockProp,
+  surface = 'other',
 }) => {
   const hasCompareDock = useSafeCompareDockVisible(hasCompareDockProp);
   const [pickerOpen, setPickerOpen] = useState(false);
@@ -105,7 +113,16 @@ export const BulkSelectionBar: React.FC<BulkSelectionBarProps> = ({
 
   const { containerPositionClass } = getBulkSelectionBarOffset(hasCompareDock);
 
+  const emitBulkAction = (action: BulkSelectionActionValue) => {
+    captureEvent('bulk_selection_action', {
+      surface,
+      action,
+      selected_count: Math.max(0, Math.min(Math.round(selectedCount), 500)),
+    });
+  };
+
   const handleSelectShortlist = (shortlistId: string) => {
+    emitBulkAction('add_to_shortlist');
     onAddToShortlist?.(shortlistId);
     setPickerOpen(false);
   };
@@ -114,6 +131,7 @@ export const BulkSelectionBar: React.FC<BulkSelectionBarProps> = ({
     event.preventDefault();
     const trimmed = newListName.trim();
     if (!trimmed || !onCreateShortlistAndAdd) return;
+    emitBulkAction('create_shortlist_and_add');
     onCreateShortlistAndAdd(trimmed, '');
     setNewListName('');
     setPickerOpen(false);
@@ -152,7 +170,14 @@ export const BulkSelectionBar: React.FC<BulkSelectionBarProps> = ({
             {onBulkPin && onBulkUnpin && (
               <button
                 type="button"
-                onClick={allSelectedPinned ? onBulkUnpin : onBulkPin}
+                onClick={() => {
+                  emitBulkAction(allSelectedPinned ? 'unpin' : 'pin');
+                  if (allSelectedPinned) {
+                    onBulkUnpin();
+                  } else {
+                    onBulkPin();
+                  }
+                }}
                 className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-800/70 hover:bg-slate-800 border border-slate-700 text-amber-300 text-xs font-medium transition cursor-pointer whitespace-nowrap"
               >
                 <Star className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
@@ -163,7 +188,10 @@ export const BulkSelectionBar: React.FC<BulkSelectionBarProps> = ({
             {onBulkRemoveFromList && (
               <button
                 type="button"
-                onClick={onBulkRemoveFromList}
+                onClick={() => {
+                  emitBulkAction('remove');
+                  onBulkRemoveFromList();
+                }}
                 className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/40 text-rose-200 text-xs font-semibold transition cursor-pointer whitespace-nowrap"
               >
                 <Trash2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
@@ -174,7 +202,10 @@ export const BulkSelectionBar: React.FC<BulkSelectionBarProps> = ({
             {onBulkAddToCompare && (
               <button
                 type="button"
-                onClick={onBulkAddToCompare}
+                onClick={() => {
+                  emitBulkAction('compare');
+                  onBulkAddToCompare();
+                }}
                 className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-800/70 hover:bg-slate-800 border border-slate-700 text-sky-300 text-xs font-medium transition cursor-pointer whitespace-nowrap"
               >
                 <GitCompare className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
@@ -185,7 +216,10 @@ export const BulkSelectionBar: React.FC<BulkSelectionBarProps> = ({
             {onExportSelectedCsv && (
               <button
                 type="button"
-                onClick={onExportSelectedCsv}
+                onClick={() => {
+                  emitBulkAction('export_csv');
+                  onExportSelectedCsv();
+                }}
                 className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-800/70 hover:bg-slate-800 border border-slate-700 text-slate-200 text-xs font-medium transition cursor-pointer whitespace-nowrap"
               >
                 <Download className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
@@ -196,6 +230,7 @@ export const BulkSelectionBar: React.FC<BulkSelectionBarProps> = ({
             <button
               type="button"
               onClick={() => {
+                emitBulkAction('clear');
                 setPickerOpen(false);
                 onClear();
               }}

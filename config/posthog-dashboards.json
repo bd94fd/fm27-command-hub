@@ -3425,6 +3425,264 @@
           }
         },
         {
+          "slug": "fm27-command-palette-funnel",
+          "name": "Core navigation: Command Palette open to selection funnel",
+          "description": "In-session conversion funnel from feature_opened (feature: command_palette_open) to command_palette_item_selected.",
+          "tags": [
+            "fm27-managed",
+            "fm27-tile:fm27-command-palette-funnel"
+          ],
+          "query": {
+            "kind": "InsightVizNode",
+            "source": {
+              "kind": "FunnelsQuery",
+              "dateRange": {
+                "date_from": "-30d"
+              },
+              "filterTestAccounts": false,
+              "properties": [
+                {
+                  "key": "distinct_id",
+                  "value": "fm27-command-hub-server",
+                  "operator": "is_not",
+                  "type": "event"
+                }
+              ],
+              "series": [
+                {
+                  "kind": "EventsNode",
+                  "event": "feature_opened",
+                  "name": "Command Palette opened",
+                  "properties": [
+                    {
+                      "key": "feature",
+                      "value": "command_palette_open",
+                      "operator": "exact",
+                      "type": "event"
+                    }
+                  ]
+                },
+                {
+                  "kind": "EventsNode",
+                  "event": "command_palette_item_selected",
+                  "name": "Command Palette item selected"
+                }
+              ],
+              "funnelsFilter": {
+                "funnelOrderType": "ordered",
+                "funnelStepReference": "total",
+                "funnelVizType": "steps",
+                "funnelWindowInterval": 1,
+                "funnelWindowIntervalUnit": "hour",
+                "layout": "vertical"
+              }
+            }
+          }
+        },
+        {
+          "slug": "fm27-command-palette-dismissals-and-misses",
+          "name": "Core navigation: Command Palette dismissals & zero-result searches",
+          "description": "Daily totals of command_palette_dismissed and command_palette_zero_results to diagnose palette abandonments and search misses.",
+          "tags": [
+            "fm27-managed",
+            "fm27-tile:fm27-command-palette-dismissals-and-misses"
+          ],
+          "query": {
+            "kind": "InsightVizNode",
+            "source": {
+              "kind": "TrendsQuery",
+              "dateRange": {
+                "date_from": "-30d"
+              },
+              "interval": "day",
+              "filterTestAccounts": false,
+              "properties": [
+                {
+                  "key": "distinct_id",
+                  "value": "fm27-command-hub-server",
+                  "operator": "is_not",
+                  "type": "event"
+                }
+              ],
+              "series": [
+                {
+                  "kind": "EventsNode",
+                  "event": "command_palette_dismissed",
+                  "name": "Command palette dismissed",
+                  "math": "total"
+                },
+                {
+                  "kind": "EventsNode",
+                  "event": "command_palette_zero_results",
+                  "name": "Command palette zero results",
+                  "math": "total"
+                }
+              ],
+              "trendsFilter": {
+                "display": "ActionsBar",
+                "showLegend": true
+              }
+            }
+          }
+        },
+        {
+          "slug": "fm27-mobile-more-funnel",
+          "name": "Core navigation: Mobile More open to selection funnel",
+          "description": "In-session conversion funnel from feature_opened (feature: mobile_more_open) to mobile_more_item_selected.",
+          "tags": [
+            "fm27-managed",
+            "fm27-tile:fm27-mobile-more-funnel"
+          ],
+          "query": {
+            "kind": "InsightVizNode",
+            "source": {
+              "kind": "FunnelsQuery",
+              "dateRange": {
+                "date_from": "-30d"
+              },
+              "filterTestAccounts": false,
+              "properties": [
+                {
+                  "key": "distinct_id",
+                  "value": "fm27-command-hub-server",
+                  "operator": "is_not",
+                  "type": "event"
+                }
+              ],
+              "series": [
+                {
+                  "kind": "EventsNode",
+                  "event": "feature_opened",
+                  "name": "Mobile More opened",
+                  "properties": [
+                    {
+                      "key": "feature",
+                      "value": "mobile_more_open",
+                      "operator": "exact",
+                      "type": "event"
+                    }
+                  ]
+                },
+                {
+                  "kind": "EventsNode",
+                  "event": "mobile_more_item_selected",
+                  "name": "Mobile More item selected"
+                }
+              ],
+              "funnelsFilter": {
+                "funnelOrderType": "ordered",
+                "funnelStepReference": "total",
+                "funnelVizType": "steps",
+                "funnelWindowInterval": 1,
+                "funnelWindowIntervalUnit": "hour",
+                "layout": "vertical"
+              }
+            }
+          }
+        },
+        {
+          "slug": "fm27-mobile-more-selections-by-group",
+          "name": "Core navigation: Mobile More selections by group & item",
+          "description": "Breaks down mobile_more_item_selected by item_group and item_id across navigation, hub_view, utility, storage, and privacy actions.",
+          "tags": [
+            "fm27-managed",
+            "fm27-tile:fm27-mobile-more-selections-by-group"
+          ],
+          "query": {
+            "kind": "InsightVizNode",
+            "source": {
+              "kind": "TrendsQuery",
+              "dateRange": {
+                "date_from": "-30d"
+              },
+              "interval": "day",
+              "filterTestAccounts": false,
+              "properties": [
+                {
+                  "key": "distinct_id",
+                  "value": "fm27-command-hub-server",
+                  "operator": "is_not",
+                  "type": "event"
+                }
+              ],
+              "series": [
+                {
+                  "kind": "EventsNode",
+                  "event": "mobile_more_item_selected",
+                  "name": "Mobile More item selected",
+                  "math": "total"
+                }
+              ],
+              "breakdownFilter": {
+                "breakdown_type": "event",
+                "breakdowns": [
+                  {
+                    "property": "item_group",
+                    "type": "event"
+                  },
+                  {
+                    "property": "item_id",
+                    "type": "event"
+                  }
+                ]
+              },
+              "trendsFilter": {
+                "display": "ActionsBarValue",
+                "showLegend": true
+              }
+            }
+          }
+        },
+        {
+          "slug": "fm27-mobile-more-dismissals",
+          "name": "Core navigation: Mobile More dismissals by method",
+          "description": "Daily totals of mobile_more_dismissed broken down by dismiss_method (escape, backdrop, close_button, browser_back).",
+          "tags": [
+            "fm27-managed",
+            "fm27-tile:fm27-mobile-more-dismissals"
+          ],
+          "query": {
+            "kind": "InsightVizNode",
+            "source": {
+              "kind": "TrendsQuery",
+              "dateRange": {
+                "date_from": "-30d"
+              },
+              "interval": "day",
+              "filterTestAccounts": false,
+              "properties": [
+                {
+                  "key": "distinct_id",
+                  "value": "fm27-command-hub-server",
+                  "operator": "is_not",
+                  "type": "event"
+                }
+              ],
+              "series": [
+                {
+                  "kind": "EventsNode",
+                  "event": "mobile_more_dismissed",
+                  "name": "Mobile More dismissed",
+                  "math": "total"
+                }
+              ],
+              "breakdownFilter": {
+                "breakdown_type": "event",
+                "breakdowns": [
+                  {
+                    "property": "dismiss_method",
+                    "type": "event"
+                  }
+                ]
+              },
+              "trendsFilter": {
+                "display": "ActionsBar",
+                "showLegend": true
+              }
+            }
+          }
+        },
+        {
           "slug": "fm27-training-schedule-import-reliability",
           "name": "Training schedule imports: Succeeded vs failed",
           "description": "Tracks training_schedule_imported against training_schedule_import_failed totals.",
@@ -5260,7 +5518,7 @@
         {
           "slug": "fm27-analyst-handoffs-by-surface",
           "name": "AI Analyst handoffs by domain surface",
-          "description": "Daily totals of analyst_handoff_clicked broken down by surface (next_match_briefing, club_governance, season_recap, loan_strategy, loan_watch, job_market_overview, job_market_vacancy).",
+          "description": "Daily totals of analyst_handoff_clicked broken down by surface (next_match_briefing, club_governance, season_recap, loan_strategy, loan_watch, job_market_overview, job_market_vacancy, shortlist_compare).",
           "tags": [
             "fm27-managed",
             "fm27-tile:fm27-analyst-handoffs-by-surface"
@@ -5522,6 +5780,122 @@
                   "kind": "EventsNode",
                   "event": "tactics_export_opened",
                   "name": "Tactics export opened",
+                  "math": "total"
+                }
+              ],
+              "trendsFilter": {
+                "display": "ActionsBar",
+                "showLegend": true
+              }
+            }
+          }
+        },
+        {
+          "slug": "fm27-recruitment-subview-workflows",
+          "name": "Recruitment sub-views: Squad Advice, Contract Expiry & Relegated Raids",
+          "description": "Daily totals of squad_advice_filtered, squad_advice_action_clicked, contract_expiry_filtered, contract_expiry_action_clicked, and relegated_raids_action_clicked.",
+          "tags": [
+            "fm27-managed",
+            "fm27-tile:fm27-recruitment-subview-workflows"
+          ],
+          "query": {
+            "kind": "InsightVizNode",
+            "source": {
+              "kind": "TrendsQuery",
+              "dateRange": {
+                "date_from": "-30d"
+              },
+              "interval": "day",
+              "filterTestAccounts": false,
+              "properties": [
+                {
+                  "key": "distinct_id",
+                  "value": "fm27-command-hub-server",
+                  "operator": "is_not",
+                  "type": "event"
+                }
+              ],
+              "series": [
+                {
+                  "kind": "EventsNode",
+                  "event": "squad_advice_filtered",
+                  "name": "Squad advice filtered",
+                  "math": "total"
+                },
+                {
+                  "kind": "EventsNode",
+                  "event": "squad_advice_action_clicked",
+                  "name": "Squad advice action clicked",
+                  "math": "total"
+                },
+                {
+                  "kind": "EventsNode",
+                  "event": "contract_expiry_filtered",
+                  "name": "Contract expiry filtered",
+                  "math": "total"
+                },
+                {
+                  "kind": "EventsNode",
+                  "event": "contract_expiry_action_clicked",
+                  "name": "Contract expiry action clicked",
+                  "math": "total"
+                },
+                {
+                  "kind": "EventsNode",
+                  "event": "relegated_raids_action_clicked",
+                  "name": "Relegated raids action clicked",
+                  "math": "total"
+                }
+              ],
+              "trendsFilter": {
+                "display": "ActionsBar",
+                "showLegend": true
+              }
+            }
+          }
+        },
+        {
+          "slug": "fm27-shortlist-controls-and-bulk-actions",
+          "name": "Shortlist controls, near misses & bulk selection actions",
+          "description": "Daily totals of shortlist_controls_changed, shortlist_near_miss_action, and bulk_selection_action across shortlist and squad selection bars.",
+          "tags": [
+            "fm27-managed",
+            "fm27-tile:fm27-shortlist-controls-and-bulk-actions"
+          ],
+          "query": {
+            "kind": "InsightVizNode",
+            "source": {
+              "kind": "TrendsQuery",
+              "dateRange": {
+                "date_from": "-30d"
+              },
+              "interval": "day",
+              "filterTestAccounts": false,
+              "properties": [
+                {
+                  "key": "distinct_id",
+                  "value": "fm27-command-hub-server",
+                  "operator": "is_not",
+                  "type": "event"
+                }
+              ],
+              "series": [
+                {
+                  "kind": "EventsNode",
+                  "event": "shortlist_controls_changed",
+                  "name": "Shortlist controls changed",
+                  "math": "total"
+                },
+                {
+                  "kind": "EventsNode",
+                  "event": "shortlist_near_miss_action",
+                  "name": "Shortlist near miss action",
+                  "math": "total"
+                },
+                {
+                  "kind": "EventsNode",
+                  "event": "bulk_selection_action",
+                  "name": "Bulk selection action",
                   "math": "total"
                 }
               ],

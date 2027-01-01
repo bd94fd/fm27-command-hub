@@ -811,4 +811,29 @@ describe('usage signals', () => {
       unregister();
     }
   });
+
+  it('R982: accepts mobile_more_open and forwards feature_opened', () => {
+    const forwarded: Array<{
+      event: UsageSignalTelemetryEvent;
+      properties: Record<string, unknown>;
+    }> = [];
+    const unregister = registerUsageSignalTelemetrySink((event, properties) => {
+      forwarded.push({ event, properties });
+    });
+    try {
+      assert.equal(isUsageFeature('mobile_more_open'), true);
+      trackFeatureOpen('mobile_more_open');
+      const queued = takeQueuedUsageSignals();
+      assert.deepEqual(
+        queued.map((signal) => signal.feature),
+        ['mobile_more_open'],
+      );
+      assert.deepEqual(
+        forwarded.map((entry) => ({ event: entry.event, feature: entry.properties.feature })),
+        [{ event: 'feature_opened', feature: 'mobile_more_open' }],
+      );
+    } finally {
+      unregister();
+    }
+  });
 });

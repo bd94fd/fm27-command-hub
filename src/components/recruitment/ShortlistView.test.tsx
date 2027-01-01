@@ -2684,12 +2684,20 @@ describe('ShortlistView interactive DOM tests (R410)', () => {
       harness.downloads.setShouldFail(true);
       fireEvent.click(await screen.findByRole('button', { name: 'Export Selected CSV' }));
       await waitFor(() => {
-        assert.equal(capturedEvents.length, 2);
+        assert.ok(capturedEvents.some((entry) => entry.event === 'report_export_failed'));
       });
-      assert.equal(capturedEvents[1].event, 'report_export_failed');
-      assert.equal(capturedEvents[1].properties?.report_kind, 'shortlist');
-      assert.equal(capturedEvents[1].properties?.format, 'csv');
-      assert.equal(capturedEvents[1].properties?.stage, 'download');
+      const bulkExportEvent = capturedEvents.find(
+        (entry) => entry.event === 'bulk_selection_action',
+      );
+      assert.equal(bulkExportEvent?.properties?.surface, 'shortlist_in_game');
+      assert.equal(bulkExportEvent?.properties?.action, 'export_csv');
+      assert.equal(bulkExportEvent?.properties?.selected_count, 1);
+      const failedExportEvent = capturedEvents.find(
+        (entry) => entry.event === 'report_export_failed',
+      );
+      assert.equal(failedExportEvent?.properties?.report_kind, 'shortlist');
+      assert.equal(failedExportEvent?.properties?.format, 'csv');
+      assert.equal(failedExportEvent?.properties?.stage, 'download');
       assert.equal(capturedExceptions.length, 1);
 
       // 3. Zero PII in emitted events or Sentry context
@@ -2705,7 +2713,7 @@ describe('ShortlistView interactive DOM tests (R410)', () => {
       await waitFor(() => {
         assert.equal(harness.downloads.entries.length, 2);
       });
-      assert.equal(capturedEvents.length, 2);
+      assert.equal(capturedEvents.length, 3);
       assert.equal(capturedExceptions.length, 1);
     } finally {
       resetTelemetryStateForTests();

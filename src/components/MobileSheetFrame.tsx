@@ -8,6 +8,7 @@ import { X } from 'lucide-react';
 import { useSheetHistory } from '../hooks/useHistoryNavigation';
 import { useModalDialog } from '../hooks/useModalDialog';
 import { trapTabKey } from '../utils/focusTrap';
+import type { ModalDismissMethodValue } from '../utils/telemetry';
 import { observeContainerOverflow } from './ScrollableTableRegion';
 
 // The trap, scroll lock and focus contract live in shared modules so the
@@ -63,6 +64,8 @@ export function getMobileSheetFrameClasses(options: MobileSheetFrameClassOptions
 export interface MobileSheetFrameProps {
   isOpen: boolean;
   onClose: () => void;
+  /** Optional dismissal attribution invoked before onClose for escape, backdrop, close_button, or browser_back. */
+  onDismiss?: (method: ModalDismissMethodValue) => void;
   ariaLabel: string;
   id?: string;
   ariaLabelledBy?: string;
@@ -93,6 +96,7 @@ export interface MobileSheetFrameProps {
 export const MobileSheetFrame: React.FC<MobileSheetFrameProps> = ({
   isOpen,
   onClose,
+  onDismiss,
   ariaLabel,
   id,
   ariaLabelledBy,
@@ -116,8 +120,17 @@ export const MobileSheetFrame: React.FC<MobileSheetFrameProps> = ({
   const rootRef = useRef<HTMLDivElement | null>(null);
   const bodyRef = useRef<HTMLDivElement | null>(null);
   const [isBodyOverflowing, setIsBodyOverflowing] = useState(false);
-  useSheetHistory(isOpen, onClose);
-  useModalDialog({ isOpen, onClose, surfaceRef, rootRef });
+  const handleDismiss = (method: ModalDismissMethodValue) => {
+    onDismiss?.(method);
+    onClose();
+  };
+  useSheetHistory(isOpen, () => handleDismiss('browser_back'));
+  useModalDialog({
+    isOpen,
+    onClose: () => handleDismiss('escape'),
+    surfaceRef,
+    rootRef,
+  });
 
   useEffect(() => {
     if (!isOpen) {
@@ -159,7 +172,7 @@ export const MobileSheetFrame: React.FC<MobileSheetFrameProps> = ({
       className={overlayClass}
       onClick={(e) => {
         e.stopPropagation();
-        onClose();
+        handleDismiss('backdrop');
       }}
     >
       <div
@@ -187,7 +200,7 @@ export const MobileSheetFrame: React.FC<MobileSheetFrameProps> = ({
                 {headerActions}
                 <button
                   type="button"
-                  onClick={onClose}
+                  onClick={() => handleDismiss('close_button')}
                   aria-label={closeAriaLabel}
                   className={closeButtonClass}
                 >
@@ -242,7 +255,7 @@ export const MobileSheetFrame: React.FC<MobileSheetFrameProps> = ({
           >
             <button
               type="button"
-              onClick={onClose}
+              onClick={() => handleDismiss('close_button')}
               className="w-full min-h-[44px] rounded-xl border border-slate-700 bg-slate-800/70 hover:bg-slate-800 text-sm font-semibold text-slate-100 transition-colors cursor-pointer"
             >
               Done

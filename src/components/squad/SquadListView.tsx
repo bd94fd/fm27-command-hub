@@ -480,6 +480,7 @@ const SquadListViewInner: React.FC<SquadListViewProps> = ({
           fallback={<span className="sr-only" aria-hidden="true" />}
         >
           <BulkSelectionBar
+            surface="squad_list"
             selectedCount={selectedPlayers.length}
             onClear={selection.clear}
             shortlists={shortlists}

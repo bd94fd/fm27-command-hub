@@ -15,7 +15,7 @@ test('MobileSheetFrame and App both register history layers', () => {
   const nav = readSrc('src/hooks/useAppNavigation.ts');
   const hook = readSrc('src/hooks/useHistoryNavigation.ts');
 
-  assert.match(frame, /useSheetHistory\(isOpen, onClose\)/);
+  assert.match(frame, /useSheetHistory\(isOpen,\s*\(\)\s*=>\s*handleDismiss\('browser_back'\)\)/);
   assert.match(nav, /useSectionHistory\(navSection/);
   // The overlays that are not sheet-frame based keep their Back entries in the
   // overlay hook, which the shell calls.

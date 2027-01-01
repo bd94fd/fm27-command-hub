@@ -36,6 +36,8 @@ import {
   captureEvent,
   type CommandPaletteCategoryValue,
   type CommandPaletteInputMethodValue,
+  type ModalDismissMethodValue,
+  type QueryLengthBucketValue,
 } from '../utils/telemetry';
 import { getNextListboxIndex } from '../utils/listboxKeyboard';
 import { PRIVACY_COPY } from '../utils/privacyCopy';
@@ -58,6 +60,14 @@ export interface CommandPaletteItem {
   keywords?: readonly string[];
   hiddenWhenEmpty?: boolean;
   onSelect: () => void;
+}
+
+function getCommandPaletteQueryLengthBucket(trimmedQuery: string): QueryLengthBucketValue {
+  const len = trimmedQuery.length;
+  if (len === 0) return 'empty';
+  if (len <= 3) return 'short';
+  if (len <= 12) return 'medium';
+  return 'long';
 }
 
 const COMMAND_PALETTE_CATEGORY_MAP: Record<
@@ -668,12 +678,32 @@ const CommandPaletteModalInner: React.FC<CommandPaletteModalProps> = ({
   const deferredQuery = useDeferredValue(query);
   const [activeIndex, setActiveIndex] = useState(0);
   const inputRef = useRef<HTMLInputElement | null>(null);
+  const trackedOpenRef = useRef(false);
+  const didSelectRef = useRef(false);
+  const dismissedRef = useRef(false);
+  const hadZeroResultsRef = useRef(false);
+  const lastZeroResultKeyRef = useRef<string | null>(null);
 
   // The palette is mounted only while open, so this counts every opening path,
   // including the Cmd/Ctrl+K shortcut that bypasses the parent handler.
   useEffect(() => {
-    trackFeatureOpen('command_palette_open');
-  }, []);
+    if (!isOpen) {
+      trackedOpenRef.current = false;
+      didSelectRef.current = false;
+      dismissedRef.current = false;
+      hadZeroResultsRef.current = false;
+      lastZeroResultKeyRef.current = null;
+      return;
+    }
+    if (!trackedOpenRef.current) {
+      trackedOpenRef.current = true;
+      didSelectRef.current = false;
+      dismissedRef.current = false;
+      hadZeroResultsRef.current = false;
+      lastZeroResultKeyRef.current = null;
+      trackFeatureOpen('command_palette_open');
+    }
+  }, [isOpen]);
 
   useEffect(() => {
     if (isOpen) {
@@ -879,6 +909,26 @@ const CommandPaletteModalInner: React.FC<CommandPaletteModalProps> = ({
     setActiveIndex(0);
   }, [filteredItems]);
 
+  const trimmedEffectiveQuery = effectiveQuery.trim();
+  const hasLoadedSave = players.length > 0 || staff.length > 0 || scoutTargets.length > 0;
+
+  useEffect(() => {
+    if (!isOpen || !trimmedEffectiveQuery || filteredItems.length > 0) {
+      lastZeroResultKeyRef.current = null;
+      return;
+    }
+    hadZeroResultsRef.current = true;
+    const zeroResultKey = `${trimmedEffectiveQuery.toLowerCase()}|${hasLoadedSave ? '1' : '0'}`;
+    if (lastZeroResultKeyRef.current === zeroResultKey) return;
+    lastZeroResultKeyRef.current = zeroResultKey;
+    if (!hasPrivacyOptOutSignal()) {
+      captureEvent('command_palette_zero_results', {
+        query_length_bucket: getCommandPaletteQueryLengthBucket(trimmedEffectiveQuery),
+        has_loaded_save: hasLoadedSave,
+      });
+    }
+  }, [isOpen, trimmedEffectiveQuery, filteredItems.length, hasLoadedSave]);
+
   if (!isOpen) return null;
 
   const safeActiveIndex =
@@ -896,22 +946,37 @@ const CommandPaletteModalInner: React.FC<CommandPaletteModalProps> = ({
     inputMethod: CommandPaletteInputMethodValue,
     usedSearch = effectiveQuery.trim().length > 0,
   ) => {
+    didSelectRef.current = true;
     const isDisablingUsageSignals =
       item.id === 'settings-usage-signals' && usageSignalsEnabled && !hasPrivacyOptOutSignal();
-    if (!isDisablingUsageSignals) {
+    const isConquestDexJump = item.id === 'nav-matches' && /\b(?:conquest|nemesis)\b/i.test(query);
+    if (!isDisablingUsageSignals && !hasPrivacyOptOutSignal()) {
       captureEvent('command_palette_item_selected', {
         category: COMMAND_PALETTE_CATEGORY_MAP[item.category],
         input_method: inputMethod,
         used_search: usedSearch,
         result_index: resultIndex,
+        ...(isConquestDexJump ? { destination_override: 'conquest_dex' as const } : {}),
       });
     }
-    if (item.id === 'nav-matches' && /\b(?:conquest|nemesis)\b/i.test(query)) {
+    if (isConquestDexJump) {
       onSelectTab({ tab: 'matches', panel: 'matches', focus: 'conquest-dex' });
       onClose();
       return;
     }
     item.onSelect();
+  };
+
+  const handleDismiss = (method: ModalDismissMethodValue) => {
+    if (didSelectRef.current || dismissedRef.current || hasPrivacyOptOutSignal()) return;
+    dismissedRef.current = true;
+    const trimmedQuery = query.trim();
+    captureEvent('command_palette_dismissed', {
+      dismiss_method: method,
+      used_search: trimmedQuery.length > 0,
+      query_length_bucket: getCommandPaletteQueryLengthBucket(trimmedQuery),
+      had_zero_results: hadZeroResultsRef.current,
+    });
   };
 
   const handleInputKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
@@ -960,7 +1025,6 @@ const CommandPaletteModalInner: React.FC<CommandPaletteModalProps> = ({
     }
   };
 
-  const trimmedEffectiveQuery = effectiveQuery.trim();
   const paletteStatusMessage =
     filteredItems.length === 0
       ? `No matching players, staff, formations, or tabs for "${effectiveQuery}".`
@@ -971,6 +1035,7 @@ const CommandPaletteModalInner: React.FC<CommandPaletteModalProps> = ({
     <MobileSheetFrame
       isOpen={isOpen}
       onClose={onClose}
+      onDismiss={handleDismiss}
       ariaLabel="Quick-Jump Command Palette"
       maxWidthClass="sm:max-w-2xl"
       alignTopDesktop
@@ -997,7 +1062,10 @@ const CommandPaletteModalInner: React.FC<CommandPaletteModalProps> = ({
           />
           <button
             type="button"
-            onClick={onClose}
+            onClick={() => {
+              handleDismiss('close_button');
+              onClose();
+            }}
             aria-label="Close Command Palette"
             className="min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-300 hover:text-white transition cursor-pointer shrink-0"
           >

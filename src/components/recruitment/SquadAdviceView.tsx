@@ -1,5 +1,6 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { CheckCircle2, GitCompare, Sparkles } from 'lucide-react';
+import { captureEvent, type SquadAdviceVerdictValue } from '../../utils/telemetry';
 import { useIsMobileViewport } from '../../hooks/useIsMobileViewport';
 import type { PlayerRecord } from '../../types/fm27';
 import type { RecruitmentTarget } from '../../types/fmSave';
@@ -45,6 +46,17 @@ interface SquadAdviceViewProps {
   onCompareShortlistTarget?: (target: RecruitmentTarget) => void;
 }
 
+const VERDICT_TELEMETRY_MAP: Record<'ALL' | TransferActionVerdict, SquadAdviceVerdictValue> = {
+  ALL: 'all',
+  'Protect Youth Asset': 'protect_youth',
+  'Renew Now': 'renew_now',
+  'Sell / Transfer List': 'sell_list',
+  'Replace Before Selling': 'replace_before_selling',
+  'Let Expire': 'let_expire',
+  'Loan Out': 'loan_out',
+  Hold: 'hold',
+};
+
 export const SquadAdviceView: React.FC<SquadAdviceViewProps> = ({
   scopedPlayerAdvice,
   scopedCountsByVerdict,
@@ -63,6 +75,10 @@ export const SquadAdviceView: React.FC<SquadAdviceViewProps> = ({
   const [sortBy, setSortBy] = useState<SquadAdviceSortKey>('priority');
   const [sortDir, setSortDir] = useState<SortDirection>('asc');
   const [visibleLimit, setVisibleLimit] = useState(MOBILE_LIST_PAGE_SIZE);
+  const prevHasSearchRef = useRef(search.trim().length > 0);
+  useEffect(() => {
+    prevHasSearchRef.current = search.trim().length > 0;
+  }, [search]);
   useEffect(() => {
     setVisibleLimit(MOBILE_LIST_PAGE_SIZE);
   }, [verdictFilter, search, sortBy, sortDir]);
@@ -117,7 +133,18 @@ export const SquadAdviceView: React.FC<SquadAdviceViewProps> = ({
     <div className="space-y-3">
       <CompactListToolbar
         search={search}
-        onSearchChange={setSearch}
+        onSearchChange={(nextValue) => {
+          const nextHasSearch = nextValue.trim().length > 0;
+          if (nextHasSearch !== prevHasSearchRef.current) {
+            prevHasSearchRef.current = nextHasSearch;
+            captureEvent('squad_advice_filtered', {
+              control: 'search',
+              verdict: VERDICT_TELEMETRY_MAP[verdictFilter],
+              has_search: nextHasSearch,
+            });
+          }
+          setSearch(nextValue);
+        }}
         searchPlaceholder="Filter player, pos, tag…"
         searchAriaLabel="Filter squad transfer advice"
         sortBy={sortBy}
@@ -125,13 +152,40 @@ export const SquadAdviceView: React.FC<SquadAdviceViewProps> = ({
         sortOptions={SQUAD_ADVICE_SORT_OPTIONS}
         sortAriaLabel="Sort squad transfer advice"
         onSortChange={(nextKey) => {
+          const nextDir = getDefaultSortDir(SQUAD_ADVICE_SORT_OPTIONS, nextKey);
           setSortBy(nextKey);
-          setSortDir(getDefaultSortDir(SQUAD_ADVICE_SORT_OPTIONS, nextKey));
+          setSortDir(nextDir);
+          captureEvent('squad_advice_filtered', {
+            control: 'sort_key',
+            sort_key: nextKey,
+            direction: nextDir,
+            result_count: filteredAdvice.length,
+          });
         }}
-        onToggleSortDir={() => setSortDir((d) => (d === 'asc' ? 'desc' : 'asc'))}
+        onToggleSortDir={() => {
+          const nextDir: SortDirection = sortDir === 'asc' ? 'desc' : 'asc';
+          setSortDir(nextDir);
+          captureEvent('squad_advice_filtered', {
+            control: 'sort_dir',
+            sort_key: sortBy,
+            direction: nextDir,
+            result_count: filteredAdvice.length,
+          });
+        }}
         chips={adviceChips}
         activeChip={verdictFilter}
-        onChipChange={setVerdictFilter}
+        onChipChange={(nextVerdict) => {
+          setVerdictFilter(nextVerdict);
+          captureEvent('squad_advice_filtered', {
+            control: 'verdict',
+            verdict: VERDICT_TELEMETRY_MAP[nextVerdict],
+            has_search: search.trim().length > 0,
+            result_count:
+              nextVerdict === 'ALL'
+                ? scopedPlayerAdvice.length
+                : scopedCountsByVerdict[nextVerdict],
+          });
+        }}
         chipsAriaLabel="Filter squad transfer advice by verdict"
         chipLayout="wrap"
       />
@@ -152,8 +206,15 @@ export const SquadAdviceView: React.FC<SquadAdviceViewProps> = ({
             ] satisfies FilteredEmptyStateBadge[]
           }
           onReset={() => {
+            prevHasSearchRef.current = false;
             setVerdictFilter('ALL');
             setSearch('');
+            captureEvent('squad_advice_filtered', {
+              control: 'reset',
+              verdict: 'all',
+              has_search: false,
+              result_count: scopedPlayerAdvice.length,
+            });
           }}
         />
       ) : (
@@ -265,7 +326,14 @@ export const SquadAdviceView: React.FC<SquadAdviceViewProps> = ({
                 <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-2">
                   <button
                     type="button"
-                    onClick={() => onSelectPlayer(p)}
+                    onClick={() => {
+                      captureEvent('squad_advice_action_clicked', {
+                        action: 'open_player',
+                        verdict: VERDICT_TELEMETRY_MAP[item.verdict],
+                        has_shortlist_upgrade: (shortlistBySquadPlayerId[p.id]?.length ?? 0) > 0,
+                      });
+                      onSelectPlayer(p);
+                    }}
                     className="text-left group min-h-[44px] w-full sm:w-auto sm:flex-1 min-w-0 cursor-pointer"
                   >
                     <div className="flex flex-wrap items-center gap-1.5">
@@ -389,7 +457,14 @@ export const SquadAdviceView: React.FC<SquadAdviceViewProps> = ({
                         {onOpenShortlistTarget && (
                           <button
                             type="button"
-                            onClick={() => onOpenShortlistTarget(best.target)}
+                            onClick={() => {
+                              captureEvent('squad_advice_action_clicked', {
+                                action: 'open_shortlist_upgrade',
+                                verdict: VERDICT_TELEMETRY_MAP[item.verdict],
+                                has_shortlist_upgrade: true,
+                              });
+                              onOpenShortlistTarget(best.target);
+                            }}
                             className="min-h-[44px] desktop-shell:min-h-[32px] rounded-lg border border-emerald-500/40 bg-emerald-500/15 hover:bg-emerald-500/25 px-3 py-1 type-meta font-semibold text-emerald-200 transition cursor-pointer"
                           >
                             Open Shortlist Profile →
@@ -398,7 +473,14 @@ export const SquadAdviceView: React.FC<SquadAdviceViewProps> = ({
                         {onCompareShortlistTarget && (
                           <button
                             type="button"
-                            onClick={() => onCompareShortlistTarget(best.target)}
+                            onClick={() => {
+                              captureEvent('squad_advice_action_clicked', {
+                                action: 'compare_vs_starter',
+                                verdict: VERDICT_TELEMETRY_MAP[item.verdict],
+                                has_shortlist_upgrade: true,
+                              });
+                              onCompareShortlistTarget(best.target);
+                            }}
                             className="min-h-[44px] desktop-shell:min-h-[32px] inline-flex items-center gap-1 rounded-lg border border-sky-500/35 bg-sky-500/15 hover:bg-sky-500/25 px-3 py-1 type-meta font-semibold text-sky-200 transition cursor-pointer"
                           >
                             <GitCompare className="h-3 w-3" />
@@ -418,12 +500,25 @@ export const SquadAdviceView: React.FC<SquadAdviceViewProps> = ({
             pageSize={MOBILE_LIST_PAGE_SIZE}
             itemLabel="players"
             className="pt-2 border-t border-slate-800"
-            onShowMore={() =>
-              setVisibleLimit((prev) =>
-                nextWindowLimit(prev, MOBILE_LIST_PAGE_SIZE, filteredAdvice.length),
-              )
-            }
-            onShowAll={() => setVisibleLimit(filteredAdvice.length)}
+            onShowMore={() => {
+              const nextLimit = nextWindowLimit(
+                visibleLimit,
+                MOBILE_LIST_PAGE_SIZE,
+                filteredAdvice.length,
+              );
+              setVisibleLimit(nextLimit);
+              captureEvent('squad_advice_filtered', {
+                control: 'expand',
+                result_count: nextLimit,
+              });
+            }}
+            onShowAll={() => {
+              setVisibleLimit(filteredAdvice.length);
+              captureEvent('squad_advice_filtered', {
+                control: 'expand',
+                result_count: filteredAdvice.length,
+              });
+            }}
           />
         </div>
       )}

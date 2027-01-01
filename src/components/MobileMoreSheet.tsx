@@ -58,7 +58,13 @@ import type { HubPanel } from '../utils/navigationUrl';
 import { SaveCacheStats } from '../services/saveCache';
 import { CANONICAL_LABELS } from '../utils/sectionLabels';
 import { PRIVACY_COPY } from '../utils/privacyCopy';
-import { hasPrivacyOptOutSignal } from '../utils/usageSignals';
+import { hasPrivacyOptOutSignal, trackFeatureOpen } from '../utils/usageSignals';
+import {
+  captureEvent,
+  type MobileMoreItemGroupValue,
+  type MobileMoreItemIdValue,
+  type ModalDismissMethodValue,
+} from '../utils/telemetry';
 import { useWorkspaceSession } from '../context/WorkspaceSessionContext';
 
 interface MobileMoreSheetProps {
@@ -207,10 +213,68 @@ export const MobileMoreSheet: React.FC<MobileMoreSheetProps> = ({
 
   const surfaceRef = useRef<HTMLDivElement | null>(null);
   const rootRef = useRef<HTMLDivElement | null>(null);
+  const trackedOpenRef = useRef(false);
+  const didSelectActionRef = useRef(false);
+  const hadInteractionRef = useRef(false);
+  const dismissedRef = useRef(false);
+  const optedOutInSessionRef = useRef(false);
+
+  const browserPrivacyOptOut = hasPrivacyOptOutSignal();
+  const effectiveUsageSignalsEnabled = !browserPrivacyOptOut && usageSignalsEnabled;
+
+  useEffect(() => {
+    if (!isOpen) {
+      trackedOpenRef.current = false;
+      didSelectActionRef.current = false;
+      hadInteractionRef.current = false;
+      dismissedRef.current = false;
+      optedOutInSessionRef.current = false;
+      return;
+    }
+    if (trackedOpenRef.current) return;
+    trackedOpenRef.current = true;
+    trackFeatureOpen('mobile_more_open');
+  }, [isOpen]);
+
+  const emitMoreItemSelected = (
+    itemGroup: MobileMoreItemGroupValue,
+    itemId: MobileMoreItemIdValue,
+    options?: { isActiveSection?: boolean; closesSheet?: boolean },
+  ) => {
+    if (options?.closesSheet) {
+      didSelectActionRef.current = true;
+    } else {
+      hadInteractionRef.current = true;
+    }
+    if (hasPrivacyOptOutSignal() || optedOutInSessionRef.current) return;
+    captureEvent('mobile_more_item_selected', {
+      item_group: itemGroup,
+      item_id: itemId,
+      ...(typeof options?.isActiveSection === 'boolean'
+        ? { is_active_section: options.isActiveSection }
+        : {}),
+    });
+  };
+
+  const handleDismiss = (method: ModalDismissMethodValue) => {
+    if (
+      !didSelectActionRef.current &&
+      !dismissedRef.current &&
+      !optedOutInSessionRef.current &&
+      !hasPrivacyOptOutSignal()
+    ) {
+      dismissedRef.current = true;
+      captureEvent('mobile_more_dismissed', {
+        dismiss_method: method,
+        had_interaction: hadInteractionRef.current,
+      });
+    }
+    onClose();
+  };
 
   useModalDialog({
     isOpen,
-    onClose,
+    onClose: () => handleDismiss('escape'),
     surfaceRef,
     rootRef,
   });
@@ -249,13 +313,11 @@ export const MobileMoreSheet: React.FC<MobileMoreSheetProps> = ({
     ],
   );
 
-  const browserPrivacyOptOut = hasPrivacyOptOutSignal();
-  const effectiveUsageSignalsEnabled = !browserPrivacyOptOut && usageSignalsEnabled;
-
   if (!isOpen) return null;
 
   const handleResetTap = () => {
     if (effectiveIsDemoMode) return;
+    emitMoreItemSelected('destructive', 'clear_saved_data', { closesSheet: true });
     const moreTrigger = document.querySelector<HTMLElement>(
       'button[aria-controls="mobile-more-sheet"], button[aria-label="Open navigation menu"]',
     );
@@ -276,7 +338,7 @@ export const MobileMoreSheet: React.FC<MobileMoreSheetProps> = ({
       {/* Backdrop */}
       <div
         aria-hidden="true"
-        onClick={onClose}
+        onClick={() => handleDismiss('backdrop')}
         className="absolute inset-0 bg-slate-950/75 backdrop-blur-xs cursor-pointer"
       />
 
@@ -304,7 +366,7 @@ export const MobileMoreSheet: React.FC<MobileMoreSheetProps> = ({
           </div>
           <button
             type="button"
-            onClick={onClose}
+            onClick={() => handleDismiss('close_button')}
             aria-label="Close More menu"
             className="min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition-colors cursor-pointer shrink-0"
           >
@@ -343,6 +405,10 @@ export const MobileMoreSheet: React.FC<MobileMoreSheetProps> = ({
                         : undefined;
 
                 const handleJump = () => {
+                  emitMoreItemSelected('section', sectionId, {
+                    isActiveSection: isActive,
+                    closesSheet: true,
+                  });
                   if (dest.isHome) {
                     onOpenHome?.();
                   } else if (dest.tab && onOpenMobileSection) {
@@ -394,6 +460,7 @@ export const MobileMoreSheet: React.FC<MobileMoreSheetProps> = ({
                 <button
                   type="button"
                   onClick={() => {
+                    emitMoreItemSelected('tool', 'save_library', { closesSheet: true });
                     onClose();
                     onOpenSaveLibrary();
                   }}
@@ -409,6 +476,7 @@ export const MobileMoreSheet: React.FC<MobileMoreSheetProps> = ({
               <button
                 type="button"
                 onClick={() => {
+                  emitMoreItemSelected('tool', 'knowledge_base', { closesSheet: true });
                   onClose();
                   onOpenKnowledgeBase();
                 }}
@@ -423,6 +491,7 @@ export const MobileMoreSheet: React.FC<MobileMoreSheetProps> = ({
               <button
                 type="button"
                 onClick={() => {
+                  emitMoreItemSelected('tool', 'share_export', { closesSheet: true });
                   onClose();
                   onOpenShare();
                 }}
@@ -438,6 +507,7 @@ export const MobileMoreSheet: React.FC<MobileMoreSheetProps> = ({
                 <button
                   type="button"
                   onClick={() => {
+                    emitMoreItemSelected('tool', 'export_backup', { closesSheet: true });
                     onExportBackup();
                     onClose();
                   }}
@@ -455,6 +525,7 @@ export const MobileMoreSheet: React.FC<MobileMoreSheetProps> = ({
                 disabled={isImportingBackup}
                 aria-busy={isImportingBackup || undefined}
                 onClick={() => {
+                  emitMoreItemSelected('tool', 'restore_backup', { closesSheet: true });
                   onClose();
                   onRequestRestore();
                 }}
@@ -478,6 +549,7 @@ export const MobileMoreSheet: React.FC<MobileMoreSheetProps> = ({
                   type="button"
                   disabled={isUpdateDeferred}
                   onClick={() => {
+                    emitMoreItemSelected('tool', 'apply_update', { closesSheet: true });
                     onClose();
                     onApplyUpdate();
                   }}
@@ -499,7 +571,10 @@ export const MobileMoreSheet: React.FC<MobileMoreSheetProps> = ({
                 <button
                   type="button"
                   disabled={isCheckingForUpdate}
-                  onClick={onCheckForUpdate}
+                  onClick={() => {
+                    emitMoreItemSelected('tool', 'check_update');
+                    onCheckForUpdate();
+                  }}
                   className="min-w-0 min-h-[48px] px-3 py-2 rounded-xl border border-slate-700/80 bg-slate-800/70 hover:bg-slate-800 text-slate-100 flex items-center gap-2 text-left transition-colors cursor-pointer disabled:opacity-60 disabled:cursor-wait"
                 >
                   <RefreshCw
@@ -524,6 +599,7 @@ export const MobileMoreSheet: React.FC<MobileMoreSheetProps> = ({
                 <button
                   type="button"
                   onClick={() => {
+                    emitMoreItemSelected('tool', 'install_app', { closesSheet: true });
                     onClose();
                     onPromptInstall();
                   }}
@@ -564,7 +640,10 @@ export const MobileMoreSheet: React.FC<MobileMoreSheetProps> = ({
             <DisclosureButton
               expanded={storageDetailsOpen}
               controlsId={storageDetailsPanelId}
-              onClick={() => setStorageDetailsOpen((prev) => !prev)}
+              onClick={() => {
+                emitMoreItemSelected('diagnostics', 'storage_details');
+                setStorageDetailsOpen((prev) => !prev);
+              }}
               className="w-full min-h-[46px] px-3.5 py-2 flex flex-wrap items-center justify-between gap-2 text-left cursor-pointer hover:bg-slate-900/50 transition-colors"
             >
               <div className="flex items-center gap-2 min-w-0">
@@ -601,7 +680,16 @@ export const MobileMoreSheet: React.FC<MobileMoreSheetProps> = ({
                 aria-checked={effectiveUsageSignalsEnabled}
                 aria-describedby="usage-signals-note"
                 disabled={browserPrivacyOptOut}
-                onClick={onToggleUsageSignals}
+                onClick={() => {
+                  const isDisabling = usageSignalsEnabled && !browserPrivacyOptOut;
+                  if (isDisabling) {
+                    optedOutInSessionRef.current = true;
+                  }
+                  onToggleUsageSignals();
+                  if (!isDisabling && !browserPrivacyOptOut) {
+                    emitMoreItemSelected('privacy', 'usage_signals');
+                  }
+                }}
                 className={`w-full min-h-[44px] flex flex-wrap items-center justify-between gap-3 text-left rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/70 ${
                   browserPrivacyOptOut ? 'opacity-60 cursor-not-allowed' : 'cursor-pointer'
                 }`}
@@ -664,7 +752,10 @@ export const MobileMoreSheet: React.FC<MobileMoreSheetProps> = ({
                 <div className="pt-2 border-t border-slate-800/80">
                   <button
                     type="button"
-                    onClick={() => onResetHubAccessToken()}
+                    onClick={() => {
+                      emitMoreItemSelected('privacy', 'reset_access_token');
+                      onResetHubAccessToken();
+                    }}
                     className="w-full min-h-[44px] px-3 py-2 rounded-lg border border-slate-700/80 bg-slate-800/70 hover:bg-slate-800 flex items-center gap-2 text-left text-xs font-semibold text-slate-200 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/70"
                   >
                     <svg
@@ -698,6 +789,7 @@ export const MobileMoreSheet: React.FC<MobileMoreSheetProps> = ({
                     <button
                       type="button"
                       onClick={() => {
+                        emitMoreItemSelected('diagnostics', 'dev_data_save', { closesSheet: true });
                         onOpenMobileSection?.('sync', 'quality');
                         onClose();
                       }}
@@ -716,6 +808,9 @@ export const MobileMoreSheet: React.FC<MobileMoreSheetProps> = ({
                     <button
                       type="button"
                       onClick={() => {
+                        emitMoreItemSelected('diagnostics', 'dev_calibration_lab', {
+                          closesSheet: true,
+                        });
                         onClose();
                         onOpenCalibrationLab?.('roles');
                       }}
@@ -777,7 +872,10 @@ export const MobileMoreSheet: React.FC<MobileMoreSheetProps> = ({
                       role="switch"
                       aria-checked={developerDiagnosticsEnabled}
                       aria-describedby="developer-diagnostics-note"
-                      onClick={onToggleDeveloperDiagnostics}
+                      onClick={() => {
+                        emitMoreItemSelected('diagnostics', 'dev_diagnostics_toggle');
+                        onToggleDeveloperDiagnostics();
+                      }}
                       className="w-full min-h-[44px] flex items-center justify-between gap-3 text-left cursor-pointer rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/70"
                     >
                       <span className="flex items-center gap-2 min-w-0">

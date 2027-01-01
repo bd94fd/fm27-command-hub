@@ -2267,6 +2267,29 @@ const ShortlistViewInner: React.FC<ShortlistViewProps> = ({
   const isReleaseClausesView = effectiveListId === RELEASE_CLAUSES_MARKET_LIST_ID;
   const isSurplusPoolView = effectiveListId === SURPLUS_POOL_MARKET_LIST_ID;
   const isMarketScanView = isExpiringMarketView || isReleaseClausesView || isSurplusPoolView;
+  const prevHasSearchRef = useRef(false);
+  useEffect(() => {
+    prevHasSearchRef.current = search.trim().length > 0;
+  }, [search]);
+  const handleSearchChange = useCallback(
+    (nextValue: string) => {
+      setSearch(nextValue);
+      const nextHasSearch = nextValue.trim().length > 0;
+      if (nextHasSearch !== prevHasSearchRef.current) {
+        prevHasSearchRef.current = nextHasSearch;
+        captureEvent('shortlist_controls_changed', {
+          control: 'search',
+          list_scope: activeCustomShortlist
+            ? 'custom'
+            : isMarketScanView
+              ? 'market_scan'
+              : 'in_game',
+          has_search: nextHasSearch,
+        });
+      }
+    },
+    [activeCustomShortlist, isMarketScanView],
+  );
   const activeSourceItems = isExpiringMarketView
     ? expiringMarketItems
     : isReleaseClausesView
@@ -3169,7 +3192,17 @@ const ShortlistViewInner: React.FC<ShortlistViewProps> = ({
         onTierFilterChange={
           activeCustomShortlist
             ? undefined
-            : (nextTier) => setTierFilter(nextTier as ShortlistFilterKey)
+            : (nextTier) => {
+                const resolvedTier = nextTier as ShortlistFilterKey;
+                setTierFilter(resolvedTier);
+                if (resolvedTier !== tierFilter) {
+                  captureEvent('shortlist_controls_changed', {
+                    control: 'tier_chip',
+                    list_scope: isMarketScanView ? 'market_scan' : 'in_game',
+                    tier_filter: resolvedTier,
+                  });
+                }
+              }
         }
         numericRanges={numericRanges}
         setNumericRanges={withPresetReset(setNumericRanges)}
@@ -3759,7 +3792,7 @@ const ShortlistViewInner: React.FC<ShortlistViewProps> = ({
             <div className="surface-elevated rounded-xl p-3 space-y-2">
               <CompactListToolbar
                 search={search}
-                onSearchChange={setSearch}
+                onSearchChange={handleSearchChange}
                 searchInputRef={registerShortlistFocusTarget('shortlist-search')}
                 searchPlaceholder="Search custom shortlist players…"
                 searchAriaLabel="Search custom shortlist targets"
@@ -3768,10 +3801,26 @@ const ShortlistViewInner: React.FC<ShortlistViewProps> = ({
                 sortOptions={SHORTLIST_SORT_OPTIONS}
                 sortAriaLabel="Sort custom shortlist targets"
                 onSortChange={(nextKey) => {
+                  const nextDir = getDefaultSortDir(SHORTLIST_SORT_OPTIONS, nextKey);
                   setSortBy(nextKey);
-                  setSortDir(getDefaultSortDir(SHORTLIST_SORT_OPTIONS, nextKey));
+                  setSortDir(nextDir);
+                  captureEvent('shortlist_controls_changed', {
+                    control: 'sort_key',
+                    list_scope: 'custom',
+                    sort_key: nextKey,
+                    direction: nextDir,
+                  });
                 }}
-                onToggleSortDir={() => setSortDir((d) => (d === 'asc' ? 'desc' : 'asc'))}
+                onToggleSortDir={() => {
+                  const nextDir = sortDir === 'asc' ? 'desc' : 'asc';
+                  setSortDir(nextDir);
+                  captureEvent('shortlist_controls_changed', {
+                    control: 'sort_dir',
+                    list_scope: 'custom',
+                    sort_key: sortBy,
+                    direction: nextDir,
+                  });
+                }}
                 extraControl={renderToolbarFilterControls({
                   positionAriaLabel: 'Filter custom shortlist by position',
                   hiddenCount: hiddenCustomCount,
@@ -3918,7 +3967,7 @@ const ShortlistViewInner: React.FC<ShortlistViewProps> = ({
               <CompactListToolbar
                 leadingControl={activeListHeadingBlock}
                 search={search}
-                onSearchChange={setSearch}
+                onSearchChange={handleSearchChange}
                 searchInputRef={registerShortlistFocusTarget('shortlist-search')}
                 searchPlaceholder="Search player, club, personality, position…"
                 searchAriaLabel="Search shortlist targets"
@@ -3927,13 +3976,38 @@ const ShortlistViewInner: React.FC<ShortlistViewProps> = ({
                 sortOptions={SHORTLIST_SORT_OPTIONS}
                 sortAriaLabel="Sort shortlist targets"
                 onSortChange={(nextKey) => {
+                  const nextDir = getDefaultSortDir(SHORTLIST_SORT_OPTIONS, nextKey);
                   setSortBy(nextKey);
-                  setSortDir(getDefaultSortDir(SHORTLIST_SORT_OPTIONS, nextKey));
+                  setSortDir(nextDir);
+                  captureEvent('shortlist_controls_changed', {
+                    control: 'sort_key',
+                    list_scope: isMarketScanView ? 'market_scan' : 'in_game',
+                    sort_key: nextKey,
+                    direction: nextDir,
+                  });
                 }}
-                onToggleSortDir={() => setSortDir((d) => (d === 'asc' ? 'desc' : 'asc'))}
+                onToggleSortDir={() => {
+                  const nextDir = sortDir === 'asc' ? 'desc' : 'asc';
+                  setSortDir(nextDir);
+                  captureEvent('shortlist_controls_changed', {
+                    control: 'sort_dir',
+                    list_scope: isMarketScanView ? 'market_scan' : 'in_game',
+                    sort_key: sortBy,
+                    direction: nextDir,
+                  });
+                }}
                 chips={activeTierToolbarChips}
                 activeChip={tierFilter}
-                onChipChange={() => setTierFilter('ALL')}
+                onChipChange={() => {
+                  if (tierFilter !== 'ALL') {
+                    setTierFilter('ALL');
+                    captureEvent('shortlist_controls_changed', {
+                      control: 'tier_chip',
+                      list_scope: isMarketScanView ? 'market_scan' : 'in_game',
+                      tier_filter: 'ALL',
+                    });
+                  }
+                }}
                 chipsAriaLabel="Active shortlist recommendation tier filter"
                 chipLayout="scroll"
                 extraControl={renderToolbarFilterControls({
@@ -4243,7 +4317,10 @@ const ShortlistViewInner: React.FC<ShortlistViewProps> = ({
                         <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs">
                           <button
                             type="button"
-                            onClick={() => handleOpenTargetCard(target)}
+                            onClick={() => {
+                              captureEvent('shortlist_near_miss_action', { action: 'inspect' });
+                              handleOpenTargetCard(target);
+                            }}
                             className="inline-block leading-snug break-words max-w-full font-bold text-white text-left rounded-md cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 focus-visible:ring-offset-2 focus-visible:ring-offset-slate-900 after:content-[''] after:absolute after:inset-0"
                           >
                             {target.name}
@@ -4268,7 +4345,12 @@ const ShortlistViewInner: React.FC<ShortlistViewProps> = ({
                       <div className="relative z-10 flex flex-wrap items-center gap-1.5 min-w-0 desktop-shell:shrink-0">
                         <button
                           type="button"
-                          onClick={() => setCompareTarget(target)}
+                          onClick={() => {
+                            captureEvent('shortlist_near_miss_action', {
+                              action: 'compare_vs_starter',
+                            });
+                            setCompareTarget(target);
+                          }}
                           className="min-h-[44px] desktop-shell:min-h-[32px] inline-flex items-center justify-center gap-1 rounded-lg border border-sky-500/40 bg-sky-500/15 hover:bg-sky-500/25 px-3 py-1 type-meta font-semibold text-sky-200 transition cursor-pointer"
                         >
                           <GitCompare className="h-3 w-3 shrink-0" />
@@ -4292,6 +4374,10 @@ const ShortlistViewInner: React.FC<ShortlistViewProps> = ({
                                 currentKey,
                                 'near-miss-relax:',
                               );
+                              captureEvent('shortlist_near_miss_action', {
+                                action: 'relax_filter',
+                                relax_kind: nm.relaxAction!.kind,
+                              });
                               handleRelaxFilter(nm.relaxAction!, [
                                 `shortlist-card:${currentKey}`,
                                 ...neighborKeys,
@@ -4349,6 +4435,7 @@ const ShortlistViewInner: React.FC<ShortlistViewProps> = ({
           fallback={<span className="sr-only" aria-hidden="true" />}
         >
           <BulkSelectionBar
+            surface={activeCustomShortlist ? 'shortlist_custom' : 'shortlist_in_game'}
             selectedCount={
               activeCustomShortlist ? selectedCustomEntries.length : selectedInGameItems.length
             }
