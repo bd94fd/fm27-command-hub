@@ -61,7 +61,7 @@
     "keyboard:audit": "node scripts/keyboard-audit.mjs",
     "parity:snapshot": "node scripts/parity-snapshot.mjs",
     "parity:compare": "node scripts/parity-compare.mjs",
-    "verify:bundle": "REQUIRE_DIST_BUNDLE_CHECKS=1 node --import tsx --test src/utils/startupBundle.test.ts",
+    "verify:bundle": "REQUIRE_DIST_BUNDLE_CHECKS=1 node --import tsx --test src/utils/startupBundle.test.ts src/utils/persistentStorage.test.ts",
     "verify:precache": "node scripts/verify-precache.mjs",
     "probe:persistence-resilience": "node --import tsx scripts/probe-persistence-resilience.mjs",
     "probe:config-baselines": "node scripts/probe-config-baselines.mjs",

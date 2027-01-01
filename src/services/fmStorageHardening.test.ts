@@ -4524,6 +4524,153 @@ test('unload flush defers non-hydrated localStorage writes until atomic IndexedD
     assert.equal(fallbackLocalAfter.syncRevision, 2);
     assert.equal(fallbackLocalAfter.nextFixture, 'vs IDB Error Fallback');
 
+    // 3b. R969: Non-hydrated flushOnUnload with cleared localStorage and non-conflict IDB failure
+    // must emit storage_cleared and leave localStorage empty instead of resurrecting stale state.
+    const clearedNonHydratedLocal = new Map<string, string>();
+    const clearedNonHydratedIdb = new Map<string, unknown>([
+      [
+        FM27_STORAGE_KEY,
+        {
+          ...makeState('vs Base Rev 1'),
+          version: 1,
+          schemaVersion: 3,
+          lastSyncedAt: origLocalTs,
+          syncRevision: 1,
+        },
+      ],
+    ]);
+    installEnv({
+      localMap: clearedNonHydratedLocal,
+      idbMap: clearedNonHydratedIdb,
+      failIdbWrite: true,
+    });
+    await loadPersistedFmStateFromIndexedDb();
+    const clearedNonHydratedConflicts: Array<{
+      reason: string;
+      expectedRevision: number;
+      storedRevision: number;
+      storedSyncedAt: string | null;
+    }> = [];
+    const clearedNonHydratedLocalCommitted: number[] = [];
+    const clearedNonHydratedRevCommitted: number[] = [];
+    const clearedNonHydratedResult = await savePersistedFmState(
+      makeState('vs Cleared NonHydrated Unload'),
+      {
+        expectedRevision: 1,
+        flushOnUnload: true,
+        onConflict: (c) => clearedNonHydratedConflicts.push(c),
+        onLocalRevisionCommitted: (rev) => clearedNonHydratedLocalCommitted.push(rev),
+        onRevisionCommitted: (rev) => clearedNonHydratedRevCommitted.push(rev),
+      },
+    );
+    assert.equal(clearedNonHydratedResult, false);
+    assert.deepEqual(clearedNonHydratedConflicts, [
+      {
+        reason: 'storage_cleared',
+        expectedRevision: 1,
+        storedRevision: 0,
+        storedSyncedAt: null,
+      },
+    ]);
+    assert.equal(
+      clearedNonHydratedLocal.has(FM27_STORAGE_KEY),
+      false,
+      'non-hydrated unload fallback must not resurrect cleared localStorage on IDB failure',
+    );
+    assert.deepEqual(clearedNonHydratedLocalCommitted, []);
+    assert.deepEqual(clearedNonHydratedRevCommitted, []);
+
+    // 3c. R969: Hydrated flushOnUnload with cleared localStorage and non-conflict IDB failure
+    // must emit storage_cleared and leave localStorage empty instead of writing hydrated fallback.
+    const clearedHydratedLocal = new Map<string, string>();
+    const clearedHydratedIdb = new Map<string, unknown>([
+      [
+        FM27_STORAGE_KEY,
+        {
+          ...makeState('vs Base Rev 1'),
+          version: 1,
+          schemaVersion: 3,
+          lastSyncedAt: origLocalTs,
+          syncRevision: 1,
+        },
+      ],
+    ]);
+    installEnv({
+      localMap: clearedHydratedLocal,
+      idbMap: clearedHydratedIdb,
+      failIdbWrite: true,
+    });
+    await loadPersistedFmStateFromIndexedDb();
+    const clearedHydratedConflicts: Array<{
+      reason: string;
+      expectedRevision: number;
+      storedRevision: number;
+      storedSyncedAt: string | null;
+    }> = [];
+    const clearedHydratedLocalCommitted: number[] = [];
+    const clearedHydratedRevCommitted: number[] = [];
+    const clearedHydratedResult = await savePersistedFmState(
+      {
+        ...makeState('vs Cleared Hydrated Unload'),
+        hydratedFmSave: { clubName: 'Test FC', saveDate: '30/12/2026' } as never,
+      },
+      {
+        expectedRevision: 1,
+        flushOnUnload: true,
+        onConflict: (c) => clearedHydratedConflicts.push(c),
+        onLocalRevisionCommitted: (rev) => clearedHydratedLocalCommitted.push(rev),
+        onRevisionCommitted: (rev) => clearedHydratedRevCommitted.push(rev),
+      },
+    );
+    assert.equal(clearedHydratedResult, false);
+    assert.deepEqual(clearedHydratedConflicts, [
+      {
+        reason: 'storage_cleared',
+        expectedRevision: 1,
+        storedRevision: 0,
+        storedSyncedAt: null,
+      },
+    ]);
+    assert.equal(
+      clearedHydratedLocal.has(FM27_STORAGE_KEY),
+      false,
+      'hydrated unload fallback must not resurrect cleared localStorage on IDB failure',
+    );
+    assert.deepEqual(clearedHydratedLocalCommitted, []);
+    assert.deepEqual(clearedHydratedRevCommitted, []);
+
+    // 3d. R969: Same-tab clear superseding an in-flight unload save with cleared localStorage and IDB failure
+    // must return false without writing localStorage or emitting storage_cleared.
+    const sameTabClearedLocal = new Map<string, string>();
+    const sameTabClearedIdb = new Map<string, unknown>([
+      [
+        FM27_STORAGE_KEY,
+        {
+          ...makeState('vs Base Rev 1'),
+          version: 1,
+          schemaVersion: 3,
+          lastSyncedAt: origLocalTs,
+          syncRevision: 1,
+        },
+      ],
+    ]);
+    installEnv({
+      localMap: sameTabClearedLocal,
+      idbMap: sameTabClearedIdb,
+      failIdbWrite: true,
+    });
+    await loadPersistedFmStateFromIndexedDb();
+    const sameTabClearedConflicts: string[] = [];
+    const sameTabPending = savePersistedFmState(makeState('vs Superseded By Same-Tab Clear'), {
+      expectedRevision: 1,
+      flushOnUnload: true,
+      onConflict: (c) => sameTabClearedConflicts.push(c.reason),
+    });
+    clearPersistedFmState();
+    assert.equal(await sameTabPending, false);
+    assert.deepEqual(sameTabClearedConflicts, []);
+    assert.equal(sameTabClearedLocal.has(FM27_STORAGE_KEY), false);
+
     // 4. Forced flushOnUnload (force: true) keeps synchronous localStorage writes.
     const forcedEventLog: string[] = [];
     installEnv({
