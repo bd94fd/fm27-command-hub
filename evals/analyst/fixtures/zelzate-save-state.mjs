@@ -18,7 +18,7 @@ const DEFAULT_FMSAVE_VERSION =
   typeof FMSAVE_RELEASE_CONFIG?.fmsaveVersion === 'string' &&
   FMSAVE_RELEASE_CONFIG.fmsaveVersion.trim().length > 0
     ? FMSAVE_RELEASE_CONFIG.fmsaveVersion.trim()
-    : '0.26.3';
+    : '0.26.4';
 
 function makeVisibleAttrs(base, overrides = {}) {
   return {

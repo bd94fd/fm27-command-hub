@@ -30,8 +30,8 @@ export interface SaveCompatibilityBuildGate {
 }
 
 /**
- * Active upstream fmsave 0.26.3 FM27 build gates not unlocked by runtime patching.
- * fmsave 0.26.3 ships five FM27 layouts (27.0.0 through 27.2.1) with zero 27.3 layouts.
+ * Active upstream fmsave 0.26.4 FM27 build gates not unlocked by runtime patching.
+ * fmsave 0.26.4 ships five FM27 layouts (27.0.0 through 27.2.1) with zero 27.3 layouts.
  */
 export const FM27_FMSAVE_BUILD_GATES: readonly SaveCompatibilityBuildGate[] = [
   {
@@ -40,7 +40,7 @@ export const FM27_FMSAVE_BUILD_GATES: readonly SaveCompatibilityBuildGate[] = [
     label: 'Promise preferred-position and role labels',
     verifiedBuilds: ['27.1.1'],
     disabledBuilds: ['27.2.0', '27.2.1'],
-    note: 'Decodes on verified 27.1.1 only; returns empty on 27.2.0 and 27.2.1 in fmsave 0.26.3.',
+    note: 'Decodes on verified 27.1.1 only; returns empty on 27.2.0 and 27.2.1 in fmsave 0.26.4.',
   },
   {
     id: 'boardRejectionNews',
@@ -48,13 +48,13 @@ export const FM27_FMSAVE_BUILD_GATES: readonly SaveCompatibilityBuildGate[] = [
     label: 'Board rejection news',
     verifiedBuilds: ['27.1.1'],
     disabledBuilds: ['27.2.0', '27.2.1'],
-    note: 'Decodes on verified 27.1.1 only; returns empty on 27.2.0 and 27.2.1 in fmsave 0.26.3.',
+    note: 'Decodes on verified 27.1.1 only; returns empty on 27.2.0 and 27.2.1 in fmsave 0.26.4.',
   },
 ];
 
 /**
  * Known FM27 patches and the save-format fields they changed. 27.2.1 is the latest
- * verified baseline (fmsave 0.26.3), with 27.2.0 and 27.2.1 verified on the native
+ * verified baseline (fmsave 0.26.4), with 27.2.0 and 27.2.1 verified on the native
  * 27.2 layout; 27.1.1 and 27.1.0 remain verified on the 27.1 layout; 27.0 is accepted
  * on its own layout; later 27.2.2+ and unseen 27.x builds inherit the closest layout
  * and must be treated as untested until their sections decode cleanly.
@@ -67,17 +67,17 @@ export const FM27_SAVE_COMPATIBILITY_MATRIX: SaveCompatibilityMatrixRow[] = [
     layoutBase: '27.1',
     level: 'verified',
     fieldsChanged: [
-      'Player individualTrainingIntensity (verified on 27.1.1, 27.2.0, and 27.2.1 in fmsave 0.26.3)',
+      'Player individualTrainingIntensity (verified on 27.1.1, 27.2.0, and 27.2.1 in fmsave 0.26.4)',
       'Player weakerFootTraining (fmsave 0.18.0+)',
       'Staff scoutingKnowledge (fmsave 0.18.0+)',
       'Club captaincy (captain / vice-captain)',
       'Club boardObjectives (competition_objectives)',
-      'Plain-integer 1..20 facility grades (verified on 27.1.1, 27.2.0, and 27.2.1 in fmsave 0.26.3)',
-      'Loan offer wage share percentages playingWagePercent / unusedWagePercent (verified on 27.1.1, 27.2.0, and 27.2.1, schema 36 only, in fmsave 0.26.3)',
-      'Promise preferred-position and role labels (verified 27.1.1 only; empty on 27.2.0 and 27.2.1 in fmsave 0.26.3)',
-      'Board rejection news (verified 27.1.1 only; empty on 27.2.0 and 27.2.1 in fmsave 0.26.3)',
+      'Plain-integer 1..20 facility grades (verified on 27.1.1, 27.2.0, and 27.2.1 in fmsave 0.26.4)',
+      'Loan offer wage share percentages playingWagePercent / unusedWagePercent (verified on 27.1.1, 27.2.0, and 27.2.1, schema 36 only, in fmsave 0.26.4)',
+      'Promise preferred-position and role labels (verified 27.1.1 only; empty on 27.2.0 and 27.2.1 in fmsave 0.26.4)',
+      'Board rejection news (verified 27.1.1 only; empty on 27.2.0 and 27.2.1 in fmsave 0.26.4)',
     ],
-    note: 'Verified on fmsave 0.26.3. Individual training intensity, plain-integer 1..20 facility grades, and loan offer wage share percentages (schema 36 only) decode on verified 27.1.1, 27.2.0, and 27.2.1 builds; promise preferred-position/role labels and board rejection news decode on 27.1.1 only (empty on 27.2.0 and 27.2.1).',
+    note: 'Verified on fmsave 0.26.4. Individual training intensity, plain-integer 1..20 facility grades, and loan offer wage share percentages (schema 36 only) decode on verified 27.1.1, 27.2.0, and 27.2.1 builds; promise preferred-position/role labels and board rejection news decode on 27.1.1 only (empty on 27.2.0 and 27.2.1).',
   },
   {
     id: '27.1',
@@ -126,11 +126,11 @@ export const FM27_SAVE_COMPATIBILITY_MATRIX: SaveCompatibilityMatrixRow[] = [
       'SaveInfo.career_id (fmsave 0.24.0+)',
       'ContractOfferStatus and ContractChainEntry.offer_status for future FM27 contracts (fmsave 0.25.0, #207 / PR #211)',
       'Counted contract terms for agent_contract_discussions and pending_contract_renewals (27.2)',
-      'Individual training intensity, plain-integer 1..20 facility grades (including 27.2.0/27.2.1 calendar-variant recovery and new YouthRecruitment labels), and loan offer wage share percentages playingWagePercent / unusedWagePercent (schema 36 only) decode on verified 27.2.0 and 27.2.1 builds in fmsave 0.26.3',
-      'Promise preferred-position/role labels and board rejection news remain 27.1.1-only (empty on 27.2.0 and 27.2.1 in fmsave 0.26.3)',
+      'Individual training intensity, plain-integer 1..20 facility grades (including 27.2.0/27.2.1 calendar-variant recovery and new YouthRecruitment labels), and loan offer wage share percentages playingWagePercent / unusedWagePercent (schema 36 only) decode on verified 27.2.0 and 27.2.1 builds in fmsave 0.26.4',
+      'Promise preferred-position/role labels and board rejection news remain 27.1.1-only (empty on 27.2.0 and 27.2.1 in fmsave 0.26.4)',
       'Future contract.chain entries are filtered to ACCEPTED or absent offer_status (R815, excluding OPEN, NOT_ACCEPTED, and UNKNOWN offers), but per fmsave 0.25.0 (#207 / PR #211) ACCEPTED offers can still await club confirmation so a future start date alone does not prove a confirmed transfer',
     ],
-    note: 'Verified on fmsave 0.26.3 using the native 27.2 layout. Individual training intensity, plain-integer 1..20 facility grades, and loan offer wage share percentages (schema 36 only) decode on both 27.2.0 and 27.2.1; promise preferred-position/role labels and board rejection news decode on 27.1.1 only (empty on 27.2.0 and 27.2.1). In fmsave 0.25.0 (#207 / PR #211), the adapter filters future contract.chain entries to ACCEPTED or absent offer_status (R815, excluding OPEN, NOT_ACCEPTED, and UNKNOWN offers), though ACCEPTED offers can still await club confirmation and do not prove a confirmed transfer. Later 27.2.2+ builds inherit 27.2 and are treated as untested.',
+    note: 'Verified on fmsave 0.26.4 using the native 27.2 layout. Individual training intensity, plain-integer 1..20 facility grades, and loan offer wage share percentages (schema 36 only) decode on both 27.2.0 and 27.2.1; promise preferred-position/role labels and board rejection news decode on 27.1.1 only (empty on 27.2.0 and 27.2.1). In fmsave 0.25.0 (#207 / PR #211), the adapter filters future contract.chain entries to ACCEPTED or absent offer_status (R815, excluding OPEN, NOT_ACCEPTED, and UNKNOWN offers), though ACCEPTED offers can still await club confirmation and do not prove a confirmed transfer. Later 27.2.2+ builds inherit 27.2 and are treated as untested.',
   },
 ];
 
@@ -209,7 +209,7 @@ export function deriveVerifiedBaselinesFromMatrix(
   const winningNoteFmsave = latestPatchNote?.match(FMSAVE_NOTE_VERSION_RE)?.[1] ?? null;
   return {
     patch: latestPatch ?? '27.2.1',
-    fmsaveVersion: winningNoteFmsave ?? fallbackFmsave ?? '0.26.3',
+    fmsaveVersion: winningNoteFmsave ?? fallbackFmsave ?? '0.26.4',
   };
 }
 
