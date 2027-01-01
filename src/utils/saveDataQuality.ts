@@ -2,6 +2,7 @@ import type { DecodedFmSavePayload } from './fmSaveHydrator';
 import { readValidAge } from './ageValidity';
 import { isValidAttribute } from './attributeValidity';
 import { auditDecoderFieldCoverage } from './decoderFieldCoverage';
+import { isPlaceholderValue } from './displayValue';
 import { extractDegradedSaveSections } from './fm27SaveCompatibility';
 import { isFiniteNumber as isNumber } from './valueGuards';
 
@@ -45,7 +46,16 @@ export interface SaveDataQualityReport {
 }
 
 function isText(value: unknown): value is string {
-  return typeof value === 'string' && value.trim().length > 0;
+  return typeof value === 'string' && !isPlaceholderValue(value);
+}
+
+function hasDecodedJobRatings(jobRatings: unknown): boolean {
+  if (!jobRatings || typeof jobRatings !== 'object' || Array.isArray(jobRatings)) {
+    return false;
+  }
+  return Object.values(jobRatings as Record<string, unknown>).some(
+    (value) => isNumber(value) && value > 0,
+  );
 }
 
 function hasDecodedAttributes(attributes: unknown): boolean {
@@ -180,7 +190,7 @@ export function buildSaveDataQualityReport(payload: DecodedFmSavePayload): SaveD
       'staff-affinity',
       'Preferred job affinity',
       staff.length,
-      countMissing(staff, (s) => !s.jobRatings),
+      countMissing(staff, (s) => !hasDecodedJobRatings(s.jobRatings)),
       'info',
     ),
     gap(
@@ -211,7 +221,10 @@ export function buildSaveDataQualityReport(payload: DecodedFmSavePayload): SaveD
       'match-xg',
       'Match xG',
       matches.length,
-      countMissing(matches, (m) => !isNumber(m.xGFor) || !isNumber(m.xGAgainst)),
+      countMissing(
+        matches,
+        (m) => !isNumber(m.xGFor) || m.xGFor < 0 || !isNumber(m.xGAgainst) || m.xGAgainst < 0,
+      ),
       'info',
     ),
   ];

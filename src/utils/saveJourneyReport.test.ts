@@ -1467,3 +1467,125 @@ test('buildDeepJourneyReport serializes liveBoardObjectives into aiPayload.gover
   });
   assert.equal(govWithObjectives.competitionObjectives[5].title, 'Objective 6');
 });
+
+test('R968: sanitizes -1 wages to null in formerPlayers and contractChanges and guards non-finite timeline metrics', () => {
+  const prev = snap({
+    cacheKey: 'r968-prev',
+    inGameDate: '01/09/2027',
+    capturedAt: '2027-09-01T10:00:00.000Z',
+    competitionBreakdown: undefined,
+    played: 10,
+    points: 0,
+    xgFor: 8.5,
+    xgAgainst: 11.2,
+    balanceNum: 50_000,
+    players: [
+      {
+        uid: 101,
+        name: 'Departed Sentinel Wage',
+        position: 'MC',
+        age: 24,
+        ability: 3.5,
+        potential: 4.0,
+        wagePw: -1,
+        expires: '30/06/2028',
+        marketValue: 200_000,
+        rating: 7.0,
+        goals: 1,
+        assists: 2,
+        minutes: 500,
+        xG: 1.0,
+        xA: 1.0,
+      },
+      {
+        uid: 102,
+        name: 'Renewed Sentinel Wage',
+        position: 'DC',
+        age: 25,
+        ability: 3.5,
+        potential: 4.0,
+        wagePw: -1,
+        expires: '30/06/2028',
+        marketValue: 300_000,
+        rating: 7.1,
+        goals: 0,
+        assists: 0,
+        minutes: 600,
+        xG: 0.4,
+        xA: 0.2,
+      },
+    ],
+  });
+
+  const curr = snap({
+    cacheKey: 'r968-curr',
+    inGameDate: '01/11/2027',
+    capturedAt: '2027-11-01T10:00:00.000Z',
+    competitionBreakdown: undefined,
+    played: Number.NaN,
+    points: Number.POSITIVE_INFINITY,
+    xgFor: Number.NaN,
+    xgAgainst: Number.NEGATIVE_INFINITY,
+    balanceNum: Number.POSITIVE_INFINITY,
+    players: [
+      {
+        uid: 102,
+        name: 'Renewed Sentinel Wage',
+        position: 'DC',
+        age: 25,
+        ability: 3.5,
+        potential: 4.0,
+        wagePw: -1,
+        expires: '30/06/2030',
+        marketValue: 320_000,
+        rating: 7.2,
+        goals: 1,
+        assists: 0,
+        minutes: 900,
+        xG: 0.7,
+        xA: 0.3,
+      },
+    ],
+  });
+
+  const third = snap({
+    cacheKey: 'r968-third',
+    inGameDate: '01/12/2027',
+    capturedAt: '2027-12-01T10:00:00.000Z',
+    competitionBreakdown: undefined,
+    played: Number.POSITIVE_INFINITY,
+    points: 20,
+    xgFor: 15,
+    xgAgainst: Number.NaN,
+    balanceNum: Number.NaN,
+    players: curr.players,
+  });
+
+  const diff = diffSaveHistoryPoints(prev, curr);
+  const departedEntry = diff.formerPlayers.find((f) => f.uid === 101);
+  assert.equal(departedEntry?.wagePwAtExit, null);
+
+  const renewalEntry = diff.contractChanges.find((c) => c.uid === 102);
+  assert.equal(renewalEntry?.previousWagePw, null);
+  assert.equal(renewalEntry?.currentWagePw, null);
+  assert.equal(renewalEntry?.wageDeltaPw, 0);
+
+  const report = buildDeepJourneyReport(prev, curr, [prev, curr, third], []);
+  assert.equal(report.timeline.length, 3);
+  // First snapshot preserves valid zero points and negative finite xG diff
+  assert.equal(report.timeline[0].points, 0);
+  assert.equal(report.timeline[0].played, 10);
+  assert.equal(report.timeline[0].ppg, 0);
+  assert.equal(report.timeline[0].xgDiff, -2.7);
+  assert.equal(report.timeline[0].balanceNum, 50_000);
+  // Corrupted snapshots emit null instead of NaN / Infinity
+  assert.equal(report.timeline[1].points, null);
+  assert.equal(report.timeline[1].played, null);
+  assert.equal(report.timeline[1].ppg, null);
+  assert.equal(report.timeline[1].xgDiff, null);
+  assert.equal(report.timeline[1].balanceNum, null);
+  assert.equal(report.timeline[2].played, null);
+  assert.equal(report.timeline[2].ppg, null);
+  assert.equal(report.timeline[2].xgDiff, null);
+  assert.equal(report.timeline[2].balanceNum, null);
+});

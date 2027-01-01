@@ -41,6 +41,7 @@ import { captureEvent } from '../utils/telemetry';
 import {
   buildSuspensionLookup,
   evaluatePlayerForSlot,
+  formatSuspensionRemaining,
   getPlayerSuspension,
   SolvedSlot,
 } from '../utils/bestXiSolver';
@@ -236,11 +237,12 @@ export const MatchPrepCard: React.FC<MatchPrepCardProps> = ({
       }
       const ban = getPlayerSuspension(p, suspensionLookup);
       if (ban) {
+        const duration = formatSuspensionRemaining(ban.matchesRemaining, '');
         items.push({
           playerId: p.id,
           playerRecord: p,
           player: p.name,
-          badge: `BANNED (${ban.matchesRemaining}m)`,
+          badge: duration ? `BANNED (${duration})` : 'BANNED',
           detail: `${ban.competitionName} · ${ban.reason}`,
           severity: 'error',
         });

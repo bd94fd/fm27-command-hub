@@ -59,8 +59,17 @@ export function classifyOutputPositionGroup(position: string): OutputPositionGro
   return classifyPositionGroup(position, { wingersAsForward: true });
 }
 
-function computePer90(total: number | null | undefined, minutes: number): number | null {
+function isNonNegativeFinite(value: unknown): value is number {
+  return isFiniteNumber(value) && value >= 0;
+}
+
+function computePer90(
+  total: number | null | undefined,
+  minutes: number,
+  options?: { allowNegative?: boolean },
+): number | null {
   if (!isFiniteNumber(total) || !isFiniteNumber(minutes) || minutes <= 0) return null;
+  if (!options?.allowNegative && total < 0) return null;
   return (total * 90) / minutes;
 }
 
@@ -97,7 +106,7 @@ const OUTFIELD_METRICS: readonly MetricSpec[] = [
     label: 'xG per 90',
     shortLabel: 'xG/90',
     domain: 'Attacking',
-    extract: (p) => (isFiniteNumber(p.xGPer90) ? p.xGPer90 : null),
+    extract: (p) => (isNonNegativeFinite(p.xGPer90) ? p.xGPer90 : null),
     format: formatDec2,
   },
   {
@@ -113,7 +122,7 @@ const OUTFIELD_METRICS: readonly MetricSpec[] = [
     label: 'xA per 90',
     shortLabel: 'xA/90',
     domain: 'Attacking',
-    extract: (p) => (isFiniteNumber(p.xAPer90) ? p.xAPer90 : null),
+    extract: (p) => (isNonNegativeFinite(p.xAPer90) ? p.xAPer90 : null),
     format: formatDec2,
   },
   {
@@ -121,7 +130,7 @@ const OUTFIELD_METRICS: readonly MetricSpec[] = [
     label: 'Prog. Passes / 90',
     shortLabel: 'PrgP/90',
     domain: 'Possession',
-    extract: (p) => (isFiniteNumber(p.prPassesPer90) ? p.prPassesPer90 : null),
+    extract: (p) => (isNonNegativeFinite(p.prPassesPer90) ? p.prPassesPer90 : null),
     format: formatDec1,
   },
   {
@@ -129,7 +138,7 @@ const OUTFIELD_METRICS: readonly MetricSpec[] = [
     label: 'Dribbles / 90',
     shortLabel: 'Drb/90',
     domain: 'Possession',
-    extract: (p) => (isFiniteNumber(p.drbPer90) ? p.drbPer90 : null),
+    extract: (p) => (isNonNegativeFinite(p.drbPer90) ? p.drbPer90 : null),
     format: formatDec1,
   },
   {
@@ -146,7 +155,7 @@ const OUTFIELD_METRICS: readonly MetricSpec[] = [
     shortLabel: 'Press/90',
     domain: 'Pressing & Defending',
     extract: (p) =>
-      isFiniteNumber(p.pressuresPer90) && p.pressuresPer90 >= 0
+      isNonNegativeFinite(p.pressuresPer90)
         ? p.pressuresPer90
         : computePer90(p.pressuresAttempted, p.minutes),
     format: formatDec1,
@@ -156,10 +165,7 @@ const OUTFIELD_METRICS: readonly MetricSpec[] = [
     label: 'Press Win %',
     shortLabel: 'Prs%',
     domain: 'Pressing & Defending',
-    extract: (p) =>
-      isFiniteNumber(p.pressureSuccessPct) && p.pressureSuccessPct >= 0
-        ? p.pressureSuccessPct
-        : null,
+    extract: (p) => (isNonNegativeFinite(p.pressureSuccessPct) ? p.pressureSuccessPct : null),
     format: formatPct,
   },
   {
@@ -167,7 +173,7 @@ const OUTFIELD_METRICS: readonly MetricSpec[] = [
     label: 'Interceptions / 90',
     shortLabel: 'Int/90',
     domain: 'Pressing & Defending',
-    extract: (p) => (isFiniteNumber(p.intPer90) ? p.intPer90 : null),
+    extract: (p) => (isNonNegativeFinite(p.intPer90) ? p.intPer90 : null),
     format: formatDec1,
   },
   {
@@ -186,7 +192,7 @@ const GK_METRICS: readonly MetricSpec[] = [
     label: 'xG Prevented / 90',
     shortLabel: 'xGP/90',
     domain: 'Goalkeeping',
-    extract: (p) => computePer90(p.xGPrevented, p.minutes),
+    extract: (p) => computePer90(p.xGPrevented, p.minutes, { allowNegative: true }),
     format: formatSignedDec2,
   },
   {
@@ -210,7 +216,7 @@ const GK_METRICS: readonly MetricSpec[] = [
     label: 'Prog. Passes / 90',
     shortLabel: 'Dist/90',
     domain: 'Possession',
-    extract: (p) => (isFiniteNumber(p.prPassesPer90) ? p.prPassesPer90 : null),
+    extract: (p) => (isNonNegativeFinite(p.prPassesPer90) ? p.prPassesPer90 : null),
     format: formatDec1,
   },
 ];

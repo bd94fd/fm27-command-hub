@@ -586,3 +586,111 @@ test('accepts legitimate zero amateur wages, mixed attribute metadata with valid
   assert.equal(report.scorePct, 100);
   assert.equal(report.checks.missing, 0);
 });
+
+test('R968: flags placeholder tokens, empty jobRatings, and negative xG sentinels while keeping 0 xG valid', () => {
+  const payload = basePayload();
+  payload.players = [
+    {
+      uid: 1,
+      name: 'Placeholder Player',
+      position: 'Unknown',
+      wagePw: 1000,
+      age: 24,
+      expires: '--',
+      attributes: { finishing: 12 },
+      marketValue: 500_000,
+    },
+  ];
+  payload.staff = [
+    {
+      uid: 11,
+      name: 'Placeholder Staff',
+      role: 'N/A',
+      wagePw: 500,
+      expires: 'None',
+      jobRatings: {},
+      secondaryJob: 'Unknown',
+    },
+  ];
+  payload.playedMatches = [
+    {
+      dateIso: '--',
+      dateDmy: 'Unknown',
+      opponent: 'N/A',
+      xGFor: -1,
+      xGAgainst: 0.5,
+    },
+    {
+      dateIso: '2026-10-08',
+      dateDmy: '08/10/2026',
+      opponent: 'Valid Opponent',
+      xGFor: 0,
+      xGAgainst: 0,
+    },
+  ];
+  payload.upcomingFixtures = [
+    { dateIso: '2026-11-05', dateDmy: '05/11/2026', opponent: 'Next', venue: 'H' },
+  ];
+  payload.tactics = [{ index: 0, name: '4-3-3', styleName: 'Counter', mentality: 'Positive' }];
+  payload.monthlyFinances = [{ month: 'October', balance: 1000, wageSpend: 500, netCashflow: 10 }];
+  payload.sponsorships = [
+    { name: 'Sponsor', type: 'Main', annualValue: 1000, expires: '30/06/2027' },
+  ];
+  payload.recruitmentTargets = [
+    {
+      uid: 21,
+      name: 'Target One',
+      currentWagePw: 900,
+      demandedWageEur: 900,
+      transferValue: 100_000,
+    },
+  ];
+  payload.finances = {
+    month: 'October',
+    balance: 1000,
+    wagePayrollWeekly: 1000,
+    wageBudgetWeekly: 1200,
+    transferBudgetRemaining: 5000,
+  };
+  payload.leagueStanding = {
+    competitionName: 'League',
+    position: 1,
+    totalTeams: 16,
+    played: 10,
+    won: 7,
+    drawn: 2,
+    lost: 1,
+    goalsFor: 20,
+    goalsAgainst: 8,
+    goalDiff: 12,
+    points: 23,
+    nextOpponentStanding: null,
+    top5: [],
+  };
+  payload.warnings = ['--', 'Unknown', 'Real decoder warning'];
+  payload.extractionWarnings = ['N/A', 'None'];
+
+  const report = buildSaveDataQualityReport(payload as unknown as DecodedFmSavePayload);
+  const squad = report.sections.find((s) => s.id === 'squad');
+  const staff = report.sections.find((s) => s.id === 'staff');
+  const matches = report.sections.find((s) => s.id === 'matches');
+
+  assert.equal(squad?.gaps.find((g) => g.key === 'player-contracts')?.missing, 1);
+  assert.equal(squad?.gaps.find((g) => g.key === 'player-positions')?.missing, 1);
+  assert.equal(staff?.gaps.find((g) => g.key === 'staff-roles')?.missing, 1);
+  assert.equal(staff?.gaps.find((g) => g.key === 'staff-contracts')?.missing, 1);
+  assert.equal(staff?.gaps.find((g) => g.key === 'staff-affinity')?.missing, 1);
+  assert.equal(staff?.gaps.find((g) => g.key === 'staff-secondary-job')?.missing, 1);
+  assert.equal(matches?.gaps.find((g) => g.key === 'match-dates')?.missing, 1);
+  assert.equal(matches?.gaps.find((g) => g.key === 'match-opponents')?.missing, 1);
+  // First match (-1 xG) is missing; second match (0 xG) remains valid
+  assert.equal(matches?.gaps.find((g) => g.key === 'match-xg')?.missing, 1);
+  assert.deepEqual(report.warnings, ['Real decoder warning']);
+  assert.ok(report.scorePct < 100);
+  assert.ok(report.checks.missing > 0);
+
+  const analystBlock = formatSaveDataQualityForAnalyst(report);
+  assert.doesNotMatch(analystBlock, /Gaps: none/);
+  assert.match(analystBlock, /Player contracts 1\/1 missing/);
+  assert.match(analystBlock, /Staff roles 1\/1 missing/);
+});

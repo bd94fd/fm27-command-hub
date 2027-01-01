@@ -206,4 +206,115 @@ describe('playerOutputPizza (R115)', () => {
       'Belgian 1st Division (16 clubs) · per-90 stats are club-scoped',
     );
   });
+
+  it('R968: rejects -1 sentinel stats without skewing teammate cohortMedian while preserving 0 and signed xGPreventedPer90', () => {
+    const healthyA = makePlayer({
+      id: 'h1',
+      name: 'Healthy A',
+      position: 'MC',
+      minutes: 900,
+      goals: 0,
+      xGPer90: 0.3,
+      xAPer90: 0.0,
+      prPassesPer90: 5.0,
+      drbPer90: 1.0,
+      rating: 7.1,
+      pressuresPer90: 12.0,
+      pressureSuccessPct: 30,
+      intPer90: 2.0,
+      tckPct: 70,
+    });
+    const healthyB = makePlayer({
+      id: 'h2',
+      name: 'Healthy B',
+      position: 'MC',
+      minutes: 900,
+      goals: 4,
+      xGPer90: 0.4,
+      xAPer90: 0.2,
+      prPassesPer90: 7.0,
+      drbPer90: 2.0,
+      rating: 7.3,
+      pressuresPer90: 16.0,
+      pressureSuccessPct: 40,
+      intPer90: 3.0,
+      tckPct: 80,
+    });
+    const sentinelOutfield = makePlayer({
+      id: 's1',
+      name: 'Sentinel Outfield',
+      position: 'MC',
+      minutes: 900,
+      goals: -1,
+      xGPer90: -1,
+      xAPer90: -1,
+      prPassesPer90: -1,
+      drbPer90: -1,
+      rating: -1,
+      pressuresPer90: -1,
+      pressuresAttempted: -1,
+      pressureSuccessPct: -1,
+      intPer90: -1,
+      tckPct: -1,
+    });
+
+    const sentinelModel = buildPlayerOutputPizzaModel(
+      sentinelOutfield,
+      [sentinelOutfield, healthyA, healthyB],
+      null,
+      'squad',
+    );
+    assert.ok(
+      sentinelModel.slices.every(
+        (s) => s.rawValue === null && s.formattedValue === '--' && s.percentile === null,
+      ),
+    );
+
+    const healthyModel = buildPlayerOutputPizzaModel(
+      healthyA,
+      [healthyA, healthyB, sentinelOutfield],
+      null,
+      'squad',
+    );
+    const xgSlice = healthyModel.slices.find((s) => s.key === 'xGPer90');
+    assert.equal(xgSlice?.cohortMedian, 0.35);
+    assert.equal(xgSlice?.cohortSampleSize, 2);
+    // Zero values remain valid for non-negative metrics
+    assert.equal(healthyModel.slices.find((s) => s.key === 'goalsPer90')?.rawValue, 0);
+    assert.equal(healthyModel.slices.find((s) => s.key === 'xAPer90')?.rawValue, 0);
+
+    // Goalkeeper: -1 savesTotal and -1 prPassesPer90 are rejected, while negative xGPrevented is preserved
+    const gkNegativeXgp = makePlayer({
+      id: 'gk-neg',
+      name: 'Negative xGP GK',
+      position: 'GK',
+      minutes: 900,
+      xGPrevented: -1.8,
+      savesTotal: -1,
+      rating: 6.8,
+      prPassesPer90: -1,
+    });
+    const gkHealthy = makePlayer({
+      id: 'gk-ok',
+      name: 'Healthy GK',
+      position: 'GK',
+      minutes: 900,
+      xGPrevented: 1.2,
+      savesTotal: 25,
+      rating: 7.2,
+      prPassesPer90: 3.0,
+    });
+    const gkModel = buildPlayerOutputPizzaModel(
+      gkNegativeXgp,
+      [gkNegativeXgp, gkHealthy],
+      null,
+      'squad',
+    );
+    assert.equal(gkModel.slices.find((s) => s.key === 'xGPreventedPer90')?.rawValue, -0.18);
+    assert.equal(gkModel.slices.find((s) => s.key === 'xGPreventedPer90')?.formattedValue, '-0.18');
+    assert.equal(gkModel.slices.find((s) => s.key === 'savesPer90')?.rawValue, null);
+    assert.equal(gkModel.slices.find((s) => s.key === 'savesPer90')?.formattedValue, '--');
+    assert.equal(gkModel.slices.find((s) => s.key === 'prPassesPer90')?.rawValue, null);
+    assert.equal(gkModel.slices.find((s) => s.key === 'prPassesPer90')?.formattedValue, '--');
+  });
 });

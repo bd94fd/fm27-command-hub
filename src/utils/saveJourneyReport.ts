@@ -149,8 +149,8 @@ export interface ContractChangeDelta {
   position: string;
   previousExpires: string;
   currentExpires: string;
-  previousWagePw: number;
-  currentWagePw: number;
+  previousWagePw: number | null;
+  currentWagePw: number | null;
   wageDeltaPw: number;
 }
 
@@ -184,7 +184,7 @@ export interface DepartedFormerPlayerEntry {
   ageAtExit: number | null;
   abilityAtExit: number | null;
   marketValueAtExit: number | null;
-  wagePwAtExit: number;
+  wagePwAtExit: number | null;
   status: FormerPlayerStatus;
   hasPostExitRecord: boolean;
   currentClub: string | null;
@@ -222,7 +222,11 @@ const toPositiveFiniteNumber = (v: unknown): number | null =>
   typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : null;
 
 const calcPpg = (s: SaveHistoryPoint): number | null =>
-  typeof s.played === 'number' && s.played > 0 && typeof s.points === 'number'
+  typeof s.played === 'number' &&
+  Number.isFinite(s.played) &&
+  s.played > 0 &&
+  typeof s.points === 'number' &&
+  Number.isFinite(s.points)
     ? s.points / s.played
     : null;
 
@@ -230,9 +234,12 @@ const calcCompXgDiff = (
   s: SaveHistoryPoint,
   bd: CompetitionScopeBreakdown | null,
 ): number | null =>
-  bd && bd.competitive.xgDiff !== null
+  bd && bd.competitive.xgDiff !== null && Number.isFinite(bd.competitive.xgDiff)
     ? bd.competitive.xgDiff
-    : typeof s.xgFor === 'number' && typeof s.xgAgainst === 'number'
+    : typeof s.xgFor === 'number' &&
+        Number.isFinite(s.xgFor) &&
+        typeof s.xgAgainst === 'number' &&
+        Number.isFinite(s.xgAgainst)
       ? Number((s.xgFor - s.xgAgainst).toFixed(2))
       : null;
 
@@ -299,7 +306,7 @@ export function diffSaveHistoryPoints(
         ageAtExit: readValidAge(prev.age),
         abilityAtExit: prevAbility,
         marketValueAtExit: prevValidValue !== null ? Math.round(prevValidValue) : null,
-        wagePwAtExit: prev.wagePw,
+        wagePwAtExit: toPositiveFiniteNumber(prev.wagePw),
         status,
         hasPostExitRecord: Boolean(matched),
         currentClub: matched?.currentClub ?? null,
@@ -398,8 +405,8 @@ export function diffSaveHistoryPoints(
         position: curr.position,
         previousExpires: prevExpires,
         currentExpires: currExpires,
-        previousWagePw: prev.wagePw,
-        currentWagePw: curr.wagePw,
+        previousWagePw: prevPositiveWage,
+        currentWagePw: currPositiveWage,
         wageDeltaPw,
       });
     }
@@ -502,7 +509,7 @@ function mapSnapshotsToJourneyTimeline(
     const ppg = rawPpg !== null ? Number(rawPpg.toFixed(2)) : null;
     // Prefer competitive (League + Cup) xG diff when available so friendlies don't distort trajectory
     const xgDiff = calcCompXgDiff(s, snapBreakdown);
-    const leagueXgDiff = snapBreakdown?.league.xgDiff ?? null;
+    const leagueXgDiff = toFiniteNumber(snapBreakdown?.league.xgDiff);
     return {
       cacheKey: s.cacheKey,
       inGameDate: s.inGameDate,
@@ -510,14 +517,14 @@ function mapSnapshotsToJourneyTimeline(
       ...(s.clubName ? { clubName: s.clubName } : {}),
       divisionName: s.divisionName ?? null,
       leaguePosition: toPositiveFiniteNumber(s.leaguePosition),
-      points: s.points ?? null,
-      played: s.played ?? null,
+      points: toFiniteNumber(s.points),
+      played: toFiniteNumber(s.played),
       ppg,
       xgDiff,
       leagueXgDiff,
       cupPlayed: snapBreakdown?.cup.played ?? 0,
       friendlyPlayed: snapBreakdown?.friendly.played ?? 0,
-      balanceNum: s.balanceNum ?? null,
+      balanceNum: toFiniteNumber(s.balanceNum),
       totalWagePw,
       clubWagePayrollWeekly: toFiniteNumber(s.wagePayrollWeekly),
       avgAbility,

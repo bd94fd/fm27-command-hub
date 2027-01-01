@@ -30,6 +30,7 @@ import {
 import {
   buildSuspensionLookup,
   classifyCompetitionKind,
+  formatSuspensionRemaining,
   getPlayerSuspension,
   isSuspensionActiveForCompetition,
   type SuspensionLookup,
@@ -41,6 +42,7 @@ export {
   buildSuspensionLookup,
   classifyCompetitionKind,
   computeDurabilityProfile,
+  formatSuspensionRemaining,
   getPlayerSuspension,
   isSuspensionActiveForCompetition,
   type FormationPresetKey,
@@ -652,7 +654,8 @@ export function buildSlotWarnings(
     ? getPlayerSuspension(player, options.suspensionLookup)
     : undefined;
   if (ban) {
-    warnings.push(`Suspended (${ban.matchesRemaining}m · ${ban.competitionName})`);
+    const duration = formatSuspensionRemaining(ban.matchesRemaining);
+    warnings.push(`Suspended (${duration} · ${ban.competitionName})`);
   }
   const durability = computeDurabilityProfile(player);
   if (durability.sharpness !== null && durability.sharpness < 65) {
