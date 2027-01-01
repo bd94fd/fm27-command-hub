@@ -499,6 +499,12 @@ const DecisionImpactCard: React.FC<DecisionImpactCardProps> = React.memo(
                 <caption className="sr-only">
                   Before, delta, and after match-window comparison
                 </caption>
+                <colgroup>
+                  <col />
+                  <col data-testid="decision-impact-before-col" />
+                  <col data-testid="decision-impact-delta-col" />
+                  <col data-testid="decision-impact-after-col" />
+                </colgroup>
                 <thead>
                   <tr className="border-b border-slate-800 bg-slate-900/70">
                     <th

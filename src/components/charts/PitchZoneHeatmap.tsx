@@ -68,6 +68,7 @@ export const PitchZoneHeatmap: React.FC<PitchZoneHeatmapProps> = React.memo(
       if (!zone) return null;
       const style = HEALTH_STYLE[zone.health];
       const isSelected = selectedCode === code;
+      const ratingBadge = zone.topStars !== null ? `${zone.topStars.toFixed(1)}★` : '--';
       const starsSummary =
         zone.topStars !== null ? `${zone.topStars.toFixed(1)} stars` : 'no rating';
       const playerCountSummary = `${zone.count} ${zone.count === 1 ? 'player' : 'players'}`;
@@ -77,15 +78,15 @@ export const PitchZoneHeatmap: React.FC<PitchZoneHeatmapProps> = React.memo(
           type="button"
           onClick={() => setSelectedCode(code)}
           aria-pressed={isSelected}
-          aria-label={`${zone.code} (${zone.label}): ${style.label}, ${starsSummary}, ${playerCountSummary}`}
+          aria-label={`${zone.code} ${style.label} ${ratingBadge} · ${zone.count} (${zone.label}, ${starsSummary}, ${playerCountSummary})`}
           className={`min-h-[56px] rounded-xl border px-2 py-1.5 flex flex-col items-center justify-center transition cursor-pointer ${style.card} ${
             isSelected ? 'ring-2 ring-white/80' : 'opacity-90 hover:opacity-100'
           }`}
         >
-          <span className="text-xs font-bold tracking-wide">{zone.code}</span>
-          <span className="type-meta font-semibold leading-tight">{style.label}</span>
+          <span className="text-xs font-bold tracking-wide">{zone.code}</span>{' '}
+          <span className="type-meta font-semibold leading-tight">{style.label}</span>{' '}
           <span className="type-meta font-mono tabular-nums">
-            {zone.topStars !== null ? `${zone.topStars.toFixed(1)}★` : '--'} · {zone.count}
+            {ratingBadge} · {zone.count}
           </span>
         </button>
       );
