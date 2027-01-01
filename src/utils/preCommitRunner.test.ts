@@ -853,6 +853,12 @@ function seedMinimalAppMapWorkspace(repoRoot: string): {
         apiEndpoints: 1,
       },
     },
+    urlQueryParams: [
+      {
+        param: 'panel',
+        values: ['hub: overview'],
+      },
+    ],
     tabs: [{ id: 'hub', urlPanels: [{ id: 'overview' }], localPanels: [] }],
     overlays: {
       global: [{ component: 'DemoOverlay' }],

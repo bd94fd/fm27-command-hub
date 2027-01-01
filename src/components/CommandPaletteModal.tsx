@@ -194,7 +194,20 @@ export function buildCommandPaletteNavItems({
       title: 'League Report',
       subtitle: 'Hub · Division standings, points gap, and recent league form',
       badge: 'Hub',
-      keywords: ['league', 'table', 'standings', 'division', 'report', 'bargain markets'],
+      keywords: [
+        'league',
+        'table',
+        'standings',
+        'division',
+        'report',
+        'bargain markets',
+        'player leaders',
+        'match evidence',
+        'evidence tray',
+        'standings race',
+        'power rating',
+        'elo',
+      ],
       onSelect: () => {
         onSelectTab('sync', 'league');
         onClose();
@@ -206,7 +219,16 @@ export function buildCommandPaletteNavItems({
       title: 'Matchday Companion',
       subtitle: 'Tactics · Live touchline tweaks, opposition alerts, and match prep',
       badge: 'Tactics',
-      keywords: ['matchday', 'companion', 'prep', 'touchline', 'opposition', 'live'],
+      keywords: [
+        'matchday',
+        'companion',
+        'prep',
+        'touchline',
+        'opposition',
+        'live',
+        'rematch',
+        'rematch memory',
+      ],
       onSelect: () => {
         if (onOpenMatchdayCompanion) {
           onOpenMatchdayCompanion();
@@ -254,7 +276,15 @@ export function buildCommandPaletteNavItems({
       title: 'Match Log Archive & 1-Click AI Debriefs',
       subtitle: 'Review fixtures, xG trends, and post-match tactical audits',
       badge: 'Tab',
-      keywords: ['conquest', 'conquest dex', 'nemesis'],
+      keywords: [
+        'conquest',
+        'conquest dex',
+        'nemesis',
+        'record tables',
+        'saved record tables',
+        'manager notes',
+        'match of the season',
+      ],
       onSelect: () => {
         onSelectTab('matches', 'matches');
         onClose();
@@ -288,6 +318,13 @@ export function buildCommandPaletteNavItems({
         'squad grades',
         'loaned out',
         'player spotlight',
+        'turning points',
+        'save chronicle',
+        'road to here',
+        'match of the season',
+        'decision impact',
+        'before and after',
+        'before & after',
       ],
       onSelect: () => {
         onSelectTab('sync', 'journey');
@@ -358,7 +395,16 @@ export function buildCommandPaletteNavItems({
       title: 'Squad Analytics & Charts',
       subtitle: 'Squad · Depth verdicts, scatter plots, finishing dumbbells, and pressing leaders',
       badge: 'Squad',
-      keywords: ['analytics', 'charts', 'scatter', 'depth', 'squad', 'wage value'],
+      keywords: [
+        'analytics',
+        'charts',
+        'scatter',
+        'depth',
+        'squad',
+        'wage value',
+        'overpaid',
+        'surplus audit',
+      ],
       hiddenWhenEmpty: true,
       onSelect: () => {
         onSelectTab({ tab: 'squad', panel: 'analytics' });
@@ -443,7 +489,16 @@ export function buildCommandPaletteNavItems({
       title: 'Staff Training & Dept Matrix',
       subtitle: 'Staff · Coaching, scouting, and medical star ratings with gap action plan',
       badge: 'Staff',
-      keywords: ['matrix', 'staff', 'coaching', 'stars', 'departments', 'training'],
+      keywords: [
+        'matrix',
+        'staff',
+        'coaching',
+        'stars',
+        'departments',
+        'training',
+        'backroom audit',
+        'find upgrade',
+      ],
       hiddenWhenEmpty: true,
       onSelect: () => {
         onSelectTab({ tab: 'staff', panel: 'matrix' });

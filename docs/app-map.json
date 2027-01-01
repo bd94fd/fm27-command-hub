@@ -2,8 +2,8 @@
   "meta": {
     "schemaVersion": 1,
     "repository": "bd94fd/fm27-command-hub",
-    "verifiedAtCommit": "0e84cfe6",
-    "verifiedDate": "2026-12-28",
+    "verifiedAtCommit": "7191fed7",
+    "verifiedDate": "2027-01-01",
     "fmsaveVersion": "0.26.3",
     "pyodideVersion": "314.0.8",
     "verifiedFm27Patch": "27.2.1",
@@ -66,7 +66,7 @@
       "source": "src/utils/navigationUrl.ts",
       "values": [
         "sync: analyst | league | finances | journey | quality",
-        "squad: table | analytics | compare | training | progression",
+        "squad: table | analytics | compare | training | progression | medical",
         "tactics: pitch | prep | setpieces",
         "recruitment: decisions | shortlist | audit | raids",
         "matches: matches | trends",
@@ -118,7 +118,7 @@
           "id": "league",
           "label": "League",
           "internalViewId": "league",
-          "description": "League table, finances, all-stats table, Monte Carlo projections, season trajectory charts, cross-league Bargain Markets (R715), unified Player Leaders (R881), Poisson odds, and rival squad drilldown."
+          "description": "League table, finances, all-stats table, Monte Carlo projections, season trajectory charts (Points Race, Matchday Position, Elo Power Rating, and StandingsRaceReplay), LeagueMatchEvidenceTray stat-cell drilldown, cross-league Bargain Markets (R715), unified Player Leaders (R881), Poisson odds, and rival squad drilldown."
         },
         {
           "id": "finances",
@@ -130,7 +130,7 @@
           "id": "journey",
           "label": "Journey",
           "internalViewId": "journey",
-          "description": "Save snapshot timeline, progression diffs, 8-tab SeasonRecapAwardsCard (Overview, Manager Report Card, Data Graphics, Turning Points, Best XI, Squad Grades, Loaned Out, Player Spotlight & PNG card export), Best XI pitch & export (R716), Former Players tracker (R716), All-Clubs Save Chronicle & Road to Here strip (R883), and AI Journey reports."
+          "description": "Save snapshot timeline, progression diffs, inline Before & After DecisionImpactCard (R951), 8-tab SeasonRecapAwardsCard (Overview with R949 Match of the Season spotlight, Manager Report Card, Data Graphics, Turning Points, Best XI, Squad Grades, Loaned Out, Player Spotlight & PNG card export), Best XI pitch & export (R716), Former Players tracker (R716), All-Clubs Save Chronicle & Road to Here strip (R883), and AI Journey reports."
         },
         {
           "id": "quality",
@@ -199,7 +199,7 @@
         {
           "id": "prep",
           "label": "Match Prep",
-          "description": "Next-fixture matchday companion, opponent blueprint, availability alerts, and tactical adjustments."
+          "description": "Next-fixture matchday companion, opponent blueprint, Rematch Memory banner for prior manager notes (R949), availability alerts, and tactical adjustments."
         },
         {
           "id": "setpieces",
@@ -251,7 +251,7 @@
         {
           "id": "matches",
           "label": "Match Log",
-          "description": "Filterable match archive with OpponentConquestDexPanel & Nemesis tracker (R800), collapsible Saved Record Tables (R882), competition/venue/formation splits, one-line per-match manager notes (R882), and deterministic or AI post-match debriefs."
+          "description": "Filterable match archive with OpponentConquestDexPanel & Nemesis tracker (R800), collapsible Saved Record Tables (R882), competition/venue/formation splits, one-line per-match manager notes (R882), Match of the Season pin (R949), and deterministic or AI post-match debriefs."
         },
         {
           "id": "trends",
@@ -363,7 +363,7 @@
         "file": "src/components/CommandPaletteModal.tsx",
         "owner": "src/components/shell/AppOverlays.tsx",
         "kind": "palette",
-        "description": "Cmd/Ctrl+K quick search across all 6 tabs, all 24 sub-panels, utility overlays (KnowledgeBasePanel, ShareReportModal, SaveLibraryDrawer, dev-gated Fm27BinaryCalibrationLab), players, staff, scout targets, formations, recent views, and settings."
+        "description": "Cmd/Ctrl+K quick search across all 6 tabs, all 25 sub-panels, utility overlays (KnowledgeBasePanel, ShareReportModal, SaveLibraryDrawer, dev-gated Fm27BinaryCalibrationLab), players, staff, scout targets, formations, recent views, and settings."
       },
       {
         "component": "Fm27BinaryCalibrationLab",
@@ -658,8 +658,13 @@
         "bargain_markets",
         "player_leaders"
       ],
-      "extras": ["RivalSquadDrawer", "Season Trajectory & Poisson odds"],
-      "description": "7 StandingsViewMode sub-views covering league standings, finances, all-stats, Monte Carlo projections, season charts, cross-league Bargain Markets (R715), and unified Player Leaders (R881)."
+      "extras": [
+        "RivalSquadDrawer",
+        "LeagueMatchEvidenceTray",
+        "StandingsRaceReplay",
+        "Elo Power Rating & Season Trajectory / Poisson odds"
+      ],
+      "description": "7 StandingsViewMode sub-views covering league standings (with LeagueMatchEvidenceTray stat-cell drilldown), finances, all-stats, Monte Carlo projections, season charts (Points Race, Matchday Position, Elo Power Rating, and StandingsRaceReplay — R950), cross-league Bargain Markets (R715), and unified Player Leaders (R881)."
     },
     {
       "parent": "sync/finances",
@@ -697,8 +702,8 @@
       "component": "SaveSnapshotDiffPanel",
       "file": "src/components/SaveSnapshotDiffPanel.tsx",
       "subViews": ["summary", "stats", "risers", "fallers", "contracts", "arrivals", "departed"],
-      "extras": ["Former Players tracker (R716)", "AI Journey briefing"],
-      "description": "7 historical comparison tabs with Former Players tracking (R716) and AI Journey briefing."
+      "extras": ["DecisionImpactCard", "Former Players tracker (R716)", "AI Journey briefing"],
+      "description": "7 historical comparison tabs with inline Before & After DecisionImpactCard (R951), Former Players tracking (R716), and AI Journey briefing."
     },
     {
       "parent": "recruitment/decisions",
@@ -753,7 +758,7 @@
     },
     {
       "surface": "Fast Sync — Full Sync recovery actions",
-      "behavior": "JobMarketPanel, HireTargetsPanel, SquadStatsNotice, HubFinancesPanel, PlayerDetailModal ContractTab, and R713 recovery surfaces (SquadTrainingView, MatchPrepCard, ShortlistView) wire Full Sync recovery actions (fastSyncOverride: false, isRetry: true)."
+      "behavior": "JobMarketPanel, HireTargetsPanel, SquadStatsNotice, HubFinancesPanel, LeaguePlayerLeadersView, PlayerDetailModal ContractTab, and R713 recovery surfaces (SquadTrainingView, MatchPrepCard, ShortlistView) wire Full Sync recovery actions (fastSyncOverride: false, isRetry: true)."
     }
   ],
   "offlineAndPrivacyContracts": [

@@ -1104,4 +1104,57 @@ describe('R582: Command Palette scout targets & typed sub-tab routing', () => {
     assert.deepEqual(selectedCalls[1], ['matches', 'matches']);
     assert.equal(closedCount, 2);
   });
+
+  test('R964: buildCommandPaletteNavItems resolves all R881-R951 feature queries and elo to their target panels', () => {
+    const items = buildCommandPaletteNavItems({
+      playersCount: 25,
+      staffCount: 8,
+      scoutTargetsCount: 4,
+      onSelectTab: () => {},
+      onOpenKnowledgeBase: () => {},
+      onClose: () => {},
+    });
+
+    const queryExpectations: Array<[string, string[]]> = [
+      // R881-R915 feature queries
+      ['player leaders', ['nav-league']],
+      ['match evidence', ['nav-league']],
+      ['evidence tray', ['nav-league']],
+      ['record tables', ['nav-matches']],
+      ['saved record tables', ['nav-matches']],
+      ['manager notes', ['nav-matches']],
+      ['turning points', ['nav-journey']],
+      ['save chronicle', ['nav-journey']],
+      ['road to here', ['nav-journey']],
+      ['overpaid', ['nav-squad-analytics']],
+      ['surplus audit', ['nav-squad-analytics']],
+      ['backroom audit', ['nav-staff-matrix']],
+      ['find upgrade', ['nav-staff-matrix']],
+      // R949-R951 feature queries
+      ['standings race', ['nav-league']],
+      ['power rating', ['nav-league']],
+      ['rematch', ['nav-matchday-companion']],
+      ['rematch memory', ['nav-matchday-companion']],
+      ['match of the season', ['nav-matches', 'nav-journey']],
+      ['decision impact', ['nav-journey']],
+      ['before and after', ['nav-journey']],
+      ['before & after', ['nav-journey']],
+      // Exact keyword hit for Elo Power Rating on League Report
+      ['elo', ['nav-league']],
+    ];
+
+    for (const [query, expectedIds] of queryExpectations) {
+      const matchedIds = rankPaletteItems(items, query).map((entry) => entry.id);
+      for (const expectedId of expectedIds) {
+        assert.ok(
+          matchedIds.includes(expectedId),
+          `Expected query "${query}" to match "${expectedId}", got [${matchedIds.join(', ')}]`,
+        );
+      }
+    }
+
+    // Confirm 'elo' ranks League Report first as an exact keyword match
+    const eloTopMatch = rankPaletteItems(items, 'elo')[0];
+    assert.equal(eloTopMatch?.id, 'nav-league');
+  });
 });
