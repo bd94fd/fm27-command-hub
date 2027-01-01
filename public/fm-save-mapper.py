@@ -54,7 +54,7 @@ try:
 except (ImportError, AttributeError):
     _fmsave_adapter = None  # type: ignore[assignment]
 
-MAPPER_CACHE_BUSTER = "?v=115"
+MAPPER_CACHE_BUSTER = "?v=116"
 NEXT_OPPONENT_SCOUT_BUDGET_SEC = 2.5
 JOB_MARKET_BUDGET_SEC = 5.0
 STAFF_MARKET_SCAN_BUDGET_SEC = 4.0 if sys.platform != "emscripten" else 3.0
@@ -6020,6 +6020,7 @@ def step_3_2_staff() -> str:
     save = _STATE["save"]
     club_uid = _STATE["club_uid"]
     staff_out: list[dict[str, Any]] = []
+    matched_mgr_row: dict[str, Any] | None = None
     timed_out = False
     warning_msg: str | None = None
 
@@ -6045,6 +6046,25 @@ def step_3_2_staff() -> str:
             }
             mgr_uid_target = _STATE.get("manager_staff_uid")
             mgr_name_fallback = str((_STATE.get("meta") or {}).get("managerName") or "").strip() or "Manager"
+            mgr_name_lower = str((_STATE.get("meta") or {}).get("managerName") or "").strip().lower()
+            desired_mgr_rank = (
+                3
+                if mgr_uid_target is not None
+                else (2 if (mgr_name_lower and mgr_name_lower != "manager") else 1)
+            )
+            matched_mgr_rank = 0
+
+            def _manager_match_rank(row: dict[str, Any]) -> int:
+                st_uid = _int(row.get("uid"), None)
+                if mgr_uid_target is not None and st_uid == mgr_uid_target:
+                    return 3
+                st_name = str(row.get("name") or "").strip().lower()
+                if mgr_name_lower and mgr_name_lower != "manager" and st_name == mgr_name_lower:
+                    return 2
+                st_role = str(row.get("role") or "").strip().lower()
+                if st_role in ("manager", "head coach", "first team manager"):
+                    return 1
+                return 0
 
             def _resolve_staff_role_label(s_obj: Any, is_human_mgr: bool) -> str | None:
                 raw_role_obj = getattr(s_obj, "role", None) or getattr(s_obj, "job", None)
@@ -6078,7 +6098,7 @@ def step_3_2_staff() -> str:
                     return "Manager"
                 return None
 
-            def _append_staff_row(s: Any) -> None:
+            def _build_staff_row(s: Any) -> dict[str, Any] | None:
                 s_uid = _int(getattr(s, "uid", None), 0) or 0
                 is_human_mgr = mgr_uid_target is not None and s_uid == mgr_uid_target
                 s_name = getattr(s, "name", None)
@@ -6088,7 +6108,7 @@ def step_3_2_staff() -> str:
                         # match by managed_club.manager_staff_uid so contract wage & expiry are recovered.
                         s_name = mgr_name_fallback
                     else:
-                        return
+                        return None
                 s_attrs = getattr(s, "attributes", None)
                 if s_attrs is not None and callable(getattr(s_attrs, "to_display_scale", None)):
                     try:
@@ -6103,7 +6123,7 @@ def step_3_2_staff() -> str:
                 s_tac = _clamp_attr(_first_attr(s_attrs, ("tactical", "coaching_tactical")) if s_attrs else _first_attr(s, ("coaching_tactical", "tactical")), 10)
                 s_jpa = _clamp_attr(_first_attr(s_attrs, ("judging_player_ability", "judging_ability")) if s_attrs else _first_attr(s, ("judging_player_ability", "judging_ability")), 10)
                 s_jpp = _clamp_attr(_first_attr(s_attrs, ("judging_player_potential", "judging_potential")) if s_attrs else _first_attr(s, ("judging_player_potential", "judging_potential")), 10)
-                staff_out.append({
+                return {
                     "uid": s_uid,
                     "name": str(s_name).strip(),
                     "role": _resolve_staff_role_label(s, is_human_mgr),
@@ -6145,10 +6165,10 @@ def step_3_2_staff() -> str:
                         "tactical_knowledge": _clamp_attr(_first_attr(s_attrs, ("tactical_knowledge",)) if s_attrs else 10, 10),
                         "analysing_data": _clamp_attr(_first_attr(s_attrs, ("analysing_data",)) if s_attrs else 10, 10),
                     },
-                })
+                }
 
             def _scan_staff(stream: Any) -> None:
-                nonlocal timed_out
+                nonlocal timed_out, matched_mgr_row, matched_mgr_rank
                 seen = 0
                 for s in stream:
                     seen += 1
@@ -6158,9 +6178,22 @@ def step_3_2_staff() -> str:
                     # Immediate O(1) club_uid skip — never allocate for non-club staff
                     if getattr(s, "club_uid", None) != club_uid:
                         continue
-                    _append_staff_row(s)
-                    if len(staff_out) >= 40:
-                        break
+                    row = _build_staff_row(s)
+                    if row is None:
+                        continue
+                    rank = _manager_match_rank(row)
+                    if len(staff_out) < 40:
+                        staff_out.append(row)
+                        if rank > matched_mgr_rank:
+                            matched_mgr_row = row
+                            matched_mgr_rank = rank
+                        if len(staff_out) >= 40 and matched_mgr_rank >= desired_mgr_rank:
+                            break
+                    elif rank > matched_mgr_rank:
+                        matched_mgr_row = row
+                        matched_mgr_rank = rank
+                        if matched_mgr_rank >= desired_mgr_rank:
+                            break
 
             try:
                 fast_staff = _extract_club_staff_fast(save, club_uid)
@@ -6189,6 +6222,13 @@ def step_3_2_staff() -> str:
                                 and (time.monotonic() - t0) < STAFF_BUDGET_SEC
                             ):
                                 _scan_staff(fallback_table)
+                if matched_mgr_row is not None and matched_mgr_row not in staff_out:
+                    replace_idx = len(staff_out) - 1
+                    for idx in range(len(staff_out) - 1, -1, -1):
+                        if _manager_match_rank(staff_out[idx]) == 0:
+                            replace_idx = idx
+                            break
+                    staff_out[replace_idx] = matched_mgr_row
                 if timed_out:
                     warning_msg = f"staff: {STAFF_BUDGET_SEC:.0f}s budget reached ({len(staff_out)} club staff captured; continuing)"
                     _STATE["warnings"].append(warning_msg)
@@ -6201,21 +6241,7 @@ def step_3_2_staff() -> str:
     # Enrich manager contract from matched staff record (human manager staff UID / name / Manager role)
     gov = _STATE.get("governance")
     if isinstance(gov, dict):
-        mgr_uid = _STATE.get("manager_staff_uid")
-        mgr_name_lower = str((_STATE.get("meta") or {}).get("managerName") or "").strip().lower()
-        matched_mgr = None
-        for st in staff_out:
-            st_uid = _int(st.get("uid"), None)
-            st_name = str(st.get("name") or "").strip().lower()
-            st_role = str(st.get("role") or "").strip().lower()
-            if mgr_uid is not None and st_uid == mgr_uid:
-                matched_mgr = st
-                break
-            if mgr_name_lower and mgr_name_lower != "manager" and st_name == mgr_name_lower:
-                matched_mgr = st
-                break
-            if matched_mgr is None and st_role in ("manager", "head coach", "first team manager"):
-                matched_mgr = st
+        matched_mgr = matched_mgr_row if staff_out else None
         if matched_mgr is not None:
             mc = gov.get("managerContract") or {}
             wage_pw = _int(matched_mgr.get("wagePw"), None)
