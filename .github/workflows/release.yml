@@ -204,6 +204,7 @@ jobs:
       - name: Run ${{ matrix.suite }}
         env:
           SUITE_NAME: ${{ matrix.suite }}
+          RATE_LIMIT_MAX_REQUESTS: '1000'
         run: |
           set -euo pipefail
           case "$SUITE_NAME" in
