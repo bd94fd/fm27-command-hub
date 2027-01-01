@@ -1633,14 +1633,24 @@ test('Dockerfile caches prod-deps separately and keeps frontend packages and vit
   );
   assert.doesNotMatch(
     dockerfile,
-    /^COPY\s+package\.json\s+package-lock\.json\s+\.\//m,
-    'Dockerfile must key npm ci stages on package-lock.json rather than full package.json',
+    /^COPY\s+package-lock\.json\s+\.\//m,
+    'Dockerfile must copy normalized lockfiles from manifest stage rather than raw package-lock.json',
   );
-  const lockfileCopies = dockerfile.match(/^COPY\s+package-lock\.json\s+\.\//gm) ?? [];
-  assert.equal(
-    lockfileCopies.length,
-    2,
-    'Dockerfile must copy only package-lock.json in both prod-deps and builder stages',
+  const nonManifestStages = dockerfile.slice(dockerfile.indexOf('AS prod-deps'));
+  assert.doesNotMatch(
+    nonManifestStages,
+    /^COPY\s+package\.json\s+package-lock\.json\s+\.\//m,
+    'Dockerfile npm ci stages must copy normalized manifests from manifest rather than raw package.json and package-lock.json',
+  );
+  assert.match(
+    dockerfile,
+    /^COPY\s+--from=manifest\s+\/manifest\/package-lock\.prod\.json\s+\.\/package-lock\.json$/m,
+    'Dockerfile prod-deps stage must copy normalized package-lock.prod.json from manifest',
+  );
+  assert.match(
+    dockerfile,
+    /^COPY\s+--from=manifest\s+\/manifest\/package-lock\.min\.json\s+\.\/package-lock\.json$/m,
+    'Dockerfile builder stage must copy normalized package-lock.min.json from manifest',
   );
   assert.match(
     dockerfile,
@@ -1833,6 +1843,11 @@ test('Dockerfile uses python-runtime for builder compaction, slims runtime copie
   );
   assert.ok(manifestStageMatch, 'Dockerfile must define a manifest stage before prod-deps');
   const manifestStage = manifestStageMatch[1];
+  assert.match(
+    manifestStage,
+    /^COPY\s+package\.json\s+package-lock\.json\s+\.\//m,
+    'Dockerfile manifest stage must copy both package.json and package-lock.json',
+  );
   assert.doesNotMatch(
     manifestStage,
     /\bp\.version\b/,
@@ -1843,11 +1858,41 @@ test('Dockerfile uses python-runtime for builder compaction, slims runtime copie
     /version:\s*['"]0\.0\.0['"]/,
     'Dockerfile manifest stage must write a static 0.0.0 version placeholder into package.min.json',
   );
+  assert.match(
+    manifestStage,
+    /package\.prod\.json/,
+    'Dockerfile manifest stage must emit package.prod.json without devDependencies',
+  );
+  assert.match(
+    manifestStage,
+    /package-lock\.min\.json/,
+    'Dockerfile manifest stage must emit normalized package-lock.min.json',
+  );
+  assert.match(
+    manifestStage,
+    /package-lock\.prod\.json/,
+    'Dockerfile manifest stage must emit filtered package-lock.prod.json',
+  );
+  assert.match(
+    manifestStage,
+    /entry\.dev\s*===\s*true/,
+    'Dockerfile manifest stage must filter only strict dev === true entries so devOptional packages remain intact',
+  );
 
   const prodDepsStageMatch = dockerfile.match(
     /^FROM\s+node:26-slim\s+AS\s+prod-deps$([\s\S]*?)^FROM\s+node:26-slim\s+AS\s+python-runtime$/m,
   );
   assert.ok(prodDepsStageMatch, 'Dockerfile must define prod-deps before python-runtime');
+  assert.match(
+    prodDepsStageMatch[1],
+    /^COPY\s+--from=manifest\s+\/manifest\/package-lock\.prod\.json\s+\.\/package-lock\.json$/m,
+    'Dockerfile prod-deps stage must copy package-lock.prod.json from manifest',
+  );
+  assert.match(
+    prodDepsStageMatch[1],
+    /^COPY\s+--from=manifest\s+\/manifest\/package\.prod\.json\s+\.\/package\.json$/m,
+    'Dockerfile prod-deps stage must copy package.prod.json from manifest',
+  );
   assert.match(
     prodDepsStageMatch[1],
     /RUN\s+--mount=type=cache,target=\/root\/\.npm\s+npm\s+ci\s+--omit=dev\s+--ignore-scripts\b/,
@@ -1892,6 +1937,45 @@ test('Dockerfile uses python-runtime for builder compaction, slims runtime copie
     builderStage,
     /RUN\s+--mount=type=cache,target=\/root\/\.npm\s+npm\s+ci\s+--ignore-scripts\b/,
     'Dockerfile builder stage must use a BuildKit /root/.npm cache mount for npm ci',
+  );
+
+  const npmCiIndex = builderStage.indexOf('npm ci --ignore-scripts');
+  assert.ok(npmCiIndex > -1, 'Dockerfile builder stage must execute npm ci --ignore-scripts');
+  const beforeNpmCi = builderStage.slice(0, npmCiIndex);
+  assert.match(
+    beforeNpmCi,
+    /^COPY\s+--from=python-runtime\s+\/opt\/uv-python\s+\/opt\/uv-python$/m,
+    'Dockerfile builder stage must copy /opt/uv-python from python-runtime before npm ci so lockfile changes keep Python layers cached',
+  );
+  assert.match(
+    beforeNpmCi,
+    /^COPY\s+--from=python-runtime\s+\/opt\/fmsave-venv\s+\/opt\/fmsave-venv$/m,
+    'Dockerfile builder stage must copy /opt/fmsave-venv from python-runtime before npm ci so lockfile changes keep Python layers cached',
+  );
+  assert.match(
+    beforeNpmCi,
+    /^ENV\s+PATH=["']?\/opt\/fmsave-venv\/bin:\$\{?PATH\}?["']?$/m,
+    'Dockerfile builder stage must put /opt/fmsave-venv/bin on PATH before npm ci and npm run build',
+  );
+  assert.match(
+    beforeNpmCi,
+    /^COPY\s+--from=manifest\s+\/manifest\/package-lock\.min\.json\s+\.\/package-lock\.json$/m,
+    'Dockerfile builder stage must copy package-lock.min.json from manifest before npm ci',
+  );
+  assert.match(
+    beforeNpmCi,
+    /^COPY\s+--from=manifest\s+\/manifest\/package\.min\.json\s+\.\/package\.json$/m,
+    'Dockerfile builder stage must copy package.min.json from manifest before npm ci',
+  );
+  const envPathIndex = beforeNpmCi.search(
+    /^ENV\s+PATH=["']?\/opt\/fmsave-venv\/bin:\$\{?PATH\}?["']?$/m,
+  );
+  const manifestCopyIndex = beforeNpmCi.search(
+    /^COPY\s+--from=manifest\s+\/manifest\/package-lock\.min\.json\s+\.\/package-lock\.json$/m,
+  );
+  assert.ok(
+    envPathIndex > -1 && manifestCopyIndex > envPathIndex,
+    'Dockerfile builder stage must place python-runtime copies and PATH ahead of manifest lockfile copies',
   );
 
   const buildIndex = builderStage.indexOf('RUN npm run build');

@@ -13,6 +13,7 @@ import {
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
+import { FMSAVE_SYNCED_FILES } from '../../scripts/check-fmsave-sync.mjs';
 import {
   getOverlappingStagedFiles,
   getStagedFiles,
@@ -25,6 +26,7 @@ import {
   isPeerDepsContractFile,
   isPrettierFile,
   isPythonFile,
+  isTestDeterminismCheckFile,
   isTypographyCheckFile,
   runPreCommit,
 } from '../../scripts/run-pre-commit.mjs';
@@ -77,6 +79,7 @@ function createTempGitWorkspace(): {
 
   writeRepoFile(repoRoot, 'README.md', '# Test Repo\n');
   writeRepoFile(repoRoot, 'scripts/typography-baseline.json', '{"files":{}}\n');
+  writeRepoFile(repoRoot, 'scripts/test-determinism-baseline.json', '{"files":{}}\n');
   runGit(repoRoot, ['add', '.']);
   runGit(repoRoot, ['commit', '-m', 'Initial commit']);
 
@@ -153,7 +156,46 @@ test('R898: isTypographyCheckFile matches non-test src/**/*.{ts,tsx} plus typogr
   }
 });
 
-test('R289/R898: isFmsaveSyncFile matches fmsave pin files, coverage contract files, workflows, synced docs, and self-check script', () => {
+test('R962: isTestDeterminismCheckFile matches src/ and server/ unit tests plus baseline and audit scripts', () => {
+  const matched = [
+    'src/utils/formatting.test.ts',
+    'src/components/AppHeader.test.tsx',
+    'server/routes.test.ts',
+    'server/nested/check.test.tsx',
+    'scripts/test-determinism-baseline.json',
+    'scripts/lib/test-determinism-audit.mjs',
+    'scripts/lib/ast-audit-helpers.mjs',
+    'scripts/check-test-determinism.mjs',
+  ];
+  for (const file of matched) {
+    assert.equal(
+      isTestDeterminismCheckFile(file),
+      true,
+      `Expected ${file} to match test determinism check`,
+    );
+  }
+
+  const skipped = [
+    'src/utils/formatting.ts',
+    'src/components/AppHeader.tsx',
+    'src/components/AppHeader.spec.tsx',
+    'src/utils/designSystem.spec.ts',
+    'server/routes.spec.ts',
+    'server/routes/fm27Routes.ts',
+    'scripts/run-pre-commit.mjs',
+    'scripts/typography-baseline.json',
+    'docs/release-process.md',
+  ];
+  for (const file of skipped) {
+    assert.equal(
+      isTestDeterminismCheckFile(file),
+      false,
+      `Expected ${file} to be skipped by test determinism check`,
+    );
+  }
+});
+
+test('R289/R898/R962: isFmsaveSyncFile matches fmsave pin files, coverage contract files, workflows, synced docs, and self-check script', () => {
   const matched = [
     'config/fmsave-release.json',
     'Dockerfile',
@@ -171,6 +213,7 @@ test('R289/R898: isFmsaveSyncFile matches fmsave pin files, coverage contract fi
     'src/data/fm27GuidanceRegistry.ts',
     'src/data/fm27Roles.json',
     'docs/save-compatibility-matrix.md',
+    'docs/decoder-field-coverage.md',
     'docs/data-parity-contract-map.md',
     'docs/upstream-fmsave-watch.md',
     'docs/release-process.md',
@@ -179,6 +222,14 @@ test('R289/R898: isFmsaveSyncFile matches fmsave pin files, coverage contract fi
   ];
   for (const file of matched) {
     assert.equal(isFmsaveSyncFile(file), true, `Expected ${file} to match`);
+  }
+
+  for (const syncedFile of FMSAVE_SYNCED_FILES) {
+    assert.equal(
+      isFmsaveSyncFile(syncedFile),
+      true,
+      `Expected every FMSAVE_SYNCED_FILES entry (${syncedFile}) to trigger pre-commit check-fmsave-sync`,
+    );
   }
 
   const skipped = [
@@ -975,6 +1026,99 @@ test('R898: check-typography CLI supports --repo-root and pre-commit runs it und
     assert.match(
       cliPass.stdout,
       /AST scanned 1 files, 0 non-pitch text-3xs, 0 baseline regressions \(0 legacy sub-12px tokens capped\)/,
+    );
+  } finally {
+    workspace.cleanup();
+  }
+});
+
+test('R962: check-test-determinism CLI supports --repo-root and pre-commit runs it under staged-index temp-dir isolation', () => {
+  const workspace = createTempGitWorkspace();
+  try {
+    const cleanTest =
+      "import assert from 'node:assert/strict';\nimport test from 'node:test';\n\ntest('deterministic', () => {\n  assert.equal(1 + 1, 2);\n});\n";
+    const brokenTest =
+      "import assert from 'node:assert/strict';\nimport test from 'node:test';\n\ntest('flaky', () => {\n  assert.ok(Math.random() >= 0);\n});\n";
+
+    // 1. Staged determinism violation fails even when working tree is clean.
+    writeRepoFile(workspace.repoRoot, 'src/utils/sampleDeterminism.test.ts', brokenTest);
+    runGit(workspace.repoRoot, ['add', 'src/utils/sampleDeterminism.test.ts']);
+    writeRepoFile(workspace.repoRoot, 'src/utils/sampleDeterminism.test.ts', cleanTest);
+
+    const statusBeforeFail = runGit(workspace.repoRoot, ['status', '--porcelain']);
+    const failResult = runPreCommit({
+      repoRoot: workspace.repoRoot,
+      toolsRoot: PROJECT_ROOT,
+      tempDirParent: workspace.tempDirParent,
+      stdio: 'pipe',
+      quiet: true,
+    });
+
+    assert.equal(failResult.ok, false);
+    assert.equal(failResult.usedTempDir, true);
+    assert.ok(failResult.tempDir !== null);
+    assert.equal(existsSync(failResult.tempDir), false);
+    assert.deepEqual(readdirSync(workspace.tempDirParent), []);
+    assert.ok(failResult.checksRun.includes('check-test-determinism'));
+    assert.ok(failResult.failedChecks.includes('check-test-determinism'));
+    assert.equal(
+      readFileSync(path.join(workspace.repoRoot, 'src/utils/sampleDeterminism.test.ts'), 'utf8'),
+      cleanTest,
+    );
+    assert.equal(runGit(workspace.repoRoot, ['status', '--porcelain']), statusBeforeFail);
+
+    // 2. Clean staged test passes even when working tree has a determinism violation.
+    writeRepoFile(workspace.repoRoot, 'src/utils/sampleDeterminism.test.ts', cleanTest);
+    runGit(workspace.repoRoot, ['add', 'src/utils/sampleDeterminism.test.ts']);
+    writeRepoFile(workspace.repoRoot, 'src/utils/sampleDeterminism.test.ts', brokenTest);
+
+    const statusBeforePass = runGit(workspace.repoRoot, ['status', '--porcelain']);
+    const passResult = runPreCommit({
+      repoRoot: workspace.repoRoot,
+      toolsRoot: PROJECT_ROOT,
+      tempDirParent: workspace.tempDirParent,
+      stdio: 'pipe',
+      quiet: true,
+    });
+
+    assert.equal(passResult.ok, true);
+    assert.equal(passResult.usedTempDir, true);
+    assert.ok(passResult.tempDir !== null);
+    assert.equal(existsSync(passResult.tempDir), false);
+    assert.deepEqual(readdirSync(workspace.tempDirParent), []);
+    assert.deepEqual(passResult.failedChecks, []);
+    assert.ok(passResult.checksRun.includes('check-test-determinism'));
+    assert.equal(
+      readFileSync(path.join(workspace.repoRoot, 'src/utils/sampleDeterminism.test.ts'), 'utf8'),
+      brokenTest,
+    );
+    assert.equal(runGit(workspace.repoRoot, ['status', '--porcelain']), statusBeforePass);
+
+    // 3. Direct CLI invocation prints violations to stderr on failure and summary line on success.
+    const cliFail = spawnSync(
+      process.execPath,
+      [
+        path.join(PROJECT_ROOT, 'scripts', 'check-test-determinism.mjs'),
+        `--repo-root=${workspace.repoRoot}`,
+      ],
+      { encoding: 'utf8' },
+    );
+    assert.equal(cliFail.status, 1);
+    assert.match(cliFail.stderr, /Math\.random\(\)/);
+
+    writeRepoFile(workspace.repoRoot, 'src/utils/sampleDeterminism.test.ts', cleanTest);
+    const cliPass = spawnSync(
+      process.execPath,
+      [
+        path.join(PROJECT_ROOT, 'scripts', 'check-test-determinism.mjs'),
+        `--repo-root=${workspace.repoRoot}`,
+      ],
+      { encoding: 'utf8' },
+    );
+    assert.equal(cliPass.status, 0);
+    assert.match(
+      cliPass.stdout,
+      /AST scanned 1 test files, 0 unseeded Math\.random\(\), 0 baseline regressions \(0 legacy sleeps \/ 0ms across 0 files capped\)/,
     );
   } finally {
     workspace.cleanup();
