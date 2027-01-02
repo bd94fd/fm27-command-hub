@@ -25,7 +25,12 @@ export const LiveFmSaveProofCard: React.FC<LiveFmSaveProofCardProps> = ({ hydrat
   const { decodedPayload: d } = hydrated;
   if (!d) return null;
 
-  const topPlayers = [...hydrated.updatedSquad]
+  const updatedSquad = Array.isArray(hydrated.updatedSquad) ? hydrated.updatedSquad : [];
+  const decodedPlayers = Array.isArray(d.players) ? d.players : [];
+  const playedMatches = Array.isArray(d.playedMatches) ? d.playedMatches : [];
+  const upcomingFixtures = Array.isArray(d.upcomingFixtures) ? d.upcomingFixtures : [];
+
+  const topPlayers = [...updatedSquad]
     .sort(
       (a, b) =>
         (b.minutes || 0) - (a.minutes || 0) ||
@@ -36,10 +41,10 @@ export const LiveFmSaveProofCard: React.FC<LiveFmSaveProofCardProps> = ({ hydrat
 
   const staffCount = (d.staff || []).length;
   const targetsCount = (hydrated.recruitmentTargets || d.recruitmentTargets || []).length;
-  const firstTeamCount = d.players.filter((p) => isFirstTeamPlayer(p)).length;
-  const youthCount = d.players.length - firstTeamCount;
-  const playersWithSeasonStats = hydrated.updatedSquad.filter((p) => (p.minutes || 0) > 0).length;
-  const matchesWithXg = d.playedMatches.filter(
+  const firstTeamCount = decodedPlayers.filter((p) => isFirstTeamPlayer(p)).length;
+  const youthCount = decodedPlayers.length - firstTeamCount;
+  const playersWithSeasonStats = updatedSquad.filter((p) => (p.minutes || 0) > 0).length;
+  const matchesWithXg = playedMatches.filter(
     (m) => m.xGFor !== null && m.xGFor !== undefined,
   ).length;
   const removedPlayers = hydrated.removedPlayers || [];
@@ -58,10 +63,10 @@ export const LiveFmSaveProofCard: React.FC<LiveFmSaveProofCardProps> = ({ hydrat
   const warningsList = sanitizeReaderNotes(rawWarningsList);
 
   const isPreSeasonSnapshot =
-    !hydrated.fastSync && d.playedMatches.length === 0 && (d.leagueStanding?.played ?? 0) === 0;
+    !hydrated.fastSync && playedMatches.length === 0 && (d.leagueStanding?.played ?? 0) === 0;
 
   const healthChecks = [
-    { label: 'Squad', ok: d.players.length > 0, detail: `${d.players.length}` },
+    { label: 'Squad', ok: decodedPlayers.length > 0, detail: `${decodedPlayers.length}` },
     {
       label: 'Season Stats',
       ok: playersWithSeasonStats > 0 || isPreSeasonSnapshot,
@@ -76,13 +81,9 @@ export const LiveFmSaveProofCard: React.FC<LiveFmSaveProofCardProps> = ({ hydrat
     },
     {
       label: 'Results',
-      ok: d.playedMatches.length > 0 || isPreSeasonSnapshot,
+      ok: playedMatches.length > 0 || isPreSeasonSnapshot,
       detail:
-        d.playedMatches.length > 0
-          ? `${d.playedMatches.length}`
-          : isPreSeasonSnapshot
-            ? '0 GP'
-            : '0',
+        playedMatches.length > 0 ? `${playedMatches.length}` : isPreSeasonSnapshot ? '0 GP' : '0',
     },
     { label: 'Staff', ok: staffCount > 0, detail: `${staffCount}` },
     {
@@ -148,10 +149,10 @@ export const LiveFmSaveProofCard: React.FC<LiveFmSaveProofCardProps> = ({ hydrat
               </strong>
               , <strong className="text-white">{playersWithSeasonStats} w/ season stats</strong>,{' '}
               <strong className="text-white">
-                {d.playedMatches.length} results
+                {playedMatches.length} results
                 {matchesWithXg > 0 ? ` (${matchesWithXg} w/ xG)` : ''}
               </strong>
-              , <strong className="text-white">{d.upcomingFixtures.length} upcoming</strong>
+              , <strong className="text-white">{upcomingFixtures.length} upcoming</strong>
               {staffCount > 0 && (
                 <>
                   , <strong className="text-white">{staffCount} staff</strong>
@@ -360,9 +361,9 @@ export const LiveFmSaveProofCard: React.FC<LiveFmSaveProofCardProps> = ({ hydrat
           <div className="font-mono type-label uppercase tracking-wider text-emerald-400">
             Last 5 Results (From .fm)
           </div>
-          {d.playedMatches.length > 0 ? (
+          {playedMatches.length > 0 ? (
             <div className="space-y-1 font-mono type-meta">
-              {d.playedMatches.slice(0, 5).map((m, idx) => (
+              {playedMatches.slice(0, 5).map((m, idx) => (
                 <div
                   key={`${m.dateDmy}-${m.opponent}-${idx}`}
                   className="flex items-center justify-between gap-2 text-slate-300"
@@ -394,9 +395,9 @@ export const LiveFmSaveProofCard: React.FC<LiveFmSaveProofCardProps> = ({ hydrat
           <div className="font-mono type-label uppercase tracking-wider text-emerald-400">
             Next 5 Fixtures (From {formatDisplayDate(hydrated.saveDateLabel)})
           </div>
-          {d.upcomingFixtures.length > 0 ? (
+          {upcomingFixtures.length > 0 ? (
             <div className="space-y-1 font-mono type-meta text-slate-300">
-              {d.upcomingFixtures.slice(0, 5).map((f, idx) => (
+              {upcomingFixtures.slice(0, 5).map((f, idx) => (
                 <div
                   key={`${f.dateDmy}-${f.opponent}-${idx}`}
                   className="flex items-center justify-between gap-2"
@@ -467,9 +468,9 @@ export const LiveFmSaveProofCard: React.FC<LiveFmSaveProofCardProps> = ({ hydrat
                 tactics: d.tactics,
                 activeInjuries: d.activeInjuries,
                 mentoring: d.mentoring,
-                playedMatches: d.playedMatches,
-                upcomingFixtures: d.upcomingFixtures,
-                playersSampleCount: d.players.length,
+                playedMatches,
+                upcomingFixtures,
+                playersSampleCount: decodedPlayers.length,
                 removedPlayers: removedPlayers.map((p) => ({
                   uid: p.uid ?? null,
                   name: p.name,
@@ -477,7 +478,7 @@ export const LiveFmSaveProofCard: React.FC<LiveFmSaveProofCardProps> = ({ hydrat
                 })),
                 staffSampleCount: staffCount,
                 recruitmentTargetsCount: targetsCount,
-                playersPreview: d.players.slice(0, 10).map((p) => ({
+                playersPreview: decodedPlayers.slice(0, 10).map((p) => ({
                   uid: p.uid,
                   name: p.name,
                   pos: p.position,

@@ -3403,3 +3403,142 @@ test('savePersistedFmStateToIndexedDb forces FM27_HYDRATED_SAVE_KEY restore/dele
     (globalThis as { window?: unknown }).window = prevWindow;
   }
 });
+
+test('R988: normalizePersistedHydratedSave falls back non-array updatedSquad/updatedMatches and decodedPayload arrays to [] with warnings, and drops invalid decodedPayload as null', () => {
+  const prevWarn = console.warn;
+  const warnings: unknown[][] = [];
+  console.warn = (...args: unknown[]) => {
+    warnings.push(args);
+  };
+
+  try {
+    const baseRaw = {
+      version: 1,
+      schemaVersion: CURRENT_SCHEMA_VERSION,
+      lastSyncedAt: '2027-01-02T10:00:00.000Z',
+      saveDate: '02/01/2027',
+      nextFixture: 'vs Lommel SK',
+      leagueStandingSub: '#2',
+      wageSpend: '£10K',
+      balance: '£500K',
+      players: [samplePlayer],
+      matches: [sampleMatch],
+    };
+
+    // 1. Non-array updatedSquad / updatedMatches and non-array decodedPayload.players / playedMatches fall back to []
+    const withMalformedArrays = migratePersistedState({
+      ...baseRaw,
+      hydratedFmSave: {
+        saveDateLabel: '02/01/2027',
+        updatedSquad: { bad: true },
+        updatedMatches: 'not-an-array',
+        decodedPayload: {
+          meta: { clubName: 'KVV Zelzate', managerName: 'Bobby Dean', game: 'FM27', build: '1' },
+          players: null,
+          playedMatches: 42,
+        },
+      },
+    });
+    assert.ok(withMalformedArrays);
+    assert.ok(withMalformedArrays.hydratedFmSave);
+    assert.deepEqual(withMalformedArrays.hydratedFmSave.updatedSquad, []);
+    assert.deepEqual(withMalformedArrays.hydratedFmSave.updatedMatches, []);
+    assert.deepEqual(withMalformedArrays.hydratedFmSave.decodedPayload?.players, []);
+    assert.deepEqual(withMalformedArrays.hydratedFmSave.decodedPayload?.playedMatches, []);
+    assert.ok(
+      warnings.some((entry) =>
+        String(entry[0]).includes('normalizing malformed hydratedFmSave.updatedSquad'),
+      ),
+      'expected warnStorage for non-array updatedSquad',
+    );
+    assert.ok(
+      warnings.some((entry) =>
+        String(entry[0]).includes('normalizing malformed hydratedFmSave.updatedMatches'),
+      ),
+      'expected warnStorage for non-array updatedMatches',
+    );
+    assert.ok(
+      warnings.some((entry) =>
+        String(entry[0]).includes('normalizing malformed hydratedFmSave.decodedPayload.players'),
+      ),
+      'expected warnStorage for non-array decodedPayload.players',
+    );
+    assert.ok(
+      warnings.some((entry) =>
+        String(entry[0]).includes(
+          'normalizing malformed hydratedFmSave.decodedPayload.playedMatches',
+        ),
+      ),
+      'expected warnStorage for non-array decodedPayload.playedMatches',
+    );
+
+    // 2. Plain-object decodedPayload with mixed valid + malformed array entries filters out bad items
+    const validDecodedPlayer = { uid: 1001, name: 'Sam Peeters', position: 'ST (C)' };
+    const validDecodedMatch = { dateDmy: '02/01/2027', opponent: 'RWDM', venue: 'H', result: 'W' };
+    const withMixedDecodedItems = migratePersistedState({
+      ...baseRaw,
+      hydratedFmSave: {
+        saveDateLabel: '02/01/2027',
+        updatedSquad: [samplePlayer],
+        updatedMatches: [sampleMatch],
+        decodedPayload: {
+          meta: { clubName: 'KVV Zelzate', managerName: 'Bobby Dean', game: 'FM27', build: '1' },
+          players: [null, 'corrupt', validDecodedPlayer],
+          playedMatches: [123, ['nested'], validDecodedMatch],
+        },
+      },
+    });
+    assert.ok(withMixedDecodedItems?.hydratedFmSave?.decodedPayload);
+    assert.equal(withMixedDecodedItems.hydratedFmSave.decodedPayload.players.length, 1);
+    assert.equal(withMixedDecodedItems.hydratedFmSave.decodedPayload.playedMatches.length, 1);
+
+    // 3. Invalid non-plain-object decodedPayload (null, array, primitive) drops hydratedFmSave as null
+    for (const badDecoded of [null, ['bad-array'], 'corrupt-string', 99]) {
+      warnings.length = 0;
+      const dropped = migratePersistedState({
+        ...baseRaw,
+        hydratedFmSave: {
+          saveDateLabel: '02/01/2027',
+          updatedSquad: [samplePlayer],
+          updatedMatches: [sampleMatch],
+          decodedPayload: badDecoded,
+        },
+      });
+      assert.ok(dropped);
+      assert.equal(dropped.hydratedFmSave, null);
+      assert.ok(
+        warnings.some((entry) =>
+          String(entry[0]).includes('dropping malformed hydratedFmSave.decodedPayload'),
+        ),
+        `expected warnStorage when dropping invalid decodedPayload (${String(badDecoded)})`,
+      );
+    }
+
+    // 4. Reload path via localStorage safely normalizes corrupt persisted hydratedFmSave
+    mockLocalStorage.clear();
+    mockLocalStorage.setItem(
+      FM27_STORAGE_KEY,
+      JSON.stringify({
+        ...baseRaw,
+        hydratedFmSave: {
+          saveDateLabel: '02/01/2027',
+          updatedSquad: null,
+          updatedMatches: null,
+          decodedPayload: {
+            meta: { clubName: 'KVV Zelzate', managerName: 'Bobby Dean', game: 'FM27', build: '1' },
+            players: 'corrupt',
+            playedMatches: {},
+          },
+        },
+      }),
+    );
+    const loaded = loadPersistedFmState();
+    assert.ok(loaded?.hydratedFmSave);
+    assert.deepEqual(loaded.hydratedFmSave.updatedSquad, []);
+    assert.deepEqual(loaded.hydratedFmSave.updatedMatches, []);
+    assert.deepEqual(loaded.hydratedFmSave.decodedPayload?.players, []);
+    assert.deepEqual(loaded.hydratedFmSave.decodedPayload?.playedMatches, []);
+  } finally {
+    console.warn = prevWarn;
+  }
+});
