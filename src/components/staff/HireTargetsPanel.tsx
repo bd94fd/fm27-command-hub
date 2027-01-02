@@ -505,8 +505,8 @@ export const HireTargetsPanel: React.FC<HireTargetsPanelProps> = ({
           changeKey={filterStatusKey}
           testId="hire-targets-filter-status"
         />
-        <div className="px-4 py-3 border-b border-slate-800 flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2 min-w-0">
+        <div className="px-4 py-3 border-b border-slate-800 flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center gap-2 min-w-0 max-w-full">
             <SectionHeading level={2} scale="section" className="text-white truncate">
               Available Staff Market
             </SectionHeading>
@@ -514,7 +514,9 @@ export const HireTargetsPanel: React.FC<HireTargetsPanelProps> = ({
               {scoredRows.length} shown
             </span>
           </div>
-          <span className="type-meta text-slate-400 shrink-0">Visible 1–20 Attributes Only</span>
+          <span className="type-meta text-slate-400 min-w-0 max-w-full break-words">
+            Visible 1–20 Attributes Only
+          </span>
         </div>
 
         {scoredRows.length === 0 ? (
