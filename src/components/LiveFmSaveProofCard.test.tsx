@@ -386,4 +386,33 @@ describe('LiveFmSaveProofCard interactive disclosures and status branches', () =
     assert.ok(screen.getByText(/\(8m\)/));
     await harness.flushMicrotasks(5);
   });
+
+  test('R988: renders cleanly without crashing when updatedSquad or decodedPayload arrays are malformed non-arrays', async () => {
+    const base = makeComponentHydratedSave();
+    const malformedHydrated = {
+      ...base,
+      updatedSquad: null,
+      decodedPayload: {
+        ...base.decodedPayload!,
+        players: 'corrupt',
+        playedMatches: { bad: true },
+        upcomingFixtures: undefined,
+        leagueStanding: null,
+      },
+    } as unknown as Parameters<typeof LiveFmSaveProofCard>[0]['hydrated'];
+
+    render(<LiveFmSaveProofCard hydrated={malformedHydrated} />);
+
+    assert.ok(screen.getByText('No completed fixtures decoded.'));
+    assert.ok(screen.getByText('No upcoming fixtures decoded.'));
+    assert.ok(screen.getByText('No squad players found for this club.'));
+
+    const techBtn = screen.getByRole('button', {
+      name: PLAYER_COPY.saveProof.technicalDetailsLabel,
+    });
+    fireEvent.click(techBtn);
+    assert.equal(techBtn.getAttribute('aria-expanded'), 'true');
+    assert.ok(screen.getByText(/Decoded save data \(loaded locally in your browser\):/));
+    await harness.flushMicrotasks(5);
+  });
 });

@@ -18,7 +18,11 @@ import {
   StaffRecord,
 } from '../types/fm27';
 import { RecruitmentTarget } from '../types/fmSave';
-import { HydratedSaveState } from '../utils/fmSaveHydrator';
+import type {
+  DecodedFmSaveMatch,
+  DecodedFmSavePlayer,
+  HydratedSaveState,
+} from '../utils/fmSaveHydrator';
 
 import type { FormationPresetKey } from '../utils/formationPresetKeys';
 import type { WeeklyTrainingDay, WeeklyTrainingSlot } from '../utils/trainingPlanner';
@@ -902,20 +906,102 @@ function normalizePersistedHydratedSave(
     }
     return null;
   }
-  const updatedSquad = Array.isArray(hydrated.updatedSquad)
-    ? filterPlainObjects<PlayerRecord>(hydrated.updatedSquad, 'hydratedFmSave.updatedSquad').map(
-        normalizePersistedPlayer,
-      )
-    : hydrated.updatedSquad;
-  const updatedMatches = Array.isArray(hydrated.updatedMatches)
-    ? filterPlainObjects<MatchLogEntry>(
-        hydrated.updatedMatches,
-        'hydratedFmSave.updatedMatches',
-      ).map(normalizePersistedMatch)
-    : hydrated.updatedMatches;
-  return updatedSquad === hydrated.updatedSquad && updatedMatches === hydrated.updatedMatches
+
+  let updatedSquad: PlayerRecord[];
+  if (Array.isArray(hydrated.updatedSquad)) {
+    updatedSquad = filterPlainObjects<PlayerRecord>(
+      hydrated.updatedSquad,
+      'hydratedFmSave.updatedSquad',
+    ).map(normalizePersistedPlayer);
+  } else {
+    warnStorage('normalizing malformed hydratedFmSave.updatedSquad', typeof hydrated.updatedSquad);
+    updatedSquad = [];
+  }
+
+  let updatedMatches: MatchLogEntry[];
+  if (Array.isArray(hydrated.updatedMatches)) {
+    updatedMatches = filterPlainObjects<MatchLogEntry>(
+      hydrated.updatedMatches,
+      'hydratedFmSave.updatedMatches',
+    ).map(normalizePersistedMatch);
+  } else {
+    warnStorage(
+      'normalizing malformed hydratedFmSave.updatedMatches',
+      typeof hydrated.updatedMatches,
+    );
+    updatedMatches = [];
+  }
+
+  let decodedPayload = hydrated.decodedPayload;
+  if (decodedPayload !== undefined) {
+    if (!isPlainObject(decodedPayload)) {
+      warnStorage(
+        'dropping malformed hydratedFmSave.decodedPayload',
+        decodedPayload === null
+          ? 'null'
+          : Array.isArray(decodedPayload)
+            ? 'array'
+            : typeof decodedPayload,
+      );
+      return null;
+    }
+
+    const rawDecoded = decodedPayload as unknown as Record<string, unknown>;
+    let players: DecodedFmSavePlayer[];
+    if (Array.isArray(rawDecoded.players)) {
+      const filteredPlayers = filterPlainObjects<DecodedFmSavePlayer>(
+        rawDecoded.players,
+        'hydratedFmSave.decodedPayload.players',
+      );
+      players =
+        filteredPlayers.length === rawDecoded.players.length
+          ? (rawDecoded.players as DecodedFmSavePlayer[])
+          : filteredPlayers;
+    } else {
+      warnStorage(
+        'normalizing malformed hydratedFmSave.decodedPayload.players',
+        typeof rawDecoded.players,
+      );
+      players = [];
+    }
+
+    let playedMatches: DecodedFmSaveMatch[];
+    if (Array.isArray(rawDecoded.playedMatches)) {
+      const filteredMatches = filterPlainObjects<DecodedFmSaveMatch>(
+        rawDecoded.playedMatches,
+        'hydratedFmSave.decodedPayload.playedMatches',
+      );
+      playedMatches =
+        filteredMatches.length === rawDecoded.playedMatches.length
+          ? (rawDecoded.playedMatches as DecodedFmSaveMatch[])
+          : filteredMatches;
+    } else {
+      warnStorage(
+        'normalizing malformed hydratedFmSave.decodedPayload.playedMatches',
+        typeof rawDecoded.playedMatches,
+      );
+      playedMatches = [];
+    }
+
+    if (players !== rawDecoded.players || playedMatches !== rawDecoded.playedMatches) {
+      decodedPayload = {
+        ...decodedPayload,
+        players,
+        playedMatches,
+      };
+    }
+  }
+
+  return updatedSquad === hydrated.updatedSquad &&
+    updatedMatches === hydrated.updatedMatches &&
+    decodedPayload === hydrated.decodedPayload
     ? hydrated
-    : { ...hydrated, updatedSquad, updatedMatches };
+    : {
+        ...hydrated,
+        updatedSquad,
+        updatedMatches,
+        ...(decodedPayload !== hydrated.decodedPayload ? { decodedPayload } : {}),
+      };
 }
 
 /**
