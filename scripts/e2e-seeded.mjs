@@ -95,6 +95,7 @@ import { runMultiTabClearSyncScenario } from './lib/e2e-scenarios/multi-tab-clea
 import { runOfflinePwaAndUpdateDeferralScenario } from './lib/e2e-scenarios/offline-pwa-and-update-deferral.mjs';
 import { runPersonalPlaybookManagerScenario } from './lib/e2e-scenarios/personal-playbook-manager.mjs';
 import { runPrivacyOptOutAndTelemetryScenario } from './lib/e2e-scenarios/privacy-opt-out-and-telemetry.mjs';
+import { runR949R950ParityWorkflowsScenario } from './lib/e2e-scenarios/r949-r950-parity-workflows.mjs';
 import { runRecapAndYouthRadarScenario } from './lib/e2e-scenarios/recap-and-youth-radar.mjs';
 import { runRecapConquestRadarProgressionScenario } from './lib/e2e-scenarios/recap-conquest-radar-progression.mjs';
 import { runSaveChronicleScenario } from './lib/e2e-scenarios/save-chronicle.mjs';
@@ -1312,6 +1313,7 @@ async function runProfile(client, profile, args, seedJson, bundleName, axeSource
     await runDemoModeRehydrationScenario(scenarioCtx);
     await runSaveChronicleScenario(scenarioCtx);
     await runDecisionImpactScenario(scenarioCtx);
+    await runR949R950ParityWorkflowsScenario(scenarioCtx);
     await runMarketScanAndFindSimilarScenario(scenarioCtx);
     await runSetPieceImportAuditScenario(scenarioCtx);
     await runShareLinkViewScenario(scenarioCtx);
