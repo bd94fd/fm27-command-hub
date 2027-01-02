@@ -467,7 +467,7 @@ for arg in sys.argv[1:]:
                 includeDependenciesRecursively: false,
                 name(moduleId) {
                   if (
-                    /[\\/]src[\\/](?:context[\\/](?:CurrencyContext|CompareTrayContext|WorkspaceSessionContext)\.tsx|components[\\/](?:DisclosureButton|IconButton|WorkspaceSkeletons|mobile[\\/]MobileSectionBanner)\.tsx|hooks[\\/](?:useIsMobileViewport|useInlineConfirm|useHistoryNavigation|useMobileSwipeNav)\.ts|data[\\/](?:fm27PatchVersion|squadData)\.ts|utils[\\/](?:accessibleName|ageValidity|attributeValidity|browserStorage|checkpointStageLabel|clubKey|playedFixtureGuard|playerIdentity|playerMetricGuards|playerSurname|feedbackBus|sectionLabels|navigationUrl|mobileMoreCopy|mobileSwipeNav|privacyCopy|viewPreferences|matchScopeHelpers|pwaUpdateCheck|viewportBreakpoints|compareTray|valueGuards)\.ts)$/.test(
+                    /[\\/]src[\\/](?:context[\\/](?:CurrencyContext|CompareTrayContext|WorkspaceSessionContext)\.tsx|components[\\/](?:DisclosureButton|IconButton|WorkspaceSkeletons|mobile[\\/]MobileSectionBanner)\.tsx|hooks[\\/](?:useIsMobileViewport|useInlineConfirm|useHistoryNavigation|useMobileSwipeNav)\.ts|data[\\/](?:fm27PatchVersion|squadData)\.ts|utils[\\/](?:accessibleName|ageValidity|attributeValidity|browserStorage|checkpointStageLabel|clubKey|playedFixtureGuard|playerIdentity|playerMetricGuards|playerSurname|feedbackBus|sectionLabels|navigationUrl|mobileMoreCopy|mobileSwipeNav|privacyCopy|viewPreferences|matchScopeHelpers|viewportBreakpoints|compareTray|valueGuards)\.ts)$/.test(
                       moduleId,
                     )
                   ) {
@@ -481,7 +481,7 @@ for arg in sys.argv[1:]:
                 includeDependenciesRecursively: false,
                 name(moduleId) {
                   if (
-                    /[\\/]src[\\/](?:services[\\/](?:fmStorage|indexedDbConnection|storageKeyRegistry)\.ts|types[\\/]usageSignals\.ts|utils[\\/](?:mobileNavHelpers|onboardingCopy|persistentStorage|persistedStateRecency|hubAuth|usageSignals|telemetry|sessionSignals|activationFunnel|errorRedaction|developerDiagnostics|campaignState|competitiveSummary|sentryRelease|preferenceChannel)\.ts)$/.test(
+                    /[\\/]src[\\/](?:services[\\/](?:fmStorage|indexedDbConnection|storageKeyRegistry)\.ts|types[\\/]usageSignals\.ts|utils[\\/](?:onboardingCopy|persistentStorage|persistedStateRecency|hubAuth|usageSignals|telemetry|sessionSignals|activationFunnel|developerDiagnostics|campaignState|competitiveSummary|sentryRelease|preferenceChannel)\.ts)$/.test(
                       moduleId,
                     )
                   ) {
@@ -495,7 +495,7 @@ for arg in sys.argv[1:]:
                 includeDependenciesRecursively: false,
                 name(moduleId) {
                   if (
-                    /[\\/]src[\\/](?:components[\\/]AppErrorBoundaryFallback\.tsx|hooks[\\/]clearAllDataRuntime\.ts|utils[\\/](?:errorReport|posthogPrivacy|returnSignals|sentryScrubber|sentryEventScrubber|telemetryCatalog)\.ts)$/.test(
+                    /[\\/]src[\\/](?:components[\\/]AppErrorBoundaryFallback\.tsx|hooks[\\/]clearAllDataRuntime\.ts|utils[\\/](?:errorRedaction|errorReport|posthogPrivacy|returnSignals|sentryScrubber|sentryEventScrubber|telemetryCatalog|telemetryInitRuntime)\.ts)$/.test(
                       moduleId,
                     )
                   ) {

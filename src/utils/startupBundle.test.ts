@@ -2054,3 +2054,69 @@ test('R970: decoupled shared chunks, isolated Shortlist lazy imports, split Squa
     /^lucide-lazy-icons-/,
   ]);
 });
+
+test('R989: CommandHubApp boot closure defers errorRedaction, telemetryInitRuntime, pwaServiceWorkerRuntime, savePersistenceCrossTabRuntime, and mobileNavHelpers', () => {
+  const telemetrySource = readFileSync(new URL('./telemetry.ts', import.meta.url), 'utf8');
+  const commandHubSource = readFileSync(new URL('../CommandHubApp.tsx', import.meta.url), 'utf8');
+  const pwaHookSource = readFileSync(
+    new URL('../hooks/usePwaLifecycle.ts', import.meta.url),
+    'utf8',
+  );
+  const persistenceHookSource = readFileSync(
+    new URL('../hooks/useSavePersistence.ts', import.meta.url),
+    'utf8',
+  );
+  const viteConfigSource = readFileSync(new URL('../../vite.config.ts', import.meta.url), 'utf8');
+
+  // 1. telemetry.ts defers errorRedaction and telemetryInitRuntime behind dynamic import
+  assert.doesNotMatch(
+    telemetrySource,
+    /^import\s+\{[^}]*\}\s+from\s+['"]\.\/errorRedaction['"]/m,
+    'telemetry.ts must not value-import errorRedaction on boot',
+  );
+  assert.match(telemetrySource, /import\(['"]\.\/telemetryInitRuntime['"]\)/);
+
+  // 2. CommandHubApp and usePwaLifecycle defer pwaUpdateCheck and pwaServiceWorkerRuntime
+  assert.doesNotMatch(
+    commandHubSource,
+    /^import\s+\{[^}]*\}\s+from\s+['"]\.\/utils\/pwaUpdateCheck['"]/m,
+    'CommandHubApp.tsx must not statically import pwaUpdateCheck',
+  );
+  assert.doesNotMatch(
+    pwaHookSource,
+    /^import\s+\{[^}]*\}\s+from\s+['"]\.\.\/utils\/pwaUpdateCheck['"]/m,
+    'usePwaLifecycle.ts must not value-import pwaUpdateCheck',
+  );
+  assert.match(pwaHookSource, /import\(['"]\.\/pwaServiceWorkerRuntime['"]\)/);
+
+  // 3. useSavePersistence defers cross-tab conflict reconciliation runtime
+  assert.match(persistenceHookSource, /import\(['"]\.\/savePersistenceCrossTabRuntime['"]\)/);
+
+  // 4. vite.config.ts keeps errorRedaction/telemetryInitRuntime in lazy-error-recovery and excludes mobileNavHelpers/pwaUpdateCheck from boot chunks
+  assert.match(viteConfigSource, /errorRedaction\|errorReport/);
+  assert.match(viteConfigSource, /telemetryCatalog\|telemetryInitRuntime/);
+
+  const distAssetsDir = path.resolve(process.cwd(), 'dist', 'assets');
+  if (requireDistBundleChecks) {
+    assert.ok(
+      existsSync(distAssetsDir),
+      'dist/assets is missing. Run `npm run build` before `npm run verify:bundle`.',
+    );
+  }
+  if (!existsSync(distAssetsDir)) return;
+
+  const assetJsNames = readdirSync(distAssetsDir).filter((name) => name.endsWith('.js'));
+  const commandHubChunk = assetJsNames.find((name) => name.startsWith('CommandHubApp-'));
+  assert.ok(commandHubChunk, 'Expected CommandHubApp-*.js in dist/assets');
+  const bootClosure = [...computeStaticImportClosure(distAssetsDir, commandHubChunk)];
+  const forbiddenInBoot = bootClosure.filter((name) =>
+    /^(?:lazy-error-recovery-|pwaServiceWorkerRuntime-|pwaUpdateCheck-|savePersistenceCrossTabRuntime-|mobileNavHelpers-)/.test(
+      name,
+    ),
+  );
+  assert.deepEqual(
+    forbiddenInBoot,
+    [],
+    `CommandHubApp boot closure must exclude deferred runtimes: ${forbiddenInBoot.join(', ')}`,
+  );
+});

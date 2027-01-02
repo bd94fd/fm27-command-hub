@@ -7,7 +7,6 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   loadPersistedFmState,
   loadPersistedFmStateFromIndexedDb,
-  readLatestStoredCampaignRevision,
   readStoredCampaignRevision,
   readSyncRevision,
   savePersistedFmState,
@@ -33,7 +32,7 @@ export type CrossTabConflict = SaveRevisionConflict;
 type ColdStartPhase = 'hydrating' | 'ready' | 'superseded';
 const REPLACE_NULLABLE_OPTIONS: RestorePersistedCampaignOptions = { replaceNullableFields: true };
 const crossTabSyncLoader = createLazyModuleLoader(
-  () => import('../services/crossTabSync'),
+  () => import('./savePersistenceCrossTabRuntime'),
   'useSavePersistence:crossTabSync',
 );
 
@@ -651,176 +650,37 @@ export function useSavePersistence(options: SavePersistenceOptions): SavePersist
   // writebacks, or pause autosave + raise a conflict banner on dirty tabs.
   useEffect(() => {
     let active = true;
-    let journeyRefreshRequestId = 0;
-    let unsubscribeCampaign: (() => void) | null = null;
-    let unsubscribeSnapshotHistory: (() => void) | null = null;
+    let detachCrossTabSync: (() => void) | null = null;
     void crossTabSyncLoader
       .load()
-      .then(({ subscribeCrossTabStore }) => {
+      .then(({ attachSavePersistenceCrossTabSync }) => {
         if (!active) return;
-        const isStale = () => !active || isDemoModeRef.current;
-        const handleCampaignMessage = (message: CrossTabSyncMessage) => {
-          if (isStale()) return;
-          if (coldStartPhaseRef.current === 'hydrating') {
-            pendingCrossTabMessageRef.current = message;
-            return;
-          }
-          const localStored = readStoredCampaignRevision();
-          const isExplicitClear = message.action === 'clear';
-          const isRollback = message.action === 'rollback';
-          if (
-            !isExplicitClear &&
-            !isRollback &&
-            message.revision > 0 &&
-            message.revision <= knownRevisionRef.current &&
-            localStored.revision <= knownRevisionRef.current
-          ) {
-            return;
-          }
-          const requestId = ++campaignMessageRequestIdRef.current;
-          const isRequestStale = () =>
-            isStale() || requestId !== campaignMessageRequestIdRef.current;
-          const isClearedRev = (rev: number) =>
-            isExplicitClear || (!isRollback && message.revision === 0 && rev === 0);
-          const pauseNewer = (rev: number, syncedAt: string | null) =>
-            pauseForConflict(rev, syncedAt ?? message.syncedAt, 'newer_revision');
-
-          const pauseCleared = () => pauseForConflict(0, null, 'storage_cleared');
-
-          // Protect dirty tabs synchronously so pending debounce timers cannot
-          // fire while IndexedDB revision verification is in flight.
-          if (hasPendingUnsavedEdits()) {
-            if (isClearedRev(localStored.revision)) {
-              if (localStored.revision === 0) pauseCleared();
-            } else {
-              const syncIncoming = Math.max(message.revision, localStored.revision);
-              if (isRollback || syncIncoming > knownRevisionRef.current) {
-                pauseNewer(syncIncoming, localStored.syncedAt);
-                return;
-              }
-            }
-          }
-
-          void readLatestStoredCampaignRevision().then((storedMeta) => {
-            if (isRequestStale()) {
-              return;
-            }
-
-            const rehydrateFromStorage = (minRevision = 0, allowRollback = false) => {
-              void readLatestPersistedCampaign().then((latest) => {
-                if (isRequestStale()) return;
-                if (!latest) {
-                  if (hasPendingUnsavedEdits()) pauseCleared();
-                  else applyExternalClear();
-                  return;
-                }
-                const persistedRev = Math.max(
-                  readSyncRevision(latest),
-                  storedMeta.revision,
-                  readStoredCampaignRevision().revision,
-                );
-                const effectiveRev = allowRollback
-                  ? persistedRev
-                  : Math.max(persistedRev, minRevision);
-                if (
-                  !allowRollback &&
-                  effectiveRev > 0 &&
-                  effectiveRev <= knownRevisionRef.current
-                ) {
-                  return;
-                }
-                if (hasPendingUnsavedEdits()) {
-                  pauseForConflict(effectiveRev, latest.lastSyncedAt, 'newer_revision');
-                  return;
-                }
-                knownRevisionRef.current = allowRollback
-                  ? persistedRev
-                  : Math.max(knownRevisionRef.current, effectiveRev);
-                autosavePausedRef.current = false;
-                clearedExternallyRef.current = false;
-                persistFailureNotifiedRef.current = false;
-                pendingRestoreSkipRef.current = true;
-                pendingRestoreSeenSnapshotRef.current = null;
-                callbacksRef.current.onConflict?.(null);
-                callbacksRef.current.onRestore(latest, REPLACE_NULLABLE_OPTIONS);
-                callbacksRef.current.onExternalSync?.({
-                  revision: knownRevisionRef.current,
-                  syncedAt: latest.lastSyncedAt,
-                });
-              });
-            };
-
-            if (isClearedRev(storedMeta.revision)) {
-              if (storedMeta.revision === 0) {
-                if (hasPendingUnsavedEdits()) {
-                  pauseCleared();
-                  return;
-                }
-                if (isExplicitClear) {
-                  applyExternalClear();
-                  return;
-                }
-              } else if (hasPendingUnsavedEdits()) {
-                // IndexedDB still has a committed campaign record, so storage was
-                // not cleared across both stores.
-                if (storedMeta.revision > knownRevisionRef.current) {
-                  pauseNewer(storedMeta.revision, storedMeta.syncedAt);
-                } else {
-                  autosavePausedRef.current = false;
-                  callbacksRef.current.onConflict?.(null);
-                }
-                return;
-              }
-              clearPendingTimer();
-              rehydrateFromStorage();
-              return;
-            }
-
-            const incomingRevision = Math.max(message.revision, storedMeta.revision);
-            if (
-              !isRollback &&
-              incomingRevision > 0 &&
-              incomingRevision <= knownRevisionRef.current
-            ) {
-              return;
-            }
-            if (hasPendingUnsavedEdits()) {
-              pauseNewer(incomingRevision, storedMeta.syncedAt);
-              return;
-            }
-            if (isRollback) clearPendingTimer();
-            rehydrateFromStorage(isRollback ? 0 : message.revision, isRollback);
-          });
-        };
-        handleCampaignCrossTabMessageRef.current = handleCampaignMessage;
-        unsubscribeCampaign = subscribeCrossTabStore('campaign', handleCampaignMessage);
-
-        // Reconcile if another tab cleared storage after cold start restored from
-        // localStorage but before this lazy crossTabSync listener attached.
-        if (
-          coldStartPhaseRef.current !== 'hydrating' &&
-          (coldStartHadSavedRef.current || knownRevisionRef.current > 0) &&
-          hasPersistableContent(latestSnapshotRef.current) &&
-          isIdleWithEmptyLocalStorage()
-        ) {
-          reconcileExternalClear(() => active);
-        }
-
-        unsubscribeSnapshotHistory = subscribeCrossTabStore('snapshotHistory', () => {
-          if (isStale()) return;
-          const requestId = ++journeyRefreshRequestId;
-          void resolveJourneyReport(
-            loadJourneyModules,
-            () => isStale() || requestId !== journeyRefreshRequestId,
-            latestSnapshotRef.current.matches ?? [],
-            latestSnapshotRef.current.clubName,
-          )
-            .then((report) => {
-              if (report !== undefined) callbacksRef.current.onJourneyReport(report);
-            })
-            .catch(() => {
-              // Best-effort journey report refresh
-            });
+        detachCrossTabSync = attachSavePersistenceCrossTabSync({
+          isActive: () => active,
+          isDemoModeRef,
+          coldStartPhaseRef,
+          coldStartHadSavedRef,
+          knownRevisionRef,
+          autosavePausedRef,
+          clearedExternallyRef,
+          persistFailureNotifiedRef,
+          pendingRestoreSkipRef,
+          pendingRestoreSeenSnapshotRef,
+          pendingCrossTabMessageRef,
+          campaignMessageRequestIdRef,
+          handleCampaignCrossTabMessageRef,
+          latestSnapshotRef,
+          callbacksRef,
+          replaceNullableOptions: REPLACE_NULLABLE_OPTIONS,
+          hasPendingUnsavedEdits,
+          isIdleWithEmptyLocalStorage,
+          clearPendingTimer,
+          pauseForConflict,
+          applyExternalClear,
+          reconcileExternalClear,
+          readLatestPersistedCampaign,
+          refreshJourneyReport: (isCancelled, matches, clubName) =>
+            resolveJourneyReport(loadJourneyModules, isCancelled, matches, clubName),
         });
       })
       .catch(() => {
@@ -828,9 +688,7 @@ export function useSavePersistence(options: SavePersistenceOptions): SavePersist
       });
     return () => {
       active = false;
-      handleCampaignCrossTabMessageRef.current = null;
-      unsubscribeCampaign?.();
-      unsubscribeSnapshotHistory?.();
+      detachCrossTabSync?.();
     };
   }, [
     applyExternalClear,
