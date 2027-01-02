@@ -1130,20 +1130,23 @@ const CommandPaletteModalInner: React.FC<CommandPaletteModalProps> = ({
                 aria-selected={isSelected}
                 onMouseEnter={() => setActiveIndex(idx)}
                 onClick={() => handleSelectItem(item, idx, 'pointer')}
-                className={`w-full min-h-[44px] flex items-start justify-between gap-3 rounded-xl px-3 py-2 text-left transition cursor-pointer ${
+                className={`w-full min-w-0 min-h-[44px] flex flex-wrap sm:flex-nowrap items-start justify-between gap-3 rounded-xl px-3 py-2 text-left transition cursor-pointer ${
                   isSelected
                     ? 'bg-emerald-500/20 border border-emerald-500/40 text-white'
                     : 'border border-transparent hover:bg-slate-800/70 text-slate-200'
                 }`}
               >
-                <div className="flex items-start gap-3 min-w-0">
+                <div className="flex items-start gap-3 min-w-0 flex-1">
                   <span className="mt-0.5 shrink-0">{renderCategoryIcon(item.category)}</span>
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-2">
-                      <span className="text-xs sm:text-sm font-bold truncate" title={item.title}>
+                  <div className="min-w-0 flex-1 break-words">
+                    <div className="flex flex-wrap items-center gap-2 min-w-0">
+                      <span
+                        className="text-xs sm:text-sm font-bold truncate max-w-full"
+                        title={item.title}
+                      >
                         {item.title}
                       </span>
-                      <span className="type-label font-mono text-slate-400 shrink-0">
+                      <span className="type-label font-mono text-slate-400 min-w-0 max-w-full break-words">
                         {item.category}
                       </span>
                     </div>
@@ -1153,7 +1156,7 @@ const CommandPaletteModalInner: React.FC<CommandPaletteModalProps> = ({
                   </div>
                 </div>
                 {item.badge && (
-                  <span className="shrink-0 rounded-md surface-recessed border border-slate-700 px-2 py-0.5 font-mono type-meta font-semibold text-emerald-300">
+                  <span className="shrink-0 max-w-full break-words rounded-md surface-recessed border border-slate-700 px-2 py-0.5 font-mono type-meta font-semibold text-emerald-300">
                     {item.badge}
                   </span>
                 )}

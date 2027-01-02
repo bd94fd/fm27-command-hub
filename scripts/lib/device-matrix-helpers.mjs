@@ -36,62 +36,12 @@ export const STATE_KEY = 'fm27_command_hub_state_v1';
 export const MAX_SEED_FILE_BYTES = 5_000_000;
 
 /**
- * Narrowly-scoped waivers for pre-existing container-clipping defects newly surfaced
- * when R980 added the `overflow-hidden`/`overflow-x-clip` container-clipping probe
- * without altering product UI components in the same PR.
- * Each entry requires an exact `(profile, tab, text)` match and is tracked for
- * follow-up UI fixes so any other clipped container still fails CI immediately.
+ * Narrowly-scoped waivers for container-clipping defects surfaced by the R980
+ * `overflow-hidden`/`overflow-x-clip` container-clipping probe. All five
+ * pre-existing 320px/200%-text-scale defects were resolved in R985 so this list
+ * remains empty and any container clip fails CI immediately.
  */
-export const CLIPPED_CONTAINER_WAIVERS = [
-  {
-    profiles: ['android-small', 'iphone-se-safari'],
-    tab: 'Hub — Journey',
-    text: 'matches',
-    reason:
-      'Pre-existing 6px container clip at 320px width in Journey summary section (follow-up UI fix)',
-  },
-  {
-    profiles: ['android-small', 'iphone-se-safari'],
-    tab: 'Journey — Turning Points',
-    text: 'matches',
-    reason:
-      'Pre-existing 6px container clip at 320px width in Journey summary section (follow-up UI fix)',
-  },
-  {
-    profiles: ['text-200', 'iphone-text-200'],
-    tab: 'Hub — Finances',
-    text: 'Show commitments',
-    reason:
-      'Pre-existing 31px container clip at 200% text scale in HubFinancesPanel (follow-up UI fix)',
-  },
-  {
-    profiles: ['text-200', 'iphone-text-200'],
-    tab: 'Hub — Journey',
-    text: 'Pivot selection mode',
-    reason:
-      'Pre-existing 27px container clip at 200% text scale in SaveSnapshotDiffPanel (follow-up UI fix)',
-  },
-  {
-    profiles: ['text-200', 'iphone-text-200'],
-    tab: 'Journey — Turning Points',
-    text: 'Pivot selection mode',
-    reason:
-      'Pre-existing 27px container clip at 200% text scale in SaveSnapshotDiffPanel (follow-up UI fix)',
-  },
-  {
-    profiles: ['text-200', 'iphone-text-200'],
-    tab: 'Staff — Hire Targets',
-    text: 'Visible 1–20 Attributes Only',
-    reason:
-      'Pre-existing 8px container clip at 200% text scale in HireTargetsPanel (follow-up UI fix)',
-  },
-  {
-    profiles: ['text-200', 'iphone-text-200'],
-    tab: 'Modal — Command Palette',
-    reason:
-      'Pre-existing container clip at 200% text scale on CommandPaletteModal command rows (follow-up UI fix)',
-  },
-];
+export const CLIPPED_CONTAINER_WAIVERS = [];
 
 function isWaivedClippedContainer(profileName, tabName, entry) {
   if (!profileName || !entry) return false;

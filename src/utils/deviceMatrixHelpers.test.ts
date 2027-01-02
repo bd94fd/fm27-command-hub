@@ -14,6 +14,7 @@ import {
   checkAuditManifestParity,
 } from '../../scripts/lib/browser-audit-manifest.mjs';
 import {
+  CLIPPED_CONTAINER_WAIVERS,
   MATRIX_SEEDED_VIEWS,
   MATRIX_TABS,
   MAX_SEED_FILE_BYTES,
@@ -334,8 +335,9 @@ describe('device-matrix-helpers (R729)', () => {
       'Squad — Compare: clipped container <section> "Card overflow content" (24px overflow)',
     ]);
 
-    // Tracked waivers apply only for exact (profile, tab, text) matches
-    const waived = collectTabFailures(
+    // R985 cleared all temporary container-clipping waivers so every profile enforces 0 clips
+    assert.deepEqual(CLIPPED_CONTAINER_WAIVERS, []);
+    const unwaivedOnText200 = collectTabFailures(
       [
         {
           tab: 'Hub — Finances',
@@ -351,7 +353,9 @@ describe('device-matrix-helpers (R729)', () => {
       ],
       { minTapPx: 36, profile: 'text-200' },
     );
-    assert.deepEqual(waived, []);
+    assert.deepEqual(unwaivedOnText200, [
+      'Hub — Finances: clipped container <div> "Show commitments" (31px overflow)',
+    ]);
 
     const unwaivedOnOtherProfile = collectTabFailures(
       [

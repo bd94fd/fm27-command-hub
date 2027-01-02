@@ -517,7 +517,7 @@ export const HubFinancesPanel: React.FC<HubFinancesPanelProps> = ({
           </div>
 
           <div className="surface-recessed overflow-hidden">
-            <div className="px-4 py-2 border-b border-slate-800 flex flex-wrap items-center justify-between gap-2">
+            <div className="px-4 py-2 border-b border-slate-800 flex flex-wrap items-center justify-between gap-2 min-w-0">
               <span className="min-w-0 break-words text-sm font-semibold text-white">
                 Active &amp; Post-Cutoff Commitments ({postDealLedger.commitments.length})
               </span>
@@ -526,17 +526,17 @@ export const HubFinancesPanel: React.FC<HubFinancesPanelProps> = ({
                   expanded={showCommitments}
                   controlsId={commitmentsPanelId}
                   onClick={() => setShowCommitments((open) => !open)}
-                  className="inline-flex items-center gap-1 rounded-lg border border-slate-700 px-3 py-1.5 min-h-11 desktop-shell:min-h-[36px] text-xs font-semibold text-slate-200 hover:bg-slate-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+                  className="inline-flex items-center gap-1 min-w-0 max-w-full whitespace-normal break-words text-left rounded-lg border border-slate-700 px-3 py-1.5 min-h-11 desktop-shell:min-h-[36px] text-xs font-semibold text-slate-200 hover:bg-slate-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
                 >
                   {showCommitments ? (
                     <>
-                      Hide commitments
-                      <ChevronUp className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span className="min-w-0 break-words">Hide commitments</span>
+                      <ChevronUp className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                     </>
                   ) : (
                     <>
-                      Show commitments
-                      <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span className="min-w-0 break-words">Show commitments</span>
+                      <ChevronDown className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                     </>
                   )}
                 </DisclosureButton>

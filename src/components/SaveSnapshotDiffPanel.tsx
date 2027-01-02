@@ -400,13 +400,13 @@ const DecisionImpactCard: React.FC<DecisionImpactCardProps> = React.memo(
                 <div
                   role="group"
                   aria-label="Pivot selection mode"
-                  className="inline-flex flex-wrap items-center rounded-lg border border-slate-800 bg-slate-900 p-0.5"
+                  className="inline-flex flex-wrap items-center max-w-full min-w-0 rounded-lg border border-slate-800 bg-slate-900 p-0.5"
                 >
                   <ToggleButton
                     pressed={effectiveMode === 'auto'}
                     data-testid="decision-impact-auto-pivots-btn"
                     onClick={() => setPickerMode('auto')}
-                    className={`min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center gap-1.5 rounded-md border px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
+                    className={`min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center gap-1.5 rounded-md border px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer whitespace-normal sm:whitespace-nowrap text-left min-w-0 max-w-full ${
                       effectiveMode === 'auto'
                         ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-300'
                         : 'border-transparent text-slate-300 hover:text-white hover:bg-slate-800'
@@ -418,25 +418,25 @@ const DecisionImpactCard: React.FC<DecisionImpactCardProps> = React.memo(
                     pressed={effectiveMode === 'manual'}
                     data-testid="decision-impact-pick-date-btn"
                     onClick={() => setPickerMode('manual')}
-                    className={`min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center gap-1.5 rounded-md border px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
+                    className={`min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center gap-1.5 rounded-md border px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer whitespace-normal sm:whitespace-nowrap text-left min-w-0 max-w-full ${
                       effectiveMode === 'manual'
                         ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-300'
                         : 'border-transparent text-slate-300 hover:text-white hover:bg-slate-800'
                     }`}
                   >
-                    <Calendar aria-hidden="true" className="h-3.5 w-3.5" />
+                    <Calendar aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
                     <span>Pick Match Date</span>
                   </ToggleButton>
                 </div>
               )}
             </div>
 
-            <div className="flex items-center gap-2 shrink-0">
+            <div className="flex flex-wrap items-center gap-2 min-w-0 max-w-full">
               <span className="type-meta text-slate-400">Window:</span>
               <div
                 role="group"
                 aria-label="Comparison window size"
-                className="inline-flex items-center rounded-lg border border-slate-800 bg-slate-900 p-0.5"
+                className="inline-flex flex-wrap items-center max-w-full rounded-lg border border-slate-800 bg-slate-900 p-0.5"
               >
                 {DECISION_WINDOW_SIZES.map((size) => (
                   <ToggleButton
