@@ -4,7 +4,7 @@
  */
 
 import { FM27_ROLES, scorePlayerForFm27Role } from './fm27RoleMatcher';
-import { formatAge, formatContractExpiry, formatNation } from './displayValue';
+import { formatAge, formatContractExpiry, formatNation, slugifyPlayerName } from './displayValue';
 import {
   DEFAULT_CURRENCY_SYMBOL,
   MISSING_VALUE,
@@ -49,14 +49,7 @@ export interface PlayerCardModelInput {
 export const PLAYER_CARD_WIDTH = 760;
 export const PLAYER_CARD_HEIGHT = 500;
 
-export function slugifyPlayerName(name: string): string {
-  return (
-    name
-      .toLowerCase()
-      .replace(/[^a-z0-9]+/g, '-')
-      .replace(/^-|-$/g, '') || 'fm27-player'
-  );
-}
+export { slugifyPlayerName };
 
 /**
  * The card is drawn on a canvas, so every string it shows is built here and

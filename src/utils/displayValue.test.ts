@@ -7,6 +7,7 @@ import {
   formatNation,
   formatShortContractExpiry,
   isPlaceholderValue,
+  slugifyPlayerName,
 } from './displayValue';
 
 test('display values use one missing placeholder', () => {
@@ -22,4 +23,11 @@ test('display values use one missing placeholder', () => {
   assert.equal(formatShortContractExpiry('30/06/2027'), '06/27');
   assert.equal(isPlaceholderValue('–'), true);
   assert.equal(isPlaceholderValue('Zambia'), false);
+});
+
+test('slugifyPlayerName normalizes accents and punctuation with safe fallback', () => {
+  assert.equal(slugifyPlayerName('René Vanden Borre'), 'ren-vanden-borre');
+  assert.equal(slugifyPlayerName('Jamie Tartt'), 'jamie-tartt');
+  assert.equal(slugifyPlayerName('   '), 'fm27-player');
+  assert.equal(slugifyPlayerName('★★★'), 'fm27-player');
 });

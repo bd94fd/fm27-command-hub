@@ -80,3 +80,16 @@ export function normalizePlayerName(name: string): string {
   if (cleaned === 'bjerre verlinden') return 'bjarne verlinden';
   return cleaned;
 }
+
+/**
+ * Converts a player name into a lowercase hyphen-separated filename slug,
+ * falling back to `'fm27-player'` when no ASCII alphanumeric characters remain.
+ */
+export function slugifyPlayerName(name: string): string {
+  return (
+    name
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-|-$/g, '') || 'fm27-player'
+  );
+}

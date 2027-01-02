@@ -81,7 +81,7 @@ export function setCustomSlotsForShape(
   return next;
 }
 
-const cloneSlots = (slots: PersistedCustomSlot[]): PersistedCustomSlot[] =>
+export const cloneSlots = (slots: PersistedCustomSlot[]): PersistedCustomSlot[] =>
   slots.map((slot) => ({ ...slot }));
 
 const normalizePresetName = (name: string): string => name.replace(/\s+/g, ' ').trim().slice(0, 32);

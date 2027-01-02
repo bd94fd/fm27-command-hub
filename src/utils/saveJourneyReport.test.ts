@@ -1,11 +1,7 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import test from 'node:test';
-import {
-  buildCareerTrajectoryTimeline,
-  buildDeepJourneyReport,
-  diffSaveHistoryPoints,
-} from './saveJourneyReport.ts';
+import { buildDeepJourneyReport, diffSaveHistoryPoints } from './saveJourneyReport.ts';
 import {
   buildDeepJourneyReport as reexportedReport,
   diffSaveHistoryPoints as reexportedDiff,
@@ -1234,7 +1230,7 @@ test('R861: saveJourneyReport excludes zero/non-finite rating, ability, potentia
   assert.equal(zeroRatingScorer.ratingDelta, null);
 });
 
-test('R883: JourneyTimelinePoint carries clubName/divisionName and buildCareerTrajectoryTimeline preserves multi-club history with one new-club save', () => {
+test('R883: JourneyTimelinePoint carries clubName/divisionName and buildDeepJourneyReport preserves multi-club history with one new-club save', () => {
   const wrexham1 = snap({
     cacheKey: 'wrx-1',
     clubName: 'Wrexham AFC',
@@ -1288,10 +1284,23 @@ test('R883: JourneyTimelinePoint carries clubName/divisionName and buildCareerTr
   );
 
   // Career trajectory works even when current club (Coventry) has only 1 snapshot
-  const careerTimeline = buildCareerTrajectoryTimeline([coventry1, wrexham2, wrexham1]);
-  assert.equal(careerTimeline.length, 3);
-  assert.equal(careerTimeline[2].clubName, 'Coventry City');
-  assert.equal(careerTimeline[2].divisionName, 'Championship');
+  const singleNewClubReport = buildDeepJourneyReport(
+    wrexham2,
+    coventry1,
+    [coventry1, wrexham2, wrexham1],
+    [],
+    undefined,
+    { includeAllClubsTimeline: true },
+  );
+  assert.equal(singleNewClubReport.timeline.length, 3);
+  assert.deepEqual(
+    singleNewClubReport.timeline.map((p) => [p.clubName, p.divisionName]),
+    [
+      ['Wrexham AFC', 'National League'],
+      ['Wrexham AFC', 'National League'],
+      ['Coventry City', 'Championship'],
+    ],
+  );
 });
 
 test('R904: saveJourneyReport ignores zero leaguePosition sentinels and zero wagePw sentinels while preserving valid changes', () => {

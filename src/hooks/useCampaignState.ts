@@ -29,6 +29,7 @@ import {
   campaignFromBackup,
   campaignPersistSnapshot,
   clearedCampaignState,
+  cloneSlots,
   duplicateTacticPreset as duplicateTacticPresetHelper,
   initialCampaignState,
   renameTacticPreset as renameTacticPresetHelper,
@@ -109,9 +110,6 @@ export interface CampaignStateOwner {
  */
 const resolveStateAction = <T>(next: SetStateAction<T>, prev: T): T =>
   typeof next === 'function' ? (next as (prev: T) => T)(prev) : next;
-
-const cloneSlots = (slots: PersistedCustomSlot[]): PersistedCustomSlot[] =>
-  slots.map((s) => ({ ...s }));
 
 const crossTabSyncLoader = createLazyModuleLoader(
   () => import('../services/crossTabSync'),

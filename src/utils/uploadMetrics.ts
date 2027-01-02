@@ -280,6 +280,4 @@ export function formatEtaSeconds(etaSec: number | null | undefined): string | nu
   return secs > 0 ? `~${mins}m ${secs}s left` : `~${mins}m left`;
 }
 
-export function isNavigatorOffline(): boolean {
-  return typeof navigator !== 'undefined' && navigator.onLine === false;
-}
+export { isDeviceOffline as isNavigatorOffline } from './apiResponse';

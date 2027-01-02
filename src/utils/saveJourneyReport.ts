@@ -535,38 +535,6 @@ function mapSnapshotsToJourneyTimeline(
 }
 
 /**
- * Builds a chronological cross-club career trajectory timeline from all cached
- * SaveHistoryPoint snapshots so a single snapshot at a new club still surfaces
- * prior club trajectory alongside clubName and divisionName metadata.
- */
-export function buildCareerTrajectoryTimeline(
-  allSnapshots: ReadonlyArray<SaveHistoryPoint>,
-  liveMatches?: MatchLogEntry[],
-  currentCacheKey?: string,
-): JourneyTimelinePoint[] {
-  const ordered = [...allSnapshots].sort((a, b) => {
-    const da = parseSaveDateMs(a.inGameDate);
-    const db = parseSaveDateMs(b.inGameDate);
-    return da !== db ? da - db : a.capturedAt.localeCompare(b.capturedAt);
-  });
-  const currentSnap = currentCacheKey
-    ? ordered.find((s) => s.cacheKey === currentCacheKey)
-    : ordered[ordered.length - 1];
-  const toSeason = currentSnap
-    ? currentSnap.seasonLabel || deriveFootballSeasonLabel(currentSnap.inGameDate)
-    : 'Unknown Season';
-  const liveToBreakdown =
-    Array.isArray(liveMatches) && liveMatches.length > 0
-      ? summarizeMatchesByScope(liveMatches, toSeason !== 'Unknown Season' ? toSeason : undefined)
-      : null;
-  return mapSnapshotsToJourneyTimeline(
-    ordered,
-    currentSnap?.cacheKey,
-    liveToBreakdown && liveToBreakdown.all.played > 0 ? liveToBreakdown : null,
-  );
-}
-
-/**
  * Builds the deep save-to-save journey report comparing `previous` to `current`.
  */
 export function buildDeepJourneyReport(

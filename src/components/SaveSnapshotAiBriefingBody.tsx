@@ -12,15 +12,12 @@ import { AnalystInlineMarkdown } from './analyst/AnalystInlineMarkdown';
 
 interface SaveSnapshotAiBriefingBodyProps {
   aiBriefing: AiJourneyBriefingResult;
-  briefingCitations?: string[];
 }
 
 export const SaveSnapshotAiBriefingBody: React.FC<SaveSnapshotAiBriefingBodyProps> = ({
   aiBriefing,
-  briefingCitations,
 }) => {
-  const resolvedCitations =
-    briefingCitations ?? normalizeAnalystCitations(aiBriefing.sourceCitations);
+  const resolvedCitations = normalizeAnalystCitations(aiBriefing.sourceCitations);
   return (
     <>
       <div>

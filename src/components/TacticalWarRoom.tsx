@@ -150,7 +150,6 @@ interface TacticalWarRoomProps {
   customSetPieceRoutines?: CustomSetPieceRoutinesByCategory;
   onChangeCustomSetPieceRoutines?: (next: CustomSetPieceRoutinesByCategory | undefined) => void;
   onChangeApplyToAnalystOnly?: (val: boolean) => void;
-  onSolvedLineupChange?: (slots: SolvedSlot[]) => void;
   onOpenShareTactics?: () => void;
   dictionaryVersion?: number;
   onAskAnalyst?: (prompt: string) => void;
@@ -411,7 +410,6 @@ const TacticalWarRoomInner: React.FC<TacticalWarRoomProps> = ({
   customSetPieceRoutines,
   onChangeCustomSetPieceRoutines,
   onChangeApplyToAnalystOnly,
-  onSolvedLineupChange,
   onOpenShareTactics,
   dictionaryVersion = 0,
   onAskAnalyst,
@@ -540,13 +538,6 @@ const TacticalWarRoomInner: React.FC<TacticalWarRoomProps> = ({
       onChangeApplyToAnalystOnly?.(val);
     },
     [onChangeApplyToAnalystOnly],
-  );
-  const handleSolvedLineupChange = useCallback(
-    (slots: SolvedSlot[]) => {
-      setSolvedSlots(slots);
-      onSolvedLineupChange?.(slots);
-    },
-    [onSolvedLineupChange],
   );
 
   const firstTeamPlayers = useMemo(() => players.filter((p) => isFirstTeamPlayer(p)), [players]);
@@ -937,7 +928,7 @@ const TacticalWarRoomInner: React.FC<TacticalWarRoomProps> = ({
                         onChangeShape={handleShapeChange}
                         onChangeCustomSlots={handleCustomSlotsChange}
                         onChangeApplyToAnalystOnly={handleApplyOnlyChange}
-                        onSolvedLineupChange={handleSolvedLineupChange}
+                        onSolvedLineupChange={setSolvedSlots}
                         preSolvedResult={memoizedBestXi}
                         onSelectPlayer={onSelectPlayer}
                         onAskAnalyst={onAskAnalyst}
