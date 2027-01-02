@@ -435,11 +435,11 @@ export const MobileMoreSheet: React.FC<MobileMoreSheetProps> = ({
                   >
                     <span aria-hidden="true">{SECTION_ICON_MAP[sectionId]}</span>
                     <span className="inline-flex flex-wrap items-center justify-center gap-1 max-w-full">
-                      <span className="text-micro font-semibold leading-tight whitespace-normal break-words">
+                      <span className="text-xs font-semibold leading-tight whitespace-normal break-words">
                         {dest.label}
                       </span>
                       {typeof count === 'number' && (
-                        <span className="font-mono text-2xs font-bold tabular-nums text-slate-300 shrink-0">
+                        <span className="font-mono text-xs font-bold tabular-nums text-slate-300 shrink-0">
                           {count}
                         </span>
                       )}
@@ -560,7 +560,7 @@ export const MobileMoreSheet: React.FC<MobileMoreSheetProps> = ({
                     <div className="text-xs font-semibold whitespace-normal break-words">
                       {isUpdateDeferred ? 'Update Waiting…' : 'Apply App Update'}
                     </div>
-                    <div className="text-2xs text-emerald-200 whitespace-normal break-words">
+                    <div className="text-xs text-emerald-200 whitespace-normal break-words">
                       {isUpdateDeferred
                         ? 'Waiting for active task to finish'
                         : 'Refresh safely to load the newest build'}
@@ -621,7 +621,7 @@ export const MobileMoreSheet: React.FC<MobileMoreSheetProps> = ({
                     <div className="text-xs font-semibold whitespace-normal break-words">
                       Install App
                     </div>
-                    <div className="text-2xs text-slate-400 whitespace-normal break-words">
+                    <div className="text-xs text-slate-400 whitespace-normal break-words">
                       {isIosSafari
                         ? 'Tap Share in Safari → "Add to Home Screen"'
                         : 'Chrome ⋮ menu → "Install app" or "Add to Home screen"'}
@@ -652,7 +652,7 @@ export const MobileMoreSheet: React.FC<MobileMoreSheetProps> = ({
                   <div className="text-xs font-semibold text-white whitespace-normal break-words">
                     Storage &amp; Privacy
                   </div>
-                  <div className="text-2xs text-slate-400 whitespace-normal break-words">
+                  <div className="text-xs text-slate-400 whitespace-normal break-words">
                     {loadingCache ? 'Checking storage…' : cacheSummary.compactSummary}
                   </div>
                 </div>
@@ -717,7 +717,7 @@ export const MobileMoreSheet: React.FC<MobileMoreSheetProps> = ({
                             : 'Off'}
                       </StatusBadge>
                     </span>
-                    <span className="block text-2xs text-slate-400 whitespace-normal break-words">
+                    <span className="block text-xs text-slate-400 whitespace-normal break-words">
                       {PRIVACY_COPY.usageSignalsSubline}
                     </span>
                   </span>
@@ -837,15 +837,15 @@ export const MobileMoreSheet: React.FC<MobileMoreSheetProps> = ({
                 className="px-3.5 pb-3.5 pt-2 border-t border-slate-800/80 space-y-2.5"
               >
                 <p className="type-body text-slate-300 leading-snug">{cacheSummary.subline}</p>
-                <div className="grid grid-cols-2 gap-2 text-micro">
+                <div className="grid grid-cols-2 gap-2 text-xs">
                   <div className="rounded-lg bg-slate-900 border border-slate-800 px-2.5 py-1.5 min-w-0">
-                    <div className="text-slate-400 text-2xs">Cached Saves</div>
+                    <div className="text-slate-400 text-xs">Cached Saves</div>
                     <div className="font-semibold text-slate-100 truncate mt-0.5">
                       {loadingCache ? 'Checking…' : cacheSummary.savesLabel}
                     </div>
                   </div>
                   <div className="rounded-lg bg-slate-900 border border-slate-800 px-2.5 py-1.5 min-w-0">
-                    <div className="text-slate-400 text-2xs">Save Journey</div>
+                    <div className="text-slate-400 text-xs">Save Journey</div>
                     <div className="font-semibold text-slate-100 truncate mt-0.5">
                       {loadingCache ? 'Checking…' : cacheSummary.snapshotsLabel}
                     </div>
@@ -886,7 +886,7 @@ export const MobileMoreSheet: React.FC<MobileMoreSheetProps> = ({
                           </span>
                           <span
                             id="developer-diagnostics-note"
-                            className="block text-2xs text-slate-400"
+                            className="block text-xs text-slate-400 whitespace-normal break-words"
                           >
                             Show save verification cards and calibration lab
                           </span>
@@ -924,7 +924,7 @@ export const MobileMoreSheet: React.FC<MobileMoreSheetProps> = ({
                 <Trash2 aria-hidden="true" className="w-4 h-4 shrink-0 text-rose-400" />
                 <div className="min-w-0">
                   <div className="text-xs font-semibold">{MOBILE_MORE_COPY.clearSavedData}</div>
-                  <div className="text-2xs truncate text-slate-400">
+                  <div className="text-xs text-slate-400 whitespace-normal break-words">
                     Remove saved campaign data and return to a clean start
                   </div>
                 </div>

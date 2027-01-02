@@ -2,8 +2,6 @@
   "description": "R235/R366 legacy sub-12px typography token ratchet caps (text-micro, text-2xs, text-3xs). Decrease counts as files migrate to 12px type-label / type-meta; never increase and never leave stale slack.",
   "files": {
     "src/components/InteractivePitchBuilder.tsx": 7,
-    "src/components/mobile/MobileSummaryBar.tsx": 1,
-    "src/components/MobileMoreSheet.tsx": 11,
     "src/components/PitchBenchRail.tsx": 4
   }
 }

@@ -69,7 +69,7 @@ export function MobileSummaryBar({
       >
         {summaryContent}
       </span>
-      <span className="ml-auto inline-flex items-center gap-1 text-micro font-mono shrink-0 text-emerald-300">
+      <span className="ml-auto inline-flex items-center gap-1 text-xs font-mono shrink-0 text-emerald-300">
         {expanded ? 'Hide' : 'Summary'}
         {expanded ? (
           <ChevronUp aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />

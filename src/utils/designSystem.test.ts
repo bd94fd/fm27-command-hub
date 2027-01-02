@@ -1095,6 +1095,9 @@ test('R235/R366 AST typography ratchet: 0 non-pitch text-3xs, 0 non-pitch sub-12
     'src/components/form/FormField.tsx',
     'src/components/InlineAiErrorBanner.tsx',
     'src/components/mobile/QuickCompareSheet.tsx',
+    // R987 Remaining 12 non-pitch mobile navigation tokens (leaves only 11 pitch-overlay tokens)
+    'src/components/MobileMoreSheet.tsx',
+    'src/components/mobile/MobileSummaryBar.tsx',
   ]) {
     assert.equal(
       baseline.files[migrated] ?? 0,
@@ -1102,6 +1105,11 @@ test('R235/R366 AST typography ratchet: 0 non-pitch text-3xs, 0 non-pitch sub-12
       `${migrated} is migrated to 12px semantic utilities and must keep a 0 baseline cap`,
     );
   }
+  assert.equal(
+    audit.totalSub12,
+    11,
+    'Only the 11 intentional pitch/tactical overlay sub-12px tokens should remain',
+  );
 });
 
 test('R236/R365/R704 status palette gate: zero non-canonical hue classes or SVG/chart hex literals in components or utils', () => {
