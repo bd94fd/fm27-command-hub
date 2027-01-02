@@ -18,7 +18,7 @@ import { formatStaffScoutingKnowledgeSummary } from '../utils/staffScoutingKnowl
 import { useCurrency } from '../context/CurrencyContext';
 import { SectionHeading } from './ui/SectionHeading';
 import { StatusBadge } from './ui/StatusBadge';
-import { getStaffStarSuitabilityTone } from '../design/statusTokens';
+import { attrColorClass, getStaffStarSuitabilityTone } from '../design/statusTokens';
 import { useIsMobileViewport } from '../hooks/useIsMobileViewport';
 import { captureEvent } from '../utils/telemetry';
 
@@ -75,13 +75,6 @@ const PREFERRED_JOB_LABELS: Array<[keyof StaffJobRatings, string]> = [
   ['scout', 'Scout'],
   ['chief_data_analyst', 'Chief Data Analyst'],
 ];
-
-function attrColor(val: number): string {
-  if (val >= 16) return 'text-emerald-300 font-bold';
-  if (val >= 13) return 'text-sky-300 font-semibold';
-  if (val >= 10) return 'text-amber-200';
-  return 'text-slate-400';
-}
 
 function readMarketCandidateMeta(member: StaffRecord): {
   availability: StaffMarketCandidate['availability'] | null;
@@ -291,7 +284,9 @@ export const StaffDetailModal: React.FC<StaffDetailModalProps> = ({
                   className="flex items-center justify-between py-1.5 first:pt-0 last:pb-0 text-xs"
                 >
                   <span className="text-slate-300">{STAFF_ATTRIBUTE_LABELS[key]}</span>
-                  <span className={`font-mono ${val !== null ? attrColor(val) : 'text-slate-500'}`}>
+                  <span
+                    className={`font-mono ${val !== null ? attrColorClass(val) : 'text-slate-500'}`}
+                  >
                     {val ?? '--'}
                   </span>
                 </div>
@@ -314,7 +309,9 @@ export const StaffDetailModal: React.FC<StaffDetailModalProps> = ({
                   className="flex items-center justify-between py-1.5 first:pt-0 last:pb-0 text-xs"
                 >
                   <span className="text-slate-300">{STAFF_ATTRIBUTE_LABELS[key]}</span>
-                  <span className={`font-mono ${val !== null ? attrColor(val) : 'text-slate-500'}`}>
+                  <span
+                    className={`font-mono ${val !== null ? attrColorClass(val) : 'text-slate-500'}`}
+                  >
                     {val ?? '--'}
                   </span>
                 </div>
@@ -366,7 +363,7 @@ export const StaffDetailModal: React.FC<StaffDetailModalProps> = ({
                   <span className="text-slate-300">{label}</span>
                   <span
                     className={`font-mono ${
-                      typeof val === 'number' ? attrColor(val) : 'text-slate-500'
+                      typeof val === 'number' ? attrColorClass(val) : 'text-slate-500'
                     }`}
                   >
                     {typeof val === 'number' ? val : '--'}

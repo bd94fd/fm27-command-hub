@@ -9,6 +9,7 @@
  */
 
 import type { MatchLogEntry } from '../types/fm27';
+import { formatSignedDecimal } from './formatting';
 import { classifyMatchEntryBucket, sortMatchesChronologically } from './matchScopeHelpers';
 
 export type RollingXgDirection = 'improving' | 'steady' | 'declining';
@@ -45,10 +46,6 @@ function round2(n: number): number {
   return Number(n.toFixed(2));
 }
 
-function formatSigned(n: number): string {
-  return `${n > 0 ? '+' : ''}${n.toFixed(2)}`;
-}
-
 function buildShortOpponentLabel(opponent: string): string {
   const cleaned = String(opponent || '').trim();
   if (!cleaned) return 'OPP';
@@ -67,16 +64,16 @@ function describeTrendVerdict(
 ): { direction: RollingXgDirection; verdict: string } {
   const attackNote =
     attackDelta >= 0.15
-      ? `Chance creation rising (${formatSigned(attackDelta)})`
+      ? `Chance creation rising (${formatSignedDecimal(attackDelta, 2)})`
       : attackDelta <= -0.15
-        ? `Chance creation dipping (${formatSigned(attackDelta)})`
+        ? `Chance creation dipping (${formatSignedDecimal(attackDelta, 2)})`
         : 'Chance creation steady';
 
   const defenceNote =
     defenceDelta <= -0.15
-      ? `rest defence tightening (${formatSigned(defenceDelta)} xGA)`
+      ? `rest defence tightening (${formatSignedDecimal(defenceDelta, 2)} xGA)`
       : defenceDelta >= 0.15
-        ? `rest defence leaking (${formatSigned(defenceDelta)} xGA)`
+        ? `rest defence leaking (${formatSignedDecimal(defenceDelta, 2)} xGA)`
         : 'rest defence steady';
 
   const direction: RollingXgDirection =
@@ -87,7 +84,7 @@ function describeTrendVerdict(
 
   return {
     direction,
-    verdict: `${windowLabel} avg ${latest.rollingXgFor.toFixed(2)} xG vs ${latest.rollingXgAgainst.toFixed(2)} xGA (${formatSigned(latest.rollingXgDiff)}) — ${attackNote}; ${defenceNote}.`,
+    verdict: `${windowLabel} avg ${latest.rollingXgFor.toFixed(2)} xG vs ${latest.rollingXgAgainst.toFixed(2)} xGA (${formatSignedDecimal(latest.rollingXgDiff, 2)}) — ${attackNote}; ${defenceNote}.`,
   };
 }
 

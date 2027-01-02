@@ -40,6 +40,7 @@ import { InlineMetricStrip } from './shell/InlineMetricStrip';
 import { StatusBadge } from './ui/StatusBadge';
 import { SectionHeading } from './ui/SectionHeading';
 import { formatAge, formatContractExpiry, formatNation } from '../utils/displayValue';
+import { attrColorClass } from '../design/statusTokens';
 import { captureEvent } from '../utils/telemetry';
 
 export interface ScoutTargetDetailModalProps {
@@ -154,13 +155,6 @@ const GK_ATTR_GROUP: Array<{ key: keyof PlayerRecord['attributes']; label: strin
   { key: 'rushingOut', label: 'Rushing Out' },
   { key: 'throwing', label: 'Throwing' },
 ];
-
-function attrToneClass(val: number): string {
-  if (val >= 16) return 'text-emerald-300 font-bold';
-  if (val >= 13) return 'text-sky-300 font-semibold';
-  if (val >= 10) return 'text-amber-200';
-  return 'text-slate-400';
-}
 
 export const ScoutTargetDetailModal: React.FC<ScoutTargetDetailModalProps> = ({
   target,
@@ -1007,7 +1001,7 @@ export const ScoutTargetDetailModal: React.FC<ScoutTargetDetailModalProps> = ({
                         className="flex items-center justify-between text-xs py-0.5"
                       >
                         <span className="text-slate-300">{item.label}</span>
-                        <span className={`font-mono tabular-nums ${attrToneClass(val)}`}>
+                        <span className={`font-mono tabular-nums ${attrColorClass(val)}`}>
                           {val}
                         </span>
                       </div>

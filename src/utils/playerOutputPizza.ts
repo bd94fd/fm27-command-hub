@@ -11,7 +11,7 @@
 import type { PlayerRecord } from '../types/fm27';
 import type { DivisionBenchmarks } from '../types/fmSave';
 import { classifyPositionGroup } from './positionGroup';
-import { formatPlayedMinutes } from './formatting';
+import { formatPlayedMinutes, formatSignedDecimal } from './formatting';
 import { classifyPlayerPositionGroup, computeMedian, isSameBroadCohort } from './percentileCohort';
 import { isFiniteNumber } from './valueGuards';
 
@@ -98,7 +98,6 @@ interface MetricSpec {
 const formatDec2 = (v: number): string => v.toFixed(2);
 const formatDec1 = (v: number): string => v.toFixed(1);
 const formatPct = (v: number): string => `${Math.round(v)}%`;
-const formatSignedDec2 = (v: number): string => `${v > 0 ? '+' : ''}${v.toFixed(2)}`;
 
 const OUTFIELD_METRICS: readonly MetricSpec[] = [
   {
@@ -193,7 +192,7 @@ const GK_METRICS: readonly MetricSpec[] = [
     shortLabel: 'xGP/90',
     domain: 'Goalkeeping',
     extract: (p) => computePer90(p.xGPrevented, p.minutes, { allowNegative: true }),
-    format: formatSignedDec2,
+    format: (v: number) => formatSignedDecimal(v, 2),
   },
   {
     key: 'savesPer90',

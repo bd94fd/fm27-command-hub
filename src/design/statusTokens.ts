@@ -131,6 +131,15 @@ export function getStatusTextClass(tone: SemanticTone): string {
   return STATUS_TONE_CLASSES[tone].text;
 }
 
+/** FM27 attributes run 1–20: 16+ is elite, 13+ strong, 10+ usable. */
+export function attrColorClass(val: number | null): string {
+  if (val === null) return 'text-slate-400';
+  if (val >= 16) return 'text-emerald-300 font-bold';
+  if (val >= 13) return 'text-sky-300 font-semibold';
+  if (val >= 10) return 'text-amber-200';
+  return 'text-slate-400';
+}
+
 export function getAvailabilityTone(kind: AvailabilityStatusKind): SemanticTone {
   switch (kind) {
     case 'banned':

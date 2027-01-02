@@ -43,3 +43,14 @@ export function resolveStandingsZone(
   }
   return 'none';
 }
+
+/**
+ * Returns the canonical Tailwind left-border accent class for a standings zone.
+ * Pass `transparentFallback = true` to preserve border-width alignment on neutral rows.
+ */
+export function getZoneBorderClass(zone: StandingsZone, transparentFallback = false): string {
+  if (zone === 'promotion') return 'border-l-2 border-l-emerald-500';
+  if (zone === 'playoff') return 'border-l-2 border-l-amber-500';
+  if (zone === 'relegation') return 'border-l-2 border-l-rose-500';
+  return transparentFallback ? 'border-l-2 border-l-transparent' : '';
+}

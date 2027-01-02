@@ -283,6 +283,52 @@ export function formatStarRating(
 }
 
 /**
+ * Canonical signed integer formatter (`+3`, `-2`, `0`, `+4%`, or `MISSING_VALUE`).
+ * Rounds finite inputs to the nearest integer, normalizes `-0` to `0`, and keeps
+ * zero unsigned per R977.
+ */
+export function formatSignedInt(
+  value: number | null | undefined,
+  options: { suffix?: string } = {},
+): string {
+  if (typeof value !== 'number' || !Number.isFinite(value)) {
+    return MISSING_VALUE;
+  }
+  const rounded = Math.round(value);
+  const normalized = Object.is(rounded, -0) ? 0 : rounded;
+  const suffix = options.suffix ?? '';
+  if (normalized > 0) {
+    return `+${normalized}${suffix}`;
+  }
+  return `${normalized}${suffix}`;
+}
+
+/**
+ * Canonical signed fixed-decimal formatter (`+1.25`, `-0.40`, `0.00`, or `MISSING_VALUE`).
+ * Pre-rounds to `decimals` before evaluating sign so values like `-0.004` never
+ * render as `-0.00`. Zero renders unsigned by default (`zeroSign: 'none'`, per R977)
+ * or with a leading `+` when `zeroSign: 'plus'` is explicitly requested.
+ */
+export function formatSignedDecimal(
+  value: number | null | undefined,
+  decimals: number,
+  options: { zeroSign?: 'none' | 'plus' } = {},
+): string {
+  if (typeof value !== 'number' || !Number.isFinite(value)) {
+    return MISSING_VALUE;
+  }
+  const rounded = Number(value.toFixed(decimals));
+  const absFormatted = Math.abs(rounded).toFixed(decimals);
+  if (rounded > 0) {
+    return `+${absFormatted}`;
+  }
+  if (rounded < 0) {
+    return `-${absFormatted}`;
+  }
+  return options.zeroSign === 'plus' ? `+${absFormatted}` : absFormatted;
+}
+
+/**
  * Canonical played-minutes formatter (`1,440m`, `0m`, or `MISSING_VALUE`).
  */
 export function formatPlayedMinutes(minutes?: number | null): string {

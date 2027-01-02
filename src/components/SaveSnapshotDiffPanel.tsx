@@ -79,6 +79,8 @@ import {
   formatExactMoney,
   formatExactWeeklyWage,
   formatSignedClubMoney,
+  formatSignedDecimal,
+  formatSignedInt,
   formatSignedWeeklyWageDelta,
   formatStarRating,
   formatWeeklyWage,
@@ -191,19 +193,6 @@ function normalizeJourneyBriefing(
 const DETAIL_TAB_VIRTUALIZE_THRESHOLD = 15;
 const DETAIL_TAB_VIRTUAL_LIST_HEIGHT = 'min(60dvh, 28rem)';
 const DETAIL_TAB_SSR_COUNT = 10;
-
-function formatDecisionSignedNumber(value: number, decimals: number): string {
-  const roundedValue = Number(value.toFixed(decimals));
-  const absFormatted = Math.abs(roundedValue).toFixed(decimals);
-  if (roundedValue > 0) return `+${absFormatted}`;
-  if (roundedValue < 0) return `-${absFormatted}`;
-  return absFormatted;
-}
-
-function formatDecisionSignedInt(value: number): string {
-  if (value > 0) return `+${value}`;
-  return String(value);
-}
 
 function decisionDeltaToneClass(value: number | null, invertGood = false): string {
   if (value === null || value === 0) return 'text-slate-400';
@@ -330,7 +319,7 @@ const DecisionImpactCard: React.FC<DecisionImpactCardProps> = React.memo(
 
     const xgDiffDeltaLabel =
       analysis && analysis.deltas.xgDiffPerMatchDelta !== null
-        ? `${formatDecisionSignedNumber(analysis.deltas.xgDiffPerMatchDelta, 2)} xGD`
+        ? `${formatSignedDecimal(analysis.deltas.xgDiffPerMatchDelta, 2)} xGD`
         : MISSING_VALUE;
 
     return (
@@ -569,7 +558,7 @@ const DecisionImpactCard: React.FC<DecisionImpactCardProps> = React.memo(
                       className={`px-3 py-3 text-center font-mono tabular-nums text-sm font-semibold border-x border-slate-800/80 ${decisionDeltaToneClass(analysis.deltas.ppgDelta)}`}
                     >
                       {analysis.deltas.ppgDelta !== null
-                        ? formatDecisionSignedNumber(analysis.deltas.ppgDelta, 2)
+                        ? formatSignedDecimal(analysis.deltas.ppgDelta, 2)
                         : MISSING_VALUE}
                     </td>
                     <td className="px-4 py-3 text-right font-mono tabular-nums text-lg font-semibold text-white bg-sky-500/5">
@@ -591,8 +580,8 @@ const DecisionImpactCard: React.FC<DecisionImpactCardProps> = React.memo(
                         analysis.deltas.winsDelta - analysis.deltas.lossesDelta,
                       )}`}
                     >
-                      {formatDecisionSignedInt(analysis.deltas.winsDelta)}W /{' '}
-                      {formatDecisionSignedInt(analysis.deltas.lossesDelta)}L
+                      {formatSignedInt(analysis.deltas.winsDelta)}W /{' '}
+                      {formatSignedInt(analysis.deltas.lossesDelta)}L
                     </td>
                     <td className="px-4 py-3 text-right font-mono tabular-nums text-sm font-semibold text-slate-100 bg-sky-500/5">
                       {analysis.after.wins}-{analysis.after.draws}-{analysis.after.losses}
@@ -613,8 +602,8 @@ const DecisionImpactCard: React.FC<DecisionImpactCardProps> = React.memo(
                         analysis.deltas.goalsForDelta - analysis.deltas.goalsAgainstDelta,
                       )}`}
                     >
-                      {formatDecisionSignedInt(analysis.deltas.goalsForDelta)} GF /{' '}
-                      {formatDecisionSignedInt(analysis.deltas.goalsAgainstDelta)} GA
+                      {formatSignedInt(analysis.deltas.goalsForDelta)} GF /{' '}
+                      {formatSignedInt(analysis.deltas.goalsAgainstDelta)} GA
                     </td>
                     <td className="px-4 py-3 text-right font-mono tabular-nums text-sm font-semibold text-slate-100 bg-sky-500/5">
                       {analysis.after.goalsFor}:{analysis.after.goalsAgainst}

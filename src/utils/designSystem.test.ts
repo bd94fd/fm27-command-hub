@@ -2804,7 +2804,7 @@ test('R978 status pill cap & StatusBadge guard: all desktop StatusPillOverflow u
   );
   assert.match(
     squadProgressionSrc,
-    /<StatusBadge[\s\S]*?Net \{formatSignedDelta\(summary\.netDelta\)\}/,
+    /<StatusBadge[\s\S]*?Net \{formatSignedInt\(summary\.netDelta\)\}/,
   );
 });
 

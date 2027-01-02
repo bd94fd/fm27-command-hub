@@ -17,7 +17,7 @@ import {
   TrendingUp,
 } from 'lucide-react';
 import { assignRef, useInlineFocusHandoff } from '../hooks/useInlineFocusHandoff';
-import { formatDisplayDate } from '../utils/formatting';
+import { formatDisplayDate, formatSignedInt } from '../utils/formatting';
 import {
   filterOpponentConquestRows,
   formatOpponentHomeAwayLabel,
@@ -68,10 +68,6 @@ const SORT_COLUMNS: ReadonlyArray<{
   { key: 'goalDiff', label: 'GD', align: 'right' },
   { key: 'ppg', label: 'PPG', align: 'right' },
 ];
-
-function formatSignedGoalDiff(goalDiff: number): string {
-  return goalDiff > 0 ? `+${goalDiff}` : String(goalDiff);
-}
 
 const EMPTY_CONQUEST_ROWS: OpponentConquestRow[] = [];
 
@@ -305,8 +301,7 @@ const OpponentConquestDexPanelInner: React.FC<OpponentConquestDexPanelProps> = (
                     <span className="text-xs text-slate-100 break-words">
                       <strong className="font-semibold">{nem.opponent}</strong> ·{' '}
                       <span className="font-mono tabular-nums">
-                        {nem.wins}W-{nem.draws}D-{nem.losses}L ({formatSignedGoalDiff(nem.goalDiff)}{' '}
-                        GD)
+                        {nem.wins}W-{nem.draws}D-{nem.losses}L ({formatSignedInt(nem.goalDiff)} GD)
                       </span>{' '}
                       · Winless in {nem.played} meetings
                       {nem.lastFacedDate
@@ -495,7 +490,7 @@ const OpponentConquestDexPanelInner: React.FC<OpponentConquestDexPanelProps> = (
                                 : 'text-slate-400'
                           }`}
                         >
-                          {formatSignedGoalDiff(row.goalDiff)}
+                          {formatSignedInt(row.goalDiff)}
                         </td>
                         <td className={NUM_CELL_CLASS}>{row.ppg.toFixed(2)}</td>
                       </tr>

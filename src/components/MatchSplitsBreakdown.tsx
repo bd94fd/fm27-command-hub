@@ -10,7 +10,7 @@ import type {
   MatchVenueFilter,
   VenueSplitRow,
 } from '../utils/matchScopeHelpers';
-import { MISSING_VALUE } from '../utils/formatting';
+import { formatSignedDecimal, MISSING_VALUE } from '../utils/formatting';
 import { SectionHeading } from './ui/SectionHeading';
 
 export interface MatchSplitsBreakdownProps {
@@ -34,10 +34,6 @@ function xgDiffToneClass(xgDiff: number | null): string {
   if (xgDiff > 0) return 'text-emerald-400';
   if (xgDiff < 0) return 'text-rose-400';
   return 'text-slate-300';
-}
-
-function formatSignedXg(value: number): string {
-  return `${value > 0 ? '+' : ''}${value.toFixed(2)}`;
 }
 
 const VENUE_GRID_COLS =
@@ -124,7 +120,9 @@ export const MatchSplitsBreakdown: React.FC<MatchSplitsBreakdownProps> = ({
                 <span
                   className={`font-mono tabular-nums text-right font-semibold whitespace-nowrap ${xgDiffToneClass(row.xgDiffPerMatch)}`}
                 >
-                  {row.xgDiffPerMatch !== null ? formatSignedXg(row.xgDiffPerMatch) : MISSING_VALUE}
+                  {row.xgDiffPerMatch !== null
+                    ? formatSignedDecimal(row.xgDiffPerMatch, 2)
+                    : MISSING_VALUE}
                 </span>
               </button>
             );
@@ -193,7 +191,9 @@ export const MatchSplitsBreakdown: React.FC<MatchSplitsBreakdownProps> = ({
                 <span
                   className={`font-mono tabular-nums text-right font-semibold whitespace-nowrap ${xgDiffToneClass(row.xgDiffPerMatch)}`}
                 >
-                  {row.xgDiffPerMatch !== null ? formatSignedXg(row.xgDiffPerMatch) : MISSING_VALUE}
+                  {row.xgDiffPerMatch !== null
+                    ? formatSignedDecimal(row.xgDiffPerMatch, 2)
+                    : MISSING_VALUE}
                 </span>
               </button>
             );
