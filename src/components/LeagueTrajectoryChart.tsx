@@ -11,6 +11,7 @@ import React, { useMemo, useState } from 'react';
 import { ChartPointInspector } from './charts/ChartPointInspector';
 import { ResponsiveChartFrame } from './charts/ResponsiveChartFrame';
 import { CHART_COLORS } from '../design/chartTokens';
+import { formatSignedInt } from '../utils/formatting';
 import { captureEvent } from '../utils/telemetry';
 import {
   ELO_BASE_RATING,
@@ -48,11 +49,6 @@ function getSeriesColor(
   if (series.isManagedClub) return CHART_COLORS.emerald[500];
   if (series.isNextOpponent) return CHART_COLORS.amber[500];
   return RIVAL_PALETTE[rivalIdx % RIVAL_PALETTE.length];
-}
-
-function formatSignedDelta(delta: number): string {
-  if (delta > 0) return `+${delta}`;
-  return String(delta);
 }
 
 export const LeagueTrajectoryChart: React.FC<LeagueTrajectoryChartProps> = ({
@@ -630,7 +626,7 @@ export const LeagueTrajectoryChart: React.FC<LeagueTrajectoryChartProps> = ({
                       {mode === 'points'
                         ? `${row.points} pts`
                         : mode === 'elo'
-                          ? `${row.eloRating} (${formatSignedDelta(row.eloDelta)})`
+                          ? `${row.eloRating} (${formatSignedInt(row.eloDelta)})`
                           : `${formatOrdinal(row.position)} (${row.points} pts)`}
                     </span>
                   ))}
@@ -690,7 +686,7 @@ export const LeagueTrajectoryChart: React.FC<LeagueTrajectoryChartProps> = ({
                         style={{ backgroundColor: s.color }}
                       />
                       <span>
-                        {s.clubName} ({s.currentRating} {formatSignedDelta(s.currentDelta)})
+                        {s.clubName} ({s.currentRating} {formatSignedInt(s.currentDelta)})
                       </span>
                     </span>
                   ))

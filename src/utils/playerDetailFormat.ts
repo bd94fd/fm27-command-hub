@@ -5,19 +5,11 @@
 
 import type { PlayerRecord } from '../types/fm27';
 import { getDurabilityTone, getStatusBadgeClass } from '../design/statusTokens';
+export { attrColorClass } from '../design/statusTokens';
 
 export interface AttrRowItem {
   label: string;
   value: number | null;
-}
-
-/** FM27 attributes run 1–20: 16+ is elite, 13+ strong, 10+ usable. */
-export function attrColorClass(val: number | null): string {
-  if (val === null) return 'text-slate-400';
-  if (val >= 16) return 'text-emerald-300 font-bold';
-  if (val >= 13) return 'text-sky-300 font-semibold';
-  if (val >= 10) return 'text-amber-200';
-  return 'text-slate-400';
 }
 
 /** Familiarity badges on the pitch map: 18+ is natural, 9 and under is a stretch. */

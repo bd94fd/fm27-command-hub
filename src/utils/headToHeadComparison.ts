@@ -20,7 +20,12 @@ import {
 } from './comparisonPlayerNormalizer';
 import { evaluateDualPhaseRoles } from './dualPhaseRoleEngine';
 import { isGoalkeeperPosition } from './goalkeeperHelpers';
-import { DEFAULT_CURRENCY_SYMBOL, formatWeeklyWage, type CurrencySymbol } from './formatting';
+import {
+  DEFAULT_CURRENCY_SYMBOL,
+  formatSignedDecimal,
+  formatWeeklyWage,
+  type CurrencySymbol,
+} from './formatting';
 
 export type HeadToHeadSide = 'left' | 'right' | 'even';
 
@@ -305,7 +310,6 @@ export function buildHeadToHeadComparison(
   const formatPct = (v: number): string => `${Math.round(v)}%`;
   const formatDec2 = (v: number): string => v.toFixed(2);
   const formatDec1 = (v: number): string => v.toFixed(1);
-  const formatSignedDec2 = (v: number): string => `${v > 0 ? '+' : ''}${v.toFixed(2)}`;
 
   const profileRows: HeadToHeadMetricRow[] = [
     buildRow({
@@ -390,7 +394,7 @@ export function buildHeadToHeadComparison(
                   rightHasMins && isFiniteNum(rightInput.xGPrevented)
                     ? rightInput.xGPrevented
                     : null,
-                format: formatSignedDec2,
+                format: (v: number) => formatSignedDecimal(v, 2),
                 minDelta: 0.25,
               }),
             ]
@@ -505,7 +509,7 @@ export function buildHeadToHeadComparison(
           category: 'Shot Stopping',
           winner,
           winnerName,
-          detail: `${winnerName} leads xG prevented (${formatSignedDec2(lXgp)} vs ${formatSignedDec2(rXgp)}).`,
+          detail: `${winnerName} leads xG prevented (${formatSignedDecimal(lXgp, 2)} vs ${formatSignedDecimal(rXgp, 2)}).`,
         });
       }
     } else {

@@ -30,6 +30,8 @@ import {
   formatClubMoney,
   formatDisplayDate,
   formatPlayedMinutes,
+  formatSignedDecimal,
+  formatSignedInt,
   MISSING_VALUE,
 } from '../../utils/formatting';
 import { nextWindowLimit, takeLeadingWindow } from '../../utils/listWindow';
@@ -60,14 +62,6 @@ function stalledActionTone(actionTag: StalledU23ActionTag): 'info' | 'warning' |
   if (actionTag === 'Loan Out') return 'info';
   if (actionTag === 'Sell-High') return 'critical';
   return 'warning';
-}
-
-function formatSignedDelta(value: number, suffix = ''): string {
-  return `${value > 0 ? `+${value}` : value}${suffix}`;
-}
-
-function formatSignedFixed(value: number): string {
-  return `${value > 0 ? '+' : ''}${value.toFixed(2)}`;
 }
 
 function indexByUid<T extends { uid?: number }>(items: readonly T[]): Map<number, T> {
@@ -685,7 +679,7 @@ export const SquadProgressionView: React.FC<SquadProgressionViewProps> = ({
                           <span className="text-emerald-400 font-semibold">
                             {mentoredAvgDet === null
                               ? 'No Det delta'
-                              : `${formatSignedFixed(mentoredAvgDet)} avg Det`}
+                              : `${formatSignedDecimal(mentoredAvgDet, 2)} avg Det`}
                           </span>{' '}
                           (mentored U22)
                           {' · '}
@@ -790,7 +784,7 @@ export const SquadProgressionView: React.FC<SquadProgressionViewProps> = ({
                                 >
                                   {avg === null
                                     ? 'No Det delta'
-                                    : `${formatSignedFixed(avg)} avg Det`}
+                                    : `${formatSignedDecimal(avg, 2)} avg Det`}
                                 </div>
                                 <div className="type-meta text-slate-400">
                                   {cohort.metrics.improvedCount} rose ·{' '}
@@ -817,7 +811,7 @@ export const SquadProgressionView: React.FC<SquadProgressionViewProps> = ({
                                   ({grp.youngsterCount} U22 ·{' '}
                                   {grp.avgDeterminationDelta === null
                                     ? '0.00'
-                                    : formatSignedFixed(grp.avgDeterminationDelta)}{' '}
+                                    : formatSignedDecimal(grp.avgDeterminationDelta, 2)}{' '}
                                   Det)
                                 </span>
                               </span>
@@ -851,7 +845,7 @@ export const SquadProgressionView: React.FC<SquadProgressionViewProps> = ({
                                   )}
                                   {t.determinationDelta !== null && t.determinationDelta !== 0 && (
                                     <span className="font-mono tabular-nums font-bold">
-                                      Det {formatSignedDelta(t.determinationDelta)}
+                                      Det {formatSignedInt(t.determinationDelta)}
                                     </span>
                                   )}
                                 </StatusBadge>
@@ -1114,7 +1108,7 @@ export const SquadProgressionView: React.FC<SquadProgressionViewProps> = ({
                                   prospect.netDelta < 0 ? 'text-rose-400' : 'text-slate-400'
                                 }`}
                               >
-                                {formatSignedDelta(prospect.netDelta)}
+                                {formatSignedInt(prospect.netDelta)}
                               </span>
                             </div>
 
@@ -1125,14 +1119,14 @@ export const SquadProgressionView: React.FC<SquadProgressionViewProps> = ({
                               <span
                                 title={
                                   prospect.roleFitPct !== null
-                                    ? `${prospect.roleFitPct}% (${formatSignedDelta(prospect.roleFitDelta, '%')})`
+                                    ? `${prospect.roleFitPct}% (${formatSignedInt(prospect.roleFitDelta, { suffix: '%' })})`
                                     : undefined
                                 }
                                 className={`text-xs font-mono tabular-nums font-semibold ${
                                   prospect.roleFitDelta < 0 ? 'text-rose-400' : 'text-slate-400'
                                 }`}
                               >
-                                {formatSignedDelta(prospect.roleFitDelta, '%')}
+                                {formatSignedInt(prospect.roleFitDelta, { suffix: '%' })}
                               </span>
                             </div>
 
@@ -1264,7 +1258,7 @@ export const SquadProgressionView: React.FC<SquadProgressionViewProps> = ({
                               size="sm"
                               className="font-mono tabular-nums font-bold"
                             >
-                              Net {formatSignedDelta(summary.netDelta)}
+                              Net {formatSignedInt(summary.netDelta)}
                             </StatusBadge>
                           </div>
                         </div>

@@ -456,3 +456,61 @@ test('R966: loaned-out players without explicit isLoanedOut flag delegate to isL
   );
   assert.ok(incomingAdvice && incomingAdvice.tags.includes('Loaned In'));
 });
+
+test('R983: isLoanedOutSquadPlayer covers explicit flag, non-loans, incoming parent metadata, and teamType mismatch', async () => {
+  // Explicit isLoanedOut flag always returns true
+  assert.equal(isLoanedOutSquadPlayer({ isLoanedOut: true }), true);
+  assert.equal(isLoanedOutSquadPlayer({ isLoanedOut: true, onLoan: false }), true);
+
+  // Non-loan players return false
+  assert.equal(isLoanedOutSquadPlayer({}), false);
+  assert.equal(isLoanedOutSquadPlayer({ onLoan: false, ownerTeamType: 0, teamType: 5 }), false);
+
+  // Incoming loans with parentClub or parentClubUid return false even when teamType differs
+  assert.equal(
+    isLoanedOutSquadPlayer({
+      onLoan: true,
+      ownerTeamType: 0,
+      teamType: 5,
+      loanDetails: { parentClub: 'Parent FC', parentClubUid: null },
+    }),
+    false,
+  );
+  assert.equal(
+    isLoanedOutSquadPlayer({
+      onLoan: true,
+      ownerTeamType: 0,
+      teamType: 5,
+      loanDetails: { parentClub: null, parentClubUid: 42 },
+    }),
+    false,
+  );
+  assert.equal(
+    isLoanedOutSquadPlayer({
+      onLoan: true,
+      ownerTeamType: 0,
+      teamType: 5,
+      loanDetails: { parentClub: null, parentClubUid: 0 },
+    }),
+    false,
+  );
+
+  // Mismatched numeric ownerTeamType vs teamType without parent metadata returns true
+  assert.equal(
+    isLoanedOutSquadPlayer({
+      onLoan: true,
+      ownerTeamType: 0,
+      teamType: 5,
+      loanDetails: null,
+    }),
+    true,
+  );
+  // Matching team types or missing numeric team types return false
+  assert.equal(isLoanedOutSquadPlayer({ onLoan: true, ownerTeamType: 0, teamType: 0 }), false);
+  assert.equal(isLoanedOutSquadPlayer({ onLoan: true, ownerTeamType: 0, teamType: null }), false);
+  assert.equal(isLoanedOutSquadPlayer({ onLoan: true, ownerTeamType: null, teamType: 5 }), false);
+
+  // squadPoolSummary re-exports the exact same canonical predicate
+  const { isLoanedOutSquadPlayer: reExported } = await import('./squadPoolSummary');
+  assert.equal(reExported, isLoanedOutSquadPlayer);
+});

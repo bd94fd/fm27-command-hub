@@ -11,8 +11,8 @@
 import React, { useMemo, useState } from 'react';
 import { RotateCcw, Upload } from 'lucide-react';
 import type { CompetitionRegistrationRules } from '../types/fmSave';
-import type { StandingsZone } from '../utils/divisionComparison';
-import { formatOrdinal } from '../utils/formatting';
+import { getZoneBorderClass, type StandingsZone } from '../utils/standingsZone';
+import { formatOrdinal, formatSignedInt } from '../utils/formatting';
 import type { SeasonRecapLeagueSnapshot } from '../utils/seasonRecapAwards';
 import {
   buildSeasonTurningPoints,
@@ -70,18 +70,6 @@ function getZoneShortBadge(
   if (zone === 'playoff') return { label: 'PO', tone: 'warning' };
   if (zone === 'relegation') return { label: 'REL', tone: 'critical' };
   return null;
-}
-
-function getZoneBorderClass(zone: StandingsZone): string {
-  if (zone === 'promotion') return 'border-l-2 border-l-emerald-500';
-  if (zone === 'playoff') return 'border-l-2 border-l-amber-500';
-  if (zone === 'relegation') return 'border-l-2 border-l-rose-500';
-  return '';
-}
-
-function formatSignedNumber(value: number): string {
-  if (value > 0) return `+${value}`;
-  return String(value);
 }
 
 function formatPlaceDelta(delta: number): string {
@@ -468,7 +456,7 @@ export const SeasonTurningPointsPanel: React.FC<SeasonTurningPointsPanelProps> =
                 value: formatOrdinal(summary.simulatedPosition),
                 sublabel: `${summary.simulatedPoints} pts · ${formatPlaceDelta(summary.positionDelta)}${
                   summary.goalDiffDelta !== 0
-                    ? ` · ${formatSignedNumber(summary.goalDiffDelta)} GD`
+                    ? ` · ${formatSignedInt(summary.goalDiffDelta)} GD`
                     : ''
                 }${simulatedZoneLabel ? ` · ${simulatedZoneLabel}` : ''}`,
                 valueClassName: summaryToneClass,
@@ -591,7 +579,7 @@ export const SeasonTurningPointsPanel: React.FC<SeasonTurningPointsPanelProps> =
                               : 'text-slate-300'
                         }`}
                       >
-                        {formatSignedNumber(row.goalDifference)}
+                        {formatSignedInt(row.goalDifference)}
                       </td>
                       <td
                         className={`py-2 px-2 text-right ${
@@ -612,7 +600,7 @@ export const SeasonTurningPointsPanel: React.FC<SeasonTurningPointsPanelProps> =
                         )}
                         {row.pointsDelta !== 0 && (
                           <span className="ml-1 type-meta text-slate-400">
-                            ({formatSignedNumber(row.pointsDelta)} pts)
+                            ({formatSignedInt(row.pointsDelta)} pts)
                           </span>
                         )}
                       </td>

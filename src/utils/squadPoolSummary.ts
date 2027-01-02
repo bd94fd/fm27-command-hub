@@ -1,5 +1,8 @@
 import type { PlayerRecord, SquadUnitLabel } from '../types/fm27';
 import { hasRecordedAppearances } from './attributeValidity';
+import { isLoanedOutSquadPlayer } from './playerIdentity';
+
+export { isLoanedOutSquadPlayer };
 
 export interface SquadUnitPlayerLike {
   teamSlot?: number | null;
@@ -73,20 +76,6 @@ export function mapTeamTypeCodeToSquadUnit(
     default:
       return teamType >= 10 ? 'U18' : 'Reserves';
   }
-}
-
-export function isLoanedOutSquadPlayer(player: SquadUnitPlayerLike): boolean {
-  if (player.isLoanedOut === true) return true;
-  if (player.onLoan !== true) return false;
-  // Loaned-in players carry a parentClub / parentClubUid in loanDetails.
-  if (player.loanDetails?.parentClub || player.loanDetails?.parentClubUid != null) {
-    return false;
-  }
-  return (
-    typeof player.ownerTeamType === 'number' &&
-    typeof player.teamType === 'number' &&
-    player.ownerTeamType !== player.teamType
-  );
 }
 
 function isValidTeamTypeCode(value: number | null | undefined): value is number {

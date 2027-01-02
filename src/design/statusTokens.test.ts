@@ -4,6 +4,7 @@ import {
   STATUS_PILL_CAPS,
   STATUS_PRIORITY,
   STATUS_TONE_CLASSES,
+  attrColorClass,
   getAssignedSlotTone,
   getAvailabilityTone,
   getClubDnaFitTone,
@@ -297,5 +298,17 @@ describe('statusTokens (R192 semantic status registry)', () => {
     assert.equal(getPositionalDepthCountTone('Succession Gap', 0), 'neutral');
     assert.equal(getPositionalDepthCountTone('Overstocked', 1), 'warning');
     assert.equal(getPositionalDepthCountTone('Overstocked', 0), 'neutral');
+  });
+
+  it('R983: attrColorClass maps 1-20 attribute tiers and null values to approved semantic classes', () => {
+    assert.equal(attrColorClass(null), 'text-slate-400');
+    assert.equal(attrColorClass(20), 'text-emerald-300 font-bold');
+    assert.equal(attrColorClass(16), 'text-emerald-300 font-bold');
+    assert.equal(attrColorClass(15), 'text-sky-300 font-semibold');
+    assert.equal(attrColorClass(13), 'text-sky-300 font-semibold');
+    assert.equal(attrColorClass(12), 'text-amber-200');
+    assert.equal(attrColorClass(10), 'text-amber-200');
+    assert.equal(attrColorClass(9), 'text-slate-400');
+    assert.equal(attrColorClass(1), 'text-slate-400');
   });
 });

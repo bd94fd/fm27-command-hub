@@ -13,39 +13,15 @@
  */
 
 import type { PlayerRecord } from '../types/fm27';
+import { isLoanedOutSquadPlayer, type LoanedOutPlayerLike } from './playerIdentity';
+
+export { isLoanedOutSquadPlayer, type LoanedOutPlayerLike };
 
 export type LoanSemanticsPlayer = Partial<
   Pick<PlayerRecord, 'onLoan' | 'onTrial' | 'wagePw' | 'loanDetails' | 'teamType' | 'ownerTeamType'>
 > & {
   isLoanedOut?: boolean;
 };
-
-export interface LoanedOutPlayerLike {
-  onLoan?: boolean;
-  isLoanedOut?: boolean;
-  teamType?: number | null;
-  ownerTeamType?: number | null;
-  loanDetails?: { parentClub?: string | null; parentClubUid?: number | null } | null;
-}
-
-/**
- * True when a squad entry represents a club-owned player sent OUT on loan
- * (explicit `isLoanedOut === true`, or `onLoan === true` without incoming
- * `parentClub` metadata and with `ownerTeamType !== teamType`).
- */
-export function isLoanedOutSquadPlayer(player: LoanedOutPlayerLike): boolean {
-  if (player.isLoanedOut === true) return true;
-  if (player.onLoan !== true) return false;
-  // Loaned-in players carry a parentClub / parentClubUid in loanDetails.
-  if (player.loanDetails?.parentClub || player.loanDetails?.parentClubUid != null) {
-    return false;
-  }
-  return (
-    typeof player.ownerTeamType === 'number' &&
-    typeof player.teamType === 'number' &&
-    player.ownerTeamType !== player.teamType
-  );
-}
 
 /**
  * True when an active `players[]` entry is an incoming borrowed player

@@ -11,6 +11,7 @@
 
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Pause, Play, SkipBack, SkipForward } from 'lucide-react';
+import { formatSignedInt } from '../utils/formatting';
 import {
   formatOrdinal,
   type StandingsRaceClubEntry,
@@ -38,11 +39,6 @@ function readReducedMotionPreference(): boolean {
     return false;
   }
   return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-}
-
-function formatSignedNumber(value: number): string {
-  if (value > 0) return `+${value}`;
-  return String(value);
 }
 
 function getCutlineStyles(zone: StandingsRaceZoneCutline['zone']): {
@@ -295,8 +291,8 @@ export const StandingsRaceReplay: React.FC<StandingsRaceReplayProps> = ({
       club.points <= 0
         ? 0
         : Math.max(8, Math.min(100, Math.round((club.points / leaderPoints) * 100)));
-    const gdLabel = formatSignedNumber(club.goalDifference);
-    const deltaLabel = formatSignedNumber(club.rankDelta5);
+    const gdLabel = formatSignedInt(club.goalDifference);
+    const deltaLabel = formatSignedInt(club.rankDelta5);
 
     const rowStyle = club.isManagedClub
       ? 'bg-emerald-500/10 border-l-2 border-emerald-500'

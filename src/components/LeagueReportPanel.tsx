@@ -41,10 +41,13 @@ import {
 } from '../utils/divisionComparison';
 import {
   formatClubMoney,
+  formatSignedDecimal,
+  formatSignedInt,
   formatSignedWeeklyWageDelta,
   formatWeeklyWage,
   MISSING_VALUE,
 } from '../utils/formatting';
+import { getZoneBorderClass } from '../utils/standingsZone';
 import { buildProjectedWageRoomSummary } from '../utils/projectedWageRoom';
 import {
   buildLeagueEloSeries,
@@ -264,13 +267,6 @@ type SortKey =
   | 'weeklyWageBill'
   | 'avgAge';
 
-function getZoneBorderClass(zone: StandingsZone): string {
-  if (zone === 'promotion') return 'border-l-2 border-l-emerald-500';
-  if (zone === 'playoff') return 'border-l-2 border-l-amber-500';
-  if (zone === 'relegation') return 'border-l-2 border-l-rose-500';
-  return 'border-l-2 border-l-transparent';
-}
-
 interface ZoneBadgeMeta {
   readonly code: 'P' | 'PO' | 'R';
   readonly label: 'Promotion' | 'Playoffs' | 'Relegation';
@@ -315,16 +311,6 @@ function getFormBadgeClass(result: string): string {
 
 function formatNullableInt(value: number | null): string {
   return value === null || !Number.isFinite(value) ? MISSING_VALUE : String(value);
-}
-
-function formatGoalDiff(gd: number): string {
-  if (!Number.isFinite(gd)) return MISSING_VALUE;
-  return gd > 0 ? `+${gd}` : String(gd);
-}
-
-function formatSignedDelta(delta: number | null): string {
-  if (delta === null || !Number.isFinite(delta)) return MISSING_VALUE;
-  return delta >= 0 ? `+${delta.toFixed(1)}` : delta.toFixed(1);
 }
 
 export const LeagueReportPanel: React.FC<LeagueReportPanelProps> = React.memo(
@@ -1077,7 +1063,7 @@ export const LeagueReportPanel: React.FC<LeagueReportPanelProps> = React.memo(
                   : 'text-slate-400'
             }
           >
-            {formatGoalDiff(row.goalDifference)}
+            {formatSignedInt(row.goalDifference)}
           </span>
         )),
         numCol(
@@ -1956,7 +1942,7 @@ export const LeagueReportPanel: React.FC<LeagueReportPanelProps> = React.memo(
                     getRowKey={(row) => `proj-${row.clubUid}-${row.clubName}`}
                     containerClassName="overflow-x-auto"
                     rowClassName={(row) => {
-                      const zoneCls = getZoneBorderClass(row.zone);
+                      const zoneCls = getZoneBorderClass(row.zone, true);
                       if (row.isManagedClub) {
                         return `${zoneCls} bg-emerald-500/15 transition-colors`;
                       }
@@ -2330,7 +2316,7 @@ export const LeagueReportPanel: React.FC<LeagueReportPanelProps> = React.memo(
                     }
                     containerClassName="overflow-x-auto"
                     rowClassName={(row) => {
-                      const zoneCls = getZoneBorderClass(row.zone);
+                      const zoneCls = getZoneBorderClass(row.zone, true);
                       if (row.isManagedClub) {
                         return `${zoneCls} bg-emerald-500/15 transition-colors`;
                       }
@@ -2753,7 +2739,7 @@ export const LeagueReportPanel: React.FC<LeagueReportPanelProps> = React.memo(
                                                 : 'text-amber-400'
                                           }`}
                                         >
-                                          {formatSignedDelta(attr.delta)}
+                                          {formatSignedDecimal(attr.delta, 1)}
                                         </span>
                                       </div>
                                     </div>

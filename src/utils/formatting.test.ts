@@ -22,6 +22,8 @@ import {
   formatPlayedMinutes,
   formatSignedClubMoney,
   formatSignedCompactWeeklyWage,
+  formatSignedDecimal,
+  formatSignedInt,
   formatSignedWeeklyWageDelta,
   formatStarRating,
   formatWeeklyAmount,
@@ -737,4 +739,41 @@ test('R977: unsigned zero in formatSignedClubMoney and hardened formatting contr
     'src/components/LeaguePlayerLeadersView.tsx',
   );
   assert.ok(multilineMinutesHits.some((h) => h.includes('[raw-minutes-unit]')));
+});
+
+test('R983: formatSignedInt formats signed integers with optional suffix, unsigned zero, and MISSING_VALUE guards', () => {
+  assert.equal(formatSignedInt(5), '+5');
+  assert.equal(formatSignedInt(-3), '-3');
+  assert.equal(formatSignedInt(0), '0');
+  assert.equal(formatSignedInt(-0), '0');
+  assert.equal(formatSignedInt(-0.4), '0');
+  assert.equal(formatSignedInt(0.4), '0');
+  assert.equal(formatSignedInt(4, { suffix: '%' }), '+4%');
+  assert.equal(formatSignedInt(-2, { suffix: '%' }), '-2%');
+  assert.equal(formatSignedInt(0, { suffix: '%' }), '0%');
+  assert.equal(formatSignedInt(null), MISSING_VALUE);
+  assert.equal(formatSignedInt(undefined), MISSING_VALUE);
+  assert.equal(formatSignedInt(Number.NaN), MISSING_VALUE);
+  assert.equal(formatSignedInt(Number.POSITIVE_INFINITY), MISSING_VALUE);
+  assert.equal(formatSignedInt(Number.NEGATIVE_INFINITY), MISSING_VALUE);
+});
+
+test('R983: formatSignedDecimal pre-rounds before sign, preserves unsigned zero by default, and supports zeroSign plus', () => {
+  assert.equal(formatSignedDecimal(1.234, 2), '+1.23');
+  assert.equal(formatSignedDecimal(-1.234, 2), '-1.23');
+  assert.equal(formatSignedDecimal(0.5, 1), '+0.5');
+  assert.equal(formatSignedDecimal(-0.5, 1), '-0.5');
+  assert.equal(formatSignedDecimal(0, 2), '0.00');
+  assert.equal(formatSignedDecimal(-0, 2), '0.00');
+  assert.equal(formatSignedDecimal(-0.004, 2), '0.00');
+  assert.equal(formatSignedDecimal(0.004, 2), '0.00');
+  assert.equal(formatSignedDecimal(-0.006, 2), '-0.01');
+  assert.equal(formatSignedDecimal(-0.004, 2, { zeroSign: 'plus' }), '+0.00');
+  assert.equal(formatSignedDecimal(0, 1, { zeroSign: 'plus' }), '+0.0');
+  assert.equal(formatSignedDecimal(0, 1, { zeroSign: 'none' }), '0.0');
+  assert.equal(formatSignedDecimal(null, 2), MISSING_VALUE);
+  assert.equal(formatSignedDecimal(undefined, 2), MISSING_VALUE);
+  assert.equal(formatSignedDecimal(Number.NaN, 2), MISSING_VALUE);
+  assert.equal(formatSignedDecimal(Number.POSITIVE_INFINITY, 2), MISSING_VALUE);
+  assert.equal(formatSignedDecimal(Number.NEGATIVE_INFINITY, 2), MISSING_VALUE);
 });
