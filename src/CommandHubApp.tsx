@@ -28,7 +28,6 @@ import { EMPTY_CLUB_META } from './data/squadData';
 import { VERIFIED_FM27_PATCH_LABEL } from './data/fm27PatchVersion';
 import { MatchLogEntry, PlayerRecord } from './types/fm27';
 import { parsePwaLaunchParams, usePwaLifecycle } from './hooks/usePwaLifecycle';
-import { formatManualUpdateCheckToast } from './utils/pwaUpdateCheck';
 import { useMobileKeyboard } from './hooks/useMobileKeyboard';
 import { useIsMobileViewport } from './hooks/useIsMobileViewport';
 import { useAppNavigation, type ActiveTab } from './hooks/useAppNavigation';
@@ -1594,9 +1593,11 @@ export function CommandHubApp({
   }, [pwa, showGlobalToast]);
 
   const handleCheckForUpdate = useCallback(() => {
-    void pwa.checkForUpdate().then((outcome) => {
-      showGlobalToast(formatManualUpdateCheckToast(outcome));
-    });
+    void Promise.all([pwa.checkForUpdate(), import('./utils/pwaUpdateCheck')]).then(
+      ([outcome, { formatManualUpdateCheckToast }]) => {
+        showGlobalToast(formatManualUpdateCheckToast(outcome));
+      },
+    );
   }, [pwa, showGlobalToast]);
 
   const handleClearExternalFmFile = useCallback(() => {

@@ -8,15 +8,7 @@ import { resolveDevicePreferenceStorage } from '../utils/browserStorage';
 import { useIsMobileViewport } from './useIsMobileViewport';
 import { requestPersistentStorageOnce } from '../utils/persistentStorage';
 import { captureEvent } from '../utils/telemetry';
-import {
-  bindRegistrationUpdateListeners,
-  checkRegistrationForUpdateNow,
-  isUpdateCheckDue,
-  MANUAL_UPDATE_CHECK_TIMEOUT_MS,
-  racePromiseWithTimeout,
-  resolveForegroundUpdateIntervalMs,
-  type ManualUpdateCheckOutcome,
-} from '../utils/pwaUpdateCheck';
+import type { ManualUpdateCheckOutcome } from '../utils/pwaUpdateCheck';
 
 export const PWA_INSTALL_DISMISSED_KEY = 'fm27_pwa_install_dismissed_v1';
 
@@ -303,96 +295,23 @@ export function usePwaLifecycle(options?: {
     }
 
     let cancelled = false;
-    let hadController = Boolean(navigator.serviceWorker.controller);
-    let unbindRegistration: (() => void) | null = null;
-
-    const markWaiting = (worker: ServiceWorker | null) => {
-      if (cancelled || !worker) return;
-      waitingWorkerRef.current = worker;
-      setUpdateAvailable(true);
-      setUpdateDismissed(false);
-    };
-
-    const handleControllerChange = () => {
-      const action = resolveControllerChangeAction({
-        hadController,
-        updateRequested: updateRequestedRef.current,
-        isReloading: reloadingRef.current,
-      });
-      if (!hadController) {
-        hadController = true;
-      }
-      if (action === 'ignore') return;
-      if (action === 'reload') {
-        reloadingRef.current = true;
-        window.location.reload();
-        return;
-      }
-      if (cancelled) return;
-      waitingWorkerRef.current = null;
-      setUpdateAvailable(true);
-      setUpdateDismissed(false);
-    };
-
-    navigator.serviceWorker.addEventListener('controllerchange', handleControllerChange);
-
-    const checkForUpdateOnForeground = () => {
-      if (cancelled) return;
-      if (typeof document !== 'undefined' && document.visibilityState !== 'visible') {
-        return;
-      }
-      if (typeof navigator !== 'undefined' && navigator.onLine === false) {
-        return;
-      }
-      const reg = registrationRef.current;
-      if (!reg) return;
-      const now = Date.now();
-      if (
-        !isUpdateCheckDue(lastUpdateCheckAtRef.current, now, resolveForegroundUpdateIntervalMs())
-      ) {
-        return;
-      }
-      lastUpdateCheckAtRef.current = now;
-      void reg.update().catch(() => {
-        // Offline or the host refused the check; the next foreground visit retries.
-      });
-    };
-
-    document.addEventListener('visibilitychange', checkForUpdateOnForeground);
-
-    const attachRegistration = (reg: ServiceWorkerRegistration | undefined) => {
-      if (cancelled || !reg) return;
-      registrationRef.current = reg;
-      // The browser already checked during this load, so wait a full interval before
-      // asking again. A waiting or already-installing worker still prompts now.
-      lastUpdateCheckAtRef.current = Date.now();
-      unbindRegistration?.();
-      unbindRegistration = bindRegistrationUpdateListeners(
-        reg,
-        () => Boolean(navigator.serviceWorker.controller),
-        (worker) => markWaiting(worker),
-      );
-    };
-    attachRegistrationRef.current = attachRegistration;
-
-    void registerServiceWorkerRef
-      .current()
-      .then((registered) => {
+    let detachLifecycle: (() => void) | null = null;
+    void import('./pwaServiceWorkerRuntime')
+      .then(({ attachServiceWorkerLifecycle }) => {
         if (cancelled) return;
-        if (registered) {
-          attachRegistration(registered);
-          return;
-        }
-        return navigator.serviceWorker.getRegistration().then((reg) => {
-          if (cancelled) return;
-          if (reg) {
-            attachRegistration(reg);
-          } else {
-            return navigator.serviceWorker.ready.then((readyReg) => {
-              if (cancelled) return;
-              attachRegistration(readyReg);
-            });
-          }
+        detachLifecycle = attachServiceWorkerLifecycle({
+          registerServiceWorker: () => registerServiceWorkerRef.current(),
+          resolveControllerChangeAction,
+          registrationRef,
+          waitingWorkerRef,
+          updateRequestedRef,
+          reloadingRef,
+          lastUpdateCheckAtRef,
+          attachRegistrationRef,
+          onUpdateAvailable: () => {
+            setUpdateAvailable(true);
+            setUpdateDismissed(false);
+          },
         });
       })
       .catch(() => {
@@ -401,11 +320,7 @@ export function usePwaLifecycle(options?: {
 
     return () => {
       cancelled = true;
-      attachRegistrationRef.current = null;
-      document.removeEventListener('visibilitychange', checkForUpdateOnForeground);
-      navigator.serviceWorker.removeEventListener('controllerchange', handleControllerChange);
-      unbindRegistration?.();
-      unbindRegistration = null;
+      detachLifecycle?.();
     };
   }, []);
 
@@ -482,33 +397,17 @@ export function usePwaLifecycle(options?: {
     }
     setIsCheckingForUpdate(true);
     try {
-      let reg = registrationRef.current;
-      if (!reg) {
-        const lookup = await racePromiseWithTimeout(
-          navigator.serviceWorker.getRegistration(),
-          MANUAL_UPDATE_CHECK_TIMEOUT_MS,
-        );
-        if (lookup.status === 'timed-out') {
-          return 'timed-out';
-        }
-        if (lookup.status === 'resolved' && lookup.value) {
-          reg = lookup.value;
-          attachRegistrationRef.current?.(reg);
-          registrationRef.current = reg;
-        }
-      }
-      lastUpdateCheckAtRef.current = Date.now();
-      return await checkRegistrationForUpdateNow(
-        reg,
-        () => Boolean(navigator.serviceWorker.controller),
-        (worker) => {
-          waitingWorkerRef.current = worker;
+      const { runManualServiceWorkerUpdateCheck } = await import('./pwaServiceWorkerRuntime');
+      return await runManualServiceWorkerUpdateCheck({
+        registrationRef,
+        waitingWorkerRef,
+        lastUpdateCheckAtRef,
+        attachRegistrationRef,
+        onUpdateAvailable: () => {
           setUpdateAvailable(true);
           setUpdateDismissed(false);
         },
-        navigator.onLine !== false,
-        MANUAL_UPDATE_CHECK_TIMEOUT_MS,
-      );
+      });
     } finally {
       setIsCheckingForUpdate(false);
     }

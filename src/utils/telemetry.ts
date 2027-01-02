@@ -10,9 +10,12 @@
  */
 
 import { isShareLinkSession } from '../hooks/useShareSummary';
-import { normalizeErrorDetails, redactSensitiveText, sanitizeErrorContext } from './errorRedaction';
+import type {
+  normalizeErrorDetails as NormalizeErrorDetailsFn,
+  redactSensitiveText as RedactSensitiveTextFn,
+  sanitizeErrorContext as SanitizeErrorContextFn,
+} from './errorRedaction';
 import { createLazySubscription } from './preferenceChannel';
-import { RESIZE_OBSERVER_LOOP_ERROR_PATTERNS } from './resizeObserverNoise';
 import { normalizeSentryRelease } from './sentryRelease';
 import {
   clearTabAnalyticsStorage,
@@ -406,6 +409,12 @@ interface QueuedTelemetryEvent {
 }
 
 interface QueuedSentryException {
+  error: unknown;
+  context?: CaptureExceptionContext;
+  activeTab: string | null;
+}
+
+interface SanitizedSentryPayload {
   error: Error;
   context?: SentryCaptureContext;
 }
@@ -419,6 +428,11 @@ let posthogInitialized = false;
 let posthogInitializing = false;
 let posthogUnavailable = false;
 let posthogClient: PostHogClientLike | null = null;
+let errorRedactionApi: {
+  normalizeErrorDetails: typeof NormalizeErrorDetailsFn;
+  redactSensitiveText: typeof RedactSensitiveTextFn;
+  sanitizeErrorContext: typeof SanitizeErrorContextFn;
+} | null = null;
 let telemetryCatalogApi: {
   isAllowListedAnalyticsEvent: typeof IsAllowListedAnalyticsEventFn;
   sanitizeAnalyticsProperties: typeof SanitizeAnalyticsPropertiesFn;
@@ -446,21 +460,24 @@ function isTelemetryBlocked(): boolean {
 function buildSanitizedSentryPayload(
   error: unknown,
   context?: CaptureExceptionContext,
-): QueuedSentryException {
-  const details = normalizeErrorDetails(error);
+  capturedTab?: string | null,
+): SanitizedSentryPayload | null {
+  const redaction = errorRedactionApi;
+  if (!redaction) return null;
+  const details = redaction.normalizeErrorDetails(error);
   const sanitizedError = new Error(details.message);
   sanitizedError.name = details.name;
   if (details.stack) sanitizedError.stack = details.stack;
   else delete sanitizedError.stack;
 
-  const safeContext = sanitizeErrorContext(context);
+  const safeContext = redaction.sanitizeErrorContext(context);
   const tags: Record<string, string> = {};
   for (const [key, value] of Object.entries(safeContext)) {
     if (value !== null && value !== undefined) tags[key] = String(value);
   }
   const hasCallerTab = Object.keys(tags).some((key) => key.toLowerCase() === 'tab');
   if (!hasCallerTab) {
-    const activeTab = getCurrentUsageSection();
+    const activeTab = capturedTab !== undefined ? capturedTab : getCurrentUsageSection();
     if (activeTab) {
       tags.tab = activeTab;
     }
@@ -468,7 +485,7 @@ function buildSanitizedSentryPayload(
 
   const redactedStack =
     context && typeof context.componentStack === 'string'
-      ? redactSensitiveText(context.componentStack, 4000).trim()
+      ? redaction.redactSensitiveText(context.componentStack, 4000).trim()
       : '';
   const extra = redactedStack ? { componentStack: redactedStack } : undefined;
   const hasTags = Object.keys(tags).length > 0;
@@ -495,12 +512,15 @@ function drainQueue<T>(items: T[], send: (item: T) => void, onOptOut: () => void
 
 function flushQueuedExceptions(): void {
   const send = sentryClient?.captureException;
-  if (!sentryInitialized || !send || queuedExceptions.length === 0) return;
+  if (!sentryInitialized || !send || !errorRedactionApi || queuedExceptions.length === 0) return;
   const pending = queuedExceptions;
   queuedExceptions = [];
   drainQueue(
     pending,
-    (item) => send(item.error, item.context),
+    (item) => {
+      const payload = buildSanitizedSentryPayload(item.error, item.context, item.activeTab);
+      if (payload) send(payload.error, payload.context);
+    },
     () => {
       queuedExceptions = [];
     },
@@ -617,16 +637,22 @@ export function installUsageSignalTelemetryBridge(): () => void {
  */
 export function captureException(error: unknown, context?: CaptureExceptionContext): void {
   if (isTelemetryBlocked()) return;
-  if (!sentryInitialized) {
+  if (!sentryInitialized || !errorRedactionApi) {
     if (sentryUnavailable) return;
     preferenceSubscription.ensure();
-    pushBounded(queuedExceptions, buildSanitizedSentryPayload(error, context), SENTRY_QUEUE_LIMIT);
+    pushBounded(
+      queuedExceptions,
+      { error, context, activeTab: getCurrentUsageSection() },
+      SENTRY_QUEUE_LIMIT,
+    );
     return;
   }
   if (!sentryClient?.captureException) return;
   try {
     const payload = buildSanitizedSentryPayload(error, context);
-    sentryClient.captureException(payload.error, payload.context);
+    if (payload) {
+      sentryClient.captureException(payload.error, payload.context);
+    }
   } catch {
     // Error reporting must never interrupt error boundary recovery or file import fallbacks.
   }
@@ -825,131 +851,138 @@ export function resolveSentryTracesSampleRate(environment?: string): number {
   return environment === 'production' ? 0.1 : 1.0;
 }
 
-async function initSentryIfConfigured(
-  config: TelemetryConfig,
-  loadSentry?: () => Promise<SentryModuleLike>,
-): Promise<boolean> {
-  if (sentryInitialized || sentryInitializing) return false;
-  const dsn = normalizeEnvValue(config.sentryDsn);
-  if (!dsn) {
-    sentryUnavailable = true;
-    queuedExceptions = [];
-    return false;
-  }
-  if (!loadSentry) return false;
-  preferenceSubscription.ensure();
-  const defer = () => {
-    queuedExceptions = [];
-    pendingSentryInit = () => void initSentryIfConfigured(config, loadSentry);
-    return false;
-  };
-  if (isTelemetryBlocked()) return defer();
-  sentryInitializing = true;
-  try {
-    const [{ scrubSentryEventForPrivacy, scrubSentrySpanForPrivacy }, sentry] = await Promise.all([
-      import('./sentryScrubber'),
-      loadSentry(),
-    ]);
-    if (isTelemetryBlocked()) return defer();
-    const environment = normalizeEnvValue(config.sentryEnvironment);
-    const release = normalizeSentryRelease(config.sentryRelease);
-    const initResult = sentry.init({
-      dsn,
-      ...(environment ? { environment } : {}),
-      ...(release ? { release } : {}),
-      tracesSampleRate: resolveSentryTracesSampleRate(environment),
-      sendDefaultPii: false,
-      ignoreErrors: [...RESIZE_OBSERVER_LOOP_ERROR_PATTERNS],
-      beforeSend: scrubSentryEventForPrivacy,
-      beforeSendTransaction: scrubSentryEventForPrivacy,
-      beforeSendSpan: scrubSentrySpanForPrivacy,
-    });
-    sentryClient = sentry;
-    sentryActiveClient =
-      sentry.getClient?.() ??
-      (initResult && typeof (initResult as SentryClientHandleLike).getOptions === 'function'
-        ? (initResult as SentryClientHandleLike)
-        : null);
-    sentryInitialized = true;
-    pendingSentryInit = null;
-    flushQueuedExceptions();
-    return true;
-  } catch {
-    queuedExceptions = [];
-    return false;
-  } finally {
-    sentryInitializing = false;
-  }
-}
-
-async function initPostHogIfConfigured(
-  config: TelemetryConfig,
-  loadPostHog?: () => Promise<PostHogClientLike>,
-): Promise<boolean> {
-  if (posthogInitialized || posthogInitializing) return false;
-  const key = normalizeEnvValue(config.posthogKey);
-  if (!key) {
-    posthogUnavailable = true;
-    queuedEvents = [];
-    return false;
-  }
-  if (!loadPostHog) return false;
-  preferenceSubscription.ensure();
-  const defer = () => {
-    queuedEvents = [];
-    clearTabAnalyticsStorage();
-    pendingPostHogInit = () => void initPostHogIfConfigured(config, loadPostHog);
-    return false;
-  };
-  if (isTelemetryBlocked()) return defer();
-  posthogInitializing = true;
-  try {
-    const [
-      { buildPostHogPrivacyInitOptions },
-      { isAllowListedAnalyticsEvent: isAllowListed, sanitizeAnalyticsProperties: sanitizeProps },
-      posthog,
-    ] = await Promise.all([
-      import('./posthogPrivacy'),
-      import('./telemetryCatalog'),
-      loadPostHog(),
-    ]);
-    if (isTelemetryBlocked()) return defer();
-    const apiHost = normalizeEnvValue(config.posthogHost) ?? DEFAULT_POSTHOG_HOST;
-    posthog.init(key, {
-      api_host: apiHost,
-      autocapture: false,
-      capture_pageview: false,
-      capture_pageleave: false,
-      persistence: 'sessionStorage',
-      person_profiles: 'never',
-      ...buildPostHogPrivacyInitOptions(isTelemetryBlocked),
-    });
-    posthogClient = posthog;
-    telemetryCatalogApi = {
-      isAllowListedAnalyticsEvent: isAllowListed,
-      sanitizeAnalyticsProperties: sanitizeProps,
-    };
-    posthogInitialized = true;
-    pendingPostHogInit = null;
-    flushQueuedEvents();
-    return true;
-  } catch {
-    queuedEvents = [];
-    return false;
-  } finally {
-    posthogInitializing = false;
-  }
-}
+const POSTHOG_COOKIELESS_INIT_DEFAULTS = {
+  autocapture: false,
+  capture_pageview: false,
+  capture_pageleave: false,
+  persistence: 'sessionStorage',
+  person_profiles: 'never',
+} as const;
 
 export async function initTelemetry(
   config: TelemetryConfig,
   loaders: TelemetryLoaders,
 ): Promise<TelemetryInitResult> {
-  const [sentry, posthog] = await Promise.all([
-    initSentryIfConfigured(config, loaders.loadSentry),
-    initPostHogIfConfigured(config, loaders.loadPostHog),
-  ]);
-  return { sentry, posthog };
+  const dsn = normalizeEnvValue(config.sentryDsn);
+  const key = normalizeEnvValue(config.posthogKey);
+  if (!dsn) {
+    sentryUnavailable = true;
+    queuedExceptions = [];
+  }
+  if (!key) {
+    posthogUnavailable = true;
+    queuedEvents = [];
+  }
+  const canStartSentry = Boolean(
+    dsn && loaders.loadSentry && !sentryInitialized && !sentryInitializing,
+  );
+  const canStartPostHog = Boolean(
+    key && loaders.loadPostHog && !posthogInitialized && !posthogInitializing,
+  );
+  if (!canStartSentry && !canStartPostHog) {
+    return { sentry: false, posthog: false };
+  }
+
+  preferenceSubscription.ensure();
+  const blocked = isTelemetryBlocked();
+  let sentryPromise: Promise<SentryModuleLike> | undefined;
+  let posthogPromise: Promise<PostHogClientLike> | undefined;
+
+  const startLoader = <T>(fn: () => Promise<T>): Promise<T> => {
+    try {
+      return fn();
+    } catch (err) {
+      return Promise.reject(err);
+    }
+  };
+
+  if (canStartSentry) {
+    if (blocked) {
+      queuedExceptions = [];
+      pendingSentryInit = () => void initTelemetry(config, { loadSentry: loaders.loadSentry });
+    } else {
+      sentryInitializing = true;
+      sentryPromise = startLoader(loaders.loadSentry!);
+    }
+  }
+  if (canStartPostHog) {
+    if (blocked) {
+      queuedEvents = [];
+      clearTabAnalyticsStorage();
+      pendingPostHogInit = () => void initTelemetry(config, { loadPostHog: loaders.loadPostHog });
+    } else {
+      posthogInitializing = true;
+      posthogPromise = startLoader(loaders.loadPostHog!);
+    }
+  }
+  if (!sentryPromise && !posthogPromise) {
+    return { sentry: false, posthog: false };
+  }
+
+  let runtimeMod: typeof import('./telemetryInitRuntime');
+  try {
+    runtimeMod = await import('./telemetryInitRuntime');
+  } catch {
+    if (sentryPromise) {
+      queuedExceptions = [];
+      sentryInitializing = false;
+    }
+    if (posthogPromise) {
+      queuedEvents = [];
+      posthogInitializing = false;
+    }
+    return { sentry: false, posthog: false };
+  }
+
+  return runtimeMod.initTelemetryRuntime(
+    config,
+    {
+      ...(sentryPromise ? { sentryPromise, retrySentry: loaders.loadSentry } : {}),
+      ...(posthogPromise ? { posthogPromise, retryPostHog: loaders.loadPostHog } : {}),
+    },
+    {
+      defaultPostHogHost: DEFAULT_POSTHOG_HOST,
+      posthogCookielessDefaults: POSTHOG_COOKIELESS_INIT_DEFAULTS,
+      normalizeEnvValue,
+      resolveSentryTracesSampleRate,
+      isTelemetryBlocked,
+      clearTabAnalyticsStorage,
+      setSentryInitializing: (value) => {
+        sentryInitializing = value;
+      },
+      clearQueuedExceptions: () => {
+        queuedExceptions = [];
+      },
+      setPendingSentryInit: (fn) => {
+        pendingSentryInit = fn;
+      },
+      completeSentryInit: ({ client, activeClient, errorRedactionApi: redactionApi }) => {
+        sentryClient = client;
+        sentryActiveClient = activeClient;
+        errorRedactionApi = redactionApi;
+        sentryInitialized = true;
+        pendingSentryInit = null;
+        flushQueuedExceptions();
+      },
+      setPostHogInitializing: (value) => {
+        posthogInitializing = value;
+      },
+      clearQueuedEvents: () => {
+        queuedEvents = [];
+      },
+      setPendingPostHogInit: (fn) => {
+        pendingPostHogInit = fn;
+      },
+      completePostHogInit: ({ client, telemetryCatalogApi: catalogApi }) => {
+        posthogClient = client;
+        telemetryCatalogApi = catalogApi;
+        posthogInitialized = true;
+        pendingPostHogInit = null;
+        flushQueuedEvents();
+      },
+      retryInit: (retryConfig, retryLoaders) => void initTelemetry(retryConfig, retryLoaders),
+    },
+  );
 }
 
 export interface ClientSentrySdkModuleLike<TIntegration = unknown> {
@@ -1049,6 +1082,7 @@ export function resetTelemetryStateForTests(): void {
       false;
   sentryClient =
     sentryActiveClient =
+    errorRedactionApi =
     posthogClient =
     telemetryCatalogApi =
     pendingSentryInit =
