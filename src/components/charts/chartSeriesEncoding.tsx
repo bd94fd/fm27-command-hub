@@ -177,15 +177,11 @@ export function useDominancePatternIds(): DominancePatternIds {
 export interface DominancePatternDefsProps {
   positiveId?: string;
   negativeId?: string;
-  positiveColor?: string;
-  negativeColor?: string;
 }
 
 export const DominancePatternDefs: React.FC<DominancePatternDefsProps> = ({
   positiveId,
   negativeId,
-  positiveColor = CHART_COLORS.emerald[500],
-  negativeColor = CHART_COLORS.rose[500],
 }) => {
   const fallbackIds = useDominancePatternIds();
   const resolvedPositiveId = positiveId ?? fallbackIds.positiveId;
@@ -200,22 +196,22 @@ export const DominancePatternDefs: React.FC<DominancePatternDefsProps> = ({
         patternUnits="userSpaceOnUse"
         patternTransform="rotate(45)"
       >
-        <rect width={6} height={6} fill={positiveColor} fillOpacity={0.14} />
+        <rect width={6} height={6} fill={CHART_COLORS.emerald[500]} fillOpacity={0.14} />
         <line
           x1={0}
           y1={0}
           x2={0}
           y2={6}
-          stroke={positiveColor}
+          stroke={CHART_COLORS.emerald[500]}
           strokeWidth={1.6}
           strokeOpacity={0.48}
         />
       </pattern>
       <pattern id={resolvedNegativeId} width={6} height={6} patternUnits="userSpaceOnUse">
-        <rect width={6} height={6} fill={negativeColor} fillOpacity={0.14} />
+        <rect width={6} height={6} fill={CHART_COLORS.rose[500]} fillOpacity={0.14} />
         <path
           d="M 0 0 L 6 6 M 6 0 L 0 6"
-          stroke={negativeColor}
+          stroke={CHART_COLORS.rose[500]}
           strokeWidth={1.2}
           strokeOpacity={0.46}
         />

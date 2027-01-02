@@ -16,7 +16,6 @@ import {
   buildSeasonPlayerCardModel,
   drawSeasonPlayerCard,
   exportSeasonPlayerCardPng,
-  slugifySeasonPlayerName,
   wrapCanvasText,
 } from './seasonPlayerCardExport';
 
@@ -122,11 +121,18 @@ function createMockCanvasContext() {
 }
 
 describe('seasonPlayerCardExport (R884)', () => {
-  test('slugifySeasonPlayerName normalizes accents and punctuation with safe fallback', () => {
-    assert.equal(slugifySeasonPlayerName('René Vanden Borre'), 'ren-vanden-borre');
-    assert.equal(slugifySeasonPlayerName('Jamie Tartt'), 'jamie-tartt');
-    assert.equal(slugifySeasonPlayerName('   '), 'fm27-player');
-    assert.equal(slugifySeasonPlayerName('★★★'), 'fm27-player');
+  test('buildSeasonPlayerCardModel derives normalized player slugs with safe fallback', () => {
+    const buildSlug = (name: string) =>
+      buildSeasonPlayerCardModel({
+        clubName: 'AFC Richmond',
+        saveDate: '30/05/2027',
+        scope: 'squad',
+        player: makeSquadPlayer({ name }),
+      }).slug;
+    assert.equal(buildSlug('René Vanden Borre'), 'ren-vanden-borre');
+    assert.equal(buildSlug('Jamie Tartt'), 'jamie-tartt');
+    assert.equal(buildSlug('   '), 'fm27-player');
+    assert.equal(buildSlug('★★★'), 'fm27-player');
   });
 
   test('wrapCanvasText splits prose deterministically and truncates overflow with ellipsis', () => {

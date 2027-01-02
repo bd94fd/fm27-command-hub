@@ -38,29 +38,19 @@ export interface WorkspaceHeaderRowProps {
   trailing?: React.ReactNode;
   /** Optional extra classes on the outer header row container. */
   className?: string;
-  /** Optional extra classes on the leading cluster wrapper. */
-  leadingClassName?: string;
-  /** Optional extra classes on the trailing cluster wrapper. */
-  trailingClassName?: string;
 }
 
 export const WorkspaceHeaderRow: React.FC<WorkspaceHeaderRowProps> = ({
   leading,
   trailing,
   className = '',
-  leadingClassName = '',
-  trailingClassName = '',
 }) => (
   <div
     className={`flex flex-col desktop-shell:flex-row desktop-shell:items-center desktop-shell:justify-between gap-2 min-w-0 ${className}`.trim()}
   >
-    <div className={`flex flex-wrap items-center gap-2 min-w-0 ${leadingClassName}`.trim()}>
-      {leading}
-    </div>
+    <div className="flex flex-wrap items-center gap-2 min-w-0">{leading}</div>
     {trailing && (
-      <div
-        className={`flex flex-wrap items-center gap-2 min-w-0 desktop-shell:shrink-0 desktop-shell:justify-end ${trailingClassName}`.trim()}
-      >
+      <div className="flex flex-wrap items-center gap-2 min-w-0 desktop-shell:shrink-0 desktop-shell:justify-end">
         {trailing}
       </div>
     )}

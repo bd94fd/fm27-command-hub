@@ -10,6 +10,7 @@
 import type { PlayerRecord } from '../types/fm27';
 import type { ClubGovernanceState, DivisionBenchmarks, LeagueTableRow } from '../types/fmSave';
 import { isAgeAtMost, readValidAge } from './ageValidity';
+import { normalizeClubName } from './clubKey';
 import { resolvePlayerContractMonthsLeft } from './contractExpiryHelper';
 import {
   DEFAULT_CURRENCY_SYMBOL,
@@ -134,14 +135,6 @@ function clampScore(value: number): number {
   return Math.max(0, Math.min(100, Math.round(value)));
 }
 
-function normalizeClubKey(name: string): string {
-  return name
-    .trim()
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, ' ')
-    .trim();
-}
-
 function mapGovernanceLetterToScore(grade?: string | null): number | null {
   const g = (grade ?? '').trim().toUpperCase();
   if (!g) return null;
@@ -169,8 +162,8 @@ function findExpectedRankFromBenchmarks(
   const sorted = [...withRep].sort(
     (a, b) => (b.reputation ?? 0) - (a.reputation ?? 0) || a.clubName.localeCompare(b.clubName),
   );
-  const targetKey = normalizeClubKey(clubName);
-  const idx = sorted.findIndex((c) => normalizeClubKey(c.clubName) === targetKey);
+  const targetKey = normalizeClubName(clubName);
+  const idx = sorted.findIndex((c) => normalizeClubName(c.clubName) === targetKey);
   if (idx < 0) return null;
   return { expectedRank: idx + 1, totalClubs: sorted.length };
 }

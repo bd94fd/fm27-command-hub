@@ -31,6 +31,18 @@ export function normalizeClubUid(uid: unknown): number | null {
 }
 
 /**
+ * Normalizes a club name to lowercase space-separated alphanumeric tokens for
+ * exact club-name matching across benchmarks and standings tables.
+ */
+export function normalizeClubName(name: string): string {
+  return name
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim();
+}
+
+/**
  * Resolves a stable, normalized club key for per-club persistence.
  * Uses the normalized club name when available so CSV + .fm imports for the
  * same club share one continuous scope, falling back to clubUid or 'general'.

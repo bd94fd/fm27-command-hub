@@ -9,7 +9,7 @@
 
 import type { MatchLogEntry } from '../types/fm27';
 import type { LeagueTableRow } from '../types/fmSave';
-import { normalizeClubUid } from './clubKey';
+import { normalizeClubName, normalizeClubUid } from './clubKey';
 import { parseFmDate } from './fmDate';
 import { computeMedian, formatDisplayDate } from './formatting';
 import {
@@ -110,14 +110,6 @@ const MONTH_SHORT = [
 ] as const;
 
 const ROLLING_WINDOW_SIZE = 6;
-
-function normalizeClubName(name: string): string {
-  return name
-    .trim()
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, ' ')
-    .trim();
-}
 
 function resolveResultPoints(result: 'W' | 'D' | 'L'): number {
   if (result === 'W') return 3;

@@ -25,8 +25,6 @@ export interface SharedFormFieldProps {
   containerClassName?: string;
   /** Optional custom class name for the visible `<label>` element. */
   labelClassName?: string;
-  /** Optional helper or hint content rendered after the control. */
-  hint?: ReactNode;
 }
 
 export interface FormFieldProps extends SharedFormFieldProps {
@@ -42,7 +40,6 @@ export function FormField({
   id,
   containerClassName,
   labelClassName,
-  hint,
   children,
 }: FormFieldProps) {
   const generatedId = useId();
@@ -57,19 +54,9 @@ export function FormField({
 
   if (trimmedLabelledBy) {
     if (containerClassName) {
-      return (
-        <div className={containerClassName}>
-          {controlNode}
-          {hint}
-        </div>
-      );
+      return <div className={containerClassName}>{controlNode}</div>;
     }
-    return (
-      <>
-        {controlNode}
-        {hint}
-      </>
-    );
+    return <>{controlNode}</>;
   }
 
   const labelNode = (
@@ -86,7 +73,6 @@ export function FormField({
       <>
         {labelNode}
         {controlNode}
-        {hint}
       </>
     );
   }
@@ -95,7 +81,6 @@ export function FormField({
     <div className={containerClassName ?? 'space-y-1'}>
       {labelNode}
       {controlNode}
-      {hint}
     </div>
   );
 }
@@ -109,7 +94,6 @@ export function LabeledSelect({
   labelledById,
   containerClassName,
   labelClassName,
-  hint,
   id,
   children,
   ...selectProps
@@ -121,7 +105,6 @@ export function LabeledSelect({
       labelledById={labelledById}
       containerClassName={containerClassName}
       labelClassName={labelClassName}
-      hint={hint}
       id={id}
     >
       {(controlProps) => (
@@ -144,7 +127,6 @@ export function LabeledInput({
   labelledById,
   containerClassName,
   labelClassName,
-  hint,
   id,
   ref,
   ...inputProps
@@ -156,7 +138,6 @@ export function LabeledInput({
       labelledById={labelledById}
       containerClassName={containerClassName}
       labelClassName={labelClassName}
-      hint={hint}
       id={id}
     >
       {(controlProps) => <input ref={ref} {...inputProps} {...controlProps} />}
@@ -173,7 +154,6 @@ export function LabeledTextarea({
   labelledById,
   containerClassName,
   labelClassName,
-  hint,
   id,
   ...textareaProps
 }: LabeledTextareaProps) {
@@ -184,7 +164,6 @@ export function LabeledTextarea({
       labelledById={labelledById}
       containerClassName={containerClassName}
       labelClassName={labelClassName}
-      hint={hint}
       id={id}
     >
       {(controlProps) => <textarea {...textareaProps} {...controlProps} />}

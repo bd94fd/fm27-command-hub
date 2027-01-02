@@ -18,6 +18,7 @@ import {
   type StandingsRaceResult,
   type StandingsRaceZoneCutline,
 } from '../utils/leagueProjections';
+import { prefersReducedMotion, REDUCED_MOTION_MEDIA_QUERY } from '../utils/viewportBreakpoints';
 import type { TrajectoryChartMode } from './LeagueTrajectoryChart';
 import { StatusBadge } from './ui/StatusBadge';
 
@@ -33,13 +34,6 @@ type FocusMode = 'club' | 'top10';
 const VISIBLE_SLICE_LIMIT = 10;
 const BASE_INTERVAL_MS = 700;
 const FAST_INTERVAL_MS = 350;
-
-function readReducedMotionPreference(): boolean {
-  if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
-    return false;
-  }
-  return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-}
 
 function getCutlineStyles(zone: StandingsRaceZoneCutline['zone']): {
   lineClass: string;
@@ -93,19 +87,17 @@ export const StandingsRaceReplay: React.FC<StandingsRaceReplayProps> = ({
   const [focusMode, setFocusMode] = useState<FocusMode>(
     race.managedClubUid !== null ? 'club' : 'top10',
   );
-  const [prefersReducedMotion, setPrefersReducedMotion] = useState<boolean>(
-    readReducedMotionPreference,
-  );
+  const [isReducedMotion, setIsReducedMotion] = useState<boolean>(() => prefersReducedMotion());
 
   // Sync reduced-motion media query changes
   useEffect(() => {
     if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
       return;
     }
-    const mq = window.matchMedia('(prefers-reduced-motion: reduce)');
-    setPrefersReducedMotion(mq.matches);
+    const mq = window.matchMedia(REDUCED_MOTION_MEDIA_QUERY);
+    setIsReducedMotion(mq.matches);
     const handleChange = (event: MediaQueryListEvent) => {
-      setPrefersReducedMotion(event.matches);
+      setIsReducedMotion(event.matches);
     };
     if (typeof mq.addEventListener === 'function') {
       mq.addEventListener('change', handleChange);
@@ -282,9 +274,7 @@ export const StandingsRaceReplay: React.FC<StandingsRaceReplayProps> = ({
 
   const leaderPoints = Math.max(1, activeFrame.leaderPoints);
   const maxMdLabel = String(maxCompletedMd).padStart(2, '0');
-  const barTransitionClass = prefersReducedMotion
-    ? 'transition-none'
-    : 'transition-all duration-300';
+  const barTransitionClass = isReducedMotion ? 'transition-none' : 'transition-all duration-300';
 
   const renderClubRow = (club: StandingsRaceClubEntry, isPinned = false) => {
     const widthPct =

@@ -26,6 +26,7 @@ import {
   formatWeeklyWage,
   type CurrencySymbol,
 } from './formatting';
+import { isFiniteNumber } from './valueGuards';
 
 export type HeadToHeadSide = 'left' | 'right' | 'even';
 
@@ -77,10 +78,6 @@ export interface HeadToHeadComparisonModel {
   hasPer90Comparison: boolean;
   edges: HeadToHeadEdgeCallout[];
   verdict: string;
-}
-
-function isFiniteNum(v: unknown): v is number {
-  return typeof v === 'number' && Number.isFinite(v);
 }
 
 function toRoleAdapter(target: RecruitmentTarget): PlayerRecord {
@@ -161,7 +158,7 @@ function buildProfile(
   if (isPlayerRecord(input)) {
     const dual = evaluateDualPhaseRoles(input, 1);
     const abilityStr =
-      isFiniteNum(input.ability) && input.ability > 0 ? `${input.ability.toFixed(1)}★` : '--';
+      isFiniteNumber(input.ability) && input.ability > 0 ? `${input.ability.toFixed(1)}★` : '--';
     return {
       id: input.id,
       name: input.name,
@@ -171,7 +168,7 @@ function buildProfile(
       starsLabel: abilityStr,
       wagePw,
       wageLabel,
-      minutes: isFiniteNum(input.minutes) ? Math.max(0, Math.round(input.minutes)) : 0,
+      minutes: isFiniteNumber(input.minutes) ? Math.max(0, Math.round(input.minutes)) : 0,
       bestIpRole: dual.bestInPossession?.name ?? (input.ipRole || null),
       bestIpFit: dual.bestInPossession?.fit ?? null,
       bestOopRole: dual.bestOutOfPossession?.name ?? (input.oopRole || null),
@@ -257,15 +254,15 @@ function buildRow(params: {
 }
 
 function readPressuresPer90(p: PlayerRecord): number | null {
-  if (isFiniteNum(p.pressuresPer90) && p.pressuresPer90 >= 0) return p.pressuresPer90;
-  if (isFiniteNum(p.pressuresAttempted) && isFiniteNum(p.minutes) && p.minutes > 0) {
+  if (isFiniteNumber(p.pressuresPer90) && p.pressuresPer90 >= 0) return p.pressuresPer90;
+  if (isFiniteNumber(p.pressuresAttempted) && isFiniteNumber(p.minutes) && p.minutes > 0) {
     return (p.pressuresAttempted * 90) / p.minutes;
   }
   return null;
 }
 
 function readSavesPer90(p: PlayerRecord): number | null {
-  if (isFiniteNum(p.savesTotal) && isFiniteNum(p.minutes) && p.minutes > 0) {
+  if (isFiniteNumber(p.savesTotal) && isFiniteNumber(p.minutes) && p.minutes > 0) {
     return (p.savesTotal * 90) / p.minutes;
   }
   return null;
@@ -365,11 +362,11 @@ export function buildHeadToHeadComparison(
                 label: 'Avg Rating',
                 group: 'Per-90 Output',
                 leftVal:
-                  leftHasMins && isFiniteNum(leftInput.rating) && leftInput.rating > 0
+                  leftHasMins && isFiniteNumber(leftInput.rating) && leftInput.rating > 0
                     ? leftInput.rating
                     : null,
                 rightVal:
-                  rightHasMins && isFiniteNum(rightInput.rating) && rightInput.rating > 0
+                  rightHasMins && isFiniteNumber(rightInput.rating) && rightInput.rating > 0
                     ? rightInput.rating
                     : null,
                 format: formatDec2,
@@ -389,9 +386,11 @@ export function buildHeadToHeadComparison(
                 label: 'xG Prevented',
                 group: 'Per-90 Output',
                 leftVal:
-                  leftHasMins && isFiniteNum(leftInput.xGPrevented) ? leftInput.xGPrevented : null,
+                  leftHasMins && isFiniteNumber(leftInput.xGPrevented)
+                    ? leftInput.xGPrevented
+                    : null,
                 rightVal:
-                  rightHasMins && isFiniteNum(rightInput.xGPrevented)
+                  rightHasMins && isFiniteNumber(rightInput.xGPrevented)
                     ? rightInput.xGPrevented
                     : null,
                 format: (v: number) => formatSignedDecimal(v, 2),
@@ -403,9 +402,10 @@ export function buildHeadToHeadComparison(
                 key: 'xGPer90',
                 label: 'xG / 90',
                 group: 'Per-90 Output',
-                leftVal: leftHasMins && isFiniteNum(leftInput.xGPer90) ? leftInput.xGPer90 : null,
+                leftVal:
+                  leftHasMins && isFiniteNumber(leftInput.xGPer90) ? leftInput.xGPer90 : null,
                 rightVal:
-                  rightHasMins && isFiniteNum(rightInput.xGPer90) ? rightInput.xGPer90 : null,
+                  rightHasMins && isFiniteNumber(rightInput.xGPer90) ? rightInput.xGPer90 : null,
                 format: formatDec2,
                 minDelta: 0.04,
               }),
@@ -413,9 +413,10 @@ export function buildHeadToHeadComparison(
                 key: 'xAPer90',
                 label: 'xA / 90',
                 group: 'Per-90 Output',
-                leftVal: leftHasMins && isFiniteNum(leftInput.xAPer90) ? leftInput.xAPer90 : null,
+                leftVal:
+                  leftHasMins && isFiniteNumber(leftInput.xAPer90) ? leftInput.xAPer90 : null,
                 rightVal:
-                  rightHasMins && isFiniteNum(rightInput.xAPer90) ? rightInput.xAPer90 : null,
+                  rightHasMins && isFiniteNumber(rightInput.xAPer90) ? rightInput.xAPer90 : null,
                 format: formatDec2,
                 minDelta: 0.04,
               }),
@@ -424,11 +425,11 @@ export function buildHeadToHeadComparison(
                 label: 'Prog. Passes / 90',
                 group: 'Per-90 Output',
                 leftVal:
-                  leftHasMins && isFiniteNum(leftInput.prPassesPer90)
+                  leftHasMins && isFiniteNumber(leftInput.prPassesPer90)
                     ? leftInput.prPassesPer90
                     : null,
                 rightVal:
-                  rightHasMins && isFiniteNum(rightInput.prPassesPer90)
+                  rightHasMins && isFiniteNumber(rightInput.prPassesPer90)
                     ? rightInput.prPassesPer90
                     : null,
                 format: formatDec1,
@@ -447,9 +448,10 @@ export function buildHeadToHeadComparison(
                 key: 'intPer90',
                 label: 'Interceptions / 90',
                 group: 'Per-90 Output',
-                leftVal: leftHasMins && isFiniteNum(leftInput.intPer90) ? leftInput.intPer90 : null,
+                leftVal:
+                  leftHasMins && isFiniteNumber(leftInput.intPer90) ? leftInput.intPer90 : null,
                 rightVal:
-                  rightHasMins && isFiniteNum(rightInput.intPer90) ? rightInput.intPer90 : null,
+                  rightHasMins && isFiniteNumber(rightInput.intPer90) ? rightInput.intPer90 : null,
                 format: formatDec1,
                 minDelta: 0.25,
               }),
@@ -458,11 +460,11 @@ export function buildHeadToHeadComparison(
                 label: 'Avg Rating',
                 group: 'Per-90 Output',
                 leftVal:
-                  leftHasMins && isFiniteNum(leftInput.rating) && leftInput.rating > 0
+                  leftHasMins && isFiniteNumber(leftInput.rating) && leftInput.rating > 0
                     ? leftInput.rating
                     : null,
                 rightVal:
-                  rightHasMins && isFiniteNum(rightInput.rating) && rightInput.rating > 0
+                  rightHasMins && isFiniteNumber(rightInput.rating) && rightInput.rating > 0
                     ? rightInput.rating
                     : null,
                 format: formatDec2,
@@ -500,8 +502,8 @@ export function buildHeadToHeadComparison(
 
   if (hasPer90Comparison && isLeftSquad && isRightSquad) {
     if (isGoalkeeperMatchup) {
-      const lXgp = isFiniteNum(leftInput.xGPrevented) ? leftInput.xGPrevented : null;
-      const rXgp = isFiniteNum(rightInput.xGPrevented) ? rightInput.xGPrevented : null;
+      const lXgp = isFiniteNumber(leftInput.xGPrevented) ? leftInput.xGPrevented : null;
+      const rXgp = isFiniteNumber(rightInput.xGPrevented) ? rightInput.xGPrevented : null;
       if (lXgp !== null && rXgp !== null && Math.abs(lXgp - rXgp) >= 0.35) {
         const winner: HeadToHeadSide = lXgp > rXgp ? 'left' : 'right';
         const winnerName = winner === 'left' ? left.name : right.name;

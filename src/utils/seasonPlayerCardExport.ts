@@ -8,7 +8,7 @@
  * Zero dependency on fm27RoleMatcher / fm27Roles.json so lazy bundles stay lean.
  */
 
-import { formatAge } from './displayValue';
+import { formatAge, slugifyPlayerName } from './displayValue';
 import {
   MISSING_VALUE,
   formatDisplayDate,
@@ -62,15 +62,6 @@ export interface SeasonPlayerCardInput {
   awards?: ReadonlyArray<SeasonAwardCard>;
   bestXiFormation?: string | null;
   isDemoMode?: boolean;
-}
-
-export function slugifySeasonPlayerName(name: string): string {
-  return (
-    name
-      .toLowerCase()
-      .replace(/[^a-z0-9]+/g, '-')
-      .replace(/^-|-$/g, '') || 'fm27-player'
-  );
 }
 
 /**
@@ -228,7 +219,7 @@ export function buildSeasonPlayerCardModel({
     stats,
     rationaleLines: wrapCanvasText(player.rationale, 74, 3),
     footerLine,
-    slug: slugifySeasonPlayerName(player.name),
+    slug: slugifyPlayerName(player.name),
     isDemoMode,
   };
 }
